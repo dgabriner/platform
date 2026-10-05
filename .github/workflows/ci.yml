@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hello
+          POSTGRES_PASSWORD: hello
+          POSTGRES_DB: hello
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hello" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      APP_ENV: testing
+      SECRET_KEY: ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Migrations apply cleanly (${{ matrix.database }})
+        env:
+          DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgresql://hello:hello@localhost:5432/hello' || 'sqlite:////tmp/ci.db' }}
+          APP_ENV: development
+        run: |
+          flask --app wsgi db upgrade
+          flask --app wsgi db check
+          flask --app wsgi db downgrade base
+      - name: Unit + API tests
+        run: pytest -m "not e2e" -v
+      - name: Browser smoke test
+        if: matrix.database == 'sqlite'
+        run: pytest -m e2e -v
