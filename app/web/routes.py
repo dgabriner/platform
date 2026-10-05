@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, url_fo
 from flask_login import current_user
 
 from app.extensions import db
+from app.jobs import enqueue
 from app.models import Counter, Greeting
 
 bp = Blueprint("web", __name__)
@@ -32,6 +33,7 @@ def add_greeting():
                  author_id=current_user.id if current_user.is_authenticated else None)
     db.session.add(g)
     db.session.commit()
+    enqueue("greeting_posted", greeting_id=g.id)
     if request.is_json:
         return jsonify(g.to_dict()), 201
     return redirect(url_for("web.home"))

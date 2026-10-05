@@ -41,11 +41,8 @@ def signup():
             db.session.add(user)
             db.session.commit()
             log.info("user signed up", extra={"user_id": user.id, "role": user.role})
-            try:
-                from app.jobs import enqueue
-                enqueue("welcome_email", user_id=user.id)
-            except Exception:  # jobs module is optional
-                pass
+            from app.jobs import enqueue
+            enqueue("welcome_email", user_id=user.id)
             login_user(user)
             flash("Welcome! Your account is ready.", "success")
             return redirect(url_for("auth.dashboard"))

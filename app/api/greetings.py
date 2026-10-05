@@ -6,6 +6,7 @@ from marshmallow import Schema, fields, validate
 from app.api import BEARER
 from app.auth.decorators import login_required, roles_required
 from app.extensions import db
+from app.jobs import enqueue
 from app.models import Greeting
 
 blp = Blueprint("greetings_api", __name__, url_prefix="/api/v1/greetings",
@@ -65,6 +66,7 @@ def create_greeting(data):
     g = Greeting(name=data["name"].strip(), message=data["message"].strip(), author_id=current_user.id)
     db.session.add(g)
     db.session.commit()
+    enqueue("greeting_posted", greeting_id=g.id)
     return g
 
 

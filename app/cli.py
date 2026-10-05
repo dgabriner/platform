@@ -9,6 +9,8 @@ from app.extensions import db
 def register_cli(app):
     app.cli.add_command(seed)
     app.cli.add_command(create_user)
+    app.cli.add_command(jobs_cli)
+    app.cli.add_command(worker)
 
 
 @click.command("seed")
@@ -54,3 +56,66 @@ def create_user(email, role, name, password):
     db.session.add(u)
     db.session.commit()
     click.echo(f"Created {role} {email}")
+
+
+@click.group("jobs")
+def jobs_cli():
+    """Background job queue commands."""
+
+
+@jobs_cli.command("list")
+@click.option("--status", default=None)
+@click.option("--limit", default=20)
+@with_appcontext
+def jobs_list(status, limit):
+    """Show recent jobs."""
+    from app.models import Job
+    stmt = db.select(Job).order_by(Job.id.desc()).limit(limit)
+    if status:
+        stmt = stmt.where(Job.status == status)
+    for j in db.session.execute(stmt).scalars():
+        click.echo(f"#{j.id:<5} {j.name:<18} {j.status:<8} attempts={j.attempts} result={j.result} error={j.error or ''}")
+
+
+@jobs_cli.command("enqueue")
+@click.argument("name")
+@click.option("--payload", default="{}", help="JSON kwargs for the task")
+@with_appcontext
+def jobs_enqueue(name, payload):
+    """Enqueue a job by name, e.g. `flask jobs enqueue nightly_digest`."""
+    import json
+    from app.jobs import TASKS, enqueue
+    if name not in TASKS:
+        raise click.ClickException(f"Unknown job. Registered: {', '.join(sorted(TASKS))}")
+    j = enqueue(name, **json.loads(payload))
+    click.echo(f"Enqueued #{j.id} {name}")
+
+
+@jobs_cli.command("run")
+@with_appcontext
+def jobs_run():
+    """Run all due jobs once in this process and exit."""
+    from app.jobs import run_pending
+    click.echo(f"Ran {run_pending()} job(s)")
+
+
+@jobs_cli.command("tasks")
+def jobs_tasks():
+    """List registered task names."""
+    from app.jobs import TASKS
+    for name, fn in sorted(TASKS.items()):
+        click.echo(f"{name:<18} {(fn.__doc__ or '').strip().splitlines()[0] if fn.__doc__ else ''}")
+
+
+@click.command("worker")
+@with_appcontext
+def worker():
+    """Run the job worker + nightly scheduler in the foreground (separate process)."""
+    from app.jobs import build_scheduler
+    sched = build_scheduler(current_app._get_current_object(), blocking=True)
+    click.echo(f"Worker polling every {current_app.config['JOB_POLL_SECONDS']}s; "
+               f"nightly digest at {current_app.config['NIGHTLY_HOUR']:02d}:00 {current_app.config['DISPLAY_TZ']}")
+    try:
+        sched.start()
+    except (KeyboardInterrupt, SystemExit):
+        pass

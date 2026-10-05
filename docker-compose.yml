@@ -35,6 +35,20 @@ services:
     ports:
       - "127.0.0.1:5055:5055"
 
+  worker:
+    <<: *app
+    command: ["flask", "--app", "wsgi", "worker"]   # job queue poller + nightly scheduler
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/hello.db}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      LOG_JSON: "true"
+      RUN_MIGRATIONS: "0"   # web runs migrations
+    depends_on: [web]
+    healthcheck:
+      disable: true
+
   db:
     image: postgres:16-alpine
     profiles: ["postgres"]

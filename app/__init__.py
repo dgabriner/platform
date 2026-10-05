@@ -20,6 +20,11 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     app.config.from_object(cfg)
     if overrides:
         app.config.update(overrides)
+    if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
+        # wait for locks instead of failing when several workers write at once
+        opts = dict(app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
+        opts.setdefault("connect_args", {"timeout": 15})
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = opts
 
     db.init_app(app)
     migrate.init_app(app, db, directory=os.path.join(BASE_DIR, "migrations"),
@@ -39,6 +44,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
 
     from app.admin import init_admin
     init_admin(app)
+
+    from app.jobs import init_jobs
+    init_jobs(app)
 
     from app.cli import register_cli
     register_cli(app)
