@@ -26,6 +26,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
         opts.setdefault("connect_args", {"timeout": 15})
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = opts
 
+    from app.observability import init_observability
+    init_observability(app)
+
     db.init_app(app)
     migrate.init_app(app, db, directory=os.path.join(BASE_DIR, "migrations"),
                      render_as_batch=True, compare_type=True)
