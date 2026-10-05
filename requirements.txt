@@ -6,3 +6,7 @@ alembic==1.20.0
 python-dotenv==1.2.4
 psycopg[binary]==3.3.6
 Flask-Login==0.6.3
+flask-smorest==0.47.0
+marshmallow==4.3.1
+apispec==6.10.0
+swagger-ui-bundle==1.1.0

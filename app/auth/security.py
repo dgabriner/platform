@@ -58,10 +58,15 @@ def setup_auth(app):
 
     def _error(code, title):
         def handler(e):
+            data = getattr(e, "data", None) or {}
+            message = data.get("message") or getattr(e, "description", title)
             if is_api_request():
-                return jsonify(code=code, status=title, message=getattr(e, "description", title)), code
+                body = {"code": code, "status": title, "message": message}
+                if data.get("errors"):
+                    body["errors"] = data["errors"]
+                return jsonify(body), code
             return render_template("error.html", code=code, title=title,
-                                   message=getattr(e, "description", "")), code
+                                   message=message), code
         return handler
 
     for code, title in ((400, "Bad Request"), (403, "Forbidden"), (404, "Not Found")):

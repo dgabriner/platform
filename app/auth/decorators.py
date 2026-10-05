@@ -21,7 +21,7 @@ def roles_required(*roles: str):
             if not current_user.is_authenticated:
                 return login_manager.unauthorized()
             if roles and not current_user.has_role(*roles):
-                abort(403)
+                abort(403, description=f"Requires role: {', '.join(roles)}")
             return fn(*args, **kwargs)
         return wrapper
     return decorator

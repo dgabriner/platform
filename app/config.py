@@ -38,6 +38,21 @@ class BaseConfig:
     CSRF_ENABLED = True
     PASSWORD_RESET_MAX_AGE = int(os.environ.get("PASSWORD_RESET_MAX_AGE", 3600))
 
+    # REST API / OpenAPI (flask-smorest). Swagger UI assets are served locally (no CDN).
+    API_TITLE = "Hello, DB API"
+    API_VERSION = "v1"
+    OPENAPI_VERSION = "3.0.3"
+    OPENAPI_URL_PREFIX = "/"
+    OPENAPI_JSON_PATH = "openapi.json"
+    OPENAPI_SWAGGER_UI_PATH = "/docs"
+    OPENAPI_SWAGGER_UI_URL = "/_swagger-ui/"
+    OPENAPI_SWAGGER_UI_CONFIG = {"persistAuthorization": True, "tryItOutEnabled": True}
+    API_SPEC_OPTIONS = {
+        "info": {"description": "Starter-template REST API. Authenticate with a session cookie "
+                                "or `Authorization: Bearer <token>` (POST /api/v1/auth/token)."},
+        "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}},
+    }
+
     # Observability
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
     LOG_JSON = _bool("LOG_JSON", True)
