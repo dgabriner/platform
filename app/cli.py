@@ -11,6 +11,8 @@ def register_cli(app):
     app.cli.add_command(create_user)
     app.cli.add_command(jobs_cli)
     app.cli.add_command(worker)
+    from app.generator import new_feature
+    app.cli.add_command(new_feature)
 
 
 @click.command("seed")

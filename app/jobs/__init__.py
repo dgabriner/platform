@@ -145,9 +145,23 @@ def build_scheduler(app, blocking: bool = False):
 def init_jobs(app):
     from app.jobs import tasks  # noqa: F401  (register task functions)
 
-    if app.config.get("SCHEDULER_ENABLED") and not app.testing:
-        sched = build_scheduler(app)
-        sched.start()
-        app.extensions["scheduler"] = sched
-        log.info("in-process scheduler started",
-                 extra={"poll_seconds": app.config["JOB_POLL_SECONDS"], "nightly_hour": app.config["NIGHTLY_HOUR"]})
+    if not app.config.get("SCHEDULER_ENABLED") or app.testing:
+        return
+    import threading
+    lock = threading.Lock()
+
+    # Started lazily on the first request so CLI commands (migrations, generator...) never
+    # spin up a scheduler; each web worker process gets its own poller (claims are atomic).
+    @app.before_request
+    def _start_scheduler_once():
+        if "scheduler" in app.extensions:
+            return
+        with lock:
+            if "scheduler" in app.extensions:
+                return
+            sched = build_scheduler(app)
+            sched.start()
+            app.extensions["scheduler"] = sched
+            log.info("in-process scheduler started",
+                     extra={"poll_seconds": app.config["JOB_POLL_SECONDS"],
+                            "nightly_hour": app.config["NIGHTLY_HOUR"]})
