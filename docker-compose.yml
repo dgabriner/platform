@@ -1,0 +1,57 @@
+# Local/single-host deployment. Ports bind to 127.0.0.1 only (not exposed publicly);
+# put a TLS reverse proxy in front for real traffic.
+#
+#   SQLite (default):  SECRET_KEY=... docker compose up -d --build
+#   Postgres:          SECRET_KEY=... DATABASE_URL=postgresql://hello:hello@db:5432/hello \
+#                        docker compose --profile postgres up -d --build
+name: hello-db
+
+x-app: &app
+  build: .
+  image: hello-db:latest
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    APP_ENV: ${APP_ENV:-production}
+    SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+    DATABASE_URL: ${DATABASE_URL:-sqlite:////data/hello.db}
+    ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    LOG_JSON: "true"
+  volumes:
+    - app-data:/data
+
+services:
+  web:
+    <<: *app
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/hello.db}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      LOG_JSON: "true"
+      SCHEDULER_ENABLED: "false"   # jobs run in the dedicated worker service
+    ports:
+      - "127.0.0.1:5055:5055"
+
+  db:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hello
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hello}
+      POSTGRES_DB: hello
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hello"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # no ports: reachable only from the compose network
+
+volumes:
+  app-data:
+  pg-data:
