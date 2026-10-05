@@ -22,5 +22,6 @@ logconfig_dict = {
     "formatters": {"json": {"()": "app.observability.JsonFormatter"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json",
                              "stream": "ext://sys.stdout"}},
+    "root": {"level": loglevel.upper(), "handlers": []},  # the app installs its own root handler
     "loggers": {"gunicorn.error": {"handlers": ["console"], "level": loglevel.upper(), "propagate": False}},
 }

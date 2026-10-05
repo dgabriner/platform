@@ -55,12 +55,8 @@ class OwnerIndexView(AdminIndexView):
 
     @expose("/")
     def index(self):
-        from app import models
-        stats = []
-        for name in sorted(n for n in dir(models) if not n.startswith("_")):
-            obj = getattr(models, name)
-            if isinstance(obj, type) and issubclass(obj, db.Model) and obj is not db.Model:
-                stats.append((obj.__tablename__, db.session.query(obj).count()))
+        models = sorted({m.class_ for m in db.Model.registry.mappers}, key=lambda c: c.__tablename__)
+        stats = [(cls.__tablename__, db.session.query(cls).count()) for cls in models]
         return self.render("admin/hello_index.html", stats=stats)
 
 
