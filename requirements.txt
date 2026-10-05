@@ -10,3 +10,5 @@ flask-smorest==0.47.0
 marshmallow==4.3.1
 apispec==6.10.0
 swagger-ui-bundle==1.1.0
+Flask-Admin==2.2.1
+WTForms==3.2.2

@@ -37,6 +37,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     from app.api import init_api
     init_api(app)
 
+    from app.admin import init_admin
+    init_admin(app)
+
     from app.cli import register_cli
     register_cli(app)
 

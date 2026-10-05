@@ -1,0 +1,12 @@
+{% extends "admin/master.html" %}
+{% block body %}
+<div class="hello-hero">
+  <h2>Welcome back, {{ current_user.name or current_user.email }}</h2>
+  <p>Owner-only control room. Search, filter and export any table to CSV.</p>
+</div>
+<div class="row">
+  {% for table, count in stats %}
+  <div class="col-sm-6 col-md-3 mb-3"><div class="hello-stat"><div class="n">{{ count }}</div><div class="t">{{ table }}</div></div></div>
+  {% endfor %}
+</div>
+{% endblock %}

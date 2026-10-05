@@ -51,7 +51,7 @@ def page():
         browser.close()
 
 
-def test_home_add_greeting_login_docs(live_server, page):
+def test_home_add_greeting_login_admin_docs(live_server, page):
     page.goto(live_server + "/")
     assert page.locator("h1").inner_text() == "Hello, world!"
     page.fill("#name", "Playwright")
@@ -66,6 +66,8 @@ def test_home_add_greeting_login_docs(live_server, page):
     page.wait_for_url("**/dashboard")
     assert "owner" in page.content()
 
+    resp = page.goto(live_server + "/admin/")
+    assert resp.status == 200 and "Owner-only control room" in page.content()
     resp = page.goto(live_server + "/docs")
     assert resp.status == 200
     page.wait_for_selector(".swagger-ui", timeout=15000)

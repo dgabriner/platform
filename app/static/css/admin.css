@@ -1,0 +1,16 @@
+/* Warm bakery overrides for Flask-Admin's (locally bundled) Bootstrap 4 theme. */
+body { background: #fbf5ec; color: #4a2f1f; font-family: "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
+.navbar.bg-dark { background: linear-gradient(135deg, #c8813f, #9c5a24) !important; border-radius: 0 0 14px 14px; }
+.navbar-dark .navbar-nav .nav-link, .navbar-dark .navbar-brand { color: #fffdf9 !important; }
+.navbar-dark .navbar-nav .active > .nav-link { font-weight: 700; text-decoration: underline; }
+a { color: #9c5a24; }
+.btn-primary, .btn-primary:hover { background: #c8813f; border-color: #9c5a24; }
+.nav-tabs .nav-link.active { background: #fffdf9; border-color: #f3dfb6 #f3dfb6 #fffdf9; }
+.table { background: #fffdf9; }
+.table thead th { border-bottom: 2px solid #f3dfb6; }
+.table td, .table th { border-top: 1px dashed #ead9bd; }
+.hello-hero { background: #fffdf9; border: 1px solid #f3dfb6; border-radius: 18px; padding: 24px 28px; margin: 12px 0 20px; }
+.hello-hero h2 { font-family: Georgia, serif; margin: 0 0 6px; }
+.hello-stat { background: #fffdf9; border: 1px solid #f3dfb6; border-radius: 16px; padding: 18px; text-align: center; box-shadow: 0 6px 20px rgba(74,47,31,.06); }
+.hello-stat .n { font-size: 34px; font-weight: 700; color: #9c5a24; font-family: Georgia, serif; }
+.hello-stat .t { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: #8a6f5c; }
