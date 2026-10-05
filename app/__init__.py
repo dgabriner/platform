@@ -1,6 +1,7 @@
 """Application factory."""
 import os
 
+from dotenv import load_dotenv
 from flask import Flask
 
 from app.extensions import db, migrate
@@ -8,24 +9,15 @@ from app.extensions import db, migrate
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def normalize_db_url(url: str) -> str:
-    # Heroku-style postgres:// URLs -> SQLAlchemy + psycopg3 driver.
-    if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://"):]
-    if url.startswith("postgresql://"):
-        url = "postgresql+psycopg://" + url[len("postgresql://"):]
-    return url
+def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
+    """Create the app. `env` picks a config class (else APP_ENV, default development)."""
+    load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
+    from app.config import get_config  # imported after .env so class attrs see env vars
 
-
-def create_app(overrides: dict | None = None) -> Flask:
+    cfg = get_config(env)
+    cfg.validate()
     app = Flask(__name__)
-    app.config.update(
-        SECRET_KEY=os.environ.get("SECRET_KEY", "dev-insecure-key"),
-        SQLALCHEMY_DATABASE_URI=normalize_db_url(
-            os.environ.get("DATABASE_URL", f"sqlite:///{os.path.join(BASE_DIR, 'hello.db')}")
-        ),
-        DISPLAY_TZ="America/Los_Angeles",
-    )
+    app.config.from_object(cfg)
     if overrides:
         app.config.update(overrides)
 

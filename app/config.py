@@ -1,0 +1,111 @@
+"""Per-environment configuration. Select with APP_ENV=development|staging|production|testing.
+
+All secrets come from environment variables (optionally loaded from a local .env file).
+"""
+import os
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _bool(name: str, default: bool = False) -> bool:
+    val = os.environ.get(name)
+    return default if val is None else val.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def normalize_db_url(url: str) -> str:
+    """Accept postgres:// and postgresql:// URLs and use the psycopg3 driver."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+class BaseConfig:
+    ENV_NAME = "base"
+    DEBUG = False
+    TESTING = False
+    SECRET_KEY = os.environ.get("SECRET_KEY")
+    SQLALCHEMY_DATABASE_URI = normalize_db_url(
+        os.environ.get("DATABASE_URL", f"sqlite:///{os.path.join(BASE_DIR, 'hello.db')}"))
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+    DISPLAY_TZ = os.environ.get("DISPLAY_TZ", "America/Los_Angeles")
+
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = False
+    REMEMBER_COOKIE_HTTPONLY = True
+    CSRF_ENABLED = True
+    PASSWORD_RESET_MAX_AGE = int(os.environ.get("PASSWORD_RESET_MAX_AGE", 3600))
+
+    # Observability
+    LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+    LOG_JSON = _bool("LOG_JSON", True)
+    ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL")  # unset => log-only alerts
+
+    # Background jobs
+    SCHEDULER_ENABLED = _bool("SCHEDULER_ENABLED", False)
+    JOB_POLL_SECONDS = int(os.environ.get("JOB_POLL_SECONDS", 5))
+    NIGHTLY_HOUR = int(os.environ.get("NIGHTLY_HOUR", 2))  # in DISPLAY_TZ
+
+    # Dev-only seed account (used by `flask seed` outside production)
+    DEV_OWNER_EMAIL = os.environ.get("DEV_OWNER_EMAIL", "owner@hello-db.local")
+    DEV_OWNER_PASSWORD = os.environ.get("DEV_OWNER_PASSWORD")
+
+    @classmethod
+    def validate(cls):
+        """Hook for configs that must refuse to start with unsafe settings."""
+
+
+class DevelopmentConfig(BaseConfig):
+    ENV_NAME = "development"
+    DEBUG = True
+    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-insecure-secret-key")
+    LOG_JSON = _bool("LOG_JSON", True)
+    DEV_OWNER_PASSWORD = os.environ.get("DEV_OWNER_PASSWORD", "BakeryOwner-dev-2026")
+
+
+class TestingConfig(BaseConfig):
+    ENV_NAME = "testing"
+    TESTING = True
+    SECRET_KEY = "testing-secret"
+    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    CSRF_ENABLED = False
+    SCHEDULER_ENABLED = False
+    LOG_JSON = True
+    ALERT_WEBHOOK_URL = None
+    DEV_OWNER_PASSWORD = "test-owner-pass"
+
+
+class StagingConfig(BaseConfig):
+    ENV_NAME = "staging"
+    SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+
+    @classmethod
+    def validate(cls):
+        if not cls.SECRET_KEY:
+            raise RuntimeError("SECRET_KEY must be set in staging/production")
+
+
+class ProductionConfig(StagingConfig):
+    ENV_NAME = "production"
+    DEV_OWNER_PASSWORD = None  # never seed a default password in prod
+    SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+
+
+CONFIGS = {
+    "development": DevelopmentConfig,
+    "dev": DevelopmentConfig,
+    "testing": TestingConfig,
+    "test": TestingConfig,
+    "staging": StagingConfig,
+    "production": ProductionConfig,
+    "prod": ProductionConfig,
+}
+
+
+def get_config(name: str | None = None):
+    name = (name or os.environ.get("APP_ENV", "development")).lower()
+    if name not in CONFIGS:
+        raise RuntimeError(f"Unknown APP_ENV {name!r}; choose one of {sorted(set(CONFIGS))}")
+    return CONFIGS[name]
