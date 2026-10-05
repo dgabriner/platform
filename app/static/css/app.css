@@ -1,0 +1,56 @@
+/* Hello, DB — warm bakery palette. Local CSS only, no CDNs. */
+:root {
+  --cream: #fbf5ec; --crust: #c8813f; --crust-dark: #9c5a24;
+  --cocoa: #4a2f1f; --flour: #fffdf9; --butter: #f3dfb6; --muted: #8a6f5c;
+  --berry: #a3361f; --sage: #5f7a4a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  background: radial-gradient(circle at 20% 0%, #fff7e8 0, var(--cream) 45%, #f4e6d2 100%);
+  color: var(--cocoa); min-height: 100vh;
+}
+a { color: var(--crust-dark); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 36px 24px 64px; }
+header.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; gap: 16px; flex-wrap: wrap; }
+.brand { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; color: var(--crust-dark); text-decoration: none; }
+nav.links { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+nav.links a { text-decoration: none; padding: 7px 12px; border-radius: 999px; color: var(--cocoa); }
+nav.links a:hover { background: var(--butter); }
+.badge { background: var(--flour); border: 1px solid var(--butter); border-radius: 999px;
+         padding: 7px 14px; font-size: 14px; color: var(--muted); box-shadow: 0 2px 8px rgba(74,47,31,.06); }
+.badge b { color: var(--crust-dark); font-size: 15px; }
+.role { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; background: var(--butter);
+        color: var(--crust-dark); padding: 3px 8px; border-radius: 6px; font-weight: 700; }
+.hero { background: linear-gradient(135deg, var(--crust) 0%, var(--crust-dark) 100%); color: var(--flour);
+        border-radius: 24px; padding: 56px 40px; text-align: center; box-shadow: 0 18px 40px rgba(156,90,36,.25); }
+.hero h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(40px, 7vw, 76px); margin: 0 0 12px; line-height: 1.05; }
+.hero p { margin: 0; opacity: .85; font-size: 16px; }
+.grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; margin-top: 28px; }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--flour); border: 1px solid var(--butter); border-radius: 18px; padding: 26px;
+        box-shadow: 0 6px 20px rgba(74,47,31,.06); }
+.card.narrow { max-width: 440px; margin: 20px auto; }
+.card h2 { margin: 0 0 16px; font-size: 20px; font-family: Georgia, serif; }
+label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 12px 0 6px; }
+input, textarea, select { width: 100%; padding: 12px 14px; border: 1px solid #e6d3b3; border-radius: 10px;
+                          font: inherit; background: #fffaf2; color: var(--cocoa); }
+input:focus, textarea:focus { outline: none; border-color: var(--crust); box-shadow: 0 0 0 3px rgba(200,129,63,.2); }
+textarea { resize: vertical; min-height: 84px; }
+button, .btn { display: inline-block; text-align: center; text-decoration: none; margin-top: 16px; width: 100%; padding: 13px; border: 0;
+               border-radius: 10px; font: inherit; font-weight: 700; color: var(--flour); background: var(--crust); cursor: pointer; transition: background .15s; }
+button:hover, .btn:hover { background: var(--crust-dark); }
+.err { color: var(--berry); font-size: 14px; margin-top: 10px; }
+.flash { padding: 12px 16px; border-radius: 12px; margin-bottom: 18px; font-size: 14px; border: 1px solid var(--butter); background: var(--flour); }
+.flash.error { border-color: #e7b3a6; color: var(--berry); }
+.flash.success { border-color: #c4d4b5; color: var(--sage); }
+.small { font-size: 13px; color: var(--muted); }
+ul.list { list-style: none; margin: 0; padding: 0; }
+ul.list li { padding: 14px 0; border-bottom: 1px dashed #ead9bd; }
+ul.list li:last-child { border-bottom: 0; }
+.msg { font-size: 16px; }
+.meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.meta b { color: var(--crust-dark); }
+table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.data th, table.data td { text-align: left; padding: 10px 8px; border-bottom: 1px dashed #ead9bd; }
+footer { text-align: center; margin-top: 36px; font-size: 13px; color: var(--muted); }
