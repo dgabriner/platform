@@ -26,8 +26,16 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
                      render_as_batch=True, compare_type=True)
 
     from app import models  # noqa: F401  (register all models)
+    from app.auth.security import setup_auth
+    setup_auth(app)
+
     from app.web.routes import bp as web_bp
+    from app.auth.routes import bp as auth_bp
     app.register_blueprint(web_bp)
+    app.register_blueprint(auth_bp)
+
+    from app.cli import register_cli
+    register_cli(app)
 
     from app.utils import to_local
 

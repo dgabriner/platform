@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Choose a new password · Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h2>Choose a new password</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="password">New password</label><input id="password" name="password" type="password" minlength="8" required>
+    <label for="confirm">Confirm</label><input id="confirm" name="confirm" type="password" minlength="8" required>
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+    <button type="submit">Update password</button>
+  </form>
+</section>
+{% endblock %}

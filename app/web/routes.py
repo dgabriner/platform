@@ -1,4 +1,5 @@
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user
 
 from app.extensions import db
 from app.models import Counter, Greeting
@@ -27,7 +28,8 @@ def add_greeting():
         if request.is_json:
             return jsonify(error="name and message are required"), 400
         return _home(error="Please fill in both name and message.", status=400)
-    g = Greeting(name=name, message=message)
+    g = Greeting(name=name, message=message,
+                 author_id=current_user.id if current_user.is_authenticated else None)
     db.session.add(g)
     db.session.commit()
     if request.is_json:

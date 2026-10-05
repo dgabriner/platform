@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Reset password · Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h2>Forgot your password?</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="email">Email</label><input id="email" name="email" type="email" required>
+    <button type="submit">Send reset link</button>
+  </form>
+  <p class="small">In development the link is written to the server log instead of being emailed.</p>
+</section>
+{% endblock %}

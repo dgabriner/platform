@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} {{ title }}{% endblock %}
+{% block content %}
+<section class="card narrow" style="text-align:center">
+  <h2>{{ code }} &middot; {{ title }}</h2>
+  <p class="small">{{ message }}</p>
+  <a class="btn" href="{{ url_for('web.home') }}">Back home</a>
+</section>
+{% endblock %}

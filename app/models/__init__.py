@@ -11,3 +11,4 @@ for _m in sorted(pkgutil.iter_modules(__path__), key=lambda m: m.name):
 
 from app.models.greeting import Greeting  # noqa: E402,F401
 from app.models.counter import Counter  # noqa: E402,F401
+from app.models.user import User, ROLES  # noqa: E402,F401

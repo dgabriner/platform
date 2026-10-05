@@ -10,6 +10,8 @@ class Greeting(db.Model):
     message = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
+    author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    author = db.relationship("User", back_populates="greetings")
 
     def to_dict(self):
         return {
@@ -18,6 +20,7 @@ class Greeting(db.Model):
             "message": self.message,
             "created_at": self.created_at.isoformat() + "Z" if self.created_at else None,
             "updated_at": self.updated_at.isoformat() + "Z" if self.updated_at else None,
+            "author_id": self.author_id,
         }
 
     def __repr__(self):
