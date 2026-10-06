@@ -131,6 +131,10 @@ class ApiToken(db.Model):
             return "disabled"
         if self.service_account_id and self.service_account.workspace_id != self.workspace_id:
             return "disabled"
+        if self.user_id is not None:
+            from platform_app.core.workspaces import membership
+            if membership(self.user, self.workspace_id) is None:
+                return "membership revoked"
         return None
 
     @property
