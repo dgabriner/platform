@@ -1,6 +1,7 @@
 """HTTP for connectors: stdlib urllib (no extra dependency), a pluggable transport so tests
-replay recorded responses, rate limiting, and retries with exponential backoff on 429, 5xx
-and network errors (honouring Retry-After).
+replay recorded responses, the shared daily request budget (connectors/budget.py), rate
+limiting, and retries with exponential backoff on 429, 5xx and network errors (honouring
+Retry-After).
 
 Network is off in TestingConfig (CONNECTOR_ALLOW_NETWORK=False): the default transport
 refuses to connect, so a test that forgot its fake transport fails instead of calling an API.
@@ -15,6 +16,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from platform_app.core.connectors.archive import archive_response
 from platform_app.core.connectors.base import ConnectorError, RetryableError
 from platform_app.core.connectors.ratelimit import limiter_for
 
@@ -54,6 +56,17 @@ class UrllibTransport:
             raise RetryableError(f"network error: {getattr(exc, 'reason', exc)}") from None
 
 
+def _spend_budget(connector) -> None:
+    """Claim one request from the connector's daily budget (raises BudgetExhausted). Needs the
+    database, so outside an app context (plain unit use) there is nothing to count against."""
+    from flask import has_app_context
+    limit = connector.budget_limit
+    if limit is None or not has_app_context():
+        return
+    from platform_app.core.connectors.budget import consume
+    consume(connector.name, limit)
+
+
 def _app_settings():
     from flask import current_app, has_app_context
     if not has_app_context():
@@ -64,7 +77,9 @@ def _app_settings():
 
 
 class HttpClient:
-    """client.get_json(url, params) with rate limit + retries. Counts requests in .requests."""
+    """client.get_json(url, params) with rate limit + retries. Counts requests in .requests.
+    Set .ingest_run_id to link archived raw responses to an ingest run; .archived lists the
+    archive files written."""
 
     backoff_base = 1.0
     backoff_cap = 60.0
@@ -77,6 +92,8 @@ class HttpClient:
         self._max_retries = max_retries
         self._timeout = timeout
         self.requests = 0
+        self.ingest_run_id = None
+        self.archived = []
 
     def _settings(self):
         app_transport, app_sleep, allow, timeout, retries = _app_settings()
@@ -97,12 +114,16 @@ class HttpClient:
         attempt = 0
         while True:
             attempt += 1
+            _spend_budget(self.connector)   # before waiting on the rate limit; nothing sent if spent
             if self.connector.rate_limit:
                 limiter_for(self.connector.name, self.connector.rate_limit).acquire()
             self.requests += 1
             try:
                 resp = transport("GET", full, {"Accept": "application/json",
                                                "User-Agent": "hello-db-platform/1"}, timeout)
+                path = archive_response(self.connector, safe, resp, ingest_run_id=self.ingest_run_id)
+                if path:
+                    self.archived.append(path)
                 if resp.status in RETRY_STATUSES:
                     ra = resp.headers.get("retry-after")
                     raise RetryableError(f"HTTP {resp.status}", retry_after=float(ra) if ra and ra.isdigit() else None)

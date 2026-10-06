@@ -4,7 +4,7 @@ import json
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.portfolio.allocation import holding_allocation
-from platform_app.apps.portfolio.models.holding import Holding
+from platform_app.apps.portfolio.models.holding import Holding, check_target_weight
 from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
@@ -31,7 +31,7 @@ def _parse_holding():
         raise ValueError("quantity is required")
     cost_basis = optional_float("cost_basis")
     series_id = optional_int("series_id")
-    target_weight = optional_float("target_weight")
+    target_weight = check_target_weight(optional_float("target_weight"))
     notes = form_str("notes", max_len=5000)
     return dict(symbol=symbol, name=name, account=account, quantity=qty,
                 cost_basis=cost_basis, series_id=series_id, target_weight=target_weight, notes=notes)

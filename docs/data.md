@@ -10,15 +10,18 @@ a **schedule** through the existing job queue. Branch `p2.1-data-core`, migratio
 | Table | Columns | Notes |
 |---|---|---|
 | `series` | `source`, `external_id`, `title`, `units`, `frequency`, `metadata` (JSON; model attribute `meta`), `last_fetched`, `created_at`, `updated_at` | unique (`source`, `external_id`); `source` is the connector name. Platform-wide, not workspace-scoped |
-| `observations` | `series_id`, `date`, `value`, `updated_at` | unique (`series_id`, `date`); missing values are not stored |
+| `observations` | `series_id`, `date`, `value`, `updated_at`, `fetched_at` | unique (`series_id`, `date`); missing values are not stored. `fetched_at` (UTC, from P2.7): when a connector last fetched the value; NULL for hand-written values and rows stored before P2.7 |
 | `series_schedules` | `series_id` (unique), `interval_seconds`, `enabled`, `next_run_at`, `last_enqueued_at` | one schedule per series |
-| `ingest_runs` | `connector`, `series_id`, `series_key`, `trigger`, `job_id`, `status`, `since`, `rows_fetched`, `rows_upserted`, `http_requests`, `error`, `started_at`, `finished_at` | one row per refresh attempt; `status` is `running`, `ok`, `error` or `not_configured` |
+| `ingest_runs` | `connector`, `series_id`, `series_key`, `trigger`, `job_id`, `status`, `since`, `rows_fetched`, `rows_upserted`, `http_requests`, `error`, `started_at`, `finished_at` | one row per refresh attempt; `status` is `running`, `ok`, `error`, `not_configured` or `budget_exhausted` |
+| `connector_budgets` | `connector`, `day` (UTC), `requests`, `updated_at` | unique (`connector`, `day`); the shared daily request budget (P2.7) |
 
 Writing observations: `platform_app.core.data.upsert_observations(series_id, [(date, value), ...])`.
 It is one `INSERT ... ON CONFLICT (series_id, date) DO UPDATE ... WHERE value IS DISTINCT FROM
 excluded.value` per 500 rows, the same statement on SQLite (3.35 or newer, for `RETURNING`) and
 Postgres. Running it twice with the same data changes nothing; the return value is the number of
-rows inserted or changed. Delete a series with `delete_series()` (SQLite does not enforce the
+rows inserted or changed. Pass `fetched_at=` (refresh does) to stamp every given row, unchanged
+values included; without it, inserted or changed rows get `fetched_at` NULL. The observations API
+returns the stamp with `?fetched_at=true`. Delete a series with `delete_series()` (SQLite does not enforce the
 `ON DELETE CASCADE` foreign keys, so observations are removed explicitly).
 
 ## Connectors (`core/connectors/`)
@@ -33,6 +36,7 @@ class EiaConnector(Connector):
     env_key = "EIA_API_KEY"            # read from app config / env; None if no key is needed
     base_url = "https://api.eia.gov/v2"
     rate_limit = RateLimit(4, 1)       # per process; keep under the vendor's limit
+    daily_budget = 9000                # requests per UTC day, all processes (vendor free tier)
     cache_ttl = 86400                  # seconds parsed results may be reused
     auth = "query:api_key"             # how the key is sent
     license_note = "..."               # short terms note + vendor URL (see 20-connectors.mdc)
@@ -49,6 +53,25 @@ class EiaConnector(Connector):
   `NotFound` or `ConnectorError`. The API key is redacted from logged URLs and stored errors
   (`Connector.redact()`), both as typed and in its URL-encoded forms (`urllib.parse.quote()`
   and `quote_plus()`), which is how it appears in a query string.
+* **Daily request budget** (`core/connectors/budget.py`). Every request, retries included,
+  first claims one unit of the connector's budget for the current UTC day with one atomic
+  `INSERT ... ON CONFLICT (connector, day) DO UPDATE SET requests = requests + 1 WHERE requests
+  < limit RETURNING requests` on its own short transaction. The count lives in
+  `connector_budgets`, so it survives restarts and every web worker, `flask worker` and CLI
+  process share it. When it is spent the request is not sent and `BudgetExhausted` is raised.
+  `refresh_series` also refuses up front a refresh that needs more requests than are left
+  (`Connector.estimate_requests()`), and stores the run as `budget_exhausted` (never raised,
+  never retried; it resets at 00:00 UTC). Defaults are the vendor free tier where one is
+  published: tiingo 1000 (Starter: 1,000 requests/day), and conservative caps where only rate
+  guidance exists: fred 10000, eia 9000, usda 1000. Override with
+  `CONNECTOR_DAILY_BUDGETS="tiingo=500,fred=2000"` (`none` removes a cap). `flask data
+  connectors`, `/api/v1/connectors` and the admin Connectors page show today's use.
+* **Raw response archive** (`core/connectors/archive.py`), behind `CONNECTOR_RAW_ARCHIVE` (on by
+  default, off in `TestingConfig`). Every response, retried ones included, is written as gzip
+  JSON to `CONNECTOR_RAW_ARCHIVE_DIR` (default `instance/raw_archive/`, not committed) at
+  `<connector>/<UTC day>/<time>-<ingest run id or adhoc>-<id>.json.gz`, with the URL and body
+  passed through `redact()` first. A failed write is logged and the ingest goes on. Files are
+  not pruned yet.
 * Core connectors are every module in `core/connectors/` except the framework ones. An app adds
   its own in `apps/<name>/connectors.py` (or a `connectors/` package); it is loaded only when the
   app is enabled, and connectors of disabled apps are hidden.
@@ -110,17 +133,19 @@ are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per
   `ingest run finished`, with the counts, duration and error.
 * Job `refresh_series(series_id, trigger, full)` runs that in the worker. A failure is stored on
   its run and re-raised, so the queue retries with backoff and alerts after the last attempt.
-  `NotFound` (the source does not know the id) and `not_configured` are stored but not retried.
+  `NotFound` (the source does not know the id), `not_configured` and `budget_exhausted` are
+  stored but not retried.
 * Schedules: the scheduler (in-process with `SCHEDULER_ENABLED=true`, or `flask worker`) checks
   `series_schedules` every `DATA_SCHEDULE_SECONDS` (default 60). Each due row is claimed with an
   atomic `UPDATE ... WHERE next_run_at = <old>` and becomes one `refresh_series` job with a
   dedupe key, so several schedulers never double-enqueue. The next run is counted from now, so a
   stopped worker does not cause a burst of catch-up runs. `flask data refresh --due` or the
   `enqueue_due_refreshes` job do the same by hand.
-* **Run a single `flask worker`.** Connector rate limits are per process, so two workers (or a
-  worker plus a web process with `SCHEDULER_ENABLED=true`) each spend the full budget and
-  together can exceed the vendor's limit. Keep one worker until there is a shared rate-limit
-  budget (the shared Postgres token bucket in "Not built yet").
+* **Run a single `flask worker`.** The daily request budget is shared through the database, but
+  the short-window rate limits (`rate_limit`, per second or per hour) are still per process, so
+  two workers (or a worker plus a web process with `SCHEDULER_ENABLED=true`) can together exceed
+  a vendor's per-hour limit. Keep one worker until the shared rate limiter (P2.7 job scale-up)
+  lands.
 
 ## CLI
 
@@ -219,8 +244,9 @@ live in `tests/fixtures/fred/` (see the README there for how to re-record them w
 
 ## Not built yet (next steps)
 
-* Rate limits are per process (run one `flask worker`); the shared Postgres token bucket, HTTP
-  cache and raw payload archive from the platform report are later steps.
+* Short-window rate limits are per process (run one `flask worker`); the shared rate limiter and
+  HTTP cache are in P2.7 job scale-up. The raw archive is files only, with no pruning and no
+  link from the admin pages yet.
 * No vintages (`vintage_ts`): a revised value replaces the old one, so stored values are
   always the latest revision.
 * Series are global. If apps ever need private series, add a nullable `workspace_id`.

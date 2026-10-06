@@ -30,11 +30,16 @@ def normalize_points(points) -> list[dict]:
     return [{"date": d, "value": v} for d, v in sorted(by_date.items())]
 
 
-def upsert_observations(series_id: int, points, *, commit: bool = True) -> int:
+def upsert_observations(series_id: int, points, *, commit: bool = True, fetched_at: datetime | None = None) -> int:
     """Insert or update observations of one series, keyed on (series_id, date).
 
-    Re-running with the same data changes nothing (only rows whose value differs are
+    Re-running with the same data changes no value (only rows whose value differs are
     updated), so the return value is the number of rows inserted or changed.
+
+    fetched_at: when a connector fetched these points (UTC). Every row in `points` is stamped
+    with it, unchanged values included (the source confirmed them at that time). Without it
+    (hand-written data, seeds) inserted and changed rows get fetched_at NULL, since their value
+    no longer comes from a fetch.
     """
     from platform_app.core.models import Observation
 
@@ -45,6 +50,7 @@ def upsert_observations(series_id: int, points, *, commit: bool = True) -> int:
     for r in rows:
         r["series_id"] = series_id
         r["updated_at"] = now
+        r["fetched_at"] = fetched_at
     dialect = db.engine.dialect.name
     table = Observation.__table__
     if dialect in ("postgresql", "sqlite"):
@@ -54,7 +60,8 @@ def upsert_observations(series_id: int, points, *, commit: bool = True) -> int:
             stmt = insert(table).values(rows[i:i + CHUNK])
             stmt = stmt.on_conflict_do_update(
                 index_elements=[table.c.series_id, table.c.date],
-                set_={"value": stmt.excluded.value, "updated_at": stmt.excluded.updated_at},
+                set_={"value": stmt.excluded.value, "updated_at": stmt.excluded.updated_at,
+                      "fetched_at": stmt.excluded.fetched_at},
                 where=table.c.value.is_distinct_from(stmt.excluded.value),
             )
             # RETURNING lists only rows actually inserted or updated (rowcount is not reliable
@@ -71,8 +78,17 @@ def upsert_observations(series_id: int, points, *, commit: bool = True) -> int:
                 db.session.add(Observation(**r))
                 changed += 1
             elif o.value != r["value"]:
-                o.value, o.updated_at = r["value"], now
+                o.value, o.updated_at, o.fetched_at = r["value"], now, fetched_at
                 changed += 1
+    if fetched_at is not None:   # unchanged values were confirmed by this fetch too
+        dates = [r["date"] for r in rows]
+        for i in range(0, len(dates), CHUNK):
+            db.session.execute(
+                db.update(Observation)
+                .where(Observation.series_id == series_id, Observation.date.in_(dates[i:i + CHUNK]),
+                       db.or_(Observation.fetched_at.is_(None), Observation.fetched_at < fetched_at))
+                .values(fetched_at=fetched_at)
+                .execution_options(synchronize_session=False))
     if commit:
         db.session.commit()
     return changed

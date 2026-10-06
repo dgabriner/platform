@@ -125,7 +125,9 @@ class UsdaNassConnector(Connector):
     env_key = "USDA_NASS_API_KEY"
     base_url = "https://quickstats.nass.usda.gov/api"
     rate_limit = RateLimit(15, 60)   # stay polite; NASS has no crisp published limit
-    # https://quickstats.nass.usda.gov/api — free key; no crisp published rate, stay polite
+    # https://quickstats.nass.usda.gov/api : free key; no crisp published rate, stay polite
+    # No published daily quota; 1,000 requests/day is far more than weekly crop series need.
+    daily_budget = 1000
     cache_ttl = 86400 * 7
     auth = "query:key"
     # Federal statistical data; see https://www.nass.usda.gov/Data_and_Statistics/

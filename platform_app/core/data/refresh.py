@@ -2,17 +2,20 @@
 
     s, created = add_series("fred", "DGS10")             # metadata fetched if FRED_API_KEY is set
     run = refresh_series(s, trigger="cli")                 # returns the IngestRun
-    run.status  # "ok", "error" or "not_configured"
+    run.status  # "ok", "error", "not_configured" or "budget_exhausted"
 
 An unconfigured connector never raises: the run is stored as not_configured with a message
-saying which variable to set. With raise_errors=True (used by the refresh_series job) other
+saying which variable to set. A connector whose daily request budget is spent (or would be by
+this refresh) never raises either: the run is stored as budget_exhausted before any request
+goes out, or as soon as the budget runs out mid-run, and the job ends without retries. With raise_errors=True (used by the refresh_series job) other
 failures are re-raised after the run is stored, so the job queue retries with backoff and
 alerts on the final failure. NotFound (the source has no such series) is stored, not raised.
 """
 import logging
 from datetime import timedelta
 
-from platform_app.core.connectors import NotConfigured, NotFound, get_connector
+from platform_app.core.connectors import BudgetExhausted, NotConfigured, NotFound, get_connector
+from platform_app.core.connectors.budget import check_budget
 from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
@@ -84,24 +87,36 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
     connector = None
     try:
         connector = get_connector(series.source)
+        connector.client.ingest_run_id = run_id   # links archived raw responses to this run
         connector.require_configured()
-        if full or not series.meta or series.title in ("", series.external_id):
-            apply_meta(series, connector.fetch_series(series.external_id))
+        need_meta = full or not series.meta or series.title in ("", series.external_id)
+        check_budget(connector, connector.estimate_requests(need_meta))
         since = None
         newest = None if full else latest_date(series_id)
         if newest is not None:
             since = newest - timedelta(days=connector.lookback_days)
-        run.since = since
+        # Fetch everything first, then write: nothing is pending in the session while requests
+        # (and their budget claims, which commit on their own connection) are in flight.
+        meta = connector.fetch_series(series.external_id) if need_meta else None
         points = connector.fetch_observations(series.external_id, since=since)
+        fetched_at = utcnow()
+        if meta is not None:
+            apply_meta(series, meta)
+        run.since = since
         run.rows_fetched = len(points)
-        run.rows_upserted = upsert_observations(series_id, [(p.date, p.value) for p in points], commit=False)
-        series.last_fetched = utcnow()
+        run.rows_upserted = upsert_observations(series_id, [(p.date, p.value) for p in points], commit=False,
+                                                fetched_at=fetched_at)
+        series.last_fetched = fetched_at
         run.status = "ok"
         error = None
     except NotConfigured as exc:
         db.session.rollback()
         run = db.session.get(IngestRun, run_id)
         run.status, run.error, error = "not_configured", str(exc), None
+    except BudgetExhausted as exc:   # retrying today cannot help: store it and end cleanly
+        db.session.rollback()
+        run = db.session.get(IngestRun, run_id)
+        run.status, run.error, error = "budget_exhausted", str(exc), None
     except Exception as exc:  # noqa: BLE001  (stored on the run, then re-raised if asked)
         db.session.rollback()
         run = db.session.get(IngestRun, run_id)

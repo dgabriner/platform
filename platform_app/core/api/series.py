@@ -14,6 +14,7 @@ from marshmallow import Schema, ValidationError, fields, validate, validates
 from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import requires_platform_owner, requires_role, requires_scope
 from platform_app.core.extensions import db
+from platform_app.core.models.series import INGEST_STATUSES
 
 blp = Blueprint("series_api", __name__, url_prefix="/api/v1",
                 description="Time series shared by all apps (read: viewer + series:read; "
@@ -94,6 +95,9 @@ class SeriesQuerySchema(Schema):
 class ObservationSchema(Schema):
     date = fields.Date()
     value = fields.Float()
+    fetched_at = fields.DateTime(allow_none=True, metadata={
+        "description": "UTC time a connector last fetched this value (only with fetched_at=true; null: "
+                       "written by hand or before P2.7)"})
 
 
 class ObservationQuerySchema(Schema):
@@ -102,6 +106,7 @@ class ObservationQuerySchema(Schema):
     limit = fields.Integer(load_default=1000, validate=validate.Range(min=1, max=20000),
                            metadata={"description": "At most this many, the most recent in the range"})
     order = fields.String(load_default="asc", validate=validate.OneOf(["asc", "desc"]))
+    fetched_at = fields.Boolean(load_default=False, metadata={"description": "Include each value's fetched_at"})
 
 
 class ObservationsSchema(Schema):
@@ -134,6 +139,9 @@ class ConnectorSchema(Schema):
     message = fields.String()
     env_key = fields.String(allow_none=True, metadata={"description": "Variable that holds the key (never the key)"})
     rate_limit = fields.String(allow_none=True)
+    daily_budget = fields.Integer(allow_none=True, metadata={"description": "Requests per UTC day (null: no cap)"})
+    used_today = fields.Integer(metadata={"description": "Requests made today (UTC), all processes"})
+    remaining_today = fields.Integer(allow_none=True)
 
 
 class IngestRunSchema(Schema):
@@ -156,7 +164,7 @@ class IngestRunSchema(Schema):
 
 class IngestRunQuerySchema(Schema):
     series_id = fields.Integer()
-    status = fields.String(validate=validate.OneOf(["running", "ok", "error", "not_configured"]))
+    status = fields.String(validate=validate.OneOf(list(INGEST_STATUSES)))
     limit = fields.Integer(load_default=50, validate=validate.Range(min=1, max=500))
 
 
@@ -244,7 +252,7 @@ def get_observations(args, series_id):
     start, end = args.get("start"), args.get("end")
     if start and end and start > end:
         abort(422, errors={"query": {"start": ["start must be on or before end"]}})
-    stmt = db.select(Observation.date, Observation.value).where(Observation.series_id == s.id)
+    stmt = db.select(Observation.date, Observation.value, Observation.fetched_at).where(Observation.series_id == s.id)
     if start:
         stmt = stmt.where(Observation.date >= start)
     if end:
@@ -252,7 +260,10 @@ def get_observations(args, series_id):
     rows = db.session.execute(stmt.order_by(Observation.date.desc()).limit(args["limit"])).all()
     if args["order"] == "asc":
         rows.reverse()
-    obs = [{"date": d if isinstance(d, date) else date.fromisoformat(str(d)), "value": v} for d, v in rows]
+    obs = [{"date": d if isinstance(d, date) else date.fromisoformat(str(d)), "value": v} for d, v, _ in rows]
+    if args["fetched_at"]:
+        for o, row in zip(obs, rows):
+            o["fetched_at"] = row[2]
     return {"series_id": s.id, "key": s.key, "units": s.units, "count": len(obs), "observations": obs}
 
 
@@ -309,7 +320,8 @@ def delete_schedule(series_id):
 def list_connectors():
     """Connectors and whether each is configured (keys are never returned)."""
     from platform_app.core.connectors import enabled_connectors, get_connector
-    return [get_connector(n).status() for n in enabled_connectors()]
+    from platform_app.core.connectors.budget import budget_status
+    return [{**c.status(), **budget_status(c)} for c in map(get_connector, enabled_connectors())]
 
 
 @blp.get("/ingest-runs")

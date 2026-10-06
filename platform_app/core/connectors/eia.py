@@ -23,7 +23,10 @@ class EiaConnector(Connector):
     env_key = "EIA_API_KEY"
     base_url = "https://api.eia.gov/v2"
     rate_limit = RateLimit(4, 1)   # keep under EIA's published per-second budget
-    # https://www.eia.gov/opendata/ — register for free key; stay under published rate
+    # https://www.eia.gov/opendata/ : register for free key; stay under published rate
+    # No published daily quota; https://www.eia.gov/opendata/faqs.php says stay under ~9,000
+    # requests/hour and 5/second. One hour of that is a generous daily budget for this app.
+    daily_budget = 9000
     cache_ttl = 86400
     auth = "query:api_key"
     # https://www.eia.gov/about/copyrights_reuse.php
