@@ -62,3 +62,23 @@ def test_uncrossed_threshold_fires_on_first_cross(app, db):
     assert _rule(db, c, "above").armed is True
     upsert_observations(wheat.id, [(TODAY + timedelta(days=1), 8.1)], commit=True)
     assert evaluate_alerts()["fired"] == 1
+
+
+def test_editing_a_threshold_to_a_crossed_value_does_not_fire(client, login, member, db, app):
+    """P3.2: the commodity edit path uses the same initial_armed logic as create."""
+    wheat = _wheat(9.0)
+    c = make_row(Commodity, name="Wheat (test)", watching=True, series_id=wheat.id, alert_above=12.0,
+                 category="g", unit="u")
+    assert _rule(db, c, "above").armed is True
+    login(member)
+    form = {"name": "Wheat (test)", "category": "g", "unit": "u", "series_id": wheat.id, "watching": "1"}
+    client.post(f"/commodities/{c.id}/edit", data=dict(form, alert_above="8"))     # 9 >= 8 already
+    db.session.expire_all()
+    assert _rule(db, c, "above").armed is False
+    assert evaluate_alerts()["fired"] == 0 and _events(db) == 0
+    assert commodity_row_summary(db.session.get(Commodity, c.id))["alert"] == "above"   # flag still shows
+    client.post(f"/commodities/{c.id}/edit", data=dict(form, alert_above="10"))    # not crossed: armed
+    db.session.expire_all()
+    assert _rule(db, c, "above").armed is True
+    upsert_observations(wheat.id, [(TODAY + timedelta(days=1), 10.5)], commit=True)
+    assert evaluate_alerts()["fired"] == 1

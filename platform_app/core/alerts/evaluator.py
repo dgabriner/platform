@@ -12,7 +12,8 @@ For every enabled rule (optionally only rules on `series_ids`):
 `alert_events` is unique per (rule_id, observation_date), so even a re-armed rule never fires
 twice for the same observation date, and two evaluators racing on Postgres cannot both record
 it (the loser's insert fails on that key and is rolled back; only that unique violation is
-treated as "already recorded", any other IntegrityError is raised with the rule left armed).
+treated as "already recorded"; any other IntegrityError rolls that rule back, leaves it armed
+with no event, is logged at error level and counted as failed, and the run continues).
 Each rule is committed on its own.
 Nothing here sends email, SMS or any outside message.
 """
@@ -102,7 +103,12 @@ def _fire(rule, series, res, now) -> bool:
 
 
 def evaluate_alerts(series_ids=None, *, now=None) -> dict:
-    """Evaluate enabled rules (all, or those on `series_ids`). Returns counts."""
+    """Evaluate enabled rules (all, or those on `series_ids`). Returns counts.
+
+    A rule whose firing hits an IntegrityError other than the dedupe key is logged at error
+    level with its id, rolled back (still armed, no event, no notification) and counted in
+    `failed` / `failed_rule_ids`; the run goes on with the next rule. Callers decide what a
+    failure means (the evaluate_alerts job fails so it retries; the CLI exits 1)."""
     from platform_app.core.alerts.rules import check_rule, latest_point
     from platform_app.core.models import AlertRule, Series
     now = now or utcnow()
@@ -110,7 +116,8 @@ def evaluate_alerts(series_ids=None, *, now=None) -> dict:
     if series_ids:
         stmt = stmt.where(AlertRule.series_id.in_([int(s) for s in series_ids]))
     rule_ids = list(db.session.execute(stmt).scalars())
-    out = {"rules": len(rule_ids), "fired": 0, "duplicates": 0, "rearmed": 0, "held": 0, "no_data": 0}
+    out = {"rules": len(rule_ids), "fired": 0, "duplicates": 0, "rearmed": 0, "held": 0, "no_data": 0,
+           "failed": 0, "failed_rule_ids": []}
     latest_cache = {}
     for rule_id in rule_ids:
         rule = db.session.get(AlertRule, rule_id)
@@ -132,10 +139,17 @@ def evaluate_alerts(series_ids=None, *, now=None) -> dict:
             rule.last_evaluated_at = now
         else:
             series = db.session.get(Series, rule.series_id)
-            out["fired" if _fire(rule, series, res, now) else "duplicates"] += 1
+            try:
+                out["fired" if _fire(rule, series, res, now) else "duplicates"] += 1
+            except IntegrityError as exc:   # not the dedupe key: _fire rolled back, the rule stays armed
+                db.session.rollback()
+                out["failed"] += 1
+                out["failed_rule_ids"].append(rule_id)
+                log.error("alert rule failed; rolled back, rule stays armed, continuing with the next rule",
+                          extra={"rule_id": rule_id, "error": f"{type(exc.orig).__name__}: {exc.orig}"})
             continue
         db.session.commit()
-    log.info("alerts evaluated", extra={"alerts": out})
+    log.log(logging.WARNING if out["failed"] else logging.INFO, "alerts evaluated", extra={"alerts": out})
     return out
 
 
