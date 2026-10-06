@@ -1,4 +1,4 @@
-"""`flask new-feature <name> [--app <app>]` — scaffold a complete CRUD resource inside an app.
+"""`flask new-feature <name> [--app <app>]`: scaffold a complete CRUD resource inside an app.
 
 Generates into platform_app/apps/<app>/ (default app: demo; all auto-discovered, no wiring):
   models/<name>.py                SQLAlchemy model

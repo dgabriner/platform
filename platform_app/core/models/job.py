@@ -5,7 +5,7 @@ JOB_STATUSES = ("queued", "running", "done", "failed")
 
 
 class Job(db.Model):
-    """DB-backed job queue row (used instead of Redis/RQ). See app/jobs."""
+    """DB-backed job queue row (used instead of Redis/RQ). See platform_app/core/jobs."""
     __tablename__ = "jobs"
 
     id = db.Column(db.Integer, primary_key=True)

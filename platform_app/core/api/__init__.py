@@ -1,4 +1,4 @@
-"""REST API base (v1). Every module in this package — and in each apps/<name>/api/ — that
+"""REST API base (v1). Every module in this package (and in each apps/<name>/api/) that
 defines `blp` (a flask_smorest.Blueprint) is registered automatically (the generator relies on this)."""
 import importlib
 import os

@@ -29,7 +29,7 @@ hello-db/
 ├── conftest.py                    # shared pytest fixtures (app, client, users, login, token_for)
 ├── platform_app/
 │   ├── __init__.py                # create_app(env, overrides): config → logging → db → models → auth → app pages → API → admin → jobs → CLI
-│   ├── core/                      # shared platform code — never imports a specific app
+│   ├── core/                      # shared platform code; never imports a specific app
 │   │   ├── config.py              # Base/Development/Testing/Staging/Production config classes (APP_ENV)
 │   │   ├── extensions.py          # db, migrate, login_manager, api (flask-smorest)
 │   │   ├── registry.py            # discovers apps/<name>/ and their models/api/admin/views/jobs/templates
@@ -44,7 +44,7 @@ hello-db/
 │   │   ├── generator.py           # `flask new-feature NAME --app APP`
 │   │   ├── cli.py                 # seed, create-user, jobs …, worker
 │   │   ├── templates/             # base, _nav, error, auth/*, admin overrides
-│   │   └── static/css/            # app.css (warm palette) + admin.css — no CDNs
+│   │   └── static/css/            # app.css (warm palette) + admin.css, no CDNs
 │   └── apps/
 │       └── demo/                  # the reference app: greetings + generated products
 │           ├── __init__.py        # LABEL, seed(), dashboard_panel(user)
@@ -216,7 +216,7 @@ docker compose logs -f web
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
-`platform_app/core/config.py` — pick with `APP_ENV`. Staging/production require `SECRET_KEY`, set secure cookies,
+`platform_app/core/config.py`: pick with `APP_ENV`. Staging/production require `SECRET_KEY`, set secure cookies,
 and never seed default passwords. `.env` is loaded automatically (git-ignored); `.env.example` documents every key.
 
 ### 3. Accounts & roles
@@ -249,7 +249,7 @@ Every list has search, filters, and **Export → CSV**.
 a poller (APScheduler, every `JOB_POLL_SECONDS`) claims rows atomically and runs the `@job`
 function, retrying with exponential backoff (alert on final failure). Example jobs:
 `welcome_email` (on sign-up, log-only), `greeting_posted` (on every new greeting),
-`nightly_digest` (core task, scheduled nightly at 02:00 PT — merges every app's
+`nightly_digest` (core task, scheduled nightly at 02:00 PT; merges every app's
 `@nightly_contributor` stats (demo adds the day's greeting counts), prunes finished jobs older than
 30 days; deduped per date so multiple schedulers are safe). App tasks live in `apps/<app>/jobs.py`.
 Run the scheduler in-process (`SCHEDULER_ENABLED=true`, starts on first request) or as a separate

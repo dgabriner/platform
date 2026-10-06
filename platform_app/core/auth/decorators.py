@@ -4,7 +4,7 @@
     @login_required                      # any signed-in user
 
 For HTML pages an anonymous user is redirected to the login page; for /api/* paths a JSON
-401/403 is returned instead (see app.auth.setup_auth).
+401/403 is returned instead (see platform_app.core.auth.security.setup_auth).
 """
 from functools import wraps
 
