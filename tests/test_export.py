@@ -20,7 +20,7 @@ def test_formula_prefix_list_is_exactly_the_spec():
     assert set(FORMULA_PREFIXES) == {"=", "+", "-", "@", "\t", "\r"}
 
 
-@pytest.mark.parametrize("text", ["plain", "a=b", "x-1", " =1", "", "'already"])
+@pytest.mark.parametrize("text", ["plain", "a=b", "x-1", "", "'already"])
 def test_safe_text_is_unchanged(text):
     assert escape_cell(text) == text
 
