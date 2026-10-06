@@ -9,6 +9,9 @@ A connector does HTTP and parsing only; it never writes to the database. The ref
         title = "My source"
         env_key = "MYSOURCE_API_KEY"         # config/env var holding the key (None: no key)
         rate_limit = RateLimit(60, 60)       # at most 60 requests per 60 s, per process
+        cache_ttl = 86400                    # reuse parsed results this long
+        auth = "query:api_key"               # how the key is sent
+        license_note = "See https://example.com/terms"  # vendor terms link
         base_url = "https://api.example.com"
 
         def fetch_series(self, external_id) -> SeriesMeta: ...
@@ -62,6 +65,12 @@ class Connector:
     env_key: str | None = None        # config key (and env var) of the API key, if one is needed
     base_url: str = ""
     rate_limit: RateLimit | None = None
+    # How long parsed results may be reused before a re-fetch (seconds). Align with vendor freshness.
+    cache_ttl: int = 86400
+    # How the key is sent: "query:<param>", "header:<name>", or "none".
+    auth: str = "none"
+    # Short terms note with a vendor URL (required by .cursor/rules/20-connectors.mdc).
+    license_note: str = ""
     # re-fetch this many days before the newest stored observation, to pick up revisions
     lookback_days: int = 0
     default_refresh_seconds: int = 86400
@@ -95,7 +104,8 @@ class Connector:
                 "env_key": self.env_key, "configured": self.is_configured(),
                 "message": "ready" if self.is_configured() else self.not_configured_message(),
                 "rate_limit": str(self.rate_limit) if self.rate_limit else None,
-                "base_url": self.base_url}
+                "cache_ttl": self.cache_ttl, "auth": self.auth,
+                "license_note": self.license_note, "base_url": self.base_url}
 
     def redact(self, text: str) -> str:
         """Hide the API key in a URL, log line or error: the raw key and its URL-encoded forms

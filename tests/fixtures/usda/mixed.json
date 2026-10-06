@@ -1,0 +1,30 @@
+{
+  "data": [
+    {
+      "commodity_desc": "CORN",
+      "statisticcat_desc": "PRICE RECEIVED",
+      "agg_level_desc": "NATIONAL",
+      "freq_desc": "MONTHLY",
+      "year": "2026",
+      "reference_period_desc": "SEP",
+      "Value": "4.12",
+      "unit_desc": "$ / BU",
+      "short_desc": "CORN, GRAIN - PRICE RECEIVED, MEASURED IN $ / BU",
+      "domain_desc": "TOTAL",
+      "state_alpha": "US"
+    },
+    {
+      "commodity_desc": "CORN",
+      "statisticcat_desc": "AREA PLANTED",
+      "agg_level_desc": "NATIONAL",
+      "freq_desc": "ANNUAL",
+      "year": "2026",
+      "reference_period_desc": "YEAR",
+      "Value": "90000000",
+      "unit_desc": "ACRES",
+      "short_desc": "CORN - ACRES PLANTED",
+      "domain_desc": "TOTAL",
+      "state_alpha": "US"
+    }
+  ]
+}

@@ -33,6 +33,9 @@ class EiaConnector(Connector):
     env_key = "EIA_API_KEY"            # read from app config / env; None if no key is needed
     base_url = "https://api.eia.gov/v2"
     rate_limit = RateLimit(4, 1)       # per process; keep under the vendor's limit
+    cache_ttl = 86400                  # seconds parsed results may be reused
+    auth = "query:api_key"             # how the key is sent
+    license_note = "..."               # short terms note + vendor URL (see 20-connectors.mdc)
     lookback_days = 30                 # re-read recent history to catch revisions
 
     def fetch_series(self, external_id) -> SeriesMeta: ...
@@ -67,6 +70,37 @@ revisions are picked up; unchanged values are not rewritten.
 place: there are no vintages (no `vintage_ts`, no history of earlier releases), so you cannot
 ask what a value was before it was revised. Do not use these series for real-time or
 backtest work that needs the data as first published.
+
+### EIA (`core/connectors/eia.py`)
+
+`eia`, https://api.eia.gov/v2, key in `EIA_API_KEY` (free:
+https://www.eia.gov/opendata/register.php). `external_id` is an EIA series id such as
+`PET.EMM_EPM0_PTE_NUS_DPG.W`. Metadata and observations both use `GET /v2/seriesid/{id}`
+(path-encoded). Null values are skipped; periods may be yearly, monthly, or daily. Rate limit
+4 requests per second per process. Lookback 30 days.
+
+### USDA NASS (`core/connectors/usda.py`)
+
+`usda`, https://quickstats.nass.usda.gov/api, key in `USDA_NASS_API_KEY` (free:
+https://quickstats.nass.usda.gov/api). `external_id` is a Quick Stats filter query string
+without the key, for example
+`commodity_desc=CORN&statisticcat_desc=PRICE RECEIVED&agg_level_desc=NATIONAL&freq_desc=MONTHLY`.
+Every row in the response must share the same `short_desc`, `agg_level_desc`, `state_alpha`,
+`freq_desc`, `location_desc`, `domain_desc` and `domaincat_desc`; mixed queries raise
+`ConnectorError`. Duplicate dates with different values also raise. Suppressed cells
+(`(D)`, `(Z)`, ...) are skipped. Weekly rows use `week_ending`; monthly use
+`reference_period_desc`; only the exact `YEAR` period is annual (Jan 1). Forecast vintages
+such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s. Weekly refresh default.
+
+### Tiingo (`core/connectors/tiingo.py`)
+
+`tiingo`, https://api.tiingo.com/tiingo, key in `TIINGO_API_KEY` (free Starter plan, no card:
+https://www.tiingo.com/). `external_id` is a ticker such as `AAPL` (must match
+`/^[A-Z0-9.\-]{1,12}$/`). Metadata from `/tiingo/daily/{ticker}`; prices from
+`/tiingo/daily/{ticker}/prices` using `adjClose` when present, else `close`. Path segments
+are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per hour
+(under the free Starter cap). Attribution is required by Tiingo's free plan.
+
 
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
 
