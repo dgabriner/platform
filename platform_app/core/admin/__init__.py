@@ -1,4 +1,4 @@
-"""Owner-only admin panel (Flask-Admin) at /admin.
+"""Owner-only admin panel (Flask-Admin) at /admin, for owners of the default workspace.
 
 Core views live in core/admin/views/*.py, app views in apps/<name>/admin/*.py; each module
 exposes `register(admin)` and is discovered automatically (the feature generator adds new modules here).
@@ -18,7 +18,8 @@ from platform_app.core.extensions import db
 
 
 def _owner_only() -> bool:
-    return current_user.is_authenticated and current_user.is_active and current_user.has_role("owner")
+    # the admin panel spans every workspace, so it is limited to owners of the default workspace
+    return current_user.is_authenticated and current_user.is_active and current_user.is_platform_owner
 
 
 def _deny():

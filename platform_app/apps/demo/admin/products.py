@@ -5,9 +5,9 @@ from platform_app.apps.demo.models.product import Product
 
 
 class ProductAdmin(OwnerModelView):
-    column_list = ("id", "name", "description", "price", "in_stock", "created_at", "updated_at")
+    column_list = ("id", "name", "description", "price", "in_stock", "workspace", "created_at", "updated_at")
     column_searchable_list = ("name", "description")
-    column_filters = ("name", "price", "in_stock", "created_at")
+    column_filters = ("name", "price", "in_stock", "workspace_id", "created_at")
     column_default_sort = ("id", True)
 
 

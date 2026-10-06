@@ -26,10 +26,13 @@ def live_server(tmp_path):
                                  "CSRF_ENABLED": True})
     with app.app_context():
         db.create_all()
-        db.session.add(Greeting(name="World", message="Hello, world!"))
-        u = User(email="owner@e2e.local", name="Owner", role="owner")
+        from platform_app.core.workspaces import ensure_default_workspace, set_membership
+        ws = ensure_default_workspace()
+        db.session.add(Greeting(name="World", message="Hello, world!", workspace_id=ws.id))
+        u = User(email="owner@e2e.local", name="Owner")
         u.set_password("password123")
         db.session.add(u)
+        set_membership(u, ws, "owner")
         db.session.commit()
     server = make_server("127.0.0.1", 0, app, threaded=True)
     t = threading.Thread(target=server.serve_forever, daemon=True)

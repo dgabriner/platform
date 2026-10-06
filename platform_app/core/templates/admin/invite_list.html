@@ -1,0 +1,4 @@
+{% extends "admin/model/list.html" %}
+{% block model_menu_bar_before_filters %}
+  <li class="nav-item"><a class="nav-link" href="{{ get_url('.issue_view') }}">New invite</a></li>
+{% endblock %}

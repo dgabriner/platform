@@ -6,7 +6,8 @@ def test_token_endpoint(client, driver):
     r = client.post("/api/v1/auth/token", json={"email": driver.email, "password": "password123"})
     assert r.status_code == 201 and r.json["token"].startswith("hdb_")
     me = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer " + r.json["token"]})
-    assert me.json["role"] == "driver"
+    assert me.json["role"] == "viewer"  # driver is now the viewer role in the default workspace
+    assert me.json["workspace"] == "default" and [w["role"] for w in me.json["workspaces"]] == ["viewer"]
 
 
 def test_me_requires_auth(client):

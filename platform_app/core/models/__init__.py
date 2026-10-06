@@ -12,3 +12,7 @@ for _m in sorted(pkgutil.iter_modules(__path__), key=lambda m: m.name):
 from platform_app.core.models.counter import Counter  # noqa: E402,F401
 from platform_app.core.models.user import User, ROLES  # noqa: E402,F401
 from platform_app.core.models.job import Job, JOB_STATUSES  # noqa: E402,F401
+from platform_app.core.models.workspace import (  # noqa: E402,F401
+    DEFAULT_WORKSPACE_SLUG, WORKSPACE_ROLES, Membership, Workspace, WorkspaceScoped,
+)
+from platform_app.core.models.invite import Invite  # noqa: E402,F401

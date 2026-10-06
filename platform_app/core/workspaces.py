@@ -1,0 +1,234 @@
+"""Current workspace and workspace roles.
+
+Resolution (lazily, once per request, the first time something asks for it):
+
+* Signed-in user: the `X-Workspace` header (workspace id or slug) if sent, which must name a
+  workspace the user belongs to (else 403); otherwise the workspace stored in the session by
+  the switcher (`session["workspace_id"]`); otherwise the user's first workspace (oldest
+  membership). A user with no membership has no current workspace and fails every role check.
+* Anonymous visitor: the default workspace (public pages keep working); naming any other
+  workspace in the header asks the client to sign in.
+
+Roles form a ladder, viewer < member < admin < owner: requiring "member" admits members, admins
+and owners. The pre-workspace names are accepted as aliases (owner -> owner, staff -> member,
+driver -> viewer).
+"""
+from flask import abort, has_request_context, make_response, request, session
+from sqlalchemy import false
+
+from platform_app.core.extensions import db
+from platform_app.core.models.workspace import (
+    DEFAULT_WORKSPACE_SLUG, WORKSPACE_ROLES, Membership, Workspace,
+)
+
+HEADER = "X-Workspace"
+SESSION_KEY = "workspace_id"
+_ENV_KEY = "platform_app.workspace"          # per-request cache: (workspace_id, role)
+LEGACY_ROLES = {"owner": "owner", "staff": "member", "driver": "viewer"}
+RANK = {r: i for i, r in enumerate(WORKSPACE_ROLES)}
+
+
+# --- roles ------------------------------------------------------------------------------
+def normalize_role(role: str) -> str:
+    role = (role or "").strip().lower()
+    role = LEGACY_ROLES.get(role, role) if role not in RANK else role
+    if role not in RANK:
+        raise ValueError(f"Unknown role {role!r}; use one of {', '.join(WORKSPACE_ROLES)}")
+    return role
+
+
+def role_at_least(role: str | None, minimum: str) -> bool:
+    return role in RANK and RANK[role] >= RANK[normalize_role(minimum)]
+
+
+# --- lookups ----------------------------------------------------------------------------
+def default_workspace() -> Workspace | None:
+    return db.session.execute(db.select(Workspace).filter_by(slug=DEFAULT_WORKSPACE_SLUG)).scalar()
+
+
+def ensure_default_workspace() -> Workspace:
+    ws = default_workspace()
+    if ws is None:
+        ws = Workspace(slug=DEFAULT_WORKSPACE_SLUG, name="Default workspace")
+        db.session.add(ws)
+        db.session.flush()
+    return ws
+
+
+def memberships_of(user) -> list[Membership]:
+    if user is None or not getattr(user, "id", None):
+        return []
+    return db.session.execute(
+        db.select(Membership).filter_by(user_id=user.id).order_by(Membership.id)).scalars().all()
+
+
+def membership(user, workspace) -> Membership | None:
+    ws_id = getattr(workspace, "id", workspace)
+    if user is None or ws_id is None:
+        return None
+    return db.session.execute(db.select(Membership).filter_by(user_id=user.id, workspace_id=ws_id)).scalar()
+
+
+def set_membership(user, workspace, role: str) -> Membership:
+    """Add the user to the workspace, or change their role there (does not commit)."""
+    role = normalize_role(role)
+    m = membership(user, workspace)
+    if m is None:
+        m = Membership(user=user, workspace=workspace, role=role)
+        db.session.add(m)
+    else:
+        m.role = role
+    return m
+
+
+def owner_count(workspace, excluding: Membership | None = None) -> int:
+    stmt = db.select(db.func.count(Membership.id)).where(
+        Membership.workspace_id == workspace.id, Membership.role == "owner")
+    if excluding is not None and excluding.id is not None:
+        stmt = stmt.where(Membership.id != excluding.id)
+    return db.session.execute(stmt).scalar()
+
+
+def scoped_tables() -> list:
+    """Tables that carry a workspace_id column (workspace-owned data)."""
+    return [t for t in db.metadata.sorted_tables if "workspace_id" in t.c and t.name != "memberships"]
+
+
+def rows_in_workspace(workspace) -> dict:
+    out = {}
+    for t in scoped_tables():
+        n = db.session.execute(db.select(db.func.count()).select_from(t).where(t.c.workspace_id == workspace.id)).scalar()
+        if n:
+            out[t.name] = n
+    return out
+
+
+# --- the current workspace --------------------------------------------------------------
+def _find(mems, key):
+    key = str(key).strip()
+    for m in mems:
+        if str(m.workspace_id) == key or m.workspace.slug == key:
+            return m
+    return None
+
+
+def resolve_request_workspace():
+    """Work out (workspace_id, role) for this request and cache it. Raises 403 (or the login
+    response for anonymous clients) when the X-Workspace header names a workspace the client
+    may not use."""
+    from flask_login import current_user
+
+    from platform_app.core.extensions import login_manager
+    header = request.headers.get(HEADER, "").strip()
+    if current_user.is_authenticated:
+        mems = memberships_of(current_user)
+        if header:
+            m = _find(mems, header)
+            if m is None:
+                abort(403, description=f"You are not a member of workspace {header!r}.")
+        else:
+            m = _find(mems, session.get(SESSION_KEY, "")) if session.get(SESSION_KEY) else None
+            m = m or (mems[0] if mems else None)
+        request.environ[_ENV_KEY] = (m.workspace_id, m.role) if m else (None, None)
+        return None
+    ws = default_workspace()
+    if header and (ws is None or header not in (str(ws.id), ws.slug)):
+        abort(make_response(login_manager.unauthorized()))
+    request.environ[_ENV_KEY] = (ws.id if ws else None, None)
+    return None
+
+
+def _cached():
+    if not has_request_context():
+        return None
+    if _ENV_KEY not in request.environ:
+        resolve_request_workspace()
+    return request.environ.get(_ENV_KEY)
+
+
+def resolved_workspace_id():
+    """Current workspace id if this request already resolved one (never queries)."""
+    if not has_request_context():
+        return None
+    return (request.environ.get(_ENV_KEY) or (None, None))[0]
+
+
+def current_workspace_id() -> int | None:
+    c = _cached()
+    return c[0] if c else None
+
+
+def current_workspace() -> Workspace | None:
+    ws_id = current_workspace_id()
+    return db.session.get(Workspace, ws_id) if ws_id is not None else None
+
+
+def current_role() -> str | None:
+    c = _cached()
+    return c[1] if c else None
+
+
+def role_of(user, workspace=None) -> str | None:
+    """User's role in `workspace` (default: the current workspace when `user` is the signed-in
+    user of this request, else the user's first workspace)."""
+    if workspace is not None:
+        m = membership(user, workspace)
+        return m.role if m else None
+    if has_request_context():
+        from flask_login import current_user
+        if current_user.is_authenticated and getattr(user, "id", None) == current_user.id:
+            return current_role()
+    mems = memberships_of(user)
+    return mems[0].role if mems else None
+
+
+# --- query helpers ----------------------------------------------------------------------
+def scoped_select(model):
+    """select(model) limited to the current workspace (matches nothing without one)."""
+    ws_id = current_workspace_id()
+    stmt = db.select(model)
+    return stmt.where(model.workspace_id == ws_id) if ws_id is not None else stmt.where(false())
+
+
+def get_scoped_or_404(model, item_id, description=None):
+    """Row by primary key, or 404 if missing or owned by another workspace (no existence leak)."""
+    obj = db.session.get(model, item_id)
+    if obj is None or obj.workspace_id != current_workspace_id() or current_workspace_id() is None:
+        abort(404, description=description or f"{model.__name__} {item_id} not found")
+    return obj
+
+
+def _fill_workspace_ids(session, flush_context, instances):
+    """before_flush: new WorkspaceScoped rows created during a request without an explicit
+    workspace_id get the request's current workspace. If the request has none (a signed-in user
+    without memberships) the flush fails with NoWorkspaceError (403) instead of quietly using
+    the default workspace. Outside requests the column default picks the default workspace."""
+    if not has_request_context():
+        return
+    from platform_app.core.models.workspace import NoWorkspaceError, WorkspaceScoped
+    for obj in list(session.new):
+        if isinstance(obj, WorkspaceScoped) and obj.workspace_id is None and obj.workspace is None:
+            ws_id = current_workspace_id()
+            if ws_id is None:
+                raise NoWorkspaceError()
+            obj.workspace_id = ws_id
+
+
+_listening = False
+
+
+def init_workspaces(app):
+    global _listening
+    if not _listening:
+        from sqlalchemy import event
+        from sqlalchemy.orm import Session
+        event.listen(Session, "before_flush", _fill_workspace_ids)
+        _listening = True
+
+    def user_workspaces():
+        from flask_login import current_user
+        return memberships_of(current_user) if current_user.is_authenticated else []
+
+    from platform_app.core.invites import signup_open
+    app.jinja_env.globals.update(current_workspace=current_workspace, current_role=current_role,
+                                 user_workspaces=user_workspaces, signup_open=signup_open)

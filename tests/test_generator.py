@@ -149,3 +149,22 @@ def test_cli_rolls_back_every_file_when_a_later_step_fails(app, tmp_path, monkey
     assert "created  platform_app/apps/pantry/models/tmp_jar.py" in r.output  # it did get that far
     assert _snapshot(tmp_path) == before
     assert existing.read_text() == "# hand written\n"
+
+
+def test_generated_feature_is_workspace_scoped():
+    files = render(names("widget"), parse_fields("title:str,qty:int"), "pantry")
+    model = files["platform_app/apps/pantry/models/widget.py"]
+    api = files["platform_app/apps/pantry/api/widgets.py"]
+    admin = files["platform_app/apps/pantry/admin/widgets.py"]
+    tests = files["platform_app/apps/pantry/tests/test_widgets.py"]
+    assert "class Widget(WorkspaceScoped, db.Model):" in model
+    # every read goes through the current workspace; writes stamp it; roles follow the ladder
+    assert "db.select(Widget)" not in api and "db.session.get(" not in api
+    assert api.count("Widget.scoped()") == 1 and "Widget.get_scoped_or_404(item_id" in api
+    assert "Widget(**data, workspace_id=current_workspace_id())" in api
+    assert [line.strip() for line in api.splitlines() if line.startswith("@requires_role")] == [
+        '@requires_role("viewer")', '@requires_role("member")', '@requires_role("viewer")',
+        '@requires_role("member")', '@requires_role("admin")']
+    assert "roles_required" not in api and "login_required" not in api
+    assert '"workspace"' in admin and '"workspace_id"' in admin
+    assert "def test_workspace_isolation(" in tests and '"X-Workspace": "other-ws"' in tests

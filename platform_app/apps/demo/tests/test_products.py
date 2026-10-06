@@ -16,8 +16,8 @@ def test_model_roundtrip(db):
     assert obj.id and obj.created_at is not None
 
 
-def test_crud(client, staff, owner, token_for):
-    hs, ho = token_for(staff), token_for(owner)
+def test_crud(client, member, owner, token_for):
+    hs, ho = token_for(member), token_for(owner)
     r = client.post(URL, json=SAMPLE, headers=hs)
     assert r.status_code == 201, r.json
     item_id = r.json["id"]
@@ -28,21 +28,36 @@ def test_crud(client, staff, owner, token_for):
     assert r.status_code == 200 and r.json[first_field] == CHANGED[first_field] and r.json["updated_at"]
     r = client.put(f"{URL}/{item_id}", json=CHANGED, headers=hs)
     assert r.status_code == 200
-    assert client.delete(f"{URL}/{item_id}", headers=hs).status_code == 403  # staff can't delete
+    assert client.delete(f"{URL}/{item_id}", headers=hs).status_code == 403  # members can't delete
     assert client.delete(f"{URL}/{item_id}", headers=ho).status_code == 204
     assert client.get(f"{URL}/{item_id}", headers=ho).status_code == 404
 
 
-def test_permissions(client, driver, token_for):
+def test_permissions(client, viewer, token_for):
     assert client.get(URL).status_code == 401
-    hd = token_for(driver)
+    hd = token_for(viewer)
     assert client.get(URL, headers=hd).status_code == 200
     assert client.post(URL, json=SAMPLE, headers=hd).status_code == 403
 
 
-def test_validation(client, staff, token_for):
-    r = client.post(URL, json={"unknown_field": 1}, headers=token_for(staff))
+def test_validation(client, member, token_for):
+    r = client.post(URL, json={"unknown_field": 1}, headers=token_for(member))
     assert r.status_code == 422
+
+
+def test_workspace_isolation(client, owner, member, make_user, make_workspace, token_for):
+    other = make_workspace("other-ws")
+    outsider = make_user("outsider@test.local", "owner", workspace=other)
+    hm, ho, hx = token_for(member), token_for(owner), token_for(outsider)
+    r = client.post(URL, json=SAMPLE, headers=hx)
+    assert r.status_code == 201 and r.json["workspace_id"] == other.id
+    item_id = r.json["id"]
+    assert all(o["id"] != item_id for o in client.get(URL, headers=hm).json)
+    assert client.get(f"{URL}/{item_id}", headers=hm).status_code == 404
+    assert client.patch(f"{URL}/{item_id}", json=CHANGED, headers=hm).status_code == 404
+    assert client.delete(f"{URL}/{item_id}", headers=ho).status_code == 404
+    assert client.get(URL, headers={**hm, "X-Workspace": "other-ws"}).status_code == 403
+    assert client.get(f"{URL}/{item_id}", headers=hx).json["id"] == item_id  # still there
 
 
 def test_in_openapi(client):

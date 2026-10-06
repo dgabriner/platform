@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Invite · Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow">
+{% if problem %}
+  <h2>Invite</h2>
+  <div class="err">{{ problem }}</div>
+  <p class="small"><a href="{{ url_for('auth.login') }}">Sign in</a></p>
+{% else %}
+  <h2>Join {{ invite.workspace.name }}</h2>
+  <p>You are invited as <span class="role">{{ invite.role }}</span>.
+    This link works once and expires {{ invite.expires_at.strftime("%Y-%m-%d %H:%M") }} UTC.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if current_user.is_authenticated %}
+    <p>Signed in as {{ current_user.email }}.</p>
+    {% else %}
+    <label for="name">Name</label><input id="name" name="name" maxlength="120">
+    {% if invite.email %}
+    <label for="email">Email</label><input id="email" name="email" type="email" value="{{ invite.email }}" readonly>
+    {% else %}
+    <label for="email">Email</label><input id="email" name="email" type="email" required>
+    {% endif %}
+    <label for="password">Password (8+ characters)</label><input id="password" name="password" type="password" minlength="8" required>
+    {% endif %}
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+    <button type="submit">Accept invite</button>
+  </form>
+{% endif %}
+</section>
+{% endblock %}
