@@ -85,3 +85,19 @@ def test_weekly_uses_week_ending(fake, usda):
     )
     assert [p.date for p in pts] == [date(2026, 3, 15), date(2026, 3, 22)]
     assert pts[0].value == 65.0
+
+
+def test_forecast_vintage_is_rejected(fake, usda):
+    fake.add("/api/api_GET", json_file=fixture("forecast_and_final.json"))
+    with pytest.raises(ConnectorError, match="annual vintage"):
+        usda.fetch_observations(
+            "commodity_desc=CORN&statisticcat_desc=PRODUCTION&freq_desc=ANNUAL"
+        )
+
+
+def test_duplicate_date_different_values_is_rejected(fake, usda):
+    fake.add("/api/api_GET", json_file=fixture("duplicate_date.json"))
+    with pytest.raises(ConnectorError, match="duplicate date"):
+        usda.fetch_observations(
+            "commodity_desc=CORN&agg_level_desc=STATE&state_alpha=IA&freq_desc=MONTHLY"
+        )

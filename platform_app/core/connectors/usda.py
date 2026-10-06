@@ -6,8 +6,10 @@ Without it the connector reports "not configured".
 external_id is a query string of Quick Stats filters (no key), for example:
   commodity_desc=CORN&statisticcat_desc=PRICE RECEIVED&agg_level_desc=NATIONAL&freq_desc=MONTHLY
 Observations come from api_GET. Rows must share one short_desc, agg_level_desc,
-state_alpha and freq_desc (mixed queries are rejected). Weekly rows use week_ending;
-monthly use reference_period_desc; annual YEAR uses Jan 1 of that year.
+state_alpha, freq_desc, location_desc, domain_desc and domaincat_desc (mixed queries
+are rejected). Weekly rows use week_ending; monthly use reference_period_desc; only
+the exact reference_period_desc YEAR is treated as annual (Jan 1). Duplicate dates
+raise an error instead of silently keeping the last value.
 """
 from datetime import date
 from urllib.parse import parse_qsl, urlencode
@@ -37,7 +39,8 @@ def _parse_filters(external_id: str) -> dict:
     return filters
 
 
-_SERIES_KEYS = ("short_desc", "agg_level_desc", "state_alpha", "freq_desc")
+_SERIES_KEYS = ("short_desc", "agg_level_desc", "state_alpha", "freq_desc",
+                "location_desc", "domain_desc", "domaincat_desc")
 
 
 def _series_identity(row: dict) -> tuple:
@@ -53,15 +56,16 @@ def _assert_homogeneous(rows: list[dict]) -> None:
         if _series_identity(row) != first:
             raise ConnectorError(
                 "USDA NASS: query mixes series "
-                f"(expected short_desc/agg_level_desc/state_alpha/freq_desc={first!r}; "
-                f"got {_series_identity(row)!r}). Tighten the filters so every row matches."
+                f"(expected identity={first!r}; got {_series_identity(row)!r}). "
+                "Tighten the filters so every row matches."
             )
 
 
 def _period_date(row: dict) -> date | None:
-    """Date one observation. Weekly prefers week_ending; monthly uses month tokens; YEAR is Jan 1."""
+    """Date one observation. Weekly prefers week_ending; monthly uses month tokens; exact YEAR is Jan 1."""
     freq = (row.get("freq_desc") or "").strip().upper()
-    ref = (row.get("reference_period_desc") or row.get("reference_period") or "").strip().upper()
+    ref_raw = (row.get("reference_period_desc") or row.get("reference_period") or "").strip()
+    ref = ref_raw.upper()
 
     # Weekly: use the week-ending calendar date when present.
     if freq.startswith("WEEK") or ref.startswith("WEEK"):
@@ -71,7 +75,6 @@ def _period_date(row: dict) -> date | None:
                 return date.fromisoformat(ending[:10])
             except ValueError:
                 return None
-        # No week_ending: cannot invent a date without colliding with Jan 1 annuals.
         return None
 
     year = row.get("year")
@@ -82,12 +85,15 @@ def _period_date(row: dict) -> date | None:
     except ValueError:
         return None
 
-    # Annual YEAR (and bare annual freq) -> Jan 1; never treat as a month.
-    if ref == "YEAR" or freq.startswith("ANNUAL") or freq == "YEAR":
-        if ref and ref != "YEAR" and ref in _MONTHS:
-            # Annual payload with a month token is inconsistent; skip the row.
-            return None
+    # Only the exact token YEAR is annual. MARKETING YEAR / YEAR - AUG FORECAST must not
+    # land on Jan 1 next to a final YEAR row.
+    if ref == "YEAR":
         return date(y, 1, 1)
+    if "YEAR" in ref:
+        raise ConnectorError(
+            f"USDA NASS: annual vintage {ref_raw!r} is not final YEAR; "
+            "filter reference_period_desc=YEAR (or pick one vintage)."
+        )
 
     month = None
     for token, m in _MONTHS.items():
@@ -166,7 +172,7 @@ class UsdaNassConnector(Connector):
             "query": urlencode(filters),
         }
         for key in ("commodity_desc", "statisticcat_desc", "agg_level_desc", "state_alpha",
-                    "freq_desc", "domain_desc", "short_desc"):
+                    "freq_desc", "domain_desc", "domaincat_desc", "location_desc", "short_desc"):
             if row.get(key):
                 meta[key] = row[key]
         return SeriesMeta(external_id=external_id, title=title, units=units,
@@ -190,8 +196,13 @@ class UsdaNassConnector(Connector):
             if since is not None and d < since:
                 continue
             points.append(Point(d, val))
-        # Collapse duplicates (same date) by keeping the last value seen.
-        by_date = {}
+        # Duplicate dates mean the query still mixes numbers; refuse to pick a winner.
+        by_date: dict[date, Point] = {}
         for p in sorted(points, key=lambda x: x.date):
+            if p.date in by_date and by_date[p.date].value != p.value:
+                raise ConnectorError(
+                    f"USDA NASS: duplicate date {p.date.isoformat()} with different values "
+                    f"({by_date[p.date].value} vs {p.value}); tighten the filters."
+                )
             by_date[p.date] = p
         return list(by_date.values())

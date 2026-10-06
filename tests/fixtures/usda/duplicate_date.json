@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "commodity_desc": "CORN",
+      "statisticcat_desc": "PRICE RECEIVED",
+      "agg_level_desc": "STATE",
+      "freq_desc": "MONTHLY",
+      "year": "2026",
+      "reference_period_desc": "SEP",
+      "Value": "4.10",
+      "unit_desc": "$ / BU",
+      "short_desc": "CORN, GRAIN - PRICE RECEIVED, MEASURED IN $ / BU",
+      "domain_desc": "TOTAL",
+      "domaincat_desc": "NOT SPECIFIED",
+      "location_desc": "IOWA",
+      "state_alpha": "IA",
+      "county_name": "STORY"
+    },
+    {
+      "commodity_desc": "CORN",
+      "statisticcat_desc": "PRICE RECEIVED",
+      "agg_level_desc": "STATE",
+      "freq_desc": "MONTHLY",
+      "year": "2026",
+      "reference_period_desc": "SEP",
+      "Value": "4.25",
+      "unit_desc": "$ / BU",
+      "short_desc": "CORN, GRAIN - PRICE RECEIVED, MEASURED IN $ / BU",
+      "domain_desc": "TOTAL",
+      "domaincat_desc": "NOT SPECIFIED",
+      "location_desc": "IOWA",
+      "state_alpha": "IA",
+      "county_name": "POLK"
+    }
+  ]
+}
