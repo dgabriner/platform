@@ -3,13 +3,14 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields, validate  # noqa: F401
 
 from platform_app.core.api import BEARER
-from platform_app.core.auth.decorators import requires_role
+from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.demo.models.product import Product
 
 blp = Blueprint("products_api", __name__, url_prefix="/api/v1/products",
-                description="Products CRUD in the current workspace (read: viewer, write: member, delete: admin)")
+                description="Products CRUD in the current workspace (read: viewer, write: member, delete: admin; "
+                            "token scopes: products:read, products:write)")
 
 
 class ProductSchema(Schema):
@@ -42,6 +43,7 @@ def _get_or_404(item_id) -> Product:
 @blp.arguments(ProductQuerySchema, location="query")
 @blp.response(200, ProductSchema(many=True))
 @requires_role("viewer")
+@requires_scope("products:read")
 def list_products(args):
     """List products of the current workspace, newest first."""
     stmt = Product.scoped().order_by(Product.id.desc()).limit(args["limit"]).offset(args["offset"])
@@ -53,6 +55,7 @@ def list_products(args):
 @blp.arguments(ProductSchema)
 @blp.response(201, ProductSchema)
 @requires_role("member")
+@requires_scope("products:write")
 def create_product(data):
     """Create a product in the current workspace (member and above)."""
     obj = Product(**data, workspace_id=current_workspace_id())
@@ -65,6 +68,7 @@ def create_product(data):
 @blp.doc(security=BEARER)
 @blp.response(200, ProductSchema)
 @requires_role("viewer")
+@requires_scope("products:read")
 def get_product(item_id):
     """Get one product."""
     return _get_or_404(item_id)
@@ -75,6 +79,7 @@ def get_product(item_id):
 @blp.arguments(ProductPatchSchema(partial=True))
 @blp.response(200, ProductSchema)
 @requires_role("member")
+@requires_scope("products:write")
 def update_product(data, item_id):
     """Update a product (member and above)."""
     obj = _get_or_404(item_id)
@@ -88,6 +93,7 @@ def update_product(data, item_id):
 @blp.doc(security=BEARER)
 @blp.response(204)
 @requires_role("admin")
+@requires_scope("products:write")
 def delete_product(item_id):
     """Delete a product (admin and above)."""
     obj = _get_or_404(item_id)

@@ -5,6 +5,7 @@ import secrets
 from flask import abort, jsonify, redirect, render_template, request, session, url_for
 
 from platform_app.core.auth.decorators import is_api_request
+from platform_app.core.auth.tokens import PRINCIPAL_ENV, init_tokens
 from platform_app.core.extensions import db, login_manager
 
 CSRF_EXEMPT_PREFIXES = ("/api/", "/admin")  # API uses tokens/JSON; Flask-Admin uses SecureForm
@@ -23,16 +24,14 @@ def setup_auth(app):
 
     @login_manager.user_loader
     def load_user(user_id):
-        return db.session.get(User, int(user_id))
+        return db.session.get(User, int(user_id)) if str(user_id).isdigit() else None
 
     @login_manager.request_loader
     def load_user_from_request(req):
-        auth = req.headers.get("Authorization", "")
-        if auth.lower().startswith("bearer "):
-            user = User.from_api_token(auth[7:].strip())
-            if user and user.is_active:
-                return user
-        return None
+        # set by tokens.authenticate_bearer (scoped ApiToken owner or legacy user token)
+        return req.environ.get(PRINCIPAL_ENV)
+
+    init_tokens(app)  # Bearer tokens: validated before CSRF and before any view
 
     @login_manager.unauthorized_handler
     def unauthorized():

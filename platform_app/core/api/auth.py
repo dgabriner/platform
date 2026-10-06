@@ -3,7 +3,7 @@ from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 
 from platform_app.core.api import BEARER
-from platform_app.core.auth.decorators import login_required, requires_role
+from platform_app.core.auth.decorators import login_required, requires_role, requires_scope, token_allowed
 from platform_app.core.extensions import db
 from platform_app.core.models import Membership, User
 from platform_app.core import workspaces as ws
@@ -52,7 +52,19 @@ def issue_token(data):
     return {"token": token, "token_type": "Bearer"}
 
 
+def _token_info(_principal):
+    from platform_app.core.auth.tokens import current_token
+    tok = current_token()
+    if tok is None:
+        return None
+    return {"id": tok.id, "prefix": tok.prefix, "scopes": list(tok.scopes or []),
+            "expires_at": tok.expires_at.isoformat() + "Z" if tok.expires_at else None}
+
+
 class MeSchema(UserSchema):
+    kind = fields.Function(lambda u: "service_account" if getattr(u, "is_service_account", False) else "user")
+    token = fields.Function(_token_info, allow_none=True,
+                            metadata={"description": "The scoped API token used for this request, if any"})
     workspace = fields.Function(lambda u: getattr(ws.current_workspace(), "slug", None), allow_none=True,
                                 metadata={"description": "Current workspace (X-Workspace header, else first)"})
     workspaces = fields.Function(lambda u: WorkspaceMembershipSchema(many=True).dump(ws.memberships_of(u)))
@@ -62,6 +74,7 @@ class MeSchema(UserSchema):
 @blp.doc(security=BEARER)
 @blp.response(200, MeSchema)
 @login_required
+@token_allowed
 def me():
     """The currently authenticated user, the current workspace and all of the user's workspaces."""
     return current_user
@@ -71,6 +84,7 @@ def me():
 @blp.doc(security=BEARER)
 @blp.response(200, UserSchema(many=True))
 @requires_role("admin")
+@requires_scope("users:read")
 def list_users():
     """List the members of the current workspace (admin or owner)."""
     return db.session.execute(

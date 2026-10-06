@@ -79,7 +79,8 @@ class BaseConfig:
     API_SPEC_OPTIONS = {
         "info": {"description": "Starter-template REST API. Authenticate with a session cookie "
                                 "or `Authorization: Bearer <token>` (POST /api/v1/auth/token)."},
-        "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}},
+        # bearerAuth is registered in core.api.init_api, with the declared token scopes listed
+        "components": {},
     }
 
     # Observability

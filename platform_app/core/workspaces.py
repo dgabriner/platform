@@ -6,6 +6,9 @@ Resolution (lazily, once per request, the first time something asks for it):
   workspace the user belongs to (else 403); otherwise the workspace stored in the session by
   the switcher (`session["workspace_id"]`); otherwise the user's first workspace (oldest
   membership). A user with no membership has no current workspace and fails every role check.
+* Scoped API token (hdbt_...): always the token's workspace. Sending X-Workspace for another
+  workspace answers 403. The role is the owner's role there: a user's membership role, or a
+  service account's role ceiling.
 * Anonymous visitor: the default workspace (public pages keep working); naming any other
   workspace in the header asks the client to sign in.
 
@@ -55,8 +58,12 @@ def ensure_default_workspace() -> Workspace:
     return ws
 
 
+def _is_bot(user) -> bool:
+    return bool(getattr(user, "is_service_account", False))
+
+
 def memberships_of(user) -> list[Membership]:
-    if user is None or not getattr(user, "id", None):
+    if user is None or not getattr(user, "id", None) or _is_bot(user):
         return []
     return db.session.execute(
         db.select(Membership).filter_by(user_id=user.id).order_by(Membership.id)).scalars().all()
@@ -64,7 +71,7 @@ def memberships_of(user) -> list[Membership]:
 
 def membership(user, workspace) -> Membership | None:
     ws_id = getattr(workspace, "id", workspace)
-    if user is None or ws_id is None:
+    if user is None or ws_id is None or _is_bot(user):
         return None
     return db.session.execute(db.select(Membership).filter_by(user_id=user.id, workspace_id=ws_id)).scalar()
 
@@ -119,7 +126,14 @@ def resolve_request_workspace():
     from flask_login import current_user
 
     from platform_app.core.extensions import login_manager
+    from platform_app.core.auth.tokens import current_token
     header = request.headers.get(HEADER, "").strip()
+    tok = current_token()
+    if tok is not None:
+        if header and header not in (str(tok.workspace_id), tok.workspace.slug):
+            abort(403, description="This token is pinned to another workspace.")
+        request.environ[_ENV_KEY] = (tok.workspace_id, token_role(tok))
+        return None
     if current_user.is_authenticated:
         mems = memberships_of(current_user)
         if header:
@@ -168,15 +182,31 @@ def current_role() -> str | None:
     return c[1] if c else None
 
 
+def token_role(tok) -> str | None:
+    """Role a scoped token acts with in its workspace (before scopes are applied)."""
+    if tok.service_account_id:
+        sa = tok.service_account
+        return sa.role_ceiling if sa.workspace_id == tok.workspace_id and sa.role_ceiling in RANK else None
+    m = membership(tok.user, tok.workspace_id)
+    return m.role if m else None
+
+
 def role_of(user, workspace=None) -> str | None:
     """User's role in `workspace` (default: the current workspace when `user` is the signed-in
-    user of this request, else the user's first workspace)."""
+    user of this request, else the user's first workspace). A service account's role is its
+    ceiling, in its own workspace only."""
+    if _is_bot(user):
+        ws_id = getattr(workspace, "id", workspace)
+        if ws_id is not None and ws_id != user.workspace_id:
+            return None
+        return user.role_ceiling if user.role_ceiling in RANK else None
     if workspace is not None:
         m = membership(user, workspace)
         return m.role if m else None
     if has_request_context():
         from flask_login import current_user
-        if current_user.is_authenticated and getattr(user, "id", None) == current_user.id:
+        if current_user.is_authenticated and not _is_bot(current_user) \
+                and getattr(user, "id", None) == current_user.id:
             return current_role()
     mems = memberships_of(user)
     return mems[0].role if mems else None
