@@ -18,6 +18,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
 | RSS job | `poll_worlddata_feeds` (enqueue or API poll); fixtures under `fixtures/rss/` |
+| Browser (W1.6) | `browser_page` kind; allowlist + `fixtures/browser/`; live flag off by default |
 
 Feeds and news tables are W1.5. No new migration in W1.3/W1.4.
 
@@ -58,7 +59,7 @@ Not present in the offline demo seed (left out on purpose; add later if you inge
 
 Workspace-scoped `wd_feeds` and `wd_news_items` with fingerprint dedupe. RSS ingest parses
 fixtures offline in tests and `flask seed`. Job `poll_worlddata_feeds` (or POST `/api/v1/feeds/<id>/poll`) fetches due enabled
-RSS feeds (FakeTransport in tests; no network). Browser-page kind is reserved for W1.6.
+RSS and browser_page feeds (FakeTransport in tests; no network).
 
 ### Seeded demo feeds
 
@@ -66,11 +67,20 @@ RSS feeds (FakeTransport in tests; no network). Browser-page kind is reserved fo
 |---|---|---|
 | Techmeme (demo fixture) | `https://www.techmeme.com/feed.xml` | `fixtures/rss/techmeme.xml` (2 items) |
 | EIA Today in Energy (demo fixture) | `https://www.eia.gov/rss/todayinenergy.xml` | `fixtures/rss/eia_today_in_energy.xml` (3 items) |
+| EIA Today in Energy page (browser fixture) | `https://www.eia.gov/todayinenergy/` | `fixtures/browser/eia_today_in_energy.html` (1 item) |
 
 PET weekly release RSS is not seeded (no stable official stub in this slice); EIA Today in
 Energy covers the energy news stub instead.
 
+## Browser allowlist (W1.6)
+
+`browser_page` feeds fetch one allowlisted HTML URL. Fixtures under `fixtures/browser/`.
+Live GET is off unless `WORLDDATA_BROWSER_LIVE_FETCH=1` (and network is allowed).
+`poll_worlddata_feeds` / `ingest_feed` handle both kinds. Raw HTML uses the connector
+archive helper when archiving is on. Tests never hit the network unless marked
+`@pytest.mark.network` (this suite still refuses without FakeTransport).
+
 ## Next steps
 
-1. W1.6: browser allowlist fetch (fixture + optional live path off by default).
-2. W1.7: news inbox UI (tag stance, attach to thesis).
+1. W1.7: news inbox UI (tag stance, attach to thesis).
+2. Later: handbook screenshots (W1.8).

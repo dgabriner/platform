@@ -1,4 +1,4 @@
-"""World Data background jobs: poll enabled RSS feeds."""
+"""World Data background jobs: poll enabled RSS and browser_page feeds."""
 import logging
 
 from platform_app.core.jobs import job
@@ -8,7 +8,7 @@ log = logging.getLogger("platform.apps.worlddata.jobs")
 
 @job("poll_worlddata_feeds")
 def poll_worlddata_feeds(feed_id: int | None = None, trigger: str = "job"):
-    """Fetch due (or one) RSS feeds and insert new news items (fixtures offline in tests).
+    """Fetch due (or one) RSS/browser_page feeds and insert news items (fixtures offline in tests).
 
     Enqueue via `flask jobs enqueue poll_worlddata_feeds` or POST /api/v1/feeds/<id>/poll.
     Not hooked to nightly_digest: a contributor that enqueues would change digest result

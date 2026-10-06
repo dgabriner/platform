@@ -28,10 +28,11 @@ def test_seed_demo_feeds_and_news_once(app, db):
     db.session.commit()
     feeds = db.session.execute(db.select(Feed)).scalars().all()
     assert len(feeds) == len(DEMO_FEEDS)
+    assert sum(1 for f in feeds if f.kind == "browser_page") == 1
     assert {f.url for f in feeds} == {u for _n, _k, u, _p in DEMO_FEEDS}
     items = db.session.execute(db.select(NewsItem)).scalars().all()
-    # techmeme 2 + eia 3
-    assert len(items) == 5
+    # techmeme 2 + eia rss 3 + browser page 1
+    assert len(items) == 6
     assert all(i.fingerprint for i in items)
     # oil thesis still seeded
     from platform_app.apps.worlddata.models.thesis import Thesis
@@ -75,9 +76,9 @@ def test_api_feeds_and_news_scopes(client, scoped_token, db):
     db.session.commit()
     hr = scoped_token(["worlddata:read"], ceiling="viewer")
     feeds = client.get("/api/v1/feeds", headers=hr)
-    assert feeds.status_code == 200 and len(feeds.json) == 2
+    assert feeds.status_code == 200 and len(feeds.json) == len(DEMO_FEEDS)
     news = client.get("/api/v1/news-items", headers=hr)
-    assert news.status_code == 200 and len(news.json) == 5
+    assert news.status_code == 200 and len(news.json) == 6
     assert client.get("/api/v1/feeds", headers=scoped_token(["commodities:read"])).status_code == 403
     hw = scoped_token(["worlddata:write"], ceiling="member")
     created = client.post("/api/v1/feeds", json={
