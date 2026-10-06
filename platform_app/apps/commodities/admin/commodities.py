@@ -13,4 +13,4 @@ class CommodityAdmin(OwnerModelView):
 
 def register(admin):
     admin.add_view(CommodityAdmin(Commodity, db.session, name="Commodities", endpoint="admin_commodities",
-                                 category="Commodities Tracker"))
+                                  category="Commodities Tracker"))

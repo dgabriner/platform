@@ -13,4 +13,4 @@ class HoldingAdmin(OwnerModelView):
 
 def register(admin):
     admin.add_view(HoldingAdmin(Holding, db.session, name="Holdings", endpoint="admin_holdings",
-                                 category="Macro Portfolio Planner"))
+                                category="Macro Portfolio Planner"))
