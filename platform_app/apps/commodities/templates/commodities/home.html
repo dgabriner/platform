@@ -24,6 +24,8 @@
     {{ field('series_source', 'Series source') }}
     {{ field('series_key', 'Series key') }}
     {{ field('series_id', 'Core series', type='select', choices=series_choices) }}
+    {{ field('alert_above', 'Alert above', type='number') }}
+    {{ field('alert_below', 'Alert below', type='number') }}
     <div>{{ field('watching', 'Watching', type='checkbox', value=true) }}</div>
     {{ actions('Add commodity') }}
   </form>
@@ -32,11 +34,44 @@
 <section class="card" style="margin-top:28px">{{ write_only() }}</section>
 {% endif %}
 
+<section class="card" style="margin-top:28px" data-price-summary>
+  <h2>Price changes <span class="small">watched with linked series</span></h2>
+  {% if summaries %}
+  <table class="data" id="commodities-summary">
+    <thead><tr><th>Name</th><th>Latest</th><th>1w</th><th>1m</th><th>1y</th><th>Min</th><th>Max</th><th>Alert</th></tr></thead>
+    <tbody>
+    {% for row in summaries %}
+      {% set c = row.commodity %}
+      {% set s = row.summary %}
+      <tr data-row="commodity-summary" data-id="{{ c.id }}" {% if row.alert %}class="alert-{{ row.alert }}"{% endif %}>
+        <td>{{ c.name }}</td>
+        {% if s %}
+        <td>{{ "%.4g"|format(s.latest) }} <span class="small">{{ s.latest_date }}</span></td>
+        <td>{% if s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td>
+        <td>{% if s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}-{% endif %}</td>
+        <td>{% if s.change_1y_pct is not none %}{{ "%+.2f"|format(s.change_1y_pct) }}%{% else %}-{% endif %}</td>
+        <td>{{ "%.4g"|format(s.min) }}</td>
+        <td>{{ "%.4g"|format(s.max) }}</td>
+        {% else %}
+        <td colspan="6"><span class="small">no series linked</span></td>
+        {% endif %}
+        <td>{% if row.alert == 'above' %}<b>above {{ c.alert_above }}</b>
+            {% elif row.alert == 'below' %}<b>below {{ c.alert_below }}</b>
+            {% else %}<span class="small">ok</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">Mark commodities as watching and link a series to see price changes.</p>
+  {% endif %}
+</section>
+
 <section class="card" style="margin-top:28px">
   <h2>Watchlist <span class="small">{{ watching }} watched of {{ commodities|length }}</span></h2>
   {% if commodities %}
   <table class="data" id="commodities-table">
-    <thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Series</th><th>Watching</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Series</th><th>Alerts</th><th>Watching</th><th></th></tr></thead>
     <tbody>
     {% for c in commodities %}
       <tr data-row="commodity" data-id="{{ c.id }}">
@@ -44,6 +79,9 @@
         <td>{% if c.series_id %}<span class="small">#{{ c.series_id }}</span>
             {% elif c.series_key %}{{ c.series_source or "?" }} {{ c.series_key }}
             {% else %}<span class="small">not linked</span>{% endif %}</td>
+        <td class="small">{% if c.alert_above is not none %}above {{ c.alert_above }} {% endif %}
+            {% if c.alert_below is not none %}below {{ c.alert_below }}{% endif %}
+            {% if c.alert_above is none and c.alert_below is none %}-{% endif %}</td>
         <td>{{ "yes" if c.watching else "no" }}</td>
         <td>{{ row_actions(edit_url=url_for('commodities.edit_form', item_id=c.id),
                            delete_url=url_for('commodities.delete', item_id=c.id),
@@ -78,7 +116,7 @@
     <h2>Coming next</h2>
     <ul class="list">
       <li>Live price series from FRED, EIA, USDA NASS and the World Bank Pink Sheet.</li>
-      <li>Seasonality views, bakery input baskets, price alerts.</li>
+      <li>Seasonality views, bakery input baskets, core alert rules.</li>
     </ul>
   </section>
 </div>
