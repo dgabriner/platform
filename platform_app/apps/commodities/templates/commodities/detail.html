@@ -52,6 +52,56 @@
   {{ series_chart(d.series.id, url_for('series_api.get_observations', series_id=d.series.id), title=c.name) }}
 </section>
 
+{% if d.seasonality %}
+<section class="card" style="margin-top:24px" data-detail-seasonality>
+  <h2>Seasonality <span class="small">month-of-year average vs {{ d.seasonality.year }}</span></h2>
+  <div class="chart-wrap" data-seasonality-chart
+       data-seasonality='{{ d.seasonality|tojson }}' style="height:280px">
+    <div class="chart-canvas" style="width:100%;height:100%"></div>
+  </div>
+  <table class="data" style="margin-top:12px">
+    <thead><tr><th>Month</th><th>Average</th><th>{{ d.seasonality.year }}</th></tr></thead>
+    <tbody>{% for m in d.seasonality.months %}
+      <tr data-row="season-month" data-month="{{ m.month }}">
+        <td>{{ m.label }}</td>
+        <td>{% if m.avg is not none %}{{ "%.4g"|format(m.avg) }}{% else %}-{% endif %}</td>
+        <td>{% if m.current is not none %}{{ "%.4g"|format(m.current) }}{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  <p class="small">Averages use every stored observation for that calendar month. Current year is the average of observations in {{ d.seasonality.year }} only.</p>
+</section>
+<script>
+(function () {
+  if (typeof echarts === "undefined") return;
+  document.querySelectorAll("[data-seasonality-chart]").forEach(function (wrap) {
+    if (wrap._chartInit) return;
+    wrap._chartInit = true;
+    var raw = wrap.getAttribute("data-seasonality") || "{}";
+    var payload = {};
+    try { payload = JSON.parse(raw); } catch (e) { return; }
+    var months = payload.months || [];
+    if (!months.length) return;
+    var chart = echarts.init(wrap.querySelector(".chart-canvas"));
+    chart.setOption({
+      tooltip: { trigger: "axis" },
+      legend: { data: ["Month average", String(payload.year || "Current")], top: 0 },
+      grid: { left: 48, right: 24, top: 36, bottom: 32 },
+      xAxis: { type: "category", data: months.map(function (m) { return m.label; }) },
+      yAxis: { type: "value" },
+      series: [
+        { name: "Month average", type: "line", smooth: true,
+          data: months.map(function (m) { return m.avg; }) },
+        { name: String(payload.year || "Current"), type: "line", smooth: true,
+          data: months.map(function (m) { return m.current; }) }
+      ]
+    });
+    window.addEventListener("resize", function () { chart.resize(); });
+  });
+})();
+</script>
+{% endif %}
+
 <section class="card" style="margin-top:24px" data-detail-recent>
   <h2>Recent observations <span class="small">newest {{ d.recent|length }}</span></h2>
   {% if d.recent %}
