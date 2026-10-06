@@ -1,5 +1,6 @@
 """SIGNUP_MODE (invite by default) and single-use workspace invites."""
 import re
+import secrets
 from datetime import timedelta
 
 import pytest
@@ -228,3 +229,27 @@ def test_accepting_invite_never_lowers_an_existing_role(client, db, login, owner
     roles = {m.workspace.slug: m.role for m in db.session.execute(
         db.select(Membership).filter_by(user_id=lead.id)).scalars()}
     assert roles["promo"] == "admin"  # viewer invite must not demote admin
+
+
+def test_consume_invite_refuses_legacy_owner_role(client, db, owner):
+    """Invites stored with role=owner (pre no-owner rule) cannot grant owner on accept."""
+    from platform_app.core.invites import consume_invite, usable_invite
+    from platform_app.core.models.invite import INVITE_PREFIX_LEN
+    token = secrets.token_urlsafe(32)
+    inv = Invite(
+        token_hash=hash_invite_token(token), prefix=token[:INVITE_PREFIX_LEN],
+        workspace=_ws(db), role="owner", created_by=owner, expires_at=utcnow() + timedelta(days=7))
+    db.session.add(inv)
+    db.session.commit()
+    found, problem = usable_invite(token)
+    assert found is inv and problem == "owner_role"
+    r = client.get(f"/invite/{token}")
+    assert r.status_code == 403
+    assert b"would grant owner" in r.data
+    with pytest.raises(InviteError, match="would grant owner"):
+        consume_invite(inv, owner)
+    r = _accept(client, token, email="legacy-owner@test.local")
+    assert r.status_code == 403
+    assert b"would grant owner" in r.data
+    assert db.session.execute(db.select(User).filter_by(email="legacy-owner@test.local")).scalar() is None
+    assert inv.used_at is None

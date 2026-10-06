@@ -68,10 +68,13 @@ def create_invite(workspace, role: str, created_by, expires: str = "7d", email: 
 
 
 def usable_invite(token: str):
-    """(invite, problem): problem is None, "unknown", "used", "revoked" or "expired"."""
+    """(invite, problem): problem is None, "unknown", "used", "revoked", "expired" or
+    "owner_role" (legacy invite that would grant owner; refused so pre-rule rows cannot elevate)."""
     inv = Invite.find(token)
     if inv is None:
         return None, "unknown"
+    if inv.role == "owner" or inv.role not in INVITE_ROLES:
+        return inv, "owner_role"
     status = inv.status
     return inv, (None if status == "open" else status)
 
@@ -79,8 +82,13 @@ def usable_invite(token: str):
 def consume_invite(inv: Invite, user) -> bool:
     """Mark the invite used by `user` and grant the membership. Single use even under races: the
     UPDATE only matches an unused, unrevoked, unexpired row. Returns False if it was already used.
-    The caller commits."""
+    Refuses invites whose role is owner (or otherwise not in INVITE_ROLES) so rows created before
+    the no-owner rule cannot grant owner. The caller commits."""
     from platform_app.core.workspaces import membership, role_at_least, set_membership
+    if inv.role == "owner" or inv.role not in INVITE_ROLES:
+        raise InviteError(
+            "This invite would grant owner, which is not allowed. "
+            "Ask the workspace owner for a new invite with admin, member or viewer")
     now = utcnow()
     res = db.session.execute(
         db.update(Invite)

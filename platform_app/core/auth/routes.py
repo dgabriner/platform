@@ -71,13 +71,18 @@ _INVITE_PROBLEMS = {
     "used": ("This invite has already been used.", 410),
     "revoked": ("This invite was withdrawn.", 410),
     "expired": ("This invite has expired. Ask the workspace owner for a new one.", 410),
+    "owner_role": (
+        "This invite would grant owner, which is not allowed. "
+        "Ask the workspace owner for a new invite with admin, member or viewer.",
+        403,
+    ),
 }
 
 
 @bp.route("/invite/<token>", methods=["GET", "POST"])
 def accept_invite(token):
     """Single-use invite: signed out, it creates the account; signed in, it adds the workspace."""
-    from platform_app.core.invites import consume_invite, usable_invite
+    from platform_app.core.invites import InviteError, consume_invite, usable_invite
     inv, problem = usable_invite(token)
     if problem:
         message, status = _INVITE_PROBLEMS[problem]
@@ -107,7 +112,13 @@ def accept_invite(token):
         user.set_password(pw)
         db.session.add(user)
         db.session.flush()
-    if not consume_invite(inv, user):
+    try:
+        ok = consume_invite(inv, user)
+    except InviteError as exc:
+        db.session.rollback()
+        ctx["error"] = str(exc)
+        return render_template("auth/invite.html", **ctx), 403
+    if not ok:
         db.session.rollback()
         message, status = _INVITE_PROBLEMS["used"]
         return render_template("auth/invite.html", invite=None, problem=message), status
