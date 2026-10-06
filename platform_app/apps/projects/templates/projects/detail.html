@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ d.project.name }} &middot; Projects{% endblock %}
+{% block content %}
+{% set p = d.project %}{% set pr = d.progress %}
+<section class="hero" data-project-detail="{{ p.id }}">
+  <p class="small"><a href="{{ url_for('projects.home') }}">Projects</a> / {{ p.status }}</p>
+  <h1>{{ p.name }}</h1>
+  <p><span class="role">{{ p.status }}</span>
+    {% if p.target_date %} &middot; target {{ p.target_date.isoformat() }}{% endif %}</p>
+  {% if p.description %}<p class="small">{{ p.description }}</p>{% endif %}
+</section>
+
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-detail-progress>
+    <h2>Progress</h2>
+    <p style="font-size:28px;margin:6px 0"><b>{{ pr.percent_done }}%</b>
+      <span class="small">{{ pr.done_tasks }}/{{ pr.total_tasks }} tasks</span></p>
+    <table class="data"><tbody>
+      <tr><td>Hours</td><td>{{ pr.hours_used }} used / {{ pr.hours_planned }} planned</td></tr>
+      <tr><td>Budget</td><td>{% if pr.budget is not none %}{{ "${:,.0f}".format(pr.budget_spent or 0) }} spent / {{ "${:,.0f}".format(pr.budget) }}
+        {% else %}-{% endif %}</td></tr>
+      <tr><td>Overdue</td><td data-overdue-count="{{ pr.overdue_count }}">{{ pr.overdue_count }}</td></tr>
+    </tbody></table>
+  </section>
+  <section class="card" data-detail-fields>
+    <h2>Project</h2>
+    <table class="data"><tbody>
+      <tr><td>Name</td><td>{{ p.name }}</td></tr>
+      <tr><td>Status</td><td>{{ p.status }}</td></tr>
+      <tr><td>Target date</td><td>{{ p.target_date.isoformat() if p.target_date else "-" }}</td></tr>
+      <tr><td>Budget</td><td>{% if p.budget is not none %}{{ "${:,.0f}".format(p.budget) }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Budget spent</td><td>{% if p.budget_spent is not none %}{{ "${:,.0f}".format(p.budget_spent) }}{% else %}-{% endif %}</td></tr>
+    </tbody></table>
+  </section>
+</div>
+
+<section class="card" style="margin-top:24px" data-detail-kanban>
+  <h2>Tasks <span class="small">by status</span></h2>
+  <div class="grid">
+  {% for status in d.task_statuses %}
+    <div data-kanban-column="{{ status }}">
+      <h3>{{ status }} <span class="small">{{ d.board[status]|length }}</span></h3>
+      {% if d.board[status] %}
+      <ul class="list">{% for t in d.board[status] %}
+        <li data-row="task" data-id="{{ t.id }}" data-status="{{ t.status }}">{{ t.title }}
+          <span class="small">{% if t.due_date %}due {{ t.due_date.isoformat() }}{% endif %}
+            {% if t.estimate_hours is not none %} &middot; {{ t.estimate_hours }}h est{% endif %}
+            {% if t.hours_spent is not none %} &middot; {{ t.hours_spent }}h spent{% endif %}</span>
+          {% if t.notes %}<div class="meta">{{ t.notes }}</div>{% endif %}
+        </li>
+      {% endfor %}</ul>
+      {% else %}<p class="small">None</p>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

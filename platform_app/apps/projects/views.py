@@ -93,6 +93,15 @@ def create_project():
     return htmx_redirect(url_for("projects.home"))
 
 
+@bp.get("/<int:item_id>")
+@requires_role("viewer")
+def detail(item_id):
+    """One project: fields, progress/budget, kanban columns for its tasks."""
+    from platform_app.apps.projects.detail import project_detail
+    obj = Project.get_scoped_or_404(item_id, f"Project {item_id} not found")
+    return render_template("projects/detail.html", d=project_detail(obj), today=date.today())
+
+
 @bp.post("/projects/<int:item_id>/delete")
 @requires_role("member")
 def delete_project(item_id):
