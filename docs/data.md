@@ -43,7 +43,9 @@ class EiaConnector(Connector):
   `urllib`, timeout `CONNECTOR_HTTP_TIMEOUT`, retries on 429, 5xx and network errors up to
   `CONNECTOR_MAX_RETRIES` with exponential backoff (1 s, 2 s, 4 s ... capped at 60 s) or the
   server's `Retry-After`. Other 4xx answers are returned to the connector, which raises
-  `NotFound` or `ConnectorError`. The API key is redacted from logged URLs and stored errors.
+  `NotFound` or `ConnectorError`. The API key is redacted from logged URLs and stored errors
+  (`Connector.redact()`), both as typed and in its URL-encoded forms (`urllib.parse.quote()`
+  and `quote_plus()`), which is how it appears in a query string.
 * Core connectors are every module in `core/connectors/` except the framework ones. An app adds
   its own in `apps/<name>/connectors.py` (or a `connectors/` package); it is loaded only when the
   app is enabled, and connectors of disabled apps are hidden.
@@ -61,6 +63,11 @@ missing-value marker `.` is skipped. Rate limit 100 requests per 60 s per proces
 120 per minute). Each refresh re-reads the last 90 days before the newest stored date, so
 revisions are picked up; unchanged values are not rewritten.
 
+**Stored values are the latest revision.** The 90-day lookback overwrites a revised value in
+place: there are no vintages (no `vintage_ts`, no history of earlier releases), so you cannot
+ask what a value was before it was revised. Do not use these series for real-time or
+backtest work that needs the data as first published.
+
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
 
 * `refresh_series(series, trigger=...)` fetches metadata (when missing, or with `full=True`) and
@@ -76,6 +83,10 @@ revisions are picked up; unchanged values are not rewritten.
   dedupe key, so several schedulers never double-enqueue. The next run is counted from now, so a
   stopped worker does not cause a burst of catch-up runs. `flask data refresh --due` or the
   `enqueue_due_refreshes` job do the same by hand.
+* **Run a single `flask worker`.** Connector rate limits are per process, so two workers (or a
+  worker plus a web process with `SCHEDULER_ENABLED=true`) each spend the full budget and
+  together can exceed the vendor's limit. Keep one worker until there is a shared rate-limit
+  budget (the shared Postgres token bucket in "Not built yet").
 
 ## CLI
 
@@ -103,24 +114,47 @@ connector is not configured.
 | `GET /series/{id}/observations?start=&end=&limit=&order=` | viewer | `series:read` |
 | `GET /connectors` | viewer | `series:read` |
 | `GET /ingest-runs?series_id=&status=&limit=` | viewer | `series:read` |
-| `POST /series` `{"source", "external_id", "refresh_every": "1d" or null, "refresh_now": true}` | admin | `series:write` |
-| `POST /series/{id}/refresh` `{"full": false}` (202, returns the job id) | admin | `series:write` |
-| `PUT` / `PATCH /series/{id}/schedule` `{"every": "6h", "enabled": true}` | admin | `series:write` |
-| `DELETE /series/{id}/schedule` | admin | `series:write` |
+| `POST /series` `{"source", "external_id", "refresh_every": "1d" or null, "refresh_now": true}` | platform owner | `series:write` |
+| `POST /series/{id}/refresh` `{"full": false}` (202, returns the job id) | platform owner | `series:write` |
+| `PUT` / `PATCH /series/{id}/schedule` `{"every": "6h", "enabled": true}` | platform owner | `series:write` |
+| `DELETE /series/{id}/schedule` | platform owner | `series:write` |
 
 `observations` returns the most recent `limit` (default 1000, at most 20000) rows between `start`
 and `end` (inclusive), sorted by `order` (default `asc`). Writes never call the source during the
 request: `POST /series` stores the series (409 if it exists, 422 for an unknown connector) and
 queues a `refresh_series` job that fetches metadata and values. If the connector is not
-configured, the response has a `note` saying which variable to set. Bots use a service account
-with role ceiling `admin` for writes:
+configured, the response has a `note` saying which variable to set.
+
+### Who may change series
+
+Series are global: every workspace reads the same rows, so a write in one workspace changes the
+data of all the others. Writes (add, schedule, refresh, delete) are therefore **platform-owner
+only**: the platform owner is a user who owns the default workspace (`User.is_platform_owner`,
+the same rule as `/admin`). Reads stay at viewer in any workspace.
+
+* API: write endpoints use `@requires_platform_owner` (`core/auth/decorators.py`). Workspace
+  admins, and owners of other workspaces, get 403.
+* Tokens: `series:write` is in `PLATFORM_OWNER_SCOPES` (`core/scopes.py`). `issue_token` (used
+  by `flask tokens create`, `/admin`, the dashboard and `POST /api/v1/auth/token`) refuses an
+  explicit `series:write` or `series:*` unless the token is a user token of the platform owner.
+  Service accounts never qualify (their role ceiling is at most `admin`). Wildcards such as
+  `*:*` or `*:write` can still be issued for other scopes, but `ApiToken.allows` never lets them
+  (or any stored token) use `series:write` unless the token's owner is the platform owner at the
+  time of the request; demoting the owner takes the right away from their existing tokens.
+* Bots read with a `series:read` service-account token. A script that must add or refresh
+  series uses a token of the platform owner, or `flask data` on the server:
 
 ```bash
-flask service-accounts create macro-bot --role admin
-flask tokens create --service-account macro-bot --scopes series:read,series:write
+flask service-accounts create macro-bot --role viewer
+flask tokens create --service-account macro-bot --scopes series:read
+flask tokens create --user owner@example.com --workspace default --scopes series:read,series:write
 ```
 
-## Admin (`/admin`, owners of the default workspace)
+* Admin: the Data views are under `/admin`, which is already platform-owner only.
+* CLI: `flask data` is not permission-gated. It runs with shell and database access to the
+  server, which is already platform-owner level, so it is unchanged.
+
+## Admin (`/admin`, platform owner: owners of the default workspace)
 
 Menu **Data**: Connectors (configured or not, key variable, rate limit, last run, last success),
 Series (add with a connector picker; "Refresh now" action; delete removes observations too),
@@ -151,8 +185,9 @@ live in `tests/fixtures/fred/` (see the README there for how to re-record them w
 
 ## Not built yet (next steps)
 
-* Rate limits are per process; the shared Postgres token bucket, HTTP cache and raw payload
-  archive from the platform report are later steps.
-* No vintages (`vintage_ts`): a revised value replaces the old one.
+* Rate limits are per process (run one `flask worker`); the shared Postgres token bucket, HTTP
+  cache and raw payload archive from the platform report are later steps.
+* No vintages (`vintage_ts`): a revised value replaces the old one, so stored values are
+  always the latest revision.
 * Series are global. If apps ever need private series, add a nullable `workspace_id`.
 * Schedules are intervals, not cron expressions.
