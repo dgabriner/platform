@@ -66,10 +66,18 @@ def build():
         return c
 
     yield _build
+    # On Postgres every app shares one database: end every app's session and close its pooled
+    # connections before dropping, or an idle transaction of one app blocks another's DROP.
+    apps = [ac.app for ac in ctxs]
     for ac in reversed(ctxs):
         _db.session.remove()
-        _db.drop_all()
+        _db.engine.dispose()
         ac.pop()
+    for app in reversed(apps):
+        with app.app_context():
+            _db.drop_all()
+            _db.session.remove()
+            _db.engine.dispose()
 
 
 # --- parsing / validation ---------------------------------------------------------------
