@@ -3,17 +3,17 @@
 One search box in the nav finds rows in the main table of every enabled app, in the current workspace.
 
 - **Page:** `/search?q=...`, results grouped by app. The nav box shows for signed-in users who have a workspace.
-- **API:** `GET /api/v1/search?q=...` returns `{"query": ..., "results": [{"app", "label", "more", "items": [{"id", "title", "subtitle", "url"}]}]}`. A scoped `hdbt_` token needs `search:read` (or a wildcard such as `*:read`) and only ever searches its own workspace.
-- **Who:** viewer role or higher. Anonymous visitors go to the login page (pages) or get 401 (API); a signed-in user with no workspace gets 403.
+- **API:** `GET /api/v1/search?q=...` returns `{"query": ..., "results": [{"app", "label", "more", "items": [{"id", "title", "subtitle", "url"}]}]}`. A scoped `hdbt_` token needs `search:read` (or a wildcard such as `*:read`) and only ever searches its own workspace. It also only gets rows from tables whose own read scope it holds (the scope column below, the same scopes the list and export endpoints use), so `search:read` alone returns `{"results": []}` with a 200.
+- **Who:** viewer role or higher. Anonymous visitors go to the login page (pages) or get 401 (API); a signed-in user with no workspace gets 403. Signed-in users on the page (and session calls to the API) search every enabled app, because the viewer role already opens every app page.
 
-| App | Table | Columns searched | Result links to |
-|---|---|---|---|
-| commodities | `cmd_commodities` | name, category, unit, series_key, notes | `/commodities/` |
-| portfolio | `pf_holdings` | symbol, name, account, notes | `/portfolio/` |
-| realestate | `re_properties` | name, address, county, state, notes | `/realestate/` |
-| meals | `meal_recipes` | name, tags, ingredients | `/meals/` |
-| projects | `pb_projects` | name, status, description | `/projects/` |
-| demo | `greetings` | name, message | `/` |
+| App | Table | Columns searched | Result links to | Token scope |
+|---|---|---|---|---|
+| commodities | `cmd_commodities` | name, category, unit, series_key, notes | `/commodities/` | `commodities:read` |
+| portfolio | `pf_holdings` | symbol, name, account, notes | `/portfolio/` | `holdings:read` |
+| realestate | `re_properties` | name, address, county, state, notes | `/realestate/` | `properties:read` |
+| meals | `meal_recipes` | name, tags, ingredients | `/meals/` | `recipes:read` |
+| projects | `pb_projects` | name, status, description | `/projects/` | `projects:read` |
+| demo | `greetings` | name, message | `/` | `greetings:read` |
 
 ## Rules
 - **Matching:** `lower(column) LIKE '%q%'` over the listed columns, the same SQL on SQLite and Postgres. Spaces in `q` are trimmed and collapsed.
@@ -21,6 +21,7 @@ One search box in the nav finds rows in the main table of every enabled app, in 
 - **Length:** at least 2 characters (shorter: the page shows a hint, the API answers 422), at most 100.
 - **Cap:** at most 20 rows per app, ordered by title. `more` is true when an app had more matches.
 - **Scope:** rows come from `Model.scoped()`, so only the current workspace. Sources are collected only from enabled apps, so a disabled app's rows never appear.
+- **Known limits (Reviewer Lows, no code change):** on SQLite, `lower()` only folds ASCII letters, so `École` and `école` do not match each other there (Postgres folds them unless the database uses the C locale). Repeated spaces in a query are collapsed to one, so `a  b` searches for `a b` and text with two spaces in a row does not match it.
 - **No index or migration:** the tables are small per workspace and `workspace_id` is already indexed. If search gets slow, add indexes (or Postgres trigram or full text search) in a separate reviewed change.
 
 ## Adding an app
@@ -31,7 +32,8 @@ from platform_app.apps.<app>.models.thing import Thing
 from platform_app.core.search import SearchSource
 
 SOURCES = [SearchSource(app="<app>", label="Things", model=Thing, columns=("name", "notes"),
-                        title="name", subtitle="notes", endpoint="<app>.home")]
+                        title="name", subtitle="notes", endpoint="<app>.home",
+                        scope="things:read")]
 ```
 
-Then add the app to `SPECS` in `tests/test_search.py` and to `test_sources_cover_every_app_main_table`.
+`scope` is the table's own read scope (the one its list endpoint declares). Then add the app to `SPECS` and `ALL_READ` in `tests/test_search.py`, to `TABLES` in `tests/test_search_token_scopes.py`, and to `test_sources_cover_every_app_main_table`.
