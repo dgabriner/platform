@@ -11,6 +11,7 @@
     {{ field('account', 'Account', value=item.account or '') }}
     {{ field('quantity', 'Quantity', type='number', value=item.quantity, required=true) }}
     {{ field('cost_basis', 'Cost basis', type='number', value=item.cost_basis if item.cost_basis is not none else '') }}
+    {{ field('target_weight', 'Target weight %', type='number', value=item.target_weight if item.target_weight is not none else '') }}
     {{ field('series_id', 'Core series', type='select', value=(item.series_id|string if item.series_id else ''), choices=series_choices) }}
     {{ field('notes', 'Notes', value=item.notes or '', type='textarea') }}
     {{ actions('Save', cancel_url=url_for('portfolio.home')) }}

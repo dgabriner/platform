@@ -17,11 +17,11 @@ APP = AppManifest(
 )
 
 FAKE_NOTE = "Fake example row from flask seed. Replace with real data."
-# (symbol, name, account, quantity, cost_basis): made-up tickers that no exchange lists
+# (symbol, name, account, quantity, cost_basis, fake_series_id, target_weight pct)
 HOLDINGS = [
-    ("FAKE-A", "Example Total Market Fund (fake)", "Example brokerage (fake)", 10.0, 100.0),
-    ("FAKE-B", "Example Bond Fund (fake)", "Example brokerage (fake)", 25.0, 40.0),
-    ("FAKE-C", "Example Energy Stock (fake)", "Example IRA (fake)", 5.0, 80.0),
+    ("FAKE-A", "Example Total Market Fund (fake)", "Example brokerage (fake)", 10.0, 100.0, "FAKE-SPY-DEMO", 60.0),
+    ("FAKE-B", "Example Bond Fund (fake)", "Example brokerage (fake)", 25.0, 40.0, "FAKE-BOND-DEMO", 30.0),
+    ("FAKE-C", "Example Energy Stock (fake)", "Example IRA (fake)", 5.0, 80.0, "FAKE-ENERGY-DEMO", 10.0),
 ]
 # (name, horizon_months, rate_change_pct, inflation_pct)
 SCENARIOS = [
@@ -32,8 +32,8 @@ SCENARIOS = [
 
 def seed():
     """Called by `flask seed` when the app is enabled: example holdings and scenarios in the
-    default workspace, each only if that workspace has none yet (idempotent). Links FAKE-A to the
-    fake equity demo series when present."""
+    default workspace, each only if that workspace has none yet (idempotent). Links holdings to
+    fake price series and sets target weights for the allocation view."""
     from platform_app.apps.portfolio.models.holding import Holding
     from platform_app.apps.portfolio.models.scenario import Scenario
     from platform_app.core.data.fake_seed import fake_series_by_key
@@ -42,12 +42,13 @@ def seed():
 
     ws = ensure_default_workspace()
     fake = fake_series_by_key()
-    spy = fake.get("FAKE-SPY-DEMO")
     if not db.session.execute(db.select(Holding.id).filter_by(workspace_id=ws.id).limit(1)).first():
-        for i, (symbol, name, account, qty, cost) in enumerate(HOLDINGS):
-            series_id = spy.id if i == 0 and spy is not None else None
-            db.session.add(Holding(workspace_id=ws.id, symbol=symbol, name=name, account=account,
-                                   quantity=qty, cost_basis=cost, series_id=series_id, notes=FAKE_NOTE))
+        for symbol, name, account, qty, cost, fake_id, target in HOLDINGS:
+            series = fake.get(fake_id)
+            db.session.add(Holding(
+                workspace_id=ws.id, symbol=symbol, name=name, account=account,
+                quantity=qty, cost_basis=cost, series_id=series.id if series else None,
+                target_weight=target, notes=FAKE_NOTE))
     if not db.session.execute(db.select(Scenario.id).filter_by(workspace_id=ws.id).limit(1)).first():
         for name, months, rate, inflation in SCENARIOS:
             db.session.add(Scenario(workspace_id=ws.id, name=name, horizon_months=months,

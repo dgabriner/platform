@@ -1,6 +1,9 @@
-"""Macro Portfolio Planner pages: holdings CRUD with HTMX; optional series chart."""
+"""Macro Portfolio Planner pages: holdings CRUD with HTMX; allocation pie and rebalance."""
+import json
+
 from flask import Blueprint, redirect, render_template, request, url_for
 
+from platform_app.apps.portfolio.allocation import holding_allocation
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.core.auth.decorators import requires_role
@@ -28,9 +31,10 @@ def _parse_holding():
         raise ValueError("quantity is required")
     cost_basis = optional_float("cost_basis")
     series_id = optional_int("series_id")
+    target_weight = optional_float("target_weight")
     notes = form_str("notes", max_len=5000)
     return dict(symbol=symbol, name=name, account=account, quantity=qty,
-                cost_basis=cost_basis, series_id=series_id, notes=notes)
+                cost_basis=cost_basis, series_id=series_id, target_weight=target_weight, notes=notes)
 
 
 @bp.get("/")
@@ -41,9 +45,11 @@ def home():
     scenarios = db.session.execute(Scenario.scoped().order_by(Scenario.id).limit(100)).scalars().all()
     total_cost = sum(h.quantity * h.cost_basis for h in holdings if h.cost_basis is not None)
     chart_row = next((h for h in holdings if h.series_id), None)
+    allocation = holding_allocation(holdings)
     return render_template("portfolio/home.html", holdings=holdings, scenarios=scenarios,
                            total_cost=total_cost, can_write=require_write(),
-                           series_choices=_series_choices(), chart_row=chart_row)
+                           series_choices=_series_choices(), chart_row=chart_row,
+                           allocation=allocation, pie_json=json.dumps(allocation["pie"]))
 
 
 @bp.post("/holdings")

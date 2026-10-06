@@ -10,6 +10,27 @@
     if (t) e.detail.headers["X-CSRFToken"] = t;
   });
 
+
+  function loadPieCharts() {
+    if (typeof echarts === "undefined") return;
+    document.querySelectorAll("[data-pie-chart]").forEach(function (wrap) {
+      if (wrap._chartInit) return;
+      wrap._chartInit = true;
+      var canvas = wrap.querySelector(".chart-canvas");
+      var raw = wrap.getAttribute("data-pie") || "[]";
+      var data = [];
+      try { data = JSON.parse(raw); } catch (e) { data = []; }
+      if (!data.length) return;
+      var chart = echarts.init(canvas);
+      chart.setOption({
+        tooltip: { trigger: "item" },
+        series: [{ type: "pie", radius: ["35%", "65%"], data: data,
+                   label: { formatter: "{b}: {d}%" } }]
+      });
+      window.addEventListener("resize", function () { chart.resize(); });
+    });
+  }
+
   function loadCharts() {
     if (typeof echarts === "undefined") return;
     document.querySelectorAll("[data-series-chart]").forEach(function (wrap) {
@@ -69,10 +90,12 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     loadCharts();
+    loadPieCharts();
     loadMaps();
   });
   document.body.addEventListener("htmx:afterSettle", function () {
     loadCharts();
+    loadPieCharts();
     loadMaps();
   });
 })();
