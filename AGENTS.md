@@ -6,9 +6,11 @@ Read this first. It is short on purpose. Scoped rules live in `.cursor/rules/`, 
 A Flask 3 modular monolith that Danny's apps build on. `platform_app/core/` holds shared modules (auth, api, admin, jobs, models, web, observability, registry, generator). Each app lives in `platform_app/apps/<name>/` and plugs in through `core/registry.py`. `platform_app/apps/demo/` (greetings, products) is the reference app. Postgres 17 + PostGIS is the target database; SQLite stays for fast tests. Both engines must pass.
 
 Status (update as branches merge, see /workspace/platform-plan/BOARD.md):
-- On `main`: Postgres profile and engine guard, one Postgres test database per run, single Alembic head check, gitleaks gate, skipped-gate summary, the `platform_app` core/apps split, `ENABLED_APPS` and app registration, workspaces with owner/admin/member/viewer roles and invite-only sign-up (invites never grant owner), service accounts, and scoped `hdbt_` tokens pinned to one workspace (legacy `hdb_` removal on 2026-12-31).
-- In review, do not code against them until merged: the five app shells and `flask new-app` (P2.0), the data core with series and observations, the connector framework, schedules, and FRED (P2.1), auth hardening (P1.12, lands before any connector uses a token).
-- Planned: `core/notify`, `core/ai`, HTMX + ECharts + MapLibre UI macros, and the extra generators listed at the bottom.
+- On `main`: Postgres profile and engine guard, one Postgres test database per run, single Alembic head check, gitleaks gate, skipped-gate summary, the `platform_app` core/apps split, `ENABLED_APPS` and app registration, workspaces with owner/admin/member/viewer roles and invite-only sign-up (invites never grant owner), service accounts, scoped `hdbt_` tokens pinned to one workspace with a 90-day cap (legacy `hdb_` removal on 2026-12-31), login rate limits, the five app shells (commodities, portfolio, realestate, meals, projects) with `flask new-app`, and the data core (series and observations, connector base, schedules, `flask data`, FRED).
+- In review, do not code against them until merged: the app UI with HTMX, ECharts, MapLibre, shared form macros, cross-workspace parent checks, and SQLite foreign keys (P2.2), EIA, USDA NASS, and Tiingo connectors (P2.3), one first feature per app (P2.5).
+- Coming: owner-only `series:write`, key redaction fix, and data docs (P2.6).
+- Data rules: series are global, so writes are platform-owner only (from P2.6). Values reflect the latest revision. Run a single `flask worker` until there is a shared rate budget. Connectors stay `not_configured` with fixtures only until Danny supplies his own free API keys.
+- Planned: `core/notify`, `core/ai`, and the extra generators listed at the bottom.
 
 ## Setup and commands
 ```
@@ -25,6 +27,7 @@ pytest -m e2e                              # Playwright smoke (skipped if Chromi
 
 ## How work flows here
 Each Postgres test run creates and drops its own `hello_test_<pid>_<id>_test` database (the `hello` role needs CREATEDB), so parallel `make check` and handbook runs do not collide and need no announcement.
+Shared box ports: 5055 dev server, 5057 handbook screenshot server, 5056, 5058, 5059 and 5060 sample and demo servers. Smoke tests and throwaway servers use 5061 or higher and stop when done. When you claim a new long-running port, add it here.
 Local git only. Nothing is pushed until Danny says so. One task, one branch, one worktree under `/workspace/worktrees/<branch>`. Nobody edits `/workspace/hello-db` directly. Author runs `make check`, posts branch and SHA in the team channel, Platform Reviewer reruns the checks, Coder merges with `--no-ff`, Handoff posts the eight-field handoff. Full rules: `docs/branching.md`.
 
 ## Definition of done (every task)
@@ -69,4 +72,4 @@ Local git only. Nothing is pushed until Danny says so. One task, one branch, one
 - The weekly curator promotes lessons into a rule, a check, or a generator by its own reviewed change, and records it in `docs/lessons/LESSONS.md`.
 
 ## Generators (use them instead of hand-writing structure)
-Today: `flask new-feature` (model, migration, API, admin view, tests). Planned: `flask new-app`, `flask new-feature --app`, `flask new-connector`, `flask new-series-job`, `flask new-alert-kind`, `flask new-page`.
+Today: `flask new-feature` (model, migration, API, admin view, tests). Also `flask new-app` and `flask new-feature --app`; walkthrough in `docs/guides/how-to-add-an-app.md`. Planned: `flask new-connector`, `flask new-series-job`, `flask new-alert-kind`, `flask new-page`.

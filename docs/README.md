@@ -2,6 +2,7 @@
 
 | Path | What it is |
 |---|---|
+| `guides/how-to-add-an-app.md` | Step by step: new app shell, first resource, checks, handoff |
 | `branching.md` | Branch, worktree, commit, merge, and eight-field rules (from P1.6) |
 | `governance/RISK_TIERS.md` | Risk tiers T0 to T4 and who may do what |
 | `specs/TASK_SPEC_TEMPLATE.md` | Copy to `specs/NNNN-<slug>.md` before building |
