@@ -19,6 +19,7 @@ RM_DANGER_TARGETS = {
     "/", "/*", "~", "~/", "~/*",
     "$HOME", "$HOME/", "$HOME/*", "${HOME}", "${HOME}/", "${HOME}/*",
 }
+PROTECTED_TREES = {"/workspace/hello-db", "/workspace/worktrees", "/home/box/agent-data"}
 SQL_DENY = re.compile(r"\bdrop\s+(database|schema)\b", re.IGNORECASE)
 
 
@@ -72,6 +73,23 @@ def check_git(args):
     return None
 
 
+def dangerous_rm_target(t):
+    if t in RM_DANGER_TARGETS:
+        return True
+    bare = t.rstrip("/").rstrip("*").rstrip("/")
+    if bare in ("", "~", "$HOME", "${HOME}"):
+        return True
+    if bare.startswith("/"):
+        parts = [p for p in bare.split("/") if p]
+        if len(parts) <= 1:  # any top-level folder such as /workspace or /home
+            return True
+        if parts[0] == "home" and len(parts) == 2:  # a home directory such as /home/box
+            return True
+        if bare in PROTECTED_TREES:
+            return True
+    return False
+
+
 def check_rm(args):
     flags = set()
     targets = []
@@ -88,7 +106,7 @@ def check_rm(args):
             targets.append(w)
     if "r" in flags and "f" in flags:
         for t in targets:
-            if t in RM_DANGER_TARGETS or t.rstrip("/") in ("", "~", "$HOME", "${HOME}"):
+            if dangerous_rm_target(t):
                 return ("deny", f"rm -rf on {t}")
     return None
 
@@ -103,6 +121,8 @@ def check_words(words, depth=0):
         i = args.index("-c")
         if i + 1 < len(args):
             return check_command(args[i + 1], depth + 1)
+    if prog == "eval" and depth < 3:
+        return check_command(" ".join(args), depth + 1)
     if prog == "git":
         while args and args[0] in ("-C", "-c") and len(args) > 1:
             args = args[2:]
