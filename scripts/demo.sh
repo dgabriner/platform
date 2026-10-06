@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Start (or restart) a click-around demo on a throwaway DB.
+# Never touches hello.db or ports below 5056.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VENV="${VENV:-/workspace/hello-db/.venv/bin}"
+DEMO_DIR="${DEMO_DIR:-/workspace/demo-data}"
+DEMO_DB="${DEMO_DB:-$DEMO_DIR/demo.db}"
+DEMO_PORT="${DEMO_PORT:-5056}"
+DEMO_BIND="${DEMO_BIND:-127.0.0.1:${DEMO_PORT}}"
+DEMO_EMAIL="${DEMO_EMAIL:-demo@hello-db.local}"
+ACTION="${1:-start}"
+
+refuse() { echo "demo: $*" >&2; exit 1; }
+
+# Port must be an integer >= 5056 (never 5055 or a prefix that could match it).
+if ! [[ "$DEMO_PORT" =~ ^[0-9]+$ ]] || [ "$DEMO_PORT" -lt 5056 ]; then
+  refuse "refusing DEMO_PORT=$DEMO_PORT (use an integer port >= 5056)"
+fi
+
+# Resolve and validate DEMO_DB is under DEMO_DIR.
+_paths="$(
+  DEMO_DIR="$DEMO_DIR" DEMO_DB="$DEMO_DB" ROOT="$ROOT" python3 -c '
+import os, sys
+from pathlib import Path
+demo_dir = Path(os.environ["DEMO_DIR"]).expanduser().resolve()
+raw = Path(os.environ["DEMO_DB"]).expanduser()
+demo_db = (raw if raw.is_absolute() else demo_dir / raw).resolve()
+root_hello = (Path(os.environ["ROOT"]) / "hello.db").resolve()
+try:
+    demo_db.relative_to(demo_dir)
+except ValueError:
+    sys.stderr.write("DEMO_DB must be under DEMO_DIR\n")
+    sys.exit(2)
+if demo_db == root_hello or demo_db.name == "hello.db":
+    sys.stderr.write("hello.db is not allowed\n")
+    sys.exit(2)
+print(demo_dir)
+print(demo_db)
+')" || refuse "invalid DEMO_DB (must be under DEMO_DIR, not hello.db)"
+DEMO_DIR="$(printf '%s\n' "$_paths" | sed -n '1p')"
+DEMO_DB="$(printf '%s\n' "$_paths" | sed -n '2p')"
+DEMO_PASS_FILE="${DEMO_PASS_FILE:-$DEMO_DIR/demo.password}"
+DEMO_PID="${DEMO_PID:-$DEMO_DIR/demo.pid}"
+DEMO_LOG="${DEMO_LOG:-$DEMO_DIR/demo.log}"
+DEMO_BIND="127.0.0.1:${DEMO_PORT}"
+
+pids_on_exact_port() {
+  # Match only listeners whose local port equals DEMO_PORT exactly (not a substring).
+  ss -ltnp 2>/dev/null | DEMO_PORT="$DEMO_PORT" python3 -c '
+import os, re, sys
+port = os.environ["DEMO_PORT"]
+for line in sys.stdin:
+    if "users:" not in line:
+        continue
+    parts = line.split()
+    if len(parts) < 4:
+        continue
+    local = parts[3]
+    if local.startswith("["):
+        local_port = local.rsplit("]:", 1)[-1]
+    else:
+        local_port = local.rsplit(":", 1)[-1]
+    if local_port != port:
+        continue
+    print(" ".join(re.findall(r"pid=(\d+)", line)))
+' || true
+}
+
+stop_demo() {
+  if [ -f "$DEMO_PID" ]; then
+    pid="$(cat "$DEMO_PID" || true)"
+    if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+      done
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+    rm -f "$DEMO_PID"
+  fi
+  for p in $(pids_on_exact_port); do
+    kill "$p" 2>/dev/null || true
+  done
+}
+
+if [ "$ACTION" = "stop" ]; then
+  stop_demo
+  echo "demo: stopped"
+  exit 0
+fi
+
+mkdir -p "$DEMO_DIR"
+stop_demo
+
+# Fresh throwaway DB under DEMO_DIR only (path already validated).
+rm -f "$DEMO_DB" "${DEMO_DB}-journal"
+
+# Random password per run; keep it out of the committed tree and out of handbook captures.
+if [ -z "${DEMO_PASSWORD:-}" ]; then
+  DEMO_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+fi
+umask 077
+printf '%s\n' "$DEMO_PASSWORD" > "$DEMO_PASS_FILE"
+chmod 600 "$DEMO_PASS_FILE"
+
+export APP_ENV=development
+export SECRET_KEY="${SECRET_KEY:-demo-only-insecure-secret}"
+export DATABASE_URL="sqlite:///${DEMO_DB}"
+export DEV_OWNER_EMAIL="$DEMO_EMAIL"
+export DEV_OWNER_PASSWORD="$DEMO_PASSWORD"
+export SCHEDULER_ENABLED=false
+export LOG_JSON=true
+unset ENV_FILE
+
+cd "$ROOT"
+"$VENV/flask" --app wsgi db upgrade
+# Seed without echoing the password (flask seed prints email/password).
+"$VENV/flask" --app wsgi seed >/dev/null
+
+# Extra sample rows so the home and admin pages look alive.
+DATABASE_URL="$DATABASE_URL" "$VENV/python" - <<'PY'
+from platform_app import create_app
+from platform_app.core.extensions import db
+from platform_app.core.workspaces import ensure_default_workspace
+from platform_app.apps.demo.models.greeting import Greeting
+from platform_app.apps.demo.models.product import Product
+
+app = create_app("development")
+with app.app_context():
+    ws = ensure_default_workspace()
+    if db.session.execute(db.select(Greeting).filter_by(name="Danny")).scalar() is None:
+        db.session.add(Greeting(
+            name="Danny",
+            message="Fresh bread from the demo",
+            workspace_id=ws.id,
+        ))
+    if db.session.execute(db.select(Product).filter_by(name="Demo Sourdough")).scalar() is None:
+        db.session.add(Product(
+            name="Demo Sourdough",
+            description="Sample loaf for the click-around demo",
+            price=8.0,
+            in_stock=True,
+            workspace_id=ws.id,
+        ))
+    db.session.commit()
+PY
+
+export GUNICORN_BIND="$DEMO_BIND"
+export GUNICORN_WORKERS=1
+export GUNICORN_THREADS=2
+: >"$DEMO_LOG"
+nohup "$VENV/gunicorn" -c gunicorn.conf.py wsgi:app >>"$DEMO_LOG" 2>&1 &
+echo $! >"$DEMO_PID"
+
+ready=0
+for _ in $(seq 1 40); do
+  if curl -sf "http://${DEMO_BIND}/health" >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  if ! kill -0 "$(cat "$DEMO_PID")" 2>/dev/null; then
+    refuse "gunicorn exited before ready; see $DEMO_LOG"
+  fi
+  sleep 0.25
+done
+if [ "$ready" != 1 ]; then
+  refuse "timed out waiting for http://${DEMO_BIND}/health; see $DEMO_LOG"
+fi
+
+echo "Demo ready (throwaway DB under ${DEMO_DIR}; ports below 5056 refused)."
+echo "  URL:      http://${DEMO_BIND}/"
+echo "  Login:    ${DEMO_EMAIL}"
+echo "  Password: see ${DEMO_PASS_FILE} (mode 600; not printed)"
+echo "  DB:       ${DEMO_DB}"
+echo "  Stop:     make demo-stop"

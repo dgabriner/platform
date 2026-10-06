@@ -18,6 +18,21 @@ The original "Hello, world!" greetings feature is kept as the worked example res
 
 ---
 
+
+## Click-around demo (`make demo`)
+
+One command starts a seeded demo on port **5056** (or higher) with its own database under
+`/workspace/demo-data/`. It never opens `hello.db` and refuses any port below 5056.
+
+```bash
+make demo          # prints URL + login email; password is in demo.password (mode 600)
+make demo-stop     # stop only listeners on the demo port (exact match)
+```
+
+Open the printed URL. Read the password from `/workspace/demo-data/demo.password` (not printed).
+`DEMO_DB` must stay under `DEMO_DIR` (default `/workspace/demo-data`). Ready means `/health` returns 200.
+
+
 ## Architecture
 
 One Flask app (a modular monolith): a shared **core** plus feature **apps** that plug in by
