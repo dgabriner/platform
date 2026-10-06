@@ -112,6 +112,45 @@ def delete_property(item_id):
     db.session.commit()
 
 
+
+
+class DealDetailSchema(Schema):
+    price_per_acre = fields.Float(allow_none=True)
+    down_payment_pct = fields.Float()
+    loan_rate_pct = fields.Float()
+    loan_term_years = fields.Integer()
+    loan_amount = fields.Float(allow_none=True)
+    monthly_payment = fields.Float(allow_none=True)
+    vs_median_pct = fields.Float(allow_none=True)
+
+
+class MapPointSchema(Schema):
+    name = fields.String()
+    lat = fields.Float()
+    lon = fields.Float()
+
+
+class PropertyDetailSchema(Schema):
+    property = fields.Nested(PropertySchema)
+    deal = fields.Nested(DealDetailSchema)
+    median_ppa = fields.Float(allow_none=True)
+    shortlist_count = fields.Integer()
+    on_shortlist = fields.Boolean()
+    map_point = fields.Nested(MapPointSchema, allow_none=True)
+
+
+@blp.get("/<int:item_id>/detail")
+@blp.doc(security=BEARER)
+@blp.response(200, PropertyDetailSchema)
+@requires_role("viewer")
+@requires_scope("properties:read")
+def get_property_detail(item_id):
+    """One property with deal calculator metrics vs shortlist median, shortlist flag, and
+    optional map pin when latitude and longitude are set."""
+    from platform_app.apps.realestate.detail import property_detail
+    return property_detail(_get_or_404(item_id))
+
+
 @blp.get("/export")
 @blp.doc(security=BEARER, responses={"200": {
     "description": "CSV file (realestate-properties-<YYYY-MM-DD>.csv), header row first",

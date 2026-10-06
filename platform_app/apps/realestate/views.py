@@ -73,6 +73,19 @@ def create():
     return htmx_redirect(url_for("realestate.home"))
 
 
+@bp.get("/<int:item_id>")
+@requires_role("viewer")
+def detail(item_id):
+    """One property: fields, deal calculator, map pin, notes."""
+    from platform_app.apps.realestate.detail import property_detail
+    obj = Property.get_scoped_or_404(item_id, f"Property {item_id} not found")
+    d = property_detail(obj)
+    map_style = current_app.config.get("MAP_STYLE_URL")
+    points = [d["map_point"]] if d["map_point"] else []
+    return render_template("realestate/detail.html", d=d, map_style_url=map_style,
+                           map_points=points)
+
+
 @bp.get("/<int:item_id>/edit")
 @requires_role("member")
 def edit_form(item_id):
