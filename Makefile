@@ -14,18 +14,17 @@ lint:
 test:
 	$(VENV)/pytest -q
 
-# Runs only when a Postgres profile exists (P0.1). Skipped otherwise, never silently passed.
+# Runs only when a real (untracked) Postgres profile exists. The .example file is never used.
 test-pg:
-	@if [ -f .env.postgres ] || [ -f .env.postgres.example ]; then \
-	  f=$$( [ -f .env.postgres ] && echo .env.postgres || echo .env.postgres.example ); \
-	  echo "pytest on Postgres ($$f)"; ENV_FILE=$$f $(VENV)/pytest -q; \
-	else echo "SKIP test-pg: no Postgres profile on this branch"; fi
+	@if [ -f .env.postgres ]; then \
+	  echo "pytest on Postgres (.env.postgres)"; ENV_FILE=.env.postgres $(VENV)/pytest -q; \
+	else echo "SKIP test-pg: no .env.postgres (copy .env.postgres.example and fill it in)"; fi
 
-# Fresh throwaway SQLite: upgrade to head, then fail if models drift from migrations.
+# Fresh throwaway SQLite (ENV_FILE unset so it can't override onto a real DB): upgrade to head, then fail if models drift from migrations.
 migrations-check:
 	@rm -f $(CHECK_DB)
-	DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db upgrade
-	DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db check
+	env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db upgrade
+	env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db check
 	@rm -f $(CHECK_DB)
 
 secrets:
