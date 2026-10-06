@@ -2,19 +2,20 @@
 VENV   ?= /workspace/hello-db/.venv/bin
 PY     := $(VENV)/python
 CHECK_DB := /tmp/hello-db-check-$(shell id -u).db
-SKIPS    := /tmp/hello-db-skips-$(shell id -u).txt
+# Per-run skip record; check creates it with mktemp and passes it to the sub-make.
+SKIPS    ?= /dev/null
 
 .PHONY: check test test-pg lint migrations-check secrets
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
-	@rm -f $(SKIPS)
-	@$(MAKE) --no-print-directory lint test test-pg migrations-check secrets
-	@if [ -s $(SKIPS) ]; then \
-	  s=$$(paste -sd, $(SKIPS)); rm -f $(SKIPS); \
+	@f=$$(mktemp /tmp/hello-db-skips.XXXXXX); \
+	$(MAKE) --no-print-directory lint test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
+	if [ -s $$f ]; then \
+	  s=$$(paste -sd, $$f); rm -f $$f; \
 	  if [ -n "$(STRICT)" ]; then echo "make check: FAILED in STRICT mode, skipped gates: $$s"; exit 1; fi; \
 	  echo "make check: passed, but SKIPPED: $$s"; \
-	else echo "make check: all gates passed (none skipped)"; fi
+	else rm -f $$f; echo "make check: all gates passed (none skipped)"; fi
 
 lint:
 	$(VENV)/ruff check .
