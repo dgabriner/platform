@@ -2,10 +2,10 @@ import logging
 from urllib.parse import urlparse
 
 from markupsafe import Markup
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_user, logout_user
 
-from platform_app.core.auth.decorators import login_required, roles_required
+from platform_app.core.auth.decorators import login_required, requires_role
 from platform_app.core.extensions import db
 from platform_app.core import registry
 from platform_app.core.models import User
@@ -38,13 +38,16 @@ def signup():
         elif db.session.execute(db.select(User).filter_by(email=email)).scalar():
             error = "An account with that email already exists."
         else:
-            user = User(email=email, name=name or email.split("@")[0])  # role defaults to driver
+            from platform_app.core.workspaces import ensure_default_workspace, set_membership
+            user = User(email=email, name=name or email.split("@")[0])
             user.set_password(pw)
             db.session.add(user)
+            set_membership(user, ensure_default_workspace(), "viewer")  # new accounts start as viewers
             db.session.commit()
-            log.info("user signed up", extra={"user_id": user.id, "role": user.role})
+            log.info("user signed up", extra={"user_id": user.id, "role": "viewer"})
             from platform_app.core.jobs import enqueue
             enqueue("welcome_email", user_id=user.id)
+            session.pop("workspace_id", None)
             login_user(user)
             flash("Welcome! Your account is ready.", "success")
             return redirect(url_for("auth.dashboard"))
@@ -60,6 +63,7 @@ def login():
         email = request.form.get("email", "").strip().lower()
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar()
         if user and user.is_active and user.check_password(request.form.get("password", "")):
+            session.pop("workspace_id", None)  # start in the user's first workspace
             login_user(user, remember=bool(request.form.get("remember")))
             user.last_login_at = utcnow()
             db.session.commit()
@@ -73,6 +77,7 @@ def login():
 @bp.post("/logout")
 def logout():
     logout_user()
+    session.pop("workspace_id", None)
     flash("You have been signed out.", "success")
     return redirect(current_app.jinja_env.globals["home_url"]())
 
@@ -134,7 +139,27 @@ def new_token():
 
 
 @bp.get("/team")
-@roles_required("owner", "staff")
+@requires_role("member")
 def team():
-    users = db.session.execute(db.select(User).order_by(User.id)).scalars().all()
-    return render_template("auth/team.html", users=users)
+    """Members of the current workspace with their roles."""
+    from platform_app.core.models import Membership
+    from platform_app.core.workspaces import current_workspace
+    ws = current_workspace()
+    members = db.session.execute(
+        db.select(Membership).filter_by(workspace_id=ws.id).join(Membership.user).order_by(User.id)).scalars().all()
+    return render_template("auth/team.html", workspace=ws, members=members)
+
+
+@bp.post("/workspace")
+@login_required
+def switch_workspace():
+    """Make another of the user's workspaces current for this session (pages)."""
+    from platform_app.core.workspaces import memberships_of
+    wanted = request.form.get("workspace", "").strip()
+    m = next((m for m in memberships_of(current_user)
+              if wanted and wanted in (str(m.workspace_id), m.workspace.slug)), None)
+    if m is None:
+        abort(403, description="You are not a member of that workspace.")
+    session["workspace_id"] = m.workspace_id
+    flash(f"Switched to {m.workspace.name}.", "success")
+    return redirect(_safe_next(request.form.get("next")) or url_for("auth.dashboard"))

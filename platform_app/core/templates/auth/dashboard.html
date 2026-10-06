@@ -4,7 +4,11 @@
 <div class="grid">
   <section class="card">
     <h2>Hi, {{ current_user.name or current_user.email }}</h2>
-    <p class="small">{{ current_user.email }} &middot; <span class="role">{{ current_user.role }}</span></p>
+    {% set ws = current_workspace() %}
+    <p class="small">{{ current_user.email }} &middot; <span class="role">{{ current_role() or "no workspace" }}</span>{% if ws %} in <b data-workspace="{{ ws.slug }}">{{ ws.name }}</b>{% endif %}</p>
+    {% set mems = user_workspaces() %}{% if mems|length > 1 %}
+    <p class="small">Your workspaces: {% for m in mems %}{{ m.workspace.name }} ({{ m.role }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
     <p class="small">Member since {{ current_user.created_at|localtime }}</p>
     <form method="post" action="{{ url_for('auth.new_token') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

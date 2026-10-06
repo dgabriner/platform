@@ -7,7 +7,8 @@ def test_signup_creates_driver_and_logs_in(client, db):
     r = client.post("/signup", data={"email": "New@Test.local", "password": "longenough", "name": "New"})
     assert r.status_code == 302 and r.location.endswith("/dashboard")
     u = db.session.execute(db.select(User).filter_by(email="new@test.local")).scalar()
-    assert u and u.role == "driver"
+    assert u and u.role == "driver"  # legacy column, kept until stage 2
+    assert [(m.workspace.slug, m.role) for m in u.memberships] == [("default", "viewer")]
     assert client.get("/dashboard").status_code == 200
 
 
