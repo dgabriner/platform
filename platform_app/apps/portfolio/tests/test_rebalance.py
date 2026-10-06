@@ -115,6 +115,16 @@ def test_page_warns_when_targets_do_not_add_to_100(client, login, viewer, app, d
     assert "net to zero" in html
 
 
+def test_page_says_targets_are_normalized_only_across_holdings_with_a_target(client, login, viewer, app, db):
+    make_row(Holding, symbol="T-A", quantity=10, cost_basis=100, target_weight=40)
+    make_row(Holding, symbol="T-B", quantity=10, cost_basis=100, target_weight=40)
+    make_row(Holding, symbol="NO-T", quantity=10, cost_basis=100)           # no target
+    html = " ".join(_page(client, login, viewer).split())
+    assert "but only across the holdings that have a target; holdings without a target are not counted" in html
+    assert "normalizes the targets to 100% only across the holdings that have a target" in html
+    assert 'title="Targets scaled to 100% across holdings that have a target only">Normalized %' in html
+
+
 def test_page_has_no_warning_when_targets_add_to_100(client, login, viewer, app, db):
     make_row(Holding, symbol="OK-A", quantity=10, cost_basis=100, target_weight=70)
     make_row(Holding, symbol="OK-B", quantity=10, cost_basis=100, target_weight=30)
