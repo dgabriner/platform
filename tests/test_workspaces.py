@@ -255,3 +255,54 @@ def test_cli_create_user_and_workspaces(app, db, owner):
     out = runner.invoke(args=["workspaces", "list"]).output
     assert "north" in out and "2 member(s)" in out
     assert runner.invoke(args=["workspaces", "create", "north", "--owner", "s@test.local"]).exit_code != 0
+
+
+# --- review fixes: no silent default workspace in requests, no all-digit slugs ----------
+def test_request_without_workspace_never_falls_back_to_default(app, db, owner):
+    from platform_app.core.models.workspace import NoWorkspaceError
+    from platform_app.core.workspaces import _ENV_KEY
+    with app.test_request_context("/"):
+        from flask import request
+        request.environ[_ENV_KEY] = (None, None)  # resolved: this request has no workspace
+        db.session.add(Greeting(name="x", message="no workspace"))
+        with pytest.raises(NoWorkspaceError) as exc:
+            db.session.commit()
+        assert exc.value.code == 403
+        db.session.rollback()
+        # core insert without the ORM hits the column default, which refuses too
+        with pytest.raises(Exception, match="No current workspace"):
+            db.session.execute(Greeting.__table__.insert().values(name="y", message="core"))
+        db.session.rollback()
+    assert db.session.execute(db.select(Greeting).filter(Greeting.name.in_(["x", "y"]))).first() is None
+
+
+def test_outside_requests_rows_still_default_to_default_workspace(app, db, owner):
+    default = db.session.execute(db.select(Workspace).filter_by(slug="default")).scalar_one()
+    g = Greeting(name="cli", message="from a job")
+    db.session.add(g)
+    db.session.commit()
+    assert g.workspace_id == default.id
+    db.session.execute(Greeting.__table__.insert().values(name="core", message="from seed"))
+    assert db.session.execute(db.select(Greeting.workspace_id).filter_by(name="core")).scalar() == default.id
+
+
+def test_member_without_workspace_gets_403_when_posting(client, db, login, make_user):
+    loner = make_user("loner@test.local", None)
+    login(loner)
+    before = db.session.execute(db.select(db.func.count(Greeting.id))).scalar()
+    assert client.post("/greetings", json={"name": "a", "message": "b"}).status_code == 403
+    assert db.session.execute(db.select(db.func.count(Greeting.id))).scalar() == before
+
+
+@pytest.mark.parametrize("slug", ["42", "007", " 12 "])
+def test_digit_only_slugs_are_rejected_everywhere(app, client, db, login, owner, slug):
+    with pytest.raises(ValueError, match="not only digits"):
+        Workspace(slug=slug, name="digits")
+    r = app.test_cli_runner().invoke(args=["workspaces", "create", slug, "--owner", owner.email])
+    assert r.exit_code != 0 and "not only digits" in r.output
+    login(owner)
+    r = client.post("/admin/admin_workspaces/new/", data={
+        "csrf_token": _csrf(client, "/admin/admin_workspaces/new/"), "slug": slug, "name": "digits"})
+    assert r.status_code == 200 and b"not only digits" in r.data
+    assert db.session.execute(db.select(Workspace).filter_by(name="digits")).first() is None
+    assert Workspace(slug="team-42", name="ok").slug == "team-42"

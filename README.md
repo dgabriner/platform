@@ -151,7 +151,11 @@ a ladder, `viewer < member < admin < owner`: a check for `member` also admits ad
 * **Scoping.** Feature rows carry `workspace_id` (`WorkspaceScoped` mixin in
   `core/models/workspace.py`). Read through `Model.scoped()` and `Model.get_scoped_or_404(id)`:
   rows of other workspaces are invisible and answer 404, never 403, so their existence does not
-  leak. New rows get the current workspace.
+  leak. New rows get the current workspace. During a request there is no fallback: creating a
+  row when the request has no workspace (a signed-in user without memberships) fails with 403
+  (`NoWorkspaceError`). Only the CLI, `flask seed` and jobs default to the `default` workspace.
+* **Slugs** are lowercase letters, digits and dashes, and never only digits (an `X-Workspace`
+  value that is all digits is always a workspace id). The model, CLI and admin all enforce it.
 * **Checks.** `@requires_role("member")` (in `core/auth/decorators.py`): anonymous 401/redirect,
   no membership or too low a role 403. `@roles_required(...)` still works as a shim; the old names
   map `owner -> owner`, `staff -> member`, `driver -> viewer` and the lowest listed role is needed.

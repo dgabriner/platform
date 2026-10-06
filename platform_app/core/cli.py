@@ -116,12 +116,12 @@ def workspaces_list():
 @with_appcontext
 def workspaces_create(slug, name, owner_email):
     """Create a workspace with an owner."""
-    import re
     from platform_app.core.models import User, Workspace
+    from platform_app.core.models.workspace import SLUG_RULE, valid_slug
     from platform_app.core.workspaces import set_membership
     slug = slug.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", slug) or slug.isdigit():
-        raise click.ClickException("Slug: lowercase letters, digits and dashes, not only digits")
+    if not valid_slug(slug):
+        raise click.ClickException(SLUG_RULE)
     if db.session.execute(db.select(Workspace).filter_by(slug=slug)).scalar():
         raise click.ClickException(f"Workspace {slug!r} already exists")
     owner = db.session.execute(db.select(User).filter_by(email=owner_email.strip().lower())).scalar()

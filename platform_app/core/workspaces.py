@@ -200,14 +200,18 @@ def get_scoped_or_404(model, item_id, description=None):
 
 def _fill_workspace_ids(session, flush_context, instances):
     """before_flush: new WorkspaceScoped rows created during a request without an explicit
-    workspace_id get the request's current workspace (outside requests the column default
-    picks the default workspace)."""
+    workspace_id get the request's current workspace. If the request has none (a signed-in user
+    without memberships) the flush fails with NoWorkspaceError (403) instead of quietly using
+    the default workspace. Outside requests the column default picks the default workspace."""
     if not has_request_context():
         return
-    from platform_app.core.models.workspace import WorkspaceScoped
+    from platform_app.core.models.workspace import NoWorkspaceError, WorkspaceScoped
     for obj in list(session.new):
         if isinstance(obj, WorkspaceScoped) and obj.workspace_id is None and obj.workspace is None:
-            obj.workspace_id = current_workspace_id()
+            ws_id = current_workspace_id()
+            if ws_id is None:
+                raise NoWorkspaceError()
+            obj.workspace_id = ws_id
 
 
 _listening = False

@@ -1,23 +1,28 @@
 """Workspaces and memberships (owner-only, like the rest of /admin)."""
-import re
-
 from wtforms import SelectField, validators
 
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
 from platform_app.core.models import WORKSPACE_ROLES, Membership, Workspace
+from platform_app.core.models.workspace import SLUG_RULE, valid_slug
+
+
+def _slug_validator(form, field):
+    if not valid_slug((field.data or "").strip().lower()):
+        raise validators.ValidationError(SLUG_RULE + ".")
 
 
 class WorkspaceAdmin(OwnerModelView):
+    form_args = {"slug": {"validators": [validators.InputRequired(), _slug_validator]}}
     column_list = ("id", "slug", "name", "created_at")
     column_searchable_list = ("slug", "name")
     column_default_sort = ("id", False)
     form_columns = ("slug", "name")
 
     def on_model_change(self, form, model, is_created):
-        model.slug = (model.slug or "").strip().lower()
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", model.slug) or model.slug.isdigit():
-            raise validators.ValidationError("Slug: lowercase letters, digits and dashes, not only digits.")
+        # the model validator already refused a bad slug when the form populated it
+        if not valid_slug(model.slug):
+            raise validators.ValidationError(SLUG_RULE + ".")
 
     def on_model_delete(self, model):
         from platform_app.core.workspaces import rows_in_workspace
