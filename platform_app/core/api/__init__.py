@@ -31,3 +31,23 @@ def init_api(app):
     from platform_app.core import registry
     for blp in registry.collect("api", "blp", registry.enabled_names(app)):
         api.register_blueprint(blp)
+    _document_auth(app)
+
+
+def _document_auth(app):
+    """bearerAuth + X-Workspace in OpenAPI, listing the token scopes this app declares."""
+    from platform_app.core.scopes import enabled_scopes
+    with app.app_context():
+        scopes = enabled_scopes()
+    api.spec.components.security_scheme("bearerAuth", {
+        "type": "http", "scheme": "bearer",
+        "description": (
+            "Personal token (`hdb_...`, from POST /api/v1/auth/token or the dashboard): acts as the "
+            "user. Scoped API token (`hdbt_...`, from `flask tokens create` or /admin): pinned to one "
+            "workspace, reaches only operations whose `x-required-scopes` it holds, and never more "
+            "than its owner's role (a service account's role ceiling). Wildcards: `*:read`, "
+            "`greetings:*`. Declared scopes: " + ", ".join(f"`{s}`" for s in scopes) + "."),
+    })
+    api.spec.components.parameter("XWorkspace", "header", {
+        "name": "X-Workspace", "required": False, "schema": {"type": "string"},
+        "description": "Workspace id or slug (default: your first workspace; scoped tokens: their own)."})

@@ -59,7 +59,7 @@ hello-db/
 │           ├── jobs.py            # greeting_posted job + nightly digest contributor
 │           ├── templates/demo/    # home.html, _dashboard_panel.html
 │           └── tests/             # test_products.py (generated)
-├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0008 invites
+├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0009 api tokens
 ├── tests/                         # core + demo tests (+ Playwright e2e)
 ├── Dockerfile, docker-compose.yml, gunicorn.conf.py, deploy/entrypoint.sh
 └── .github/workflows/ci.yml
@@ -207,6 +207,49 @@ created only with `flask create-user` or by accepting an owner's invite:
 
 **Migration `0008_invites`** adds the `invites` table only.
 
+### Service accounts & API tokens
+
+Bots and integrations use a **service account**: a named, non-human principal that lives in one
+workspace and has a **role ceiling** (`viewer`, `member` or `admin`; never `owner`). It cannot log
+in; it only acts through **API tokens**.
+
+* **Tokens.** A token belongs to a service account or to a user and is pinned to one workspace.
+  The database keeps only its SHA-256 hash plus a display prefix (`hdbt_xxxxxxx`), the scopes,
+  `expires_at`, `last_used_at` (updated at most once a minute) and `revoked_at`. The plaintext is
+  shown exactly once, when the token is created, and is never logged.
+* **Scopes** are `resource:action` strings such as `greetings:read`, `greetings:write`,
+  `products:read` or `users:read`. Wildcards: `*:read` (read everything), `greetings:*`, `*:*`.
+  `write` does not imply `read`. `flask tokens scopes` lists the scopes of the enabled apps.
+* **Checks.** Views declare their scope with `@requires_scope("greetings:write")` next to
+  `@requires_role("member")`. A token passes only if it has the scope **and** the role check passes
+  for its service account's ceiling (or the user's membership role) in its workspace, so the
+  effective access is the intersection of the two. A missing scope answers 403. Endpoints without a
+  declared scope refuse tokens (default deny): pages, `/admin` and the dashboard are humans only;
+  `/api/v1/auth/me` is open to tokens (`@token_allowed`) and reports the token's scopes.
+* **Workspace pinning.** A token always works in its own workspace. `X-Workspace` naming another
+  workspace answers 403. Rows of other workspaces stay invisible (404).
+* **Failures.** An unknown, expired or revoked token, or one whose service account is disabled,
+  answers 401 with `WWW-Authenticate: Bearer error="invalid_token"`. An invalid bearer is no
+  longer treated as anonymous, even on public endpoints.
+* **Generated features** declare `<plural>:read` (list, get) and `<plural>:write` (create, update,
+  delete) automatically.
+* **Legacy personal tokens** (`hdb_...` from `POST /api/v1/auth/token` or the dashboard) keep
+  working exactly as before: unscoped, acting as the user with their normal role.
+
+```bash
+flask service-accounts create inventory-bot --workspace default --role member
+flask tokens create --service-account inventory-bot --scopes products:read,products:write --expires 90d
+curl -s localhost:5055/api/v1/products -H "Authorization: Bearer hdbt_..."
+flask tokens list
+flask tokens revoke hdbt_abc1234   # id or prefix
+```
+
+Owners of the default workspace can do the same in `/admin`: Service accounts (create, disable)
+and API tokens (list, revoke action, and an "Issue token" page that shows the plaintext once).
+
+**Migration `0009_api_tokens`** adds `service_accounts` and `api_tokens`. It touches no existing
+table; a downgrade drops both, so every scoped token stops working.
+
 ---
 
 ## Setup (local)
@@ -294,6 +337,14 @@ flask workspaces add-member SLUG EMAIL --role owner|admin|member|viewer
 flask invites create [--workspace SLUG] [--role viewer|member|admin|owner] [--email EMAIL] [--expires 7d] [--created-by OWNER_EMAIL] [--base-url URL]   # prints the link once
 flask invites list [--all]          # prefixes only
 flask invites revoke ID
+flask service-accounts create NAME [--workspace SLUG] [--role viewer|member|admin] [--created-by EMAIL]
+flask service-accounts list
+flask service-accounts disable NAME [--workspace SLUG] [--enable]
+flask tokens create --service-account NAME --scopes greetings:read,products:write [--expires 90d|12h|YYYY-MM-DD|never] [--name LABEL]
+flask tokens create --user EMAIL [--workspace SLUG] --scopes ...    # personal scoped token
+flask tokens list [--all]           # prefixes only, never the plaintext
+flask tokens revoke ID|PREFIX
+flask tokens scopes                 # declared scopes of the enabled apps
 
 # --- background jobs ---
 flask jobs tasks                    # list registered tasks
@@ -337,7 +388,7 @@ docker compose logs -f web
   database was upgraded **in place with its rows preserved** (backup in `backups/`).
   `0002` converts `created_at` TEXT → DATETIME without a lossy cast; `0003` users;
   `0004` jobs; `0005` products (generated); `0006` fixes the Postgres greetings id sequence;
-  `0007` workspaces; `0008` invites.
+  `0007` workspaces; `0008` invites; `0009` service accounts and API tokens.
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
@@ -362,10 +413,12 @@ curl -s localhost:5055/api/v1/auth/me -H "Authorization: Bearer $TOKEN"
 ```
 Validation errors return `422` with per-field messages; auth errors are JSON `401`/`403`.
 Tokens are stored as SHA-256 hashes; issuing a new one revokes the old. Users can also mint a
-token from their dashboard. The legacy `GET /api/greetings` endpoint is kept for compatibility.
+token from their dashboard. For bots use scoped service-account tokens (see "Service accounts &
+API tokens"). The OpenAPI spec documents the `bearerAuth` scheme, the declared scopes and each
+operation's `x-required-scopes`. The legacy `GET /api/greetings` endpoint is kept for compatibility.
 
 ### 6. Admin (`/admin`)
-Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Invites, Users (active filter, role in the default workspace, set password,
+Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Invites, Service accounts, API tokens, Users (active filter, role in the default workspace, set password,
 hashes never shown or exported), Greetings, Jobs (re-queue action), plus generated resources.
 Every list has search, filters, and **Export → CSV**.
 
@@ -382,7 +435,7 @@ Run the scheduler in-process (`SCHEDULER_ENABLED=true`, starts on first request)
 
 ### 9. Observability
 * Logs: one JSON object per line (`ts`, `level`, `logger`, `msg`, `request_id`, plus extras); gunicorn uses the same formatter.
-* Every response carries `X-Request-ID` (honours an incoming one); access log includes method, path, status, duration, user.
+* Every response carries `X-Request-ID` (honours an incoming one); access log includes method, path, status, duration, user (or `service_account_id` and `token_id` for tokens).
 * `GET /health` → `200 {"status":"ok","checks":{"database":{…},"jobs":{…},"scheduler":{…}}}` or `503` if the DB is down. `GET /health/live` is a trivial liveness probe.
 * Unhandled exceptions → logged with traceback, `alert()` called, and a friendly 500 (JSON for `/api`). Alerts dedupe for 60 s. Add sinks with `observability.register_alert_handler(fn)`.
 

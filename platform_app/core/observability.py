@@ -113,11 +113,19 @@ def init_observability(app):
         resp.headers["X-Request-ID"] = g.get("request_id", "")
         if not request.path.startswith(("/static/", "/_swagger-ui/", "/admin/static/")):
             from flask_login import current_user
-            access.info("request", extra={
+            from platform_app.core.auth.tokens import current_token
+            bot = bool(getattr(current_user, "is_service_account", False))
+            tok = current_token()
+            extra = {
                 "method": request.method, "path": request.path, "status": resp.status_code,
                 "duration_ms": round((time.perf_counter() - g.get("_t0", time.perf_counter())) * 1000, 2),
-                "user_id": getattr(current_user, "id", None) if current_user else None,
-                "ip": request.remote_addr})
+                "user_id": getattr(current_user, "id", None) if current_user and not bot else None,
+                "ip": request.remote_addr}
+            if bot:
+                extra["service_account_id"] = current_user.id
+            if tok is not None:  # never the token itself
+                extra["token_id"] = tok.id
+            access.info("request", extra=extra)
         return resp
 
     @app.errorhandler(Exception)

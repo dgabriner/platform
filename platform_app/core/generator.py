@@ -13,6 +13,8 @@ Workspaces: every row has a workspace_id (WorkspaceScoped) and every query is li
              current workspace; other workspaces' rows answer 404.
 Permissions (workspace roles, higher includes lower): list/get = viewer; create/update = member;
              delete = admin.
+API tokens:  the endpoints declare the scopes <plural>:read (list/get) and <plural>:write
+             (create/update/delete), so service-account tokens can be granted exactly that.
 
 All-or-nothing: unless --no-migration is given, the database must be at the migration head
 before anything is written. If a later step fails (import, migrate, upgrade), every file the
@@ -103,13 +105,14 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields, validate  # noqa: F401
 
 from platform_app.core.api import BEARER
-from platform_app.core.auth.decorators import requires_role
+from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.$app.models.$snake import $Class
 
 blp = Blueprint("${plural}_api", __name__, url_prefix="/api/v1/$url",
-                description="$Title CRUD in the current workspace (read: viewer, write: member, delete: admin)")
+                description="$Title CRUD in the current workspace (read: viewer, write: member, delete: admin; "
+                            "token scopes: $plural:read, $plural:write)")
 
 
 class ${Class}Schema(Schema):
@@ -139,6 +142,7 @@ def _get_or_404(item_id) -> $Class:
 @blp.arguments(${Class}QuerySchema, location="query")
 @blp.response(200, ${Class}Schema(many=True))
 @requires_role("viewer")
+@requires_scope("$plural:read")
 def list_$plural(args):
     """List $plural of the current workspace, newest first."""
     stmt = $Class.scoped().order_by($Class.id.desc()).limit(args["limit"]).offset(args["offset"])
@@ -150,6 +154,7 @@ def list_$plural(args):
 @blp.arguments(${Class}Schema)
 @blp.response(201, ${Class}Schema)
 @requires_role("member")
+@requires_scope("$plural:write")
 def create_$snake(data):
     """Create a $snake in the current workspace (member and above)."""
     obj = $Class(**data, workspace_id=current_workspace_id())
@@ -162,6 +167,7 @@ def create_$snake(data):
 @blp.doc(security=BEARER)
 @blp.response(200, ${Class}Schema)
 @requires_role("viewer")
+@requires_scope("$plural:read")
 def get_$snake(item_id):
     """Get one $snake."""
     return _get_or_404(item_id)
@@ -172,6 +178,7 @@ def get_$snake(item_id):
 @blp.arguments(${Class}PatchSchema(partial=True))
 @blp.response(200, ${Class}Schema)
 @requires_role("member")
+@requires_scope("$plural:write")
 def update_$snake(data, item_id):
     """Update a $snake (member and above)."""
     obj = _get_or_404(item_id)
@@ -185,6 +192,7 @@ def update_$snake(data, item_id):
 @blp.doc(security=BEARER)
 @blp.response(204)
 @requires_role("admin")
+@requires_scope("$plural:write")
 def delete_$snake(item_id):
     """Delete a $snake (admin and above)."""
     obj = _get_or_404(item_id)

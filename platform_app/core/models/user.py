@@ -18,6 +18,7 @@ DEFAULT_ROLE = "driver"
 
 class User(UserMixin, db.Model):
     __tablename__ = "users"
+    is_service_account = False
 
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(255), nullable=False, unique=True, index=True)

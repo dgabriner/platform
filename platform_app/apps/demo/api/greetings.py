@@ -2,15 +2,14 @@
 
 Every query goes through Greeting.scoped() / Greeting.get_scoped_or_404(), so rows of other
 workspaces are invisible (404) and new rows belong to the current workspace."""
-from flask_login import current_user
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 
 from platform_app.core.api import BEARER
-from platform_app.core.auth.decorators import requires_role
+from platform_app.core.auth.decorators import current_user_id, requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
-from platform_app.core.workspaces import current_workspace_id
+from platform_app.core.workspaces import current_role, current_workspace_id, role_at_least
 from platform_app.apps.demo.models import Greeting
 
 blp = Blueprint("greetings_api", __name__, url_prefix="/api/v1/greetings",
@@ -43,13 +42,19 @@ def _get_or_404(greeting_id) -> Greeting:
     return Greeting.get_scoped_or_404(greeting_id, f"Greeting {greeting_id} not found")
 
 
+def current_role_at_least(role: str) -> bool:
+    return role_at_least(current_role(), role)
+
+
 def _can_edit(g: Greeting) -> bool:
-    return current_user.has_role("member") or g.author_id == current_user.id
+    uid = current_user_id()  # None for service accounts: bots edit through the member role only
+    return current_role_at_least("member") or (uid is not None and g.author_id == uid)
 
 
 @blp.get("")
 @blp.arguments(GreetingQuerySchema, location="query")
 @blp.response(200, GreetingSchema(many=True))
+@requires_scope("greetings:read")
 def list_greetings(args):
     """List greetings, newest first."""
     stmt = Greeting.scoped().order_by(Greeting.id.desc())
@@ -64,9 +69,10 @@ def list_greetings(args):
 @blp.arguments(GreetingSchema)
 @blp.response(201, GreetingSchema)
 @requires_role("viewer")
+@requires_scope("greetings:write")
 def create_greeting(data):
     """Create a greeting in the current workspace (any member, viewer or above)."""
-    g = Greeting(name=data["name"].strip(), message=data["message"].strip(), author_id=current_user.id,
+    g = Greeting(name=data["name"].strip(), message=data["message"].strip(), author_id=current_user_id(),
                  workspace_id=current_workspace_id())
     db.session.add(g)
     db.session.commit()
@@ -76,6 +82,7 @@ def create_greeting(data):
 
 @blp.get("/<int:greeting_id>")
 @blp.response(200, GreetingSchema)
+@requires_scope("greetings:read")
 def get_greeting(greeting_id):
     """Get one greeting."""
     return _get_or_404(greeting_id)
@@ -86,6 +93,7 @@ def get_greeting(greeting_id):
 @blp.arguments(GreetingPatchSchema(partial=True))
 @blp.response(200, GreetingSchema)
 @requires_role("viewer")
+@requires_scope("greetings:write")
 def update_greeting(data, greeting_id):
     """Update a greeting (its author, or member and above). PATCH/PUT accept partial bodies."""
     g = _get_or_404(greeting_id)
@@ -101,6 +109,7 @@ def update_greeting(data, greeting_id):
 @blp.doc(security=BEARER)
 @blp.response(204)
 @requires_role("member")
+@requires_scope("greetings:write")
 def delete_greeting(greeting_id):
     """Delete a greeting (member and above)."""
     g = _get_or_404(greeting_id)

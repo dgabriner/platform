@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
-from flask_login import current_user
 
+from platform_app.core.auth.decorators import current_user_id
 from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
 from platform_app.apps.demo.models import Greeting
@@ -38,7 +38,7 @@ def add_greeting():
             return jsonify(error="You are not a member of any workspace"), 403
         return _home(error="You are not a member of any workspace.", status=403)
     g = Greeting(name=name, message=message, workspace_id=ws_id,
-                 author_id=current_user.id if current_user.is_authenticated else None)
+                 author_id=current_user_id())
     db.session.add(g)
     db.session.commit()
     enqueue("greeting_posted", greeting_id=g.id)

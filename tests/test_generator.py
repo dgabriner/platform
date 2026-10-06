@@ -168,3 +168,23 @@ def test_generated_feature_is_workspace_scoped():
     assert "roles_required" not in api and "login_required" not in api
     assert '"workspace"' in admin and '"workspace_id"' in admin
     assert "def test_workspace_isolation(" in tests and '"X-Workspace": "other-ws"' in tests
+
+
+def test_generated_feature_declares_token_scopes():
+    api = render(names("widget"), parse_fields("title:str"), "pantry")["platform_app/apps/pantry/api/widgets.py"]
+    lines = [line.strip() for line in api.splitlines()]
+    scopes = [line for line in lines if line.startswith("@requires_scope")]
+    assert scopes == ['@requires_scope("widgets:read")', '@requires_scope("widgets:write")',
+                      '@requires_scope("widgets:read")', '@requires_scope("widgets:write")',
+                      '@requires_scope("widgets:write")']
+    # each scope sits right under the role check, so a token gets scopes AND role ceiling
+    for i, line in enumerate(lines):
+        if line.startswith("@requires_scope"):
+            assert lines[i - 1].startswith("@requires_role") and lines[i + 1].startswith("def ")
+
+
+def test_demo_products_declare_scopes_at_import():
+    import platform_app.apps.demo.api.products  # noqa: F401
+    from platform_app.core.scopes import KNOWN_SCOPES
+    assert {"products:read", "products:write"} <= set(KNOWN_SCOPES)
+    assert "platform_app.apps.demo.api.products" in KNOWN_SCOPES["products:write"]
