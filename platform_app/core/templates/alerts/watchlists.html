@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Watchlists &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-core-page="watchlists">
+  <h1>Watchlists</h1>
+  <p>Named lists of series this workspace follows. Series are shared by every workspace; watchlists are yours.</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="watchlist">
+  <h2>New watchlist</h2>
+  <form method="post" action="{{ url_for('alerts.watchlist_create') }}" class="inline-form"
+        hx-post="{{ url_for('alerts.watchlist_create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('description', 'Description') }}
+    {{ actions('Create watchlist') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:28px">
+  <h2>Watchlists <span class="small">{{ watchlists|length }}</span></h2>
+  {% if watchlists %}
+  <table class="data" id="watchlists-table">
+    <thead><tr><th>Name</th><th>Series</th><th>Description</th><th></th></tr></thead>
+    <tbody>
+    {% for wl in watchlists %}
+      <tr data-row="watchlist" data-id="{{ wl.id }}">
+        <td><a href="{{ url_for('alerts.watchlist_detail', watchlist_id=wl.id) }}">{{ wl.name }}</a></td>
+        <td>{{ wl.items|length }}</td>
+        <td class="small">{{ wl.description or "" }}</td>
+        <td>{{ row_actions(edit_url=url_for('alerts.watchlist_edit_form', watchlist_id=wl.id),
+                           delete_url=url_for('alerts.watchlist_delete', watchlist_id=wl.id),
+                           delete_confirm='Delete this watchlist?') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('watchlists', 'Create one above (member+) or with the API.') }}
+  {% endif %}
+  <p class="small">API: <code>/api/v1/watchlists</code>, scopes <b>watchlists:read</b>, <b>watchlists:write</b>.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit {{ wl.name }} &middot; Watchlists{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit watchlist</h2>
+  <form method="post" action="{{ url_for('alerts.watchlist_edit', watchlist_id=wl.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=wl.name, required=true) }}
+    {{ field('description', 'Description', value=wl.description or '', type='textarea') }}
+    {{ actions('Save', cancel_url=url_for('alerts.watchlist_detail', watchlist_id=wl.id)) }}
+  </form>
+</section>
+{% endblock %}

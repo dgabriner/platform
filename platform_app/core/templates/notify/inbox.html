@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field %}
+{% block title %}Inbox &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-core-page="inbox">
+  <h1>Inbox</h1>
+  <p>Your notifications in this workspace. In-app only: nothing is emailed or texted.</p>
+</section>
+
+<section class="card" style="margin-top:28px">
+  <h2>Notifications <span class="small" data-unread="{{ unread }}">{{ unread }} unread</span></h2>
+  <p class="small">
+    {% if show == 'unread' %}<a href="{{ url_for('notify.inbox') }}">Show all</a>
+    {% else %}<a href="{{ url_for('notify.inbox', show='unread') }}">Show unread only</a>{% endif %}
+  </p>
+  {% if unread %}
+  <form method="post" action="{{ url_for('notify.read_all') }}" style="display:inline">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-sm" data-action="read-all">Mark all read</button>
+  </form>
+  {% endif %}
+  {% if notifications %}
+  <table class="data" id="notifications">
+    <thead><tr><th>When</th><th>Notification</th><th></th></tr></thead>
+    <tbody>
+    {% for n in notifications %}{% include "notify/_row.html" %}{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small empty-state">No notifications here yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

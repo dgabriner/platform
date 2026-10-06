@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit alert rule &middot; Alerts{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit alert rule</h2>
+  <form method="post" action="{{ url_for('alerts.rule_edit', rule_id=rule.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=rule.name or '') }}
+    {{ field('series_id', 'Series', type='select', value=rule.series_id|string, choices=series_choices, required=true) }}
+    {{ field('kind', 'Condition', type='select', value=rule.kind, choices=kind_choices, required=true) }}
+    {{ field('threshold', 'X (value or percent)', type='number', value=rule.threshold, required=true) }}
+    {{ field('window_days', 'N days (percent rules)', type='number', value=rule.window_days if rule.window_days is not none else '') }}
+    <div>{{ field('enabled', 'Enabled', type='checkbox', value=rule.enabled) }}</div>
+    {{ actions('Save', cancel_url=url_for('alerts.rules')) }}
+  </form>
+</section>
+{% endblock %}

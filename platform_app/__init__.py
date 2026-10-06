@@ -69,6 +69,12 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
 
     from platform_app.core.auth.routes import bp as auth_bp
     app.register_blueprint(auth_bp)
+    from platform_app.core.alerts.views import bp as alerts_bp
+    from platform_app.core.notify import init_notify
+    from platform_app.core.notify.views import bp as notify_bp
+    app.register_blueprint(alerts_bp)   # watchlists and alert rules (core, every workspace)
+    app.register_blueprint(notify_bp)   # in-app inbox
+    init_notify(app)
     for bp in registry.collect("views", "bp", enabled):  # enabled apps' views.py pages
         app.register_blueprint(bp)
     for bp in registry.collect("ui", "bp", enabled):  # generated page CRUD (flask new-feature)

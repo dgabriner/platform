@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}{{ wl.name }} &middot; Watchlists{% endblock %}
+{% block content %}
+<section class="hero" data-core-page="watchlist" data-id="{{ wl.id }}">
+  <h1>{{ wl.name }}</h1>
+  {% if wl.description %}<p>{{ wl.description }}</p>{% endif %}
+  <p class="small"><a href="{{ url_for('alerts.watchlists') }}">All watchlists</a> &middot;
+     <a href="{{ url_for('alerts.rules') }}">Alert rules</a></p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="watchlist-item">
+  <h2>Add a series</h2>
+  {% if series_choices %}
+  <form method="post" action="{{ url_for('alerts.watchlist_add_item', watchlist_id=wl.id) }}" class="inline-form"
+        hx-post="{{ url_for('alerts.watchlist_add_item', watchlist_id=wl.id) }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('series_id', 'Series', type='select', choices=series_choices, required=true) }}
+    {{ field('note', 'Note') }}
+    {{ actions('Add series') }}
+  </form>
+  {% else %}<p class="small">No series exist yet. The platform owner adds them under Admin, Data.</p>{% endif %}
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:28px">
+  <h2>Series <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data" id="watchlist-items">
+    <thead><tr><th>Series</th><th>Title</th><th>Latest</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      {% set it = r.item %}
+      <tr data-row="watchlist-item" data-id="{{ it.id }}">
+        <td><code>{{ it.series.key }}</code></td>
+        <td>{{ it.series.title }}</td>
+        <td>{% if r.latest %}{{ "%.4g"|format(r.latest[1]) }} <span class="small">{{ r.latest[0] }}</span>{% else %}<span class="small">no data</span>{% endif %}</td>
+        <td class="small">{{ it.note or "" }}</td>
+        <td>{{ row_actions(delete_url=url_for('alerts.watchlist_remove_item', watchlist_id=wl.id, item_id=it.id),
+                           delete_confirm='Remove this series from the watchlist?') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('series on this watchlist', 'Add one above.') }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,134 @@
+"""Alert evaluator: check enabled rules against each series' latest observation.
+
+For every enabled rule (optionally only rules on `series_ids`):
+
+* condition met and the rule is armed: record an `alert_events` row for the latest
+  observation date, give every member of the rule's workspace an in-app notification, and
+  disarm the rule;
+* condition met and the rule is disarmed: nothing (it already fired for this episode);
+* condition not met: re-arm the rule, so the next time the condition holds it fires again;
+* no observations, or a percent rule without a base value: nothing changes.
+
+`alert_events` is unique per (rule_id, observation_date), so even a re-armed rule never fires
+twice for the same observation date, and two evaluators racing on Postgres cannot both record
+it (the loser's insert fails and is rolled back). Each rule is committed on its own.
+Nothing here sends email, SMS or any outside message.
+"""
+import logging
+
+from sqlalchemy.exc import IntegrityError
+
+from platform_app.core.extensions import db
+from platform_app.core.utils import utcnow
+
+log = logging.getLogger("platform.alerts")
+
+
+def _message(rule, series, res) -> tuple[str, str]:
+    from platform_app.core.alerts.rules import describe
+    cond = describe(rule.kind, rule.threshold, rule.window_days)
+    label = rule.name or series.key
+    title = f"Alert: {label} is {cond}"[:200]
+    body = f"{series.key} ({series.title}) was {res['value']:g} on {res['date'].isoformat()}"
+    if res.get("change_pct") is not None:
+        body += f", {res['change_pct']:+.2f}% since {res['base_date'].isoformat()} ({res['base_value']:g})"
+    body += f". Rule: {cond}."
+    return title, body
+
+
+def _member_user_ids(workspace_id: int) -> list[int]:
+    from platform_app.core.models import Membership, User
+    return list(db.session.execute(
+        db.select(Membership.user_id).join(User, User.id == Membership.user_id)
+        .where(Membership.workspace_id == workspace_id, User.active.is_(True))
+        .order_by(Membership.user_id)).scalars())
+
+
+def _fire(rule, series, res, now) -> bool:
+    """Record the event and notifications for one rule. True when recorded, False when the
+    (rule, observation date) event already exists. Commits."""
+    from platform_app.core.models import AlertEvent, Notification
+    rule.armed = False
+    rule.last_evaluated_at = now
+    exists = db.session.execute(db.select(AlertEvent.id).filter_by(
+        rule_id=rule.id, observation_date=res["date"])).first()
+    if exists:
+        db.session.commit()
+        return False
+    title, body = _message(rule, series, res)
+    ev = AlertEvent(workspace_id=rule.workspace_id, rule_id=rule.id, series_id=rule.series_id,
+                    observation_date=res["date"], value=res["value"], base_date=res["base_date"],
+                    base_value=res["base_value"], change_pct=res["change_pct"], message=body[:500],
+                    created_at=now)
+    db.session.add(ev)
+    rule.last_fired_at = now
+    try:
+        db.session.flush()
+        for uid in _member_user_ids(rule.workspace_id):
+            db.session.add(Notification(workspace_id=rule.workspace_id, user_id=uid, kind="alert",
+                                        title=title, body=body, url="/alerts/", alert_event_id=ev.id,
+                                        created_at=now))
+        db.session.commit()
+    except IntegrityError:   # another evaluator recorded the same (rule, date) first
+        db.session.rollback()
+        rule = db.session.get(type(rule), rule.id)
+        if rule is not None:
+            rule.armed, rule.last_evaluated_at = False, now
+            db.session.commit()
+        return False
+    log.info("alert fired", extra={"rule_id": rule.id, "workspace_id": rule.workspace_id,
+                                   "series_id": rule.series_id, "observation_date": res["date"].isoformat()})
+    return True
+
+
+def evaluate_alerts(series_ids=None, *, now=None) -> dict:
+    """Evaluate enabled rules (all, or those on `series_ids`). Returns counts."""
+    from platform_app.core.alerts.rules import check_rule, latest_point
+    from platform_app.core.models import AlertRule, Series
+    now = now or utcnow()
+    stmt = db.select(AlertRule.id).where(AlertRule.enabled.is_(True)).order_by(AlertRule.id)
+    if series_ids:
+        stmt = stmt.where(AlertRule.series_id.in_([int(s) for s in series_ids]))
+    rule_ids = list(db.session.execute(stmt).scalars())
+    out = {"rules": len(rule_ids), "fired": 0, "duplicates": 0, "rearmed": 0, "held": 0, "no_data": 0}
+    latest_cache = {}
+    for rule_id in rule_ids:
+        rule = db.session.get(AlertRule, rule_id)
+        if rule is None or not rule.enabled:
+            continue
+        if rule.series_id not in latest_cache:
+            latest_cache[rule.series_id] = latest_point(rule.series_id)
+        res = check_rule(rule, latest_cache[rule.series_id]) if latest_cache[rule.series_id] else None
+        if res is None or res["met"] is None:
+            out["no_data"] += 1
+            rule.last_evaluated_at = now
+        elif not res["met"]:
+            if not rule.armed:
+                rule.armed = True
+                out["rearmed"] += 1
+            rule.last_evaluated_at = now
+        elif not rule.armed:
+            out["held"] += 1
+            rule.last_evaluated_at = now
+        else:
+            series = db.session.get(Series, rule.series_id)
+            out["fired" if _fire(rule, series, res, now) else "duplicates"] += 1
+            continue
+        db.session.commit()
+    log.info("alerts evaluated", extra={"alerts": out})
+    return out
+
+
+def enqueue_evaluation(series_ids, *, trigger: str = "refresh"):
+    """Enqueue an `evaluate_alerts` job for these series when any enabled rule watches them.
+    Returns the Job or None. Called after a data refresh writes new observations."""
+    from platform_app.core.jobs import enqueue
+    from platform_app.core.models import AlertRule
+    ids = sorted({int(s) for s in series_ids if s is not None})
+    if not ids:
+        return None
+    has_rules = db.session.execute(db.select(AlertRule.id).where(
+        AlertRule.enabled.is_(True), AlertRule.series_id.in_(ids)).limit(1)).first()
+    if not has_rules:
+        return None
+    return enqueue("evaluate_alerts", series_ids=ids, trigger=trigger)

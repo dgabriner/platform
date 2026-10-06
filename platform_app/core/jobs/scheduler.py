@@ -61,6 +61,7 @@ def init_jobs(app):
     from platform_app.core import registry
     from platform_app.core.jobs import tasks  # noqa: F401  (register core task functions)
     from platform_app.core.data import tasks as data_tasks  # noqa: F401  (refresh_series, ...)
+    from platform_app.core.alerts import tasks as alert_tasks  # noqa: F401  (evaluate_alerts)
     for name in registry.enabled_names(app):
         registry.import_submodules(name, "jobs")  # register enabled apps' tasks
 
