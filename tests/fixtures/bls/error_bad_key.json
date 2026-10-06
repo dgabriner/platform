@@ -1,0 +1,8 @@
+{
+ "status": "REQUEST_NOT_PROCESSED",
+ "responseTime": 0,
+ "message": [
+  "The key provided by the User is invalid."
+ ],
+ "Results": {}
+}

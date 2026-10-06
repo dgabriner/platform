@@ -103,6 +103,23 @@ class HttpCache:
             return None
         return Response(row.status, bytes(row.body), dict(row.headers or {}), fetched_at=row.fetched_at)
 
+    def delete(self, key: str) -> bool:
+        """Drop one entry (True if a row went). For a connector whose vendor answers errors with
+        HTTP 200 (BLS): the response is cached before the connector reads it, so the connector
+        discards it once it sees the error, and the next request asks the source again."""
+        from sqlalchemy import delete
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from platform_app.core.models import HttpCacheEntry
+        t = HttpCacheEntry.__table__
+        try:
+            with self.engine.begin() as conn:
+                return bool(conn.execute(delete(t).where(t.c.cache_key == key)).rowcount)
+        except SQLAlchemyError as exc:
+            log.warning("http cache delete failed", extra={"connector": self.connector,
+                                                           "error": str(exc).splitlines()[0]})
+            return False
+
     def put(self, key: str, safe_url: str, resp) -> bool:
         """Store a 200 response (True), or skip it (False: other status, too big, the API key
         still in it after redact(), or a DB error). URL, headers and body are redacted first."""

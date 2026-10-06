@@ -1,0 +1,99 @@
+{
+ "status": "REQUEST_SUCCEEDED",
+ "responseTime": 211,
+ "message": [],
+ "Results": [
+  {
+   "series": [
+    {
+     "seriesID": "CUUR0000SA0",
+     "catalog": {
+      "series_title": "All items in U.S. city average, all urban consumers, not seasonally adjusted",
+      "series_id": "CUUR0000SA0",
+      "seasonality": "Not Seasonally Adjusted",
+      "survey_name": "CPI for All Urban Consumers (CPI-U)",
+      "survey_abbreviation": "CU",
+      "measure_data_type": "All items",
+      "area": "U.S. city average",
+      "item": "All items"
+     },
+     "data": [
+      {
+       "year": "2026",
+       "period": "M08",
+       "periodName": "August",
+       "latest": "true",
+       "value": "330.519",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M07",
+       "periodName": "July",
+       "value": "329.887",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M06",
+       "periodName": "June",
+       "value": "329.402",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M05",
+       "periodName": "May",
+       "value": "328.630",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M04",
+       "periodName": "April",
+       "value": "328.011",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M03",
+       "periodName": "March",
+       "value": "327.204",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M02",
+       "periodName": "February",
+       "value": "326.120",
+       "footnotes": [
+        {}
+       ]
+      },
+      {
+       "year": "2026",
+       "period": "M01",
+       "periodName": "January",
+       "value": "325.252",
+       "footnotes": [
+        {}
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

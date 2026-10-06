@@ -63,7 +63,8 @@ class EiaConnector(Connector):
   (`Connector.estimate_requests()`), and stores the run as `budget_exhausted` (never raised,
   never retried; it resets at 00:00 UTC). Defaults are the vendor free tier where one is
   published: tiingo 1000 (Starter: 1,000 requests/day), and conservative caps where only rate
-  guidance exists: fred 10000, eia 9000, usda 1000. Override with
+  guidance exists: fred 10000, eia 9000, usda 1000. bls follows its key tier: 25 without
+  `BLS_API_KEY` (v1), 500 with it (v2). Override with
   `CONNECTOR_DAILY_BUDGETS="tiingo=500,fred=2000"` (`none` removes a cap). `flask data
   connectors`, `/api/v1/connectors` and the admin Connectors page show today's use.
 * **Raw response archive** (`core/connectors/archive.py`), behind `CONNECTOR_RAW_ARCHIVE` (on by
@@ -136,6 +137,29 @@ https://www.tiingo.com/). `external_id` is a ticker such as `AAPL` (must match
 `/tiingo/daily/{ticker}/prices` using `adjClose` when present, else `close`. Path segments
 are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per hour, shared
 by all processes (under the free Starter cap). Attribution is required by Tiingo's free plan.
+
+### BLS (`core/connectors/bls.py`)
+
+`bls`, https://api.bls.gov/publicAPI (https://www.bls.gov/developers/). **Works without a key.**
+With `BLS_API_KEY` unset the connector is still configured and uses the public v1 API (25
+queries per day, 10 years per query, no catalog). With `BLS_API_KEY` set (free registration:
+https://data.bls.gov/registrationEngine/) it uses v2 (500 queries per day, 20 years per query)
+and sends the key as the `registrationkey` query param, which also brings catalog metadata
+(title, seasonality, survey). The daily budget follows the tier (25 or 500, overridable with
+`CONNECTOR_DAILY_BUDGETS`); rate limit 40 per 10 s, shared by all processes (BLS allows 50).
+`external_id` is a BLS series id such as `CUUR0000SA0` (CPI-U, all items, not seasonally
+adjusted); upper case letters, digits, `_`, `-` and `#` only. Both metadata and values use
+`GET /timeseries/data/{id}`, values in `startyear`/`endyear` windows (all history the first
+time: windows back from this year until one is empty after data was found, so without a key a
+first refresh of CPI, which starts in 1913, uses 12 of the 25 daily queries). Periods `M01`..`M12`
+map to the first of the month, `Q01`..`Q04` to the first of the quarter, `S01`/`S02` to Jan 1
+and Jul 1, `A01` to Jan 1; annual averages inside sub-annual series (`M13`, `Q05`, `S03`) and
+`-` values are skipped. "Series does not exist" and "Invalid Series" raise `NotFound`; the
+vendor's own daily threshold ends the run as `budget_exhausted`. BLS sends errors (threshold, bad
+key, server trouble) as HTTP 200, so the connector drops them from the HTTP cache (`HttpClient.discard_cached()`) and the next
+request asks BLS again; "does not exist" answers stay cached. Lookback 366 days. Terms:
+public domain, cite BLS and the retrieval date
+(https://www.bls.gov/developers/termsOfService.htm).
 
 
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)

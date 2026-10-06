@@ -1,0 +1,34 @@
+{
+ "status": "REQUEST_SUCCEEDED",
+ "responseTime": 87,
+ "message": [
+  "No Data Available for Series CES0500000003 Year: 1967",
+  "No Data Available for Series CES0500000003 Year: 1968",
+  "No Data Available for Series CES0500000003 Year: 1969",
+  "No Data Available for Series CES0500000003 Year: 1970",
+  "No Data Available for Series CES0500000003 Year: 1971",
+  "No Data Available for Series CES0500000003 Year: 1972",
+  "No Data Available for Series CES0500000003 Year: 1973",
+  "No Data Available for Series CES0500000003 Year: 1974",
+  "No Data Available for Series CES0500000003 Year: 1975",
+  "No Data Available for Series CES0500000003 Year: 1976",
+  "No Data Available for Series CES0500000003 Year: 1977",
+  "No Data Available for Series CES0500000003 Year: 1978",
+  "No Data Available for Series CES0500000003 Year: 1979",
+  "No Data Available for Series CES0500000003 Year: 1980",
+  "No Data Available for Series CES0500000003 Year: 1981",
+  "No Data Available for Series CES0500000003 Year: 1982",
+  "No Data Available for Series CES0500000003 Year: 1983",
+  "No Data Available for Series CES0500000003 Year: 1984",
+  "No Data Available for Series CES0500000003 Year: 1985",
+  "No Data Available for Series CES0500000003 Year: 1986"
+ ],
+ "Results": {
+  "series": [
+   {
+    "seriesID": "CES0500000003",
+    "data": []
+   }
+  ]
+ }
+}
