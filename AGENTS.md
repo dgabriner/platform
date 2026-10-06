@@ -6,9 +6,8 @@ Read this first. It is short on purpose. Scoped rules live in `.cursor/rules/`, 
 A Flask 3 modular monolith that Danny's apps build on. `platform_app/core/` holds shared modules (auth, api, admin, jobs, models, web, observability, registry, generator). Each app lives in `platform_app/apps/<name>/` and plugs in through `core/registry.py`. `platform_app/apps/demo/` (greetings, products) is the reference app. Postgres 17 + PostGIS is the target database; SQLite stays for fast tests. Both engines must pass.
 
 Status (update as branches merge, see /workspace/platform-plan/BOARD.md):
-- On `main`: Postgres profile and engine guard, single Alembic head check, gitleaks gate, skipped-gate summary, the `platform_app` core/apps split, `ENABLED_APPS` and app registration, workspaces with owner/admin/member/viewer roles and invite-only sign-up, and service accounts with workspace-pinned scoped tokens.
-- In review, do not code against them until merged: auth follow-ups (P1.11: invites never grant owner, scoped `hdbt_` tokens from `/auth/token`, legacy `hdb_` removal on 2026-12-31), one Postgres test database per run (P0.5), the five app shells and `flask new-app` (P2.0).
-- Building: the data core with series and observations, the connector framework, schedules, and FRED (P2.1).
+- On `main`: Postgres profile and engine guard, one Postgres test database per run, single Alembic head check, gitleaks gate, skipped-gate summary, the `platform_app` core/apps split, `ENABLED_APPS` and app registration, workspaces with owner/admin/member/viewer roles and invite-only sign-up (invites never grant owner), service accounts, and scoped `hdbt_` tokens pinned to one workspace (legacy `hdb_` removal on 2026-12-31).
+- In review, do not code against them until merged: the five app shells and `flask new-app` (P2.0), the data core with series and observations, the connector framework, schedules, and FRED (P2.1), auth hardening (P1.12, lands before any connector uses a token).
 - Planned: `core/notify`, `core/ai`, HTMX + ECharts + MapLibre UI macros, and the extra generators listed at the bottom.
 
 ## Setup and commands
@@ -25,7 +24,7 @@ pytest -m e2e                              # Playwright smoke (skipped if Chromi
 ```
 
 ## How work flows here
-Postgres pytest uses a per-run `hello_test_<pid>_<id>_test` database (the `hello` role needs CREATEDB). Parallel `make check` / handbook runs do not collide.
+Each Postgres test run creates and drops its own `hello_test_<pid>_<id>_test` database (the `hello` role needs CREATEDB), so parallel `make check` and handbook runs do not collide and need no announcement.
 Local git only. Nothing is pushed until Danny says so. One task, one branch, one worktree under `/workspace/worktrees/<branch>`. Nobody edits `/workspace/hello-db` directly. Author runs `make check`, posts branch and SHA in the team channel, Platform Reviewer reruns the checks, Coder merges with `--no-ff`, Handoff posts the eight-field handoff. Full rules: `docs/branching.md`.
 
 ## Definition of done (every task)
@@ -47,7 +46,7 @@ Local git only. Nothing is pushed until Danny says so. One task, one branch, one
 - Do not add a dependency without saying why (tier 2).
 - Sign-up is invite-only (Danny's decision). Accounts come from `flask create-user` or a single-use, expiring invite. Invites can never grant owner. Do not add an open sign-up path.
 - Service tokens are hashed, scoped, and pinned to one workspace. A service account's role is always below owner.
-- Do not merge your own work. Do not commit to `main` directly. Do not force-push or rewrite history. New `hdb_` tokens are deprecated; use scoped tokens once P1.11 lands.
+- Do not merge your own work. Do not commit to `main` directly. Do not force-push or rewrite history. Use scoped `hdbt_` tokens, never legacy `hdb_` tokens.
 - No en dashes or em dashes in docs, commits, or anything written as Danny.
 
 ## Risk tiers (short form, full table in docs/governance/RISK_TIERS.md)

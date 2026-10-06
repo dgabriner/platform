@@ -20,6 +20,14 @@ deny	rm -fr $HOME
 deny	rm -r -f "$HOME"
 deny	sudo rm --recursive --force /
 deny	rm -rf --no-preserve-root /tmp/x
+deny	eval "git push -f"
+deny	eval git push origin +main
+deny	rm -rf /workspace
+deny	rm -rf /home/box
+deny	rm -rf /home/
+deny	rm -rf /etc/*
+deny	rm -rf /workspace/hello-db
+deny	rm -rf /workspace/worktrees/
 deny	psql -c "DROP DATABASE hello"
 deny	psql -c "drop database hello"
 deny	psql -c 'Drop Schema public cascade'
@@ -33,6 +41,9 @@ ask	dropdb hello_scratch
 allow	rm -rf /tmp/anything
 allow	rm -rf build/
 allow	rm -rf ./node_modules
+allow	rm -rf /workspace/worktrees/p1.13-hook-followups
+allow	rm -rf /home/box/tmp-scratch
+allow	eval "echo hi"
 allow	rm -f ~/notes.txt
 allow	git status
 allow	git log --oneline -5
