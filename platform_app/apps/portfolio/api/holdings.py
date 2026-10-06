@@ -6,7 +6,7 @@ from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
-from platform_app.apps.portfolio.models.holding import Holding
+from platform_app.apps.portfolio.models.holding import TARGET_WEIGHT_MAX, TARGET_WEIGHT_MIN, Holding
 
 blp = Blueprint("holdings_api", __name__, url_prefix="/api/v1/holdings",
                 description="Holdings CRUD in the current workspace (read: viewer, write: member, delete: admin; "
@@ -22,7 +22,7 @@ class HoldingSchema(Schema):
     quantity = fields.Float(required=True)
     cost_basis = fields.Float(allow_none=True)
     series_id = fields.Integer(allow_none=True)
-    target_weight = fields.Float(allow_none=True)
+    target_weight = fields.Float(allow_none=True, validate=validate.Range(min=TARGET_WEIGHT_MIN, max=TARGET_WEIGHT_MAX))
     notes = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
