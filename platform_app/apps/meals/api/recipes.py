@@ -7,6 +7,7 @@ from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.meals.models.recipe import Recipe
+from platform_app.apps.meals import export as csv_export
 
 blp = Blueprint("recipes_api", __name__, url_prefix="/api/v1/recipes",
                 description="Recipes CRUD in the current workspace (read: viewer, write: member, delete: admin; "
@@ -101,3 +102,14 @@ def delete_recipe(item_id):
     obj = _get_or_404(item_id)
     db.session.delete(obj)
     db.session.commit()
+
+
+@blp.get("/export")
+@blp.doc(security=BEARER, responses={"200": {
+    "description": "CSV file (meals-recipes-<YYYY-MM-DD>.csv), header row first",
+    "content": {"text/csv": {"schema": {"type": "string"}}}}})
+@requires_role("viewer")
+@requires_scope("recipes:read")
+def export_recipes_csv():
+    """Download the recipe library of the current workspace as CSV (viewer and above)."""
+    return csv_export.csv_response()

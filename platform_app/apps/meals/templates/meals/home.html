@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state %}
+{% from "macros/tables.html" import empty_state, export_link %}
 {% block title %}Meal Planner &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="meals">
@@ -75,7 +75,7 @@
 
 <div class="grid">
   <section class="card">
-    <h2>Recipes <span class="small">{{ recipes|length }}</span></h2>
+    <h2>Recipes <span class="small">{{ recipes|length }}</span> {{ export_link(url_for('meals.export_csv')) }}</h2>
     {% if can_write %}
     <form method="post" action="{{ url_for('meals.create_recipe') }}" class="inline-form" style="margin-bottom:16px"
           hx-post="{{ url_for('meals.create_recipe') }}" hx-swap="none" data-create-form="recipe">
