@@ -20,7 +20,7 @@
     {% if d.on_shortlist %}<span class="badge" data-on-shortlist>on shortlist</span>
     {% else %}<span class="badge" data-passed>passed (off shortlist)</span>{% endif %}
     {% if role_at_least('member') %} &middot; <a href="{{ url_for('realestate.edit_form', item_id=p.id) }}">Edit</a>{% endif %}</p>
-  {% if p.listing_url %}<p class="small"><a href="{{ p.listing_url }}" rel="noopener">Listing</a></p>{% endif %}
+  {% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %}<p class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">Listing</a></p>{% endif %}
 </section>
 
 <div class="grid" style="margin-top:28px">

@@ -110,3 +110,18 @@ def test_api_detail_needs_properties_read(client, scoped_token):
     url = f"/api/v1/properties/{p.id}/detail"
     assert client.get(url, headers=scoped_token(["holdings:read"])).status_code == 403
     assert client.get(url, headers=scoped_token(["properties:read"])).status_code == 200
+
+def test_detail_rejects_non_http_listing_url(client, login, viewer):
+    """Only http(s) listing URLs become hrefs (same guard as the home page)."""
+    bad = _prop(listing_url="javascript:alert(1)")
+    also = _prop(name="Bare host", listing_url="example.com")
+    ok = _prop(name="Safe listing", listing_url="https://example.com/lot")
+    login(viewer)
+    bad_html = client.get(f"/realestate/{bad.id}").get_data(as_text=True)
+    assert "javascript:alert(1)" not in bad_html
+    assert 'href="javascript:' not in bad_html
+    also_html = client.get(f"/realestate/{also.id}").get_data(as_text=True)
+    assert 'href="example.com"' not in also_html
+    ok_html = client.get(f"/realestate/{ok.id}").get_data(as_text=True)
+    assert 'href="https://example.com/lot"' in ok_html and 'rel="noopener noreferrer"' in ok_html
+
