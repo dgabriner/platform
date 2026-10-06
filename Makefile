@@ -2,11 +2,19 @@
 VENV   ?= /workspace/hello-db/.venv/bin
 PY     := $(VENV)/python
 CHECK_DB := /tmp/hello-db-check-$(shell id -u).db
+SKIPS    := /tmp/hello-db-skips-$(shell id -u).txt
 
 .PHONY: check test test-pg lint migrations-check secrets
 
-check: lint test test-pg migrations-check secrets
-	@echo "make check: all gates passed"
+# STRICT=1 make check fails if any gate was skipped.
+check:
+	@rm -f $(SKIPS)
+	@$(MAKE) --no-print-directory lint test test-pg migrations-check secrets
+	@if [ -s $(SKIPS) ]; then \
+	  s=$$(paste -sd, $(SKIPS)); rm -f $(SKIPS); \
+	  if [ -n "$(STRICT)" ]; then echo "make check: FAILED in STRICT mode, skipped gates: $$s"; exit 1; fi; \
+	  echo "make check: passed, but SKIPPED: $$s"; \
+	else echo "make check: all gates passed (none skipped)"; fi
 
 lint:
 	$(VENV)/ruff check .
@@ -18,7 +26,7 @@ test:
 test-pg:
 	@if [ -f .env.postgres ]; then \
 	  echo "pytest on Postgres (.env.postgres)"; ENV_FILE=.env.postgres REQUIRE_DB_ENGINE=postgresql $(VENV)/pytest -q; \
-	else echo "SKIP test-pg: no .env.postgres (copy .env.postgres.example and fill it in)"; fi
+	else echo "SKIP test-pg: no .env.postgres (copy .env.postgres.example and fill it in)"; echo test-pg >> $(SKIPS); fi
 
 # Fresh throwaway SQLite (ENV_FILE unset so it can't override onto a real DB): upgrade to head, then fail if models drift from migrations.
 migrations-check:
@@ -31,4 +39,4 @@ migrations-check:
 
 secrets:
 	@if command -v gitleaks >/dev/null; then gitleaks detect --no-banner --redact; \
-	else echo "SKIP secrets: gitleaks not installed"; fi
+	else echo "SKIP secrets: gitleaks not installed"; echo secrets >> $(SKIPS); fi
