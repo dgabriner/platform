@@ -1,0 +1,67 @@
+"""P3.5 review fix (Reviewer Medium): /api/v1/search only returns an app's rows when the token
+also holds that app's own read scope. search:read alone opens no table."""
+import importlib
+
+import pytest
+
+from platform_app.core.testing import make_row
+from platform_app.core.workspaces import ensure_default_workspace
+
+# app -> (model, searched title column, the table's read scope)
+TABLES = {
+    "commodities": ("platform_app.apps.commodities.models.commodity:Commodity", "name", "commodities:read"),
+    "portfolio": ("platform_app.apps.portfolio.models.holding:Holding", "symbol", "holdings:read"),
+    "realestate": ("platform_app.apps.realestate.models.property:Property", "name", "properties:read"),
+    "meals": ("platform_app.apps.meals.models.recipe:Recipe", "name", "recipes:read"),
+    "projects": ("platform_app.apps.projects.models.project:Project", "name", "projects:read"),
+    "demo": ("platform_app.apps.demo.models.greeting:Greeting", "name", "greetings:read"),
+}
+
+
+@pytest.fixture()
+def rows(app):
+    ws = ensure_default_workspace()
+    for app_name, (path, col, _scope) in TABLES.items():
+        mod, cls = path.split(":")
+        make_row(getattr(importlib.import_module(mod), cls), workspace_id=ws.id, **{col: f"Zephyr {app_name}"})
+
+
+def _apps(client, headers):
+    r = client.get("/api/v1/search", query_string={"q": "zephyr"}, headers=headers)
+    assert r.status_code == 200, r.get_data(as_text=True)
+    return r, {g["app"] for g in r.json["results"]}
+
+
+def test_search_read_plus_one_app_scope_sees_only_that_app(client, rows, scoped_token):
+    r, apps = _apps(client, scoped_token(["search:read", "commodities:read"], ceiling="viewer"))
+    assert apps == {"commodities"}
+    body = r.get_data(as_text=True)
+    for other in ("portfolio", "realestate", "meals", "projects", "demo"):
+        assert f"Zephyr {other}" not in body
+
+
+def test_search_read_alone_sees_nothing(client, rows, scoped_token):
+    r, apps = _apps(client, scoped_token(["search:read"], ceiling="viewer"))
+    assert apps == set() and r.json == {"query": "zephyr", "results": []}
+
+
+@pytest.mark.parametrize("app_name", sorted(TABLES))
+def test_each_table_needs_its_own_read_scope(client, rows, scoped_token, app_name):
+    _r, apps = _apps(client, scoped_token(["search:read", TABLES[app_name][2]], ceiling="viewer"))
+    assert apps == {app_name}
+
+
+def test_every_read_scope_sees_everything(client, rows, scoped_token):
+    scopes = ["search:read"] + [s for _p, _c, s in TABLES.values()]
+    _r, apps = _apps(client, scoped_token(scopes, ceiling="viewer"))
+    assert apps == set(TABLES)
+    _r, apps = _apps(client, scoped_token(["*:read"], ceiling="viewer"))
+    assert apps == set(TABLES)
+
+
+def test_session_users_are_unchanged(client, rows, login, viewer):
+    login(viewer)
+    _r, apps = _apps(client, {})
+    assert apps == set(TABLES)
+    page = client.get("/search?q=zephyr").get_data(as_text=True)
+    assert all(f'data-search-app="{a}"' in page for a in TABLES)
