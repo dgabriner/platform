@@ -169,6 +169,44 @@ def test_unknown_series_raises_not_found(fake, app):
         get_connector("bls").fetch_series("CUUR0000XXXX")
 
 
+def test_invalid_series_not_processed_raises_not_found(fake, app, this_year):
+    """BLS answers some unknown ids with REQUEST_NOT_PROCESSED and "Invalid Series": NotFound, not ConnectorError."""
+    fake.add("/publicAPI/v1/timeseries/data/CUUR0000XXXX", json_file=fixture("error_invalid_series.json"))
+    with pytest.raises(NotFound, match="Invalid Series"):
+        get_connector("bls").fetch_series("CUUR0000XXXX")
+    with pytest.raises(NotFound, match="Invalid Series"):
+        get_connector("bls").fetch_observations("CUUR0000XXXX", since=date(2026, 1, 1))
+    fake.add("/publicAPI/v2/timeseries/data/CUUR0000XXXX", json_file=fixture("error_invalid_series.json"))
+    with pytest.raises(NotFound, match="Invalid Series"):
+        get_connector("bls", {"BLS_API_KEY": KEY}).fetch_series("CUUR0000XXXX")
+
+
+def test_invalid_series_answer_stays_cached(app, db, fake):
+    fake.add("/publicAPI/v1/timeseries/data/CUUR0000XXXX", json_file=fixture("error_invalid_series.json"))
+    c = get_connector("bls")
+    for _ in range(2):
+        with pytest.raises(NotFound):
+            c.fetch_series("CUUR0000XXXX")
+    assert len(fake.calls) == 1 and c.client.cache_hits == 1
+
+
+def test_key_word_in_series_id_is_not_a_key_error(fake, app):
+    fake.add("/publicAPI/v1/timeseries/data/CUUR0000KEY", json_body={
+        "status": "REQUEST_NOT_PROCESSED", "message": ["Invalid Series for Series CUUR0000KEY"], "Results": {}})
+    with pytest.raises(NotFound, match="Invalid Series"):
+        get_connector("bls").fetch_series("CUUR0000KEY")
+
+
+def test_refresh_of_an_invalid_series_is_stored_not_retried(app, db, fake):
+    """As NotFound the run is stored as an error but never raised (a ConnectorError would be retried)."""
+    fake.add("/publicAPI/v1/timeseries/data/CUUR0000XXXX", json_file=fixture("error_invalid_series.json"))
+    with pytest.raises(NotFound, match="Invalid Series"):
+        add_series("bls", "CUUR0000XXXX")
+    s, _, _ = add_series("bls", "CUUR0000XXXX", fetch_metadata=False)
+    run = refresh_series(s, trigger="test", raise_errors=True)   # NotFound: stored, not raised
+    assert run.status == "error" and run.error.startswith("NotFound:") and "Invalid Series" in run.error
+
+
 @pytest.mark.parametrize("bad", ["", "  ", "cuur0000sa0", "CUUR/../SA0", "CPI?x=1"])
 def test_malformed_series_id_raises_not_found_without_a_request(fake, app, bad):
     with pytest.raises(NotFound, match="not a BLS series id"):

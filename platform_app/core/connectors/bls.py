@@ -21,7 +21,8 @@ BLS answers most errors with HTTP 200 and a status/message pair: "Series does no
 "Invalid Series" raise NotFound; the vendor's own daily threshold raises BudgetExhausted (the
 run is stored as budget_exhausted); a rejected key raises ConnectorError. Because they are
 HTTP 200, the HTTP cache has already stored them; _get drops them again with
-client.discard_cached() so the next request asks BLS (a "does not exist" answer stays cached).
+client.discard_cached() so the next request asks BLS ("does not exist" and "Invalid Series"
+answers stay cached; "Invalid Series" comes with status REQUEST_NOT_PROCESSED).
 """
 import re
 from datetime import date
@@ -41,6 +42,7 @@ FREQUENCIES = {"M": "Monthly", "Q": "Quarterly", "S": "Semiannual", "A": "Annual
 CATALOG_KEYS = ("series_title", "seasonality", "survey_name", "survey_abbreviation", "measure_data_type",
                 "area", "item", "commerce_industry", "occupation", "base_period")
 NOT_FOUND_MARKERS = ("does not exist", "invalid series")
+KEY_WORD_RE = re.compile(r"\bkey\b")   # the word "key"; a series id such as CUUR0000KEY is not it
 
 
 def _this_year() -> int:
@@ -205,8 +207,10 @@ class BlsConnector(Connector):
         if data.get("status") == "REQUEST_NOT_PROCESSED":
             if "threshold" in low:   # BLS's own daily limit (per key, or per address without one)
                 raise BudgetExhausted(f"BLS daily query limit reached ({self.api_version}): {msg}")
-            if "key" in low:
+            if KEY_WORD_RE.search(low):   # before NotFound: a key problem must never read as a missing series
                 raise ConnectorError(f"BLS rejected BLS_API_KEY: {msg}")
+            if any(marker in low for marker in NOT_FOUND_MARKERS):   # "Invalid Series for Series ..."
+                raise NotFound(f"BLS: {msg}")
             raise ConnectorError(f"BLS did not process the request: {msg or 'no message'}")
         if data.get("status") != "REQUEST_SUCCEEDED":
             raise ConnectorError(f"BLS: unexpected status {data.get('status')!r}: {msg}")

@@ -156,7 +156,8 @@ and Jul 1, `A01` to Jan 1; annual averages inside sub-annual series (`M13`, `Q05
 `-` values are skipped. "Series does not exist" and "Invalid Series" raise `NotFound`; the
 vendor's own daily threshold ends the run as `budget_exhausted`. BLS sends errors (threshold, bad
 key, server trouble) as HTTP 200, so the connector drops them from the HTTP cache (`HttpClient.discard_cached()`) and the next
-request asks BLS again; "does not exist" answers stay cached. Lookback 366 days. Terms:
+request asks BLS again; "does not exist" and "Invalid Series" (sent with status
+`REQUEST_NOT_PROCESSED`) answers stay cached. Lookback 366 days. Terms:
 public domain, cite BLS and the retrieval date
 (https://www.bls.gov/developers/termsOfService.htm).
 

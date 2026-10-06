@@ -13,7 +13,8 @@ illustrative, close to published CPI-U and average hourly earnings, not exact.
 - `v2_catalog_CUUR0000SA0.json`: v2 with `catalog=true`; `Results` as a list, as the docs show.
 - `v2_CES0500000003_*.json`: three 20-year v2 windows of a series that starts in March 2006
   (the oldest window is empty with "No Data Available" messages).
-- `error_*.json`: series does not exist, daily threshold reached, invalid key.
+- `error_*.json`: series does not exist (REQUEST_SUCCEEDED with a message), invalid series
+  (REQUEST_NOT_PROCESSED with "Invalid Series"), daily threshold reached, invalid key.
 
 To replace them with real recordings (never commit a key; `registrationkey` is not part of
 the saved body):
