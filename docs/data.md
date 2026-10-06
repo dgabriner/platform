@@ -35,9 +35,9 @@ class EiaConnector(Connector):
     title = "EIA"
     env_key = "EIA_API_KEY"            # read from app config / env; None if no key is needed
     base_url = "https://api.eia.gov/v2"
-    rate_limit = RateLimit(4, 1)       # per process; keep under the vendor's limit
+    rate_limit = RateLimit(4, 1)       # shared by all processes; keep under the vendor's limit
     daily_budget = 9000                # requests per UTC day, all processes (vendor free tier)
-    cache_ttl = 86400                  # seconds parsed results may be reused
+    cache_ttl = 600                    # reuse identical 200 responses for 10 minutes (None: off)
     auth = "query:api_key"             # how the key is sent
     license_note = "..."               # short terms note + vendor URL (see 20-connectors.mdc)
     lookback_days = 30                 # re-read recent history to catch revisions
@@ -70,8 +70,17 @@ class EiaConnector(Connector):
   default, off in `TestingConfig`). Every response, retried ones included, is written as gzip
   JSON to `CONNECTOR_RAW_ARCHIVE_DIR` (default `instance/raw_archive/`, not committed) at
   `<connector>/<UTC day>/<time>-<ingest run id or adhoc>-<id>.json.gz`, with the URL and body
-  passed through `redact()` first. A failed write is logged and the ingest goes on. Files are
-  not pruned yet.
+  passed through `redact()` first. A failed write is logged and the ingest goes on. HTTP cache
+  hits are not archived (no response was received).
+* **Raw archive retention** (`prune_archive()` in the same module). Files older than
+  `CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS` (default 30) are deleted, then the oldest files until the
+  archive fits in `CONNECTOR_RAW_ARCHIVE_MAX_MB` (default 1024); `0` turns either limit off.
+  Age is the file's modification time. Only `*.json.gz` files (and `.tmp` leftovers older than
+  an hour) are deleted, symlinks are never followed, and emptied day folders are removed. It
+  runs from the nightly digest (`CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY`, default on, off in
+  tests; the result has `raw_archive_pruned_files`), as the `prune_raw_archive` job, and by
+  hand with `flask data prune-archive [--max-age-days N] [--max-mb N] [--dry-run]`. It prunes
+  the archive folder even when `CONNECTOR_RAW_ARCHIVE` is off, so old files still age out.
 * Core connectors are every module in `core/connectors/` except the framework ones. An app adds
   its own in `apps/<name>/connectors.py` (or a `connectors/` package); it is loaded only when the
   app is enabled, and connectors of disabled apps are hidden.
@@ -85,8 +94,8 @@ class EiaConnector(Connector):
 `fred`, https://api.stlouisfed.org/fred, key in `FRED_API_KEY` (free:
 https://fred.stlouisfed.org/docs/api/api_key.html). Uses `fred/series` for metadata and
 `fred/series/observations` (paged by `limit`/`offset`, 100000 per page) for values. FRED's
-missing-value marker `.` is skipped. Rate limit 100 requests per 60 s per process (FRED allows
-120 per minute). Each refresh re-reads the last 90 days before the newest stored date, so
+missing-value marker `.` is skipped. Rate limit 100 requests per 60 s, shared by all processes
+(FRED allows 120 per minute). Each refresh re-reads the last 90 days before the newest stored date, so
 revisions are picked up; unchanged values are not rewritten.
 
 **Stored values are the latest revision.** The 90-day lookback overwrites a revised value in
@@ -100,7 +109,7 @@ backtest work that needs the data as first published.
 https://www.eia.gov/opendata/register.php). `external_id` is an EIA series id such as
 `PET.EMM_EPM0_PTE_NUS_DPG.W`. Metadata and observations both use `GET /v2/seriesid/{id}`
 (path-encoded). Null values are skipped; periods may be yearly, monthly, or daily. Rate limit
-4 requests per second per process. Lookback 30 days.
+4 requests per second, shared by all processes. Lookback 30 days.
 
 ### USDA NASS (`core/connectors/usda.py`)
 
@@ -113,7 +122,8 @@ Every row in the response must share the same `short_desc`, `agg_level_desc`, `s
 `ConnectorError`. Duplicate dates with different values also raise. Suppressed cells
 (`(D)`, `(Z)`, ...) are skipped. Weekly rows use `week_ending`; monthly use
 `reference_period_desc`; only the exact `YEAR` period is annual (Jan 1). Forecast vintages
-such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s. Weekly refresh default.
+such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s, shared by all processes.
+Weekly refresh default.
 
 ### Tiingo (`core/connectors/tiingo.py`)
 
@@ -121,8 +131,8 @@ such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s. Weekly refres
 https://www.tiingo.com/). `external_id` is a ticker such as `AAPL` (must match
 `/^[A-Z0-9.\-]{1,12}$/`). Metadata from `/tiingo/daily/{ticker}`; prices from
 `/tiingo/daily/{ticker}/prices` using `adjClose` when present, else `close`. Path segments
-are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per hour
-(under the free Starter cap). Attribution is required by Tiingo's free plan.
+are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per hour, shared
+by all processes (under the free Starter cap). Attribution is required by Tiingo's free plan.
 
 
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
@@ -141,11 +151,70 @@ are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per
   dedupe key, so several schedulers never double-enqueue. The next run is counted from now, so a
   stopped worker does not cause a burst of catch-up runs. `flask data refresh --due` or the
   `enqueue_due_refreshes` job do the same by hand.
-* **Run a single `flask worker`.** The daily request budget is shared through the database, but
-  the short-window rate limits (`rate_limit`, per second or per hour) are still per process, so
-  two workers (or a worker plus a web process with `SCHEDULER_ENABLED=true`) can together exceed
-  a vendor's per-hour limit. Keep one worker until the shared rate limiter (P2.7 job scale-up)
-  lands.
+* **Several workers are fine on Postgres.** Job claims use `FOR UPDATE SKIP LOCKED`
+  (`docs/jobs.md`), and both connector limits, the daily budget and the short-window rate limit,
+  are shared through the database (next section), so two workers (or a worker plus a web
+  process with `SCHEDULER_ENABLED=true`) together stay within a vendor's limits. Tested with two
+  real processes in `tests/test_two_process_workers.py`. On SQLite keep a single `flask worker`:
+  claims and limits are safe there too, but every write waits on the one database lock.
+
+## Shared rate limits (`core/connectors/ratelimit.py`, table `connector_rate_limits`)
+
+Two limits apply to every connector request, both shared by all processes through the
+database:
+
+1. The **daily budget** (above, `connector_budgets`): one unit per request per UTC day. This is
+   the only place requests are counted.
+2. The **short-window rate limit** (`rate_limit`, for example `RateLimit(100, 60)` for FRED).
+   With `CONNECTOR_RATE_LIMIT_BACKEND=db` (the default) it is a sliding window of recent call
+   times stored in `connector_rate_limits`, one row per connector, so all web workers,
+   `flask worker` processes and CLI runs share it.
+
+Every connector gets both through `self.client` (`HttpClient.get`, budget first, then the
+window), so FRED, EIA, USDA NASS and Tiingo all use the same path; a connector never calls the
+limiter itself.
+
+* Each window check is one short transaction on its own connection, never the caller's
+  session. It UPDATEs the connector's row first (a row lock on Postgres, the write lock on
+  SQLite), then reads the recent call times, drops those older than the window, and either
+  records the call or sleeps until the oldest call ages out and tries again. Concurrent callers
+  are serialized by that lock, so the window is never overspent (tested with 4 engines on a
+  SQLite file and on Postgres, and with two `python` processes on each: exactly 7 attempts pass a
+  limit of 7).
+* Call times are wall-clock Unix seconds, so hosts that share one database need synced clocks.
+* On SQLite, "database is locked" answers under contention are retried for up to 5 s. If the
+  table cannot be used at all (database down, migration not applied), the request falls back
+  to the old per-process window and logs `shared rate limit unavailable`.
+* Callers must not hold a write transaction on a SQLite file while a connector fetches (the
+  budget claim and the window would wait on that lock). `refresh_series` fetches everything
+  before it writes any row for this reason.
+* `CONNECTOR_RATE_LIMIT_BACKEND=memory` keeps per-process windows (N processes may spend N
+  times the limit). Code outside an app context always uses the per-process window.
+
+## HTTP response cache (`core/connectors/cache.py`, table `connector_http_cache`)
+
+A connector opts in with `cache_ttl = <seconds>` (the base default is None: off). Core
+connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900. All of them get the cache through
+`self.client`, the same path as the rate limiter. An identical request (same
+connector, URL and query, in any parameter order, and the same API key) made within the TTL is
+answered from `connector_http_cache` by any process: no network call, no rate-limit slot, and
+not counted in `http_requests` or the daily budget (the `ingest run finished` log line has
+`cache_hits`). A hit is not written to the raw archive either: only real responses are.
+
+* Only `200` responses are stored, at most `CONNECTOR_HTTP_CACHE_MAX_BYTES` (default 5 MB) each.
+  Retries, 4xx and 5xx answers always go to the network.
+* The key is a SHA-256 of the request, so the API key is never stored; the `url` column is
+  redacted with `Connector.redact()`. Expired rows of a connector are deleted when it stores a
+  new response.
+* `refresh_series(full=True)` (`flask data refresh --full`) skips cache reads, so a full refresh
+  always asks the source (and refreshes the cache). A normal refresh within the TTL may reuse a
+  response, so a value revised at the source shows up after at most `cache_ttl` seconds.
+  Keep `cache_ttl` well under the shortest refresh interval (a test checks the core connectors
+  stay at or under one hour and under their default refresh), or a scheduled refresh can keep
+  reading an old response.
+* Best-effort: a database error is logged (`http cache read failed` or `write failed`) and the
+  request goes to the network. Reads and writes use their own connection, never the caller's
+  session. `CONNECTOR_HTTP_CACHE=false` turns it off.
 
 ## CLI
 
@@ -157,6 +226,7 @@ flask data refresh DGS10 [fred:CPIAUCSL ...] [--full] [--enqueue]
 flask data refresh --all | --due
 flask data schedule DGS10 --every 6h | --pause | --resume | --remove
 flask data runs [--limit 20] [--series DGS10] [--status error]
+flask data prune-archive [--max-age-days 30] [--max-mb 1024] [--dry-run]   # raw archive retention
 flask data observations DGS10 [--limit 10]
 ```
 
@@ -244,9 +314,7 @@ live in `tests/fixtures/fred/` (see the README there for how to re-record them w
 
 ## Not built yet (next steps)
 
-* Short-window rate limits are per process (run one `flask worker`); the shared rate limiter and
-  HTTP cache are in P2.7 job scale-up. The raw archive is files only, with no pruning and no
-  link from the admin pages yet.
+* The raw archive is files only, with no link from the admin pages yet.
 * No vintages (`vintage_ts`): a revised value replaces the old one, so stored values are
   always the latest revision.
 * Series are global. If apps ever need private series, add a nullable `workspace_id`.

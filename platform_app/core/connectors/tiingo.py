@@ -29,7 +29,9 @@ class TiingoConnector(Connector):
     # https://www.tiingo.com/documentation/general/overview : Starter ~50 req/hour
     # Free Starter: 50 requests/hour, 1,000/day, 500 unique symbols/month (https://www.tiingo.com/pricing)
     daily_budget = 1000
-    cache_ttl = 86400
+    # HTTP cache: identical requests within 15 minutes reuse the response, sparing the hourly
+    # limit on retries and reruns; far under the daily refresh, so the next close is seen.
+    cache_ttl = 900
     auth = "query:token"
     # Free Starter needs attribution; paid plans differ. https://www.tiingo.com/about/terms
     license_note = (

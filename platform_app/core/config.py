@@ -130,6 +130,19 @@ class BaseConfig:
     # redacted, as gzip JSON under CONNECTOR_RAW_ARCHIVE_DIR (default <instance>/raw_archive).
     CONNECTOR_RAW_ARCHIVE = _bool("CONNECTOR_RAW_ARCHIVE", True)
     CONNECTOR_RAW_ARCHIVE_DIR = os.environ.get("CONNECTOR_RAW_ARCHIVE_DIR") or None
+    # Raw archive retention: delete files older than MAX_AGE_DAYS, then the oldest files until the
+    # archive fits in MAX_MB (0 turns a limit off). Runs nightly when PRUNE_NIGHTLY is on, or by
+    # hand with `flask data prune-archive`.
+    CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS = float(os.environ.get("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30))
+    CONNECTOR_RAW_ARCHIVE_MAX_MB = float(os.environ.get("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024))
+    CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY = _bool("CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY", True)
+    # Short-window rate limits (Connector.rate_limit). "db": one window per connector shared by
+    # every process (connector_rate_limits); "memory": per-process windows (N processes may
+    # spend N times the limit). The daily budget above is always shared.
+    CONNECTOR_RATE_LIMIT_BACKEND = os.environ.get("CONNECTOR_RATE_LIMIT_BACKEND", "db").strip().lower()
+    # Shared HTTP response cache (connector_http_cache); TTL comes from each connector's cache_ttl
+    CONNECTOR_HTTP_CACHE = _bool("CONNECTOR_HTTP_CACHE", True)
+    CONNECTOR_HTTP_CACHE_MAX_BYTES = int(os.environ.get("CONNECTOR_HTTP_CACHE_MAX_BYTES", 5_000_000))
     # How often the scheduler looks for due series_schedules rows (seconds)
     DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
 
@@ -146,6 +159,12 @@ class BaseConfig:
         override it call super().validate()."""
         if cls.SIGNUP_MODE not in ("invite", "open"):
             raise RuntimeError(f"SIGNUP_MODE must be 'invite' or 'open', not {cls.SIGNUP_MODE!r}")
+        if cls.CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS < 0 or cls.CONNECTOR_RAW_ARCHIVE_MAX_MB < 0:
+            raise RuntimeError("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS and CONNECTOR_RAW_ARCHIVE_MAX_MB must be "
+                               "0 (off) or more")
+        if cls.CONNECTOR_RATE_LIMIT_BACKEND not in ("db", "memory"):
+            raise RuntimeError("CONNECTOR_RATE_LIMIT_BACKEND must be 'db' or 'memory', "
+                               f"not {cls.CONNECTOR_RATE_LIMIT_BACKEND!r}")
 
 
 class DevelopmentConfig(BaseConfig):
@@ -177,6 +196,7 @@ class TestingConfig(BaseConfig):
     CONNECTOR_DAILY_BUDGETS = {}   # vendor defaults; tests override per app
     CONNECTOR_RAW_ARCHIVE = False  # tests turn it on with a tmp_path dir
     CONNECTOR_RAW_ARCHIVE_DIR = None
+    CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY = False  # never touch instance/ from tests
 
     @classmethod
     def validate(cls):

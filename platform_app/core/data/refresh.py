@@ -89,6 +89,7 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         connector = get_connector(series.source)
         connector.client.ingest_run_id = run_id   # links archived raw responses to this run
         connector.require_configured()
+        connector.client.bypass_cache = full   # a full refresh always asks the source
         need_meta = full or not series.meta or series.title in ("", series.external_id)
         check_budget(connector, connector.estimate_requests(need_meta))
         since = None
@@ -129,7 +130,8 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
     log.log(level, "ingest run finished", extra={
         "ingest_run_id": run.id, "connector": run.connector, "series": run.series_key, "trigger": trigger,
         "status": run.status, "rows_fetched": run.rows_fetched, "rows_upserted": run.rows_upserted,
-        "http_requests": run.http_requests, "duration_ms": run.duration_ms, "error": run.error})
+        "http_requests": run.http_requests, "cache_hits": connector.client.cache_hits if connector else 0,
+        "duration_ms": run.duration_ms, "error": run.error})
     if error is not None and raise_errors and not isinstance(error, NotFound):  # retrying cannot help
         raise DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}") from None
     return run

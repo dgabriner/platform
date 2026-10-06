@@ -449,6 +449,7 @@ flask data refresh REF... [--full] [--enqueue] | --all | --due
 flask data schedule REF --every 6h | --pause | --resume | --remove
 flask data runs [--limit 20] [--series REF] [--status error]
 flask data observations REF [--limit 10]
+flask data prune-archive [--dry-run] # raw archive retention (max age / size cap; also nightly)
 
 # --- apps ---
 flask apps                          # discovered apps, enabled or disabled (ENABLED_APPS)

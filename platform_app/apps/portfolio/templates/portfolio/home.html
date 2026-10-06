@@ -37,7 +37,8 @@
   {% if allocation.rows %}
   {% if allocation.targets_ok is sameas false %}
   <p class="flash error" data-target-warning>Target weights add up to {{ "%.2f"|format(allocation.target_sum) }}%, not 100%.
-    Rebalance suggestions scale them so they add up to 100% (see "Normalized %").</p>
+    Rebalance suggestions scale them so they add up to 100% (see "Normalized %"), but only across the
+    holdings that have a target; holdings without a target are not counted.</p>
   {% endif %}
   {% if allocation.cost_basis_count %}
   <p class="small" data-cost-basis-share>{{ "%.1f"|format(allocation.cost_basis_pct or 0) }}% of current value
@@ -45,7 +46,7 @@
     is priced at cost basis because there is no price series data. Link a series to use market prices.</p>
   {% endif %}
   <table class="data" id="allocation-table">
-    <thead><tr><th>Symbol</th><th>Price</th><th>Value</th><th>Weight %</th><th>Target %</th><th>Normalized %</th><th>Rebalance</th></tr></thead>
+    <thead><tr><th>Symbol</th><th>Price</th><th>Value</th><th>Weight %</th><th>Target %</th><th title="Targets scaled to 100% across holdings that have a target only">Normalized %</th><th>Rebalance</th></tr></thead>
     <tbody>
     {% for r in allocation.rows %}
       {% set h = r.holding %}
@@ -67,8 +68,8 @@
     </tbody>
   </table>
   {% if allocation.rebalance_applied %}
-  <p class="small" data-rebalance-note>Rebalance normalizes the targets to 100% across the holdings that have a target
-    and a value ({{ "${:,.2f}".format(allocation.rebalance_pool_value) }}), so buys and sells net to zero.
+  <p class="small" data-rebalance-note>Rebalance normalizes the targets to 100% only across the holdings that have a
+    target (and a value) ({{ "${:,.2f}".format(allocation.rebalance_pool_value) }}), so buys and sells net to zero.
     Holdings without a target are left as they are.{% if allocation.targets_without_value %}
     {{ allocation.targets_without_value }} holding{{ "s" if allocation.targets_without_value != 1 }} with a target but no price or cost basis
     {{ "are" if allocation.targets_without_value != 1 else "is" }} left out.{% endif %}</p>

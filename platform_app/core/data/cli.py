@@ -201,3 +201,22 @@ def observations_cmd(ref, limit):
     click.echo(f"{s.key} {s.title} ({s.units})")
     for o in reversed(rows):
         click.echo(f"{o.date.isoformat()}  {o.value:g}")
+
+
+@data_cli.command("prune-archive")
+@click.option("--max-age-days", type=click.FloatRange(min=0), default=None,
+              help="Delete files older than this (default CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS; 0: no age limit).")
+@click.option("--max-mb", type=click.FloatRange(min=0), default=None,
+              help="Then delete the oldest files until the archive fits (default CONNECTOR_RAW_ARCHIVE_MAX_MB; "
+                   "0: no size cap).")
+@click.option("--dry-run", is_flag=True, help="Only report what would be deleted.")
+@with_appcontext
+def prune_archive_cmd(max_age_days, max_mb, dry_run):
+    """Apply the raw response archive retention limits (also runs nightly)."""
+    from platform_app.core.connectors.archive import prune_archive
+    r = prune_archive(max_age_days=max_age_days, max_mb=max_mb, dry_run=dry_run)
+    verb = "would delete" if dry_run else "deleted"
+    limits = (f"max age {r['max_age_days']:g} days" if r["max_age_days"] else "no age limit") + ", " + \
+             (f"max {r['max_mb']:g} MB" if r["max_mb"] else "no size cap")
+    click.echo(f"{r['root']}: {verb} {r['deleted_files']} file(s), {r['deleted_bytes']} bytes; "
+               f"kept {r['kept_files']} file(s), {r['kept_bytes']} bytes ({limits})")

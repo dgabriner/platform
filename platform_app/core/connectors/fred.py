@@ -24,7 +24,9 @@ class FredConnector(Connector):
     # https://fred.stlouisfed.org/docs/api/fred/ : 120 req/min; daily series rarely need sub-day refresh
     # No published daily quota (only the per-minute one); cap the day well below 120/min * 24h.
     daily_budget = 10000
-    cache_ttl = 86400
+    # HTTP cache: identical requests within 10 minutes reuse the response; far under the daily
+    # refresh, so new releases are seen.
+    cache_ttl = 600
     auth = "query:api_key"
     # https://fredaccount.stlouisfed.org/apikeys and https://fred.stlouisfed.org/legal/
     license_note = (

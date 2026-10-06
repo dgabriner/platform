@@ -4,7 +4,7 @@ import logging
 import traceback
 from datetime import datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from platform_app.core.extensions import db
@@ -70,22 +70,50 @@ def enqueue(name: str, *, run_at: datetime | None = None, dedupe_key: str | None
     return j
 
 
+def claim_job(session, names, now=None) -> int | None:
+    """Mark the oldest due queued job (whose task is in `names`) as running and return its id,
+    or None. Does not commit: the caller commits, which releases the row lock on Postgres.
+
+    Postgres: one `UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1)`, so
+    concurrent workers skip rows another worker is claiming instead of waiting for it, and two
+    workers never get the same job. SQLite has no row locks (one writer at a time) and no SKIP
+    LOCKED: candidates are tried with a guarded `UPDATE ... WHERE status = 'queued'`, which is
+    safe for one worker and still never double-claims, but is not built for many workers.
+    """
+    from platform_app.core.models import Job
+
+    now = now or utcnow()
+    names = list(names)
+    if not names:
+        return None
+    jobs = Job.__table__
+    due = (jobs.c.status == "queued", jobs.c.run_at <= now, jobs.c.name.in_(names))
+    claimed = dict(status="running", started_at=now, attempts=jobs.c.attempts + 1)
+    if session.get_bind().dialect.name == "postgresql":
+        pick = (select(jobs.c.id).where(*due).order_by(jobs.c.run_at, jobs.c.id).limit(1)
+                .with_for_update(skip_locked=True).scalar_subquery())
+        return session.execute(update(jobs).where(jobs.c.id == pick, jobs.c.status == "queued")
+                               .values(**claimed).returning(jobs.c.id)).scalar()
+    for job_id in session.execute(
+            select(jobs.c.id).where(*due).order_by(jobs.c.run_at, jobs.c.id).limit(5)).scalars().all():
+        res = session.execute(update(jobs).where(jobs.c.id == job_id, jobs.c.status == "queued")
+                              .values(**claimed))
+        if res.rowcount == 1:
+            return job_id
+    return None
+
+
 def _claim_next():
     from platform_app.core.models import Job
 
-    now = utcnow()
-    for job_id in db.session.execute(
-            # jobs of disabled apps stay queued until their app is enabled again
-            db.select(Job.id).where(Job.status == "queued", Job.run_at <= now,
-                                    Job.name.in_(list(enabled_tasks())))
-            .order_by(Job.run_at, Job.id).limit(5)).scalars().all():
-        res = db.session.execute(
-            update(Job).where(Job.id == job_id, Job.status == "queued")
-            .values(status="running", started_at=now, attempts=Job.attempts + 1))
-        db.session.commit()
-        if res.rowcount == 1:
-            return db.session.get(Job, job_id)
-    return None
+    # jobs of disabled apps stay queued until their app is enabled again
+    job_id = claim_job(db.session, enabled_tasks())
+    db.session.commit()
+    if job_id is None:
+        return None
+    j = db.session.get(Job, job_id)
+    db.session.refresh(j)  # the UPDATE bypassed the ORM; reload status and attempts
+    return j
 
 
 def run_job(j):

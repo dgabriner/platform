@@ -24,6 +24,8 @@ P2.7 follow-ups:
 - Targets need not add up to 100. The page warns when they do not, and the suggestions
   normalize them (scale to 100%) across holdings that have a target and a value, so buys and
   sells net to zero to the cent. Holdings without a target are left as they are.
+- The page says so in its warning, the "Normalized %" header and the rebalance note:
+  targets are normalized only across holdings that have a target (P2.7 job scale review).
 - A holding with no linked series (or a series with no data yet) is priced at its cost basis.
   Those rows carry a "cost basis, no price series" badge and the page shows the share of total
   value that is cost based.

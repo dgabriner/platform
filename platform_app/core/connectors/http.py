@@ -1,7 +1,8 @@
 """HTTP for connectors: stdlib urllib (no extra dependency), a pluggable transport so tests
-replay recorded responses, the shared daily request budget (connectors/budget.py), rate
-limiting, and retries with exponential backoff on 429, 5xx and network errors (honouring
-Retry-After).
+replay recorded responses, the shared HTTP response cache (connectors/cache.py, checked first:
+a hit costs nothing below), the shared daily request budget (connectors/budget.py), the shared
+short-window rate limit (connectors/ratelimit.py), the raw archive, and retries with
+exponential backoff on 429, 5xx and network errors (honouring Retry-After).
 
 Network is off in TestingConfig (CONNECTOR_ALLOW_NETWORK=False): the default transport
 refuses to connect, so a test that forgot its fake transport fails instead of calling an API.
@@ -18,7 +19,8 @@ from dataclasses import dataclass, field
 
 from platform_app.core.connectors.archive import archive_response
 from platform_app.core.connectors.base import ConnectorError, RetryableError
-from platform_app.core.connectors.ratelimit import limiter_for
+from platform_app.core.connectors.cache import HttpCache, cache_key
+from platform_app.core.connectors.ratelimit import shared_limiter_for
 
 log = logging.getLogger("platform.connectors")
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -77,9 +79,9 @@ def _app_settings():
 
 
 class HttpClient:
-    """client.get_json(url, params) with rate limit + retries. Counts requests in .requests.
-    Set .ingest_run_id to link archived raw responses to an ingest run; .archived lists the
-    archive files written."""
+    """client.get_json(url, params) with the HTTP cache, daily budget, rate limit and retries.
+    Counts network requests in .requests and cache hits in .cache_hits. Set .ingest_run_id to
+    link archived raw responses to an ingest run; .archived lists the archive files written."""
 
     backoff_base = 1.0
     backoff_cap = 60.0
@@ -91,7 +93,9 @@ class HttpClient:
         self.sleep = sleep
         self._max_retries = max_retries
         self._timeout = timeout
-        self.requests = 0
+        self.requests = 0        # network requests made (cache hits are not counted)
+        self.cache_hits = 0
+        self.bypass_cache = False  # True: always ask the network (still refreshes the cache)
         self.ingest_run_id = None
         self.archived = []
 
@@ -111,12 +115,20 @@ class HttpClient:
         transport, sleep, timeout, max_retries = self._settings()
         full = url + ("?" + urllib.parse.urlencode(params) if params else "")
         safe = self.connector.redact(full)
+        cache = HttpCache.for_connector(self.connector)
+        key = cache_key(self.connector.name, "GET", url, params) if cache else None
+        if cache is not None and not self.bypass_cache:
+            hit = cache.get(key)
+            if hit is not None:
+                self.cache_hits += 1
+                log.debug("connector cache hit", extra={"connector": self.connector.name, "url": safe})
+                return hit
         attempt = 0
         while True:
             attempt += 1
             _spend_budget(self.connector)   # before waiting on the rate limit; nothing sent if spent
             if self.connector.rate_limit:
-                limiter_for(self.connector.name, self.connector.rate_limit).acquire()
+                shared_limiter_for(self.connector.name, self.connector.rate_limit).acquire()
             self.requests += 1
             try:
                 resp = transport("GET", full, {"Accept": "application/json",
@@ -127,6 +139,8 @@ class HttpClient:
                 if resp.status in RETRY_STATUSES:
                     ra = resp.headers.get("retry-after")
                     raise RetryableError(f"HTTP {resp.status}", retry_after=float(ra) if ra and ra.isdigit() else None)
+                if cache is not None:
+                    cache.put(key, safe, resp)
                 return resp
             except RetryableError as exc:
                 if attempt > max_retries:
