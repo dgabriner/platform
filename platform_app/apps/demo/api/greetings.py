@@ -1,17 +1,22 @@
-"""Greetings — the example resource. Copy this pattern (or use `flask new-feature`)."""
+"""Greetings: the example resource. Copy this pattern (or use `flask new-feature`).
+
+Every query goes through Greeting.scoped() / Greeting.get_scoped_or_404(), so rows of other
+workspaces are invisible (404) and new rows belong to the current workspace."""
 from flask_login import current_user
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 
 from platform_app.core.api import BEARER
-from platform_app.core.auth.decorators import login_required, roles_required
+from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
+from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.demo.models import Greeting
 
 blp = Blueprint("greetings_api", __name__, url_prefix="/api/v1/greetings",
-                description="Greetings CRUD (read: public, create: any signed-in user, "
-                            "update: author/staff/owner, delete: staff/owner)")
+                description="Greetings CRUD in the current workspace (read: public for the default "
+                            "workspace, else members; create: viewer+; update: author or member+; "
+                            "delete: member+)")
 
 
 class GreetingSchema(Schema):
@@ -19,6 +24,7 @@ class GreetingSchema(Schema):
     name = fields.String(required=True, validate=validate.Length(min=1, max=60))
     message = fields.String(required=True, validate=validate.Length(min=1, max=280))
     author_id = fields.Integer(dump_only=True, allow_none=True)
+    workspace_id = fields.Integer(dump_only=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 
@@ -34,14 +40,11 @@ class GreetingQuerySchema(Schema):
 
 
 def _get_or_404(greeting_id) -> Greeting:
-    g = db.session.get(Greeting, greeting_id)
-    if g is None:
-        abort(404, message=f"Greeting {greeting_id} not found")
-    return g
+    return Greeting.get_scoped_or_404(greeting_id, f"Greeting {greeting_id} not found")
 
 
 def _can_edit(g: Greeting) -> bool:
-    return current_user.has_role("owner", "staff") or g.author_id == current_user.id
+    return current_user.has_role("member") or g.author_id == current_user.id
 
 
 @blp.get("")
@@ -49,7 +52,7 @@ def _can_edit(g: Greeting) -> bool:
 @blp.response(200, GreetingSchema(many=True))
 def list_greetings(args):
     """List greetings, newest first."""
-    stmt = db.select(Greeting).order_by(Greeting.id.desc())
+    stmt = Greeting.scoped().order_by(Greeting.id.desc())
     if args["q"]:
         like = f"%{args['q']}%"
         stmt = stmt.where(Greeting.name.ilike(like) | Greeting.message.ilike(like))
@@ -60,10 +63,11 @@ def list_greetings(args):
 @blp.doc(security=BEARER)
 @blp.arguments(GreetingSchema)
 @blp.response(201, GreetingSchema)
-@login_required
+@requires_role("viewer")
 def create_greeting(data):
-    """Create a greeting (signed-in users)."""
-    g = Greeting(name=data["name"].strip(), message=data["message"].strip(), author_id=current_user.id)
+    """Create a greeting in the current workspace (any member, viewer or above)."""
+    g = Greeting(name=data["name"].strip(), message=data["message"].strip(), author_id=current_user.id,
+                 workspace_id=current_workspace_id())
     db.session.add(g)
     db.session.commit()
     enqueue("greeting_posted", greeting_id=g.id)
@@ -81,12 +85,12 @@ def get_greeting(greeting_id):
 @blp.doc(security=BEARER)
 @blp.arguments(GreetingPatchSchema(partial=True))
 @blp.response(200, GreetingSchema)
-@login_required
+@requires_role("viewer")
 def update_greeting(data, greeting_id):
-    """Update a greeting (author, staff or owner). PATCH/PUT accept partial bodies."""
+    """Update a greeting (its author, or member and above). PATCH/PUT accept partial bodies."""
     g = _get_or_404(greeting_id)
     if not _can_edit(g):
-        abort(403, message="Only the author, staff or owner can edit this greeting")
+        abort(403, message="Only the author or a member (or higher) can edit this greeting")
     for key, value in data.items():
         setattr(g, key, value.strip() if isinstance(value, str) else value)
     db.session.commit()
@@ -96,9 +100,9 @@ def update_greeting(data, greeting_id):
 @blp.delete("/<int:greeting_id>")
 @blp.doc(security=BEARER)
 @blp.response(204)
-@roles_required("owner", "staff")
+@requires_role("member")
 def delete_greeting(greeting_id):
-    """Delete a greeting (staff or owner)."""
+    """Delete a greeting (member and above)."""
     g = _get_or_404(greeting_id)
     db.session.delete(g)
     db.session.commit()
