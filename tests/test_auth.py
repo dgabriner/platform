@@ -84,5 +84,21 @@ def test_csrf_enforced_when_enabled(app, client, driver):
 def test_dashboard_token_generation(client, login, driver, db):
     login(driver)
     r = client.post("/dashboard/token", follow_redirects=True)
-    token = re.search(r"(hdb_[\w-]+)", r.data.decode()).group(1)
-    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).json["email"] == driver.email
+    token = re.search(r"(hdbt_[\w-]+)", r.data.decode()).group(1)
+    assert token.startswith("hdbt_")
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json["email"] == driver.email
+    assert me.json["token"]["scopes"] == ["*:read"]  # viewer / driver
+    assert me.json["workspace"] == "default"
+    from platform_app.core.models import ApiToken
+    tok = ApiToken.find(token)
+    assert tok is not None and tok.name == "dashboard" and tok.expires_at is not None
+
+def test_dashboard_token_member_gets_full_scopes(client, login, member, db):
+    login(member)
+    r = client.post("/dashboard/token", follow_redirects=True)
+    token = re.search(r"(hdbt_[\w-]+)", r.data.decode()).group(1)
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200 and me.json["token"]["scopes"] == ["*:*"]
+

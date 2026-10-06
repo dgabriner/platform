@@ -211,9 +211,25 @@ def dashboard():
 @bp.post("/dashboard/token")
 @login_required
 def new_token():
-    token = current_user.issue_api_token()
-    db.session.commit()
-    flash(f"New API token (shown once): {token}", "success")
+    """Issue a scoped hdbt_ token pinned to the current workspace (not a legacy hdb_ token)."""
+    from platform_app.core.auth.tokens import TokenError, issue_token
+    from platform_app.core.workspaces import current_workspace, current_role, role_at_least
+    ws = current_workspace()
+    if ws is None:
+        flash("Join a workspace before creating an API token.", "error")
+        return redirect(url_for("auth.dashboard"))
+    role = current_role() or "viewer"
+    scopes = ["*:*"] if role_at_least(role, "member") else ["*:read"]
+    try:
+        _tok, plaintext = issue_token(
+            scopes=scopes, expires="30d", user=current_user._get_current_object(),
+            workspace=ws, name="dashboard", created_by=current_user._get_current_object())
+        db.session.commit()
+    except TokenError as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+        return redirect(url_for("auth.dashboard"))
+    flash(f"New API token (shown once): {plaintext}", "success")
     return redirect(url_for("auth.dashboard"))
 
 
