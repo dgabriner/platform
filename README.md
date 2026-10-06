@@ -306,7 +306,8 @@ Core keeps shared time series (`series`, `observations`), refresh schedules
 (`series_schedules`) and a log of every refresh (`ingest_runs`). Connectors fetch from outside
 sources; the first is **FRED** (`FRED_API_KEY`). Without its key the app still starts and the
 connector reports "not configured". Refreshes run through the job queue on a per-series
-interval. Read API with scopes `series:read` / `series:write`, admin views under **Data**,
+interval. Read API with scopes `series:read` / `series:write` (writes are platform-owner
+only, since series are shared by every workspace), admin views under **Data**,
 and `flask data ...` commands. Full guide: [docs/data.md](docs/data.md).
 
 **Migration `0018_data_core`** adds the four tables only; a downgrade drops them.

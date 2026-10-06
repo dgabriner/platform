@@ -47,7 +47,8 @@ def _document_auth(app):
             "90 days) and scopes, reaches only operations whose `x-required-scopes` it holds, and "
             "never more than its owner's role (a service account's role ceiling). Legacy personal "
             "token (`hdb_...`; deprecated, removal 2026-12-31): acts as the user with no scopes. "
-            "Wildcards: `*:read`, `greetings:*`. Declared scopes: "
+            "Wildcards: `*:read`, `greetings:*`. `series:write` (shared series) is platform-owner "
+            "only: only tokens of the owner of the default workspace can hold or use it. Declared scopes: "
             + ", ".join(f"`{s}`" for s in scopes) + "."),
     })
     api.spec.components.parameter("XWorkspace", "header", {
