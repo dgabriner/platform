@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit Product &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('products_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=item.name or '') }}
+    {{ field('description', 'Description', type='textarea', value=item.description or '') }}
+    {{ field('price', 'Price', type='number', value=item.price if item.price is not none else '') }}
+    <div>{{ field('in_stock', 'In Stock', type='checkbox', value=item.in_stock) }}</div>
+    {{ actions('Save', cancel_url=url_for('products_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

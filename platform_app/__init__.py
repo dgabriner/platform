@@ -52,6 +52,8 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     init_observability(app)
 
     db.init_app(app)
+    from platform_app.core.extensions import enable_sqlite_foreign_keys
+    enable_sqlite_foreign_keys()  # SQLite: honor ondelete=CASCADE on raw/bulk deletes
     migrate.init_app(app, db, directory=os.path.join(BASE_DIR, "migrations"),
                      render_as_batch=True, compare_type=True)
 
@@ -68,6 +70,8 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     from platform_app.core.auth.routes import bp as auth_bp
     app.register_blueprint(auth_bp)
     for bp in registry.collect("views", "bp", enabled):  # enabled apps' views.py pages
+        app.register_blueprint(bp)
+    for bp in registry.collect("ui", "bp", enabled):  # generated page CRUD (flask new-feature)
         app.register_blueprint(bp)
     if not any(rule.rule == "/" for rule in app.url_map.iter_rules()):
         from platform_app.core.web import bp as core_web_bp  # landing page when no app owns "/"

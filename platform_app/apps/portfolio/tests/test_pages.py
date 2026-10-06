@@ -34,7 +34,7 @@ def test_works_alone_with_seed(app_with):
     a.login(a.user("viewer@test.local", "viewer"))
     html = a.client.get(HOME).data.decode()
     assert html.count('data-row="holding"') == 3 and html.count('data-row="scenario"') == 2
-    assert "FAKE-A" in html and "cost basis 2,400.00" in html
+    assert "FAKE-A" in html and "$2,400" in html
 
 
 def test_seed_adds_fake_rows_once(app, db):

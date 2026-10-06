@@ -16,26 +16,30 @@ APP = AppManifest(
     table_prefix="cmd_",
 )
 
-# (name, category, unit, series_source, series_key, watching): obviously fake placeholders
+# (name, category, unit, series_source, series_key, watching, fake_external_id or None)
 EXAMPLES = [
-    ("Example Wheat (fake)", "grains", "bushel", "FRED", "FAKE-WHEAT", True),
-    ("Example Crude Oil (fake)", "energy", "barrel", "EIA", "FAKE-CRUDE", True),
-    ("Example Butter (fake)", "dairy", "lb", None, None, True),
-    ("Example Copper (fake)", "metals", "lb", "FRED", "FAKE-COPPER", False),
+    ("Example Wheat (fake)", "grains", "bushel", "fake", "FAKE-WHEAT-DEMO", True, "FAKE-WHEAT-DEMO"),
+    ("Example Crude Oil (fake)", "energy", "barrel", "EIA", "FAKE-CRUDE", True, None),
+    ("Example Butter (fake)", "dairy", "lb", None, None, True, None),
+    ("Example Copper (fake)", "metals", "lb", "FRED", "FAKE-COPPER", False, None),
 ]
 
 
 def seed():
     """Called by `flask seed` when the app is enabled: example watchlist rows in the default
-    workspace, only if it has none yet (idempotent)."""
+    workspace, only if it has none yet (idempotent). Links wheat to the fake demo series when present."""
     from platform_app.apps.commodities.models.commodity import Commodity
+    from platform_app.core.data.fake_seed import fake_series_by_key
     from platform_app.core.extensions import db
     from platform_app.core.workspaces import ensure_default_workspace
 
     ws = ensure_default_workspace()
     if db.session.execute(db.select(Commodity.id).filter_by(workspace_id=ws.id).limit(1)).first():
         return
-    for name, category, unit, source, key, watching in EXAMPLES:
+    fake = fake_series_by_key()
+    for name, category, unit, source, key, watching, fake_id in EXAMPLES:
+        series_id = fake[fake_id].id if fake_id and fake_id in fake else None
         db.session.add(Commodity(workspace_id=ws.id, name=name, category=category, unit=unit,
-                                 series_source=source, series_key=key, watching=watching,
+                                 series_source=source, series_key=key, series_id=series_id,
+                                 watching=watching,
                                  notes="Fake example row from flask seed. Replace with real data."))

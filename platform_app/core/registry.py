@@ -10,6 +10,7 @@ Conventions inside apps/<name>/ (all optional):
     api/          (or api.py)     modules defining `blp` (flask_smorest.Blueprint)
     admin/        (or admin.py)   modules defining `register(admin)`
     views.py      (or views/)     module defining `bp` (flask.Blueprint) for pages
+    ui/          modules defining `bp` for generated create/edit/delete page forms
     jobs.py       (or jobs/)      @job tasks / @nightly_contributor hooks
     connectors.py (or connectors/) data connectors (@register from core.connectors)
     templates/    templates (namespace them: templates/<name>/...)

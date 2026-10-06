@@ -32,17 +32,22 @@ SCENARIOS = [
 
 def seed():
     """Called by `flask seed` when the app is enabled: example holdings and scenarios in the
-    default workspace, each only if that workspace has none yet (idempotent)."""
+    default workspace, each only if that workspace has none yet (idempotent). Links FAKE-A to the
+    fake equity demo series when present."""
     from platform_app.apps.portfolio.models.holding import Holding
     from platform_app.apps.portfolio.models.scenario import Scenario
+    from platform_app.core.data.fake_seed import fake_series_by_key
     from platform_app.core.extensions import db
     from platform_app.core.workspaces import ensure_default_workspace
 
     ws = ensure_default_workspace()
+    fake = fake_series_by_key()
+    spy = fake.get("FAKE-SPY-DEMO")
     if not db.session.execute(db.select(Holding.id).filter_by(workspace_id=ws.id).limit(1)).first():
-        for symbol, name, account, qty, cost in HOLDINGS:
+        for i, (symbol, name, account, qty, cost) in enumerate(HOLDINGS):
+            series_id = spy.id if i == 0 and spy is not None else None
             db.session.add(Holding(workspace_id=ws.id, symbol=symbol, name=name, account=account,
-                                   quantity=qty, cost_basis=cost, notes=FAKE_NOTE))
+                                   quantity=qty, cost_basis=cost, series_id=series_id, notes=FAKE_NOTE))
     if not db.session.execute(db.select(Scenario.id).filter_by(workspace_id=ws.id).limit(1)).first():
         for name, months, rate, inflation in SCENARIOS:
             db.session.add(Scenario(workspace_id=ws.id, name=name, horizon_months=months,

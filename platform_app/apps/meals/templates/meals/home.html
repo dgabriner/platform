@@ -1,10 +1,13 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state %}
 {% block title %}Meal Planner &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="meals">
   <h1>Meal Planner</h1>
   <p>Plan the week's meals from a recipe library: recipes, a weekly plan and later shopping lists.</p>
 </section>
+
 <section class="card" style="margin-top:28px">
   <h2>Week of {{ days[0].strftime("%b %d, %Y") }} <span class="small">{{ planned }} planned</span></h2>
   <p class="small"><a href="?week={{ prev_week }}">&larr; previous week</a> &middot; <a href="{{ url_for('meals.home') }}">this week</a> &middot; <a href="?week={{ next_week }}">next week &rarr;</a></p>
@@ -13,21 +16,72 @@
     <tbody>
     {% for d in days %}
       <tr><td><b>{{ d.strftime("%a") }}</b> <span class="small">{{ d.strftime("%b %d") }}</span></td>
-        {% for m in meals %}<td>{% for e in grid[(d, m)] %}<div data-row="plan-entry">{{ e.recipe.name }}{% if e.servings %} <span class="small">x{{ e.servings }}</span>{% endif %}</div>{% endfor %}</td>{% endfor %}
+        {% for m in meals %}
+        <td data-slot="{{ d.isoformat() }}-{{ m }}">
+          {% for e in grid[(d, m)] %}
+          <div data-row="plan-entry" data-id="{{ e.id }}">{{ e.recipe.name }}{% if e.servings %} <span class="small">x{{ e.servings }}</span>{% endif %}
+            {% if can_write %}
+            <form method="post" action="{{ url_for('meals.delete_plan_entry', item_id=e.id) }}" style="display:inline"
+                  hx-post="{{ url_for('meals.delete_plan_entry', item_id=e.id) }}" hx-swap="none">
+              {{ csrf_field() }}
+              <button type="submit" class="btn btn-sm btn-danger" title="Remove">x</button>
+            </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+          {% if can_write and recipe_choices %}
+          <form method="post" action="{{ url_for('meals.create_plan_entry') }}" class="week-add"
+                hx-post="{{ url_for('meals.create_plan_entry') }}" hx-swap="none"
+                data-add-plan="{{ d.isoformat() }}-{{ m }}">
+            {{ csrf_field() }}
+            <input type="hidden" name="day" value="{{ d.isoformat() }}">
+            <input type="hidden" name="meal" value="{{ m }}">
+            <input type="hidden" name="week" value="{{ days[0].isoformat() }}">
+            <select name="recipe_id" required>
+              <option value="">Add recipe...</option>
+              {% for rid, rname in recipe_choices %}
+              <option value="{{ rid }}">{{ rname }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit">Add</button>
+          </form>
+          {% endif %}
+        </td>
+        {% endfor %}
       </tr>
     {% endfor %}
     </tbody>
   </table>
 </section>
+
 <div class="grid">
   <section class="card">
     <h2>Recipes <span class="small">{{ recipes|length }}</span></h2>
+    {% if can_write %}
+    <form method="post" action="{{ url_for('meals.create_recipe') }}" class="inline-form" style="margin-bottom:16px"
+          hx-post="{{ url_for('meals.create_recipe') }}" hx-swap="none" data-create-form="recipe">
+      {{ csrf_field() }}
+      {{ field('name', 'Name', required=true) }}
+      {{ field('servings', 'Servings', type='number') }}
+      {{ field('prep_minutes', 'Prep minutes', type='number') }}
+      {{ field('tags', 'Tags') }}
+      {{ actions('Add recipe') }}
+    </form>
+    {% else %}{{ write_only() }}{% endif %}
     <ul class="list">
       {% for r in recipes %}
-      <li data-row="recipe"><div class="msg">{{ r.name }}</div>
+      <li data-row="recipe" data-id="{{ r.id }}"><div class="msg">{{ r.name }}
+        {% if can_write %}
+        <form method="post" action="{{ url_for('meals.delete_recipe', item_id=r.id) }}" style="display:inline"
+              hx-post="{{ url_for('meals.delete_recipe', item_id=r.id) }}" hx-confirm="Delete this recipe?" hx-target="closest li" hx-swap="outerHTML">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+        </form>
+        {% endif %}
+      </div>
         <div class="meta">{% if r.servings %}{{ r.servings }} servings{% endif %}{% if r.prep_minutes %} &middot; {{ r.prep_minutes }} min{% endif %}{% if r.tags %} &middot; {{ r.tags }}{% endif %}</div></li>
       {% else %}
-      <li class="small">No recipes yet. Add one with <code>POST /api/v1/recipes</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_recipes/">admin</a>{% endif %}.</li>
+      <li class="small">No recipes yet.</li>
       {% endfor %}
     </ul>
   </section>
@@ -35,8 +89,8 @@
     <h2>API and next steps</h2>
     <ul class="list">
       <li><code>/api/v1/recipes</code><div class="meta">scopes <b>recipes:read</b>, <b>recipes:write</b></div></li>
-      <li><code>/api/v1/plan-entries</code><div class="meta">scopes <b>plan_entries:read</b>, <b>plan_entries:write</b>; filter with <code>?recipe_id=</code></div></li>
-      <li>Phase 2: foods and nutrients from USDA FoodData Central, then shopping lists and a pantry.</li>
+      <li><code>/api/v1/plan-entries</code><div class="meta">scopes <b>plan_entries:read</b>, <b>plan_entries:write</b></div></li>
+      <li>Foods and nutrients from USDA FoodData Central, then shopping lists and a pantry.</li>
     </ul>
   </section>
 </div>

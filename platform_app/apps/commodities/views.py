@@ -1,11 +1,34 @@
-"""Commodities Tracker pages. Every page reads only the current workspace's rows."""
-from flask import Blueprint, render_template
+"""Commodities Tracker pages: list, create, edit, delete with HTMX; optional series chart."""
+from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
+from platform_app.core.ui import (
+    bool_field, flash_error, flash_ok, form_str, htmx_redirect, optional_int, require_write,
+)
+from platform_app.core.workspaces import current_workspace_id
 
 bp = Blueprint("commodities", __name__, url_prefix="/commodities")
+
+
+def _series_choices():
+    from platform_app.core.models import Series
+    rows = db.session.execute(db.select(Series).order_by(Series.source, Series.external_id).limit(200)).scalars()
+    return [("", "not linked")] + [(str(s.id), f"{s.key} - {s.title}"[:80]) for s in rows]
+
+
+def _parse_commodity_form():
+    name = form_str("name", required=True)
+    category = form_str("category", required=True)
+    unit = form_str("unit", required=True)
+    series_source = form_str("series_source")
+    series_key = form_str("series_key")
+    series_id = optional_int("series_id")
+    watching = bool_field("watching")
+    notes = form_str("notes", max_len=5000)
+    return dict(name=name, category=category, unit=unit, series_source=series_source,
+                series_key=series_key, series_id=series_id, watching=watching, notes=notes)
 
 
 @bp.get("/")
@@ -13,5 +36,59 @@ bp = Blueprint("commodities", __name__, url_prefix="/commodities")
 def home():
     rows = db.session.execute(Commodity.scoped().order_by(Commodity.watching.desc(), Commodity.name)
                               .limit(200)).scalars().all()
+    chart_row = next((r for r in rows if r.series_id), None)
     return render_template("commodities/home.html", commodities=rows,
-                           watching=sum(1 for r in rows if r.watching))
+                           watching=sum(1 for r in rows if r.watching),
+                           can_write=require_write(), series_choices=_series_choices(),
+                           chart_row=chart_row)
+
+
+@bp.post("/")
+@requires_role("member")
+def create():
+    try:
+        data = _parse_commodity_form()
+    except ValueError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("commodities.home"))
+    obj = Commodity(**data, workspace_id=current_workspace_id())
+    db.session.add(obj)
+    db.session.commit()
+    flash_ok(f"Added {obj.name}.")
+    return htmx_redirect(url_for("commodities.home"))
+
+
+@bp.get("/<int:item_id>/edit")
+@requires_role("member")
+def edit_form(item_id):
+    obj = Commodity.get_scoped_or_404(item_id, f"Commodity {item_id} not found")
+    return render_template("commodities/edit.html", item=obj, series_choices=_series_choices())
+
+
+@bp.post("/<int:item_id>/edit")
+@requires_role("member")
+def edit(item_id):
+    obj = Commodity.get_scoped_or_404(item_id, f"Commodity {item_id} not found")
+    try:
+        data = _parse_commodity_form()
+    except ValueError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("commodities.edit_form", item_id=item_id))
+    for k, v in data.items():
+        setattr(obj, k, v)
+    db.session.commit()
+    flash_ok(f"Updated {obj.name}.")
+    return htmx_redirect(url_for("commodities.home"))
+
+
+@bp.post("/<int:item_id>/delete")
+@requires_role("member")
+def delete(item_id):
+    obj = Commodity.get_scoped_or_404(item_id, f"Commodity {item_id} not found")
+    name = obj.name
+    db.session.delete(obj)
+    db.session.commit()
+    flash_ok(f"Deleted {name}.")
+    if request.headers.get("HX-Request", "").lower() == "true":
+        return "", 200  # empty swap removes the row
+    return redirect(url_for("commodities.home"))

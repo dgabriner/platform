@@ -33,6 +33,10 @@ def seed():
     from platform_app.core.workspaces import ensure_default_workspace, membership, set_membership
 
     ws = ensure_default_workspace()
+    # Dev charts: fake series + observations (no network). Skip in production.
+    if current_app.config["ENV_NAME"] != "production":
+        from platform_app.core.data.fake_seed import ensure_fake_series
+        ensure_fake_series(commit=False)
     for pkg in registry.app_packages(registry.enabled_names()):  # enabled apps' seed() hooks
         if hasattr(pkg, "seed"):
             pkg.seed()

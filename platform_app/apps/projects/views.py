@@ -1,13 +1,51 @@
-"""Project Builder pages. Every page reads only the current workspace's rows."""
-from flask import Blueprint, render_template
+"""Project Builder pages: projects and tasks; add tasks and toggle done via HTMX."""
+from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.projects import TASK_STATUSES
 from platform_app.apps.projects.models.project import Project
 from platform_app.apps.projects.models.task import Task
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
+from platform_app.core.ui import (
+    flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, parse_date,
+    require_write,
+)
+from platform_app.core.workspaces import current_workspace_id
 
 bp = Blueprint("projects", __name__, url_prefix="/projects")
+
+PROJECT_STATUSES = ("idea", "active", "done", "paused")
+
+
+def _project_choices():
+    rows = db.session.execute(Project.scoped().order_by(Project.name).limit(200)).scalars().all()
+    return [(str(p.id), p.name) for p in rows]
+
+
+def _parse_project():
+    name = form_str("name", required=True)
+    status = form_str("status") or "idea"
+    if status not in PROJECT_STATUSES:
+        raise ValueError("invalid status")
+    description = form_str("description", max_len=5000)
+    target_date = parse_date("target_date")
+    budget = optional_float("budget")
+    return dict(name=name, status=status, description=description, target_date=target_date, budget=budget)
+
+
+def _parse_task():
+    project_id = optional_int("project_id")
+    if project_id is None:
+        raise ValueError("project_id is required")
+    title = form_str("title", required=True)
+    status = form_str("status") or "todo"
+    if status not in TASK_STATUSES:
+        raise ValueError("invalid status")
+    due_date = parse_date("due_date")
+    estimate_hours = optional_float("estimate_hours")
+    notes = form_str("notes", max_len=5000)
+    return dict(project_id=project_id, title=title, status=status, due_date=due_date,
+                estimate_hours=estimate_hours, notes=notes)
 
 
 @bp.get("/")
@@ -16,10 +54,84 @@ def home():
     projects = db.session.execute(Project.scoped().order_by(Project.id).limit(200)).scalars().all()
     tasks = db.session.execute(Task.scoped().order_by(Task.due_date.is_(None), Task.due_date, Task.id)
                                .limit(500)).scalars().all()
-    progress = {p.id: [0, 0] for p in projects}  # project id -> [done, total]
+    progress = {p.id: [0, 0] for p in projects}
     for t in tasks:
         if t.project_id in progress:
             progress[t.project_id][1] += 1
             progress[t.project_id][0] += t.status == "done"
     board = {s: [t for t in tasks if t.status == s] for s in TASK_STATUSES}
-    return render_template("projects/home.html", projects=projects, progress=progress, board=board)
+    return render_template("projects/home.html", projects=projects, progress=progress, board=board,
+                           can_write=require_write(), project_choices=_project_choices(),
+                           project_status_choices=[(s, s) for s in PROJECT_STATUSES],
+                           task_status_choices=[(s, s) for s in TASK_STATUSES])
+
+
+@bp.post("/projects")
+@requires_role("member")
+def create_project():
+    try:
+        data = _parse_project()
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("projects.home"))
+    obj = Project(**data, workspace_id=current_workspace_id())
+    db.session.add(obj)
+    db.session.commit()
+    flash_ok(f"Added project {obj.name}.")
+    return htmx_redirect(url_for("projects.home"))
+
+
+@bp.post("/projects/<int:item_id>/delete")
+@requires_role("member")
+def delete_project(item_id):
+    obj = Project.get_scoped_or_404(item_id, f"Project {item_id} not found")
+    name = obj.name
+    db.session.delete(obj)
+    db.session.commit()
+    flash_ok(f"Deleted {name}.")
+    if request.headers.get("HX-Request", "").lower() == "true":
+        return "", 200
+    return redirect(url_for("projects.home"))
+
+
+@bp.post("/tasks")
+@requires_role("member")
+def create_task():
+    try:
+        data = _parse_task()
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("projects.home"))
+    project = db.session.execute(Project.scoped().where(Project.id == data["project_id"])).scalar()
+    if project is None:
+        flash_error("Project not found in this workspace.")
+        return redirect(url_for("projects.home"))
+    obj = Task(**data, workspace_id=current_workspace_id())
+    db.session.add(obj)
+    db.session.commit()
+    flash_ok(f"Added task {obj.title}.")
+    return htmx_redirect(url_for("projects.home"))
+
+
+@bp.post("/tasks/<int:item_id>/toggle")
+@requires_role("member")
+def toggle_task(item_id):
+    """Toggle a task between done and todo."""
+    obj = Task.get_scoped_or_404(item_id, f"Task {item_id} not found")
+    obj.status = "todo" if obj.status == "done" else "done"
+    db.session.commit()
+    flash_ok(f"Marked {obj.title} as {obj.status}.")
+    return htmx_redirect(url_for("projects.home"))
+
+
+@bp.post("/tasks/<int:item_id>/delete")
+@requires_role("member")
+def delete_task(item_id):
+    obj = Task.get_scoped_or_404(item_id, f"Task {item_id} not found")
+    title = obj.title
+    db.session.delete(obj)
+    db.session.commit()
+    flash_ok(f"Deleted {title}.")
+    if request.headers.get("HX-Request", "").lower() == "true":
+        return "", 200
+    return redirect(url_for("projects.home"))

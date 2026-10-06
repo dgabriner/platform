@@ -1,4 +1,4 @@
-/* Hello, DB — warm bakery palette. Local CSS only, no CDNs. */
+/* Hello, DB - warm bakery palette. Local CSS only, no CDNs. */
 :root {
   --cream: #fbf5ec; --crust: #c8813f; --crust-dark: #9c5a24;
   --cocoa: #4a2f1f; --flour: #fffdf9; --butter: #f3dfb6; --muted: #8a6f5c;
@@ -54,3 +54,27 @@ ul.list li:last-child { border-bottom: 0; }
 table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.data th, table.data td { text-align: left; padding: 10px 8px; border-bottom: 1px dashed #ead9bd; }
 footer { text-align: center; margin-top: 36px; font-size: 13px; color: var(--muted); }
+
+/* P2.2 app UI: forms, inline actions, charts, maps */
+.req { color: var(--berry); }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 8px 0; }
+.form-actions { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.form-actions button, .form-actions .btn { width: auto; margin-top: 0; padding: 10px 16px; }
+.btn-sm { width: auto; margin-top: 0; padding: 6px 10px; font-size: 12px; }
+.btn-ghost { background: transparent; color: var(--crust-dark); border: 1px solid var(--butter); }
+.btn-ghost:hover { background: var(--butter); }
+.btn-danger { background: var(--berry); }
+.btn-danger:hover { background: #7a2816; }
+.row-actions { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.inline-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 14px; align-items: end; }
+.inline-form label { margin-top: 0; }
+.inline-form .form-actions { grid-column: 1 / -1; }
+.chart-wrap { background: #fffaf2; border: 1px solid var(--butter); border-radius: 12px; padding: 8px; margin-top: 12px; }
+.map-wrap { width: 100%; height: 320px; border-radius: 12px; border: 1px solid var(--butter); margin: 12px 0; }
+.empty-state { margin: 8px 0; }
+.can-write .viewer-only { display: none; }
+tr.htmx-swapping { opacity: 0; }
+.week-add { margin-top: 6px; }
+.week-add select, .week-add button { width: auto; padding: 6px 8px; font-size: 12px; margin-top: 0; }
+.task-toggle { display: inline-flex; gap: 6px; align-items: center; }
+.wrap { max-width: 1100px; }

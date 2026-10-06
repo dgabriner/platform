@@ -102,6 +102,9 @@ class BaseConfig:
     # How often the scheduler looks for due series_schedules rows (seconds)
     DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
 
+    # Optional MapLibre style URL for Real Estate maps. Unset => table-only fallback (no paid key).
+    MAP_STYLE_URL = os.environ.get("MAP_STYLE_URL") or None
+
     # Dev-only seed account (used by `flask seed` outside production)
     DEV_OWNER_EMAIL = os.environ.get("DEV_OWNER_EMAIL", "owner@hello-db.local")
     DEV_OWNER_PASSWORD = os.environ.get("DEV_OWNER_PASSWORD")

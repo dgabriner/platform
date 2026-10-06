@@ -1,0 +1,57 @@
+"""Dev-only fake series with synthetic observations so charts render without a FRED key.
+
+Idempotent: looks up by (source, external_id). Never calls the network. Labels are obvious
+fakes so nobody mistakes them for real data.
+"""
+from datetime import date, timedelta
+import math
+
+from platform_app.core.data.observations import upsert_observations
+from platform_app.core.extensions import db
+
+FAKE_SOURCE = "fake"
+
+# (external_id, title, units, frequency, base, amplitude, days)
+FAKE_SERIES = (
+    ("FAKE-WHEAT-DEMO", "Example Wheat Price (fake demo series)", "USD/bushel", "daily", 6.5, 0.8, 60),
+    ("FAKE-SPY-DEMO", "Example Equity Index (fake demo series)", "index", "daily", 100.0, 8.0, 90),
+)
+
+
+def ensure_fake_series(*, commit: bool = False) -> list:
+    """Create clearly labeled fake series and synthetic observations if missing.
+
+    Returns the Series rows (existing or newly created). Does not commit unless commit=True
+    (flask seed commits once at the end).
+    """
+    from platform_app.core.models import Series
+
+    out = []
+    today = date.today()
+    for external_id, title, units, frequency, base, amplitude, days in FAKE_SERIES:
+        s = db.session.execute(
+            db.select(Series).filter_by(source=FAKE_SOURCE, external_id=external_id)).scalar()
+        if s is None:
+            s = Series(source=FAKE_SOURCE, external_id=external_id, title=title, units=units,
+                       frequency=frequency, meta={"fake": True, "note": "Synthetic demo series"})
+            db.session.add(s)
+            db.session.flush()
+        # Always upsert observations so a partial seed still fills the chart
+        points = []
+        for i in range(days):
+            d = today - timedelta(days=days - 1 - i)
+            # Gentle sine wave with a mild upward drift; deterministic, no RNG
+            value = base + amplitude * math.sin(i / 7.0) + (i * 0.01)
+            points.append((d, round(value, 4)))
+        upsert_observations(s.id, points, commit=False)
+        out.append(s)
+    if commit:
+        db.session.commit()
+    return out
+
+
+def fake_series_by_key() -> dict:
+    """Map external_id -> Series for linking app seeds (empty if none exist yet)."""
+    from platform_app.core.models import Series
+    rows = db.session.execute(db.select(Series).filter_by(source=FAKE_SOURCE)).scalars().all()
+    return {s.external_id: s for s in rows}

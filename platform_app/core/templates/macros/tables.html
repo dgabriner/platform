@@ -1,0 +1,20 @@
+{# Shared table helpers. {% from "macros/tables.html" import empty_state, row_actions %} #}
+
+{% macro empty_state(noun='rows', hint='') -%}
+<p class="small empty-state">No {{ noun }} in this workspace yet.{% if hint %} {{ hint }}{% endif %}</p>
+{%- endmacro %}
+
+{% macro row_actions(edit_url=none, delete_url=none, delete_confirm='Delete this row?') -%}
+{% if role_at_least('member') %}
+<span class="row-actions">
+  {% if edit_url %}<a class="btn btn-sm" href="{{ edit_url }}">Edit</a>{% endif %}
+  {% if delete_url %}
+  <form method="post" action="{{ delete_url }}" style="display:inline"
+        hx-post="{{ delete_url }}" hx-confirm="{{ delete_confirm }}" hx-target="closest tr" hx-swap="outerHTML swap:0s">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+  </form>
+  {% endif %}
+</span>
+{% endif %}
+{%- endmacro %}

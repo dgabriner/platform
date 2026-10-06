@@ -306,3 +306,46 @@ def test_digit_only_slugs_are_rejected_everywhere(app, client, db, login, owner,
     assert r.status_code == 200 and b"not only digits" in r.data
     assert db.session.execute(db.select(Workspace).filter_by(name="digits")).first() is None
     assert Workspace(slug="team-42", name="ok").slug == "team-42"
+
+
+# --- parent/child workspace match (before_flush) ----------------------------------------
+def test_ref_child_must_share_parent_workspace(db, make_workspace):
+    """Model-level guard: a plan entry cannot point at a recipe in another workspace (admin)."""
+    from datetime import date
+
+    from platform_app.apps.meals.models.plan_entry import PlanEntry
+    from platform_app.apps.meals.models.recipe import Recipe
+    from platform_app.core.testing import make_row
+    from platform_app.core.workspaces import ensure_default_workspace
+
+    home = ensure_default_workspace()
+    other = make_workspace("other-ws-ref")
+    local = make_row(Recipe, workspace_id=home.id, name="Local soup")
+    foreign = make_row(Recipe, workspace_id=other.id, name="Foreign soup")
+    assert local.workspace_id != foreign.workspace_id
+
+    ok = PlanEntry(workspace_id=home.id, recipe_id=local.id, day=date(2026, 10, 6), meal="dinner")
+    db.session.add(ok)
+    db.session.flush()  # same workspace: allowed
+
+    bad = PlanEntry(workspace_id=home.id, recipe_id=foreign.id, day=date(2026, 10, 7), meal="lunch")
+    db.session.add(bad)
+    with pytest.raises(ValueError, match="workspace"):
+        db.session.flush()
+    db.session.rollback()
+
+
+def test_task_cannot_link_project_in_other_workspace(db, make_workspace):
+    from platform_app.apps.projects.models.project import Project
+    from platform_app.apps.projects.models.task import Task
+    from platform_app.core.testing import make_row
+    from platform_app.core.workspaces import ensure_default_workspace
+
+    home = ensure_default_workspace()
+    other = make_workspace("other-ws-task")
+    project = make_row(Project, workspace_id=other.id, name="Elsewhere")
+    task = Task(workspace_id=home.id, project_id=project.id, title="Cross link", status="todo")
+    db.session.add(task)
+    with pytest.raises(ValueError, match="workspace"):
+        db.session.commit()
+    db.session.rollback()

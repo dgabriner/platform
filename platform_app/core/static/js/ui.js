@@ -1,0 +1,78 @@
+/* Shared page JS: CSRF for HTMX, ECharts series charts, optional MapLibre. No build step. */
+(function () {
+  function csrf() {
+    var m = document.querySelector('meta[name="csrf-token"]');
+    return m ? m.getAttribute("content") : "";
+  }
+
+  document.body.addEventListener("htmx:configRequest", function (e) {
+    var t = csrf();
+    if (t) e.detail.headers["X-CSRFToken"] = t;
+  });
+
+  function loadCharts() {
+    if (typeof echarts === "undefined") return;
+    document.querySelectorAll("[data-series-chart]").forEach(function (wrap) {
+      if (wrap._chartInit) return;
+      wrap._chartInit = true;
+      var url = wrap.getAttribute("data-url");
+      var title = wrap.getAttribute("data-title") || "";
+      var canvas = wrap.querySelector(".chart-canvas");
+      var status = wrap.querySelector(".chart-status");
+      fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          var obs = data.observations || [];
+          if (status) status.remove();
+          var chart = echarts.init(canvas);
+          chart.setOption({
+            title: { text: title || data.key || "", left: "center", textStyle: { fontSize: 14 } },
+            tooltip: { trigger: "axis" },
+            grid: { left: 48, right: 24, top: 40, bottom: 32 },
+            xAxis: { type: "category", data: obs.map(function (o) { return o.date; }) },
+            yAxis: { type: "value", name: data.units || "" },
+            series: [{ type: "line", showSymbol: obs.length < 40, data: obs.map(function (o) { return o.value; }),
+                       smooth: true, areaStyle: { opacity: 0.08 } }]
+          });
+          window.addEventListener("resize", function () { chart.resize(); });
+        })
+        .catch(function (err) {
+          if (status) status.textContent = "Chart unavailable: " + err.message;
+        });
+    });
+  }
+
+  function loadMaps() {
+    if (typeof maplibregl === "undefined") return;
+    document.querySelectorAll("[data-maplibre]").forEach(function (el) {
+      if (el._mapInit) return;
+      el._mapInit = true;
+      var style = el.getAttribute("data-style");
+      var points = [];
+      try { points = JSON.parse(el.getAttribute("data-points") || "[]"); } catch (e) { points = []; }
+      if (!style || !points.length) return;
+      var map = new maplibregl.Map({ container: el, style: style, center: [points[0].lon, points[0].lat], zoom: 8 });
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      var bounds = new maplibregl.LngLatBounds();
+      points.forEach(function (p) {
+        new maplibregl.Marker().setLngLat([p.lon, p.lat])
+          .setPopup(new maplibregl.Popup().setText(p.name || ""))
+          .addTo(map);
+        bounds.extend([p.lon, p.lat]);
+      });
+      if (points.length > 1) map.fitBounds(bounds, { padding: 40, maxZoom: 12 });
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    loadCharts();
+    loadMaps();
+  });
+  document.body.addEventListener("htmx:afterSettle", function () {
+    loadCharts();
+    loadMaps();
+  });
+})();
