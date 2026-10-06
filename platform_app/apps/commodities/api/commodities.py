@@ -21,6 +21,7 @@ class CommoditySchema(Schema):
     unit = fields.String(required=True, validate=validate.Length(min=1, max=200))
     series_source = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
     series_key = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
+    series_id = fields.Integer(allow_none=True)
     watching = fields.Boolean(load_default=False)
     notes = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)

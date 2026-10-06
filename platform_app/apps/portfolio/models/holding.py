@@ -13,6 +13,8 @@ class Holding(WorkspaceScoped, db.Model):
     account = db.Column(db.String(200), nullable=True)
     quantity = db.Column(db.Float, nullable=False)
     cost_basis = db.Column(db.Float, nullable=True)
+    series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="SET NULL"),
+                         nullable=True, index=True)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)

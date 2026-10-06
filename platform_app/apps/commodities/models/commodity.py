@@ -13,6 +13,8 @@ class Commodity(WorkspaceScoped, db.Model):
     unit = db.Column(db.String(200), nullable=False)
     series_source = db.Column(db.String(200), nullable=True)
     series_key = db.Column(db.String(200), nullable=True)
+    series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="SET NULL"),
+                         nullable=True, index=True)
     watching = db.Column(db.Boolean, nullable=False, default=False)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)

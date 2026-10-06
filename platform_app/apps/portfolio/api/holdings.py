@@ -21,6 +21,7 @@ class HoldingSchema(Schema):
     account = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
     quantity = fields.Float(required=True)
     cost_basis = fields.Float(allow_none=True)
+    series_id = fields.Integer(allow_none=True)
     notes = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
