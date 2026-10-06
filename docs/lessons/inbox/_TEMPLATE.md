@@ -1,5 +1,5 @@
 - **Date:** YYYY-MM-DD
 - **Source:** branch@SHA / incident / review comment / Danny feedback
-- **Observation:** what happened, with evidence link
+- **Observation:** what happened, with evidence link, all on this one line (every field is one line; `make lessons` rejects wrapped lines)
 - **Proposed lesson:** one sentence, phrased as a checkable rule
 - **Seen before:** link or "first time"

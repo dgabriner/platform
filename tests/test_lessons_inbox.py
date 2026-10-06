@@ -37,3 +37,19 @@ def test_index_lists_every_entry(capsys):
     for p in li.entry_files():
         assert f"[{p.stem}]" in out
     assert "_TEMPLATE" not in out
+
+
+def test_parse_rejects_wrapped_field_and_numbered_name(tmp_path):
+    """P0.8: the index reads one line per field, and -2 suffixes collide across branches."""
+    good = (ROOT / "docs/lessons/inbox/p0.7-lessons-per-file.md").read_text()
+    wrapped = tmp_path / "p9.9-demo.md"
+    wrapped.write_text(good.replace("- **Seen before:**", "  continued observation\n- **Seen before:**"))
+    with pytest.raises(ValueError, match="one line"):
+        li.parse(wrapped)
+    numbered = tmp_path / "p9.9-demo-2.md"
+    numbered.write_text(good)
+    with pytest.raises(ValueError, match="author suffix"):
+        li.parse(numbered)
+    suffixed = tmp_path / "p9.9-demo-reviewer.md"
+    suffixed.write_text(good)
+    assert li.parse(suffixed)["Date"]
