@@ -55,16 +55,52 @@ DEMO_PID="${DEMO_PID:-$DEMO_DIR/demo.pid}"
 DEMO_LOG="${DEMO_LOG:-$DEMO_DIR/demo.log}"
 DEMO_BIND="127.0.0.1:${DEMO_PORT}"
 
+is_gunicorn_pid() {
+  # True only if /proc/$1/cmdline looks like our gunicorn master (guards against pid reuse).
+  local pid="$1"
+  [ -n "$pid" ] || return 1
+  [ -r "/proc/$pid/cmdline" ] || return 1
+  tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '[g]unicorn'
+}
+
 port_in_use_by_other() {
-  # True if something listens on DEMO_PORT and it is not our pidfile process.
+  # True if something listens on DEMO_PORT and it is not our pidfile process or its children.
+  # Gunicorn workers hold the socket under their own pids, so children of the master count as ours.
   our=""
   if [ -f "$DEMO_PID" ]; then
     our="$(cat "$DEMO_PID" 2>/dev/null || true)"
   fi
   ss -ltnp 2>/dev/null | DEMO_PORT="$DEMO_PORT" OUR_PID="$our" python3 -c '
 import os, re, sys
+
 port = os.environ["DEMO_PORT"]
 our = (os.environ.get("OUR_PID") or "").strip()
+
+def is_ours(pid: str) -> bool:
+    if not our:
+        return False
+    if pid == our:
+        return True
+    # Walk parents up to the pidfile master (covers gunicorn workers).
+    cur = pid
+    seen = set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        if cur == our:
+            return True
+        try:
+            with open(f"/proc/{cur}/stat") as fh:
+                # comm can contain spaces in parentheses; ppid is the field after the closing ")".
+                body = fh.read()
+            rparen = body.rfind(")")
+            if rparen < 0:
+                break
+            fields = body[rparen + 2 :].split()
+            cur = fields[1] if len(fields) > 1 else ""
+        except OSError:
+            break
+    return False
+
 for line in sys.stdin:
     if "users:" not in line:
         continue
@@ -78,25 +114,30 @@ for line in sys.stdin:
         local_port = local.rsplit(":", 1)[-1]
     if local_port != port:
         continue
-    pids = re.findall(r"pid=(\d+)", line)
-    for pid in pids:
-        if not our or pid != our:
+    for pid in re.findall(r"pid=(\d+)", line):
+        if not is_ours(pid):
             sys.exit(0)
 sys.exit(1)
 '
 }
 
 stop_demo() {
-  # Only kill the process we started (pidfile). Never sweep the port.
+  # Only kill the gunicorn we started (pidfile). Never sweep the port.
   if [ -f "$DEMO_PID" ]; then
     pid="$(cat "$DEMO_PID" || true)"
     if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null || true
-      for _ in 1 2 3 4 5 6 7 8 9 10; do
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 0.2
-      done
-      kill -9 "$pid" 2>/dev/null || true
+      if is_gunicorn_pid "$pid"; then
+        kill "$pid" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          kill -0 "$pid" 2>/dev/null || break
+          sleep 0.2
+        done
+        if kill -0 "$pid" 2>/dev/null && is_gunicorn_pid "$pid"; then
+          kill -9 "$pid" 2>/dev/null || true
+        fi
+      else
+        echo "demo: pidfile $pid is not gunicorn; leaving it alone" >&2
+      fi
     fi
     rm -f "$DEMO_PID"
   fi
@@ -109,10 +150,11 @@ if [ "$ACTION" = "stop" ]; then
 fi
 
 mkdir -p "$DEMO_DIR"
+# Stop our previous run first so a restart does not see our own worker as a stranger.
+stop_demo
 if port_in_use_by_other; then
   refuse "DEMO_PORT=$DEMO_PORT is already in use by another process (refusing to kill it)"
 fi
-stop_demo
 
 # Fresh throwaway DB under DEMO_DIR only (path already validated).
 rm -f "$DEMO_DB" "${DEMO_DB}-journal"

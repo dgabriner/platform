@@ -30,6 +30,7 @@ the P2.5 fake series plus each app's `seed()` hook.
 ```bash
 make demo          # prints URL + login email; password is in demo.password (mode 600)
 make demo-stop     # stop only the demo pidfile process
+# optional: scripts/demo_restart_check.sh  # start, start, stop smoke
 ```
 
 Open the printed URL. Read the password from `/workspace/demo-data/demo.password` (not printed).
