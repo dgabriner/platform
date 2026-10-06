@@ -1,0 +1,120 @@
+"""Add series and refresh them through their connector, logging one IngestRun per attempt.
+
+    s, created = add_series("fred", "DGS10")             # metadata fetched if FRED_API_KEY is set
+    run = refresh_series(s, trigger="cli")                 # returns the IngestRun
+    run.status  # "ok", "error" or "not_configured"
+
+An unconfigured connector never raises: the run is stored as not_configured with a message
+saying which variable to set. With raise_errors=True (used by the refresh_series job) other
+failures are re-raised after the run is stored, so the job queue retries with backoff and
+alerts on the final failure.
+"""
+import logging
+from datetime import timedelta
+
+from platform_app.core.connectors import NotConfigured, get_connector
+from platform_app.core.data.observations import latest_date, upsert_observations
+from platform_app.core.extensions import db
+from platform_app.core.utils import utcnow
+
+log = logging.getLogger("platform.data")
+
+
+class DataError(Exception):
+    pass
+
+
+def find_series(ref):
+    """Series by id, "source:external_id", or a unique external id."""
+    from platform_app.core.models import Series
+    ref = str(ref).strip()
+    if ref.isdigit():
+        return db.session.get(Series, int(ref))
+    if ":" in ref:
+        source, ext = ref.split(":", 1)
+        return db.session.execute(db.select(Series).filter_by(source=source, external_id=ext)).scalar()
+    found = db.session.execute(db.select(Series).filter_by(external_id=ref)).scalars().all()
+    if len(found) > 1:
+        raise DataError(f"{ref!r} exists in several sources; use source:{ref}")
+    return found[0] if found else None
+
+
+def apply_meta(series, meta) -> None:
+    series.title = (meta.title or series.title or "")[:500]
+    series.units = (meta.units or series.units or "")[:200]
+    series.frequency = (meta.frequency or series.frequency or "")[:60]
+    series.meta = dict(meta.metadata or {})
+
+
+def add_series(source: str, external_id: str, *, fetch_metadata: bool = True):
+    """Create (or return the existing) series. Returns (series, created, note): note says why
+    metadata was not fetched, if it was not. Raises DataError / KeyError on bad input and
+    connector errors (for example an unknown FRED id) when fetching metadata."""
+    from platform_app.core.models import Series
+    source, external_id = (source or "").strip().lower(), (external_id or "").strip()
+    if not external_id or len(external_id) > 200:
+        raise DataError("external_id is required (at most 200 characters)")
+    connector = get_connector(source)  # KeyError for an unknown connector
+    existing = db.session.execute(db.select(Series).filter_by(source=source, external_id=external_id)).scalar()
+    if existing is not None:
+        return existing, False, None
+    s = Series(source=source, external_id=external_id, title=external_id)
+    note = None
+    if not fetch_metadata:
+        note = "metadata not fetched (asked not to); it is filled in by the first refresh"
+    elif not connector.is_configured():
+        note = connector.not_configured_message() + "; metadata is filled in by the first refresh after that"
+    else:
+        apply_meta(s, connector.fetch_series(external_id))
+    db.session.add(s)
+    db.session.commit()
+    log.info("series added", extra={"series_id": s.id, "series": s.key, "metadata_fetched": note is None})
+    return s, True, note
+
+
+def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None, full: bool = False,
+                   raise_errors: bool = False):
+    """Fetch new observations for `series` (and metadata when missing or full=True)."""
+    from platform_app.core.models import IngestRun
+    run = IngestRun(connector=series.source, series_id=series.id, series_key=series.key, trigger=trigger,
+                    job_id=job_id, status="running", started_at=utcnow())
+    db.session.add(run)
+    db.session.commit()
+    run_id, series_id = run.id, series.id
+    connector = None
+    try:
+        connector = get_connector(series.source)
+        connector.require_configured()
+        if full or not series.meta or series.title in ("", series.external_id):
+            apply_meta(series, connector.fetch_series(series.external_id))
+        since = None
+        newest = None if full else latest_date(series_id)
+        if newest is not None:
+            since = newest - timedelta(days=connector.lookback_days)
+        run.since = since
+        points = connector.fetch_observations(series.external_id, since=since)
+        run.rows_fetched = len(points)
+        run.rows_upserted = upsert_observations(series_id, [(p.date, p.value) for p in points], commit=False)
+        series.last_fetched = utcnow()
+        run.status = "ok"
+        error = None
+    except NotConfigured as exc:
+        db.session.rollback()
+        run = db.session.get(IngestRun, run_id)
+        run.status, run.error, error = "not_configured", str(exc), None
+    except Exception as exc:  # noqa: BLE001  (stored on the run, then re-raised if asked)
+        db.session.rollback()
+        run = db.session.get(IngestRun, run_id)
+        msg = f"{type(exc).__name__}: {exc}"
+        run.status, run.error, error = "error", connector.redact(msg) if connector else msg, exc
+    run.http_requests = connector.client.requests if connector else 0
+    run.finished_at = utcnow()
+    db.session.commit()
+    level = logging.INFO if run.status == "ok" else logging.WARNING
+    log.log(level, "ingest run finished", extra={
+        "ingest_run_id": run.id, "connector": run.connector, "series": run.series_key, "trigger": trigger,
+        "status": run.status, "rows_fetched": run.rows_fetched, "rows_upserted": run.rows_upserted,
+        "http_requests": run.http_requests, "duration_ms": run.duration_ms, "error": run.error})
+    if error is not None and raise_errors:
+        raise DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}") from None
+    return run
