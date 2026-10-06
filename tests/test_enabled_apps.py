@@ -306,3 +306,11 @@ def test_two_apps_nav_order_and_isolation(build, extra_app):
     with c2.app.app_context():
         assert "zz_extra_ping" in TASKS and "zz_extra_ping" not in enabled_tasks()
         assert c2.client.get("/zz-extra").status_code == 404
+
+
+def test_flask_apps_command(build):
+    c = build("none")
+    r = c.app.test_cli_runner().invoke(args=["apps"])
+    assert r.exit_code == 0 and r.output.startswith("demo") and "disabled" in r.output
+    r = build(None).app.test_cli_runner().invoke(args=["apps"])
+    assert "demo             enabled   Demo: " in r.output

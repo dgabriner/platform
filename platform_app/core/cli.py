@@ -11,6 +11,7 @@ def register_cli(app):
     app.cli.add_command(create_user)
     app.cli.add_command(jobs_cli)
     app.cli.add_command(worker)
+    app.cli.add_command(apps_cmd)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
 
@@ -38,6 +39,17 @@ def seed():
     else:
         click.echo(f"Dev owner {email} already exists")
     db.session.commit()
+
+
+@click.command("apps")
+@with_appcontext
+def apps_cmd():
+    """List discovered apps and whether ENABLED_APPS turns them on."""
+    from platform_app.core import registry
+    enabled = set(registry.enabled_names())
+    for m in registry.manifests():
+        state = "enabled" if m.name in enabled else "disabled"
+        click.echo(f"{m.name:<16} {state:<9} {m.title}: {m.description}".rstrip(": "))
 
 
 @click.command("create-user")
