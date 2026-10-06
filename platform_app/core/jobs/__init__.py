@@ -9,12 +9,14 @@
     enqueue("send_report", run_at=dt, user_id=3)      # run later
     enqueue("nightly", dedupe_key="nightly:2026-10-05")  # at most once per key
 
-Workers claim jobs atomically (UPDATE ... WHERE status='queued'), so several gunicorn workers
-or a separate `flask worker` process can poll the same table safely. Failed jobs are retried
+Workers claim jobs atomically: on Postgres with `SELECT ... FOR UPDATE SKIP LOCKED`, so several
+gunicorn workers or `flask worker` processes poll the same table without waiting on each other
+and never get the same job; on SQLite with a guarded `UPDATE ... WHERE status='queued'` (safe,
+meant for one worker). Failed jobs are retried
 with exponential backoff up to `max_attempts`.
 """
 from platform_app.core.jobs.queue import (  # noqa: F401  (public API)
-    NIGHTLY_CONTRIBUTORS, TASKS, enabled_nightly_contributors, enabled_tasks, enqueue, job,
+    NIGHTLY_CONTRIBUTORS, TASKS, claim_job, enabled_nightly_contributors, enabled_tasks, enqueue, job,
     nightly_contributor, run_job, run_pending,
 )
 from platform_app.core.jobs.scheduler import build_scheduler, init_jobs, schedule_nightly  # noqa: F401
