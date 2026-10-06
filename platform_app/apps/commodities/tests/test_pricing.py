@@ -1,11 +1,10 @@
 """Commodities price summary and alert thresholds (fake series, no network)."""
-from datetime import date, timedelta
+from datetime import date
 
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.apps.commodities.pricing import commodity_row_summary, watched_summaries
 from platform_app.core.data.fake_seed import ensure_fake_series
 from platform_app.core.data.observations import upsert_observations
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 
 

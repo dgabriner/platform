@@ -1,7 +1,6 @@
 """Real estate deal calculator (fake sample data, no network)."""
 from platform_app.apps.realestate.deals import monthly_payment, shortlist_deals
 from platform_app.apps.realestate.models.property import Property
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 
 

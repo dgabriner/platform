@@ -4,7 +4,6 @@ from datetime import date, timedelta
 from platform_app.apps.projects.models.project import Project
 from platform_app.apps.projects.models.task import Task
 from platform_app.apps.projects.progress import project_progress, projects_by_urgency
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 
 

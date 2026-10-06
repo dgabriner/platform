@@ -3,7 +3,6 @@ from datetime import date, timedelta
 
 from platform_app.core.data.observations import upsert_observations
 from platform_app.core.data.summary import latest_value, series_price_summary
-from platform_app.core.extensions import db
 from platform_app.core.models import Series
 
 

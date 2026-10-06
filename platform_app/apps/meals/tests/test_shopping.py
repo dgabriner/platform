@@ -4,7 +4,6 @@ from datetime import date
 from platform_app.apps.meals.models.plan_entry import PlanEntry
 from platform_app.apps.meals.models.recipe import Recipe
 from platform_app.apps.meals.shopping import parse_ingredients, shopping_list
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 
 

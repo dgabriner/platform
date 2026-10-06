@@ -2,7 +2,6 @@
 from platform_app.apps.portfolio.allocation import holding_allocation
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.core.data.fake_seed import ensure_fake_series, fake_series_by_key
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 
 
