@@ -6,6 +6,7 @@ from platform_app.apps.portfolio.api.holdings import HoldingSchema
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import requires_role, requires_scope
+from platform_app.core.extensions import db
 
 blp = Blueprint(
     "portfolio_holding_detail_api", __name__,
@@ -46,6 +47,17 @@ class HoldingDetailSchema(Schema):
 
 def _get_or_404(item_id) -> Holding:
     return Holding.get_scoped_or_404(item_id, f"Holding {item_id} not found")
+
+
+@blp.get("")
+@blp.doc(security=BEARER)
+@blp.response(200, HoldingSchema(many=True))
+@requires_role("viewer")
+@requires_scope("holdings:read")
+def list_portfolio_holdings():
+    """List holdings (same rows as /api/v1/holdings). Exists so this blueprint prefix is a
+    working collection URL; detail is /<id>/detail."""
+    return db.session.execute(Holding.scoped().order_by(Holding.id.desc()).limit(50)).scalars().all()
 
 
 @blp.get("/<int:item_id>/detail")
