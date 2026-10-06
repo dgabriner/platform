@@ -357,7 +357,7 @@ flask worker                        # foreground worker: queue poller + nightly 
 flask apps                          # discovered apps, enabled or disabled (ENABLED_APPS)
 
 # --- generator ---
-flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime" [--upgrade] [--no-migration] [--force]
+flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime,parent:ref" [--prefix xx_] [--upgrade] [--no-migration] [--force]
 
 # --- run ---
 flask run --port 5055                               # dev server
@@ -455,6 +455,23 @@ reads through `Model.scoped()` / `get_scoped_or_404()`, stamps `workspace_id` on
 read / write / delete with `requires_role("viewer" / "member" / "admin")`. The generated tests
 include `test_workspace_isolation` (another workspace's rows are 404 and `X-Workspace` for a
 foreign workspace is 403).
+
+**Table prefixes and admin menus.** The table is `<table_prefix><plural>`. The prefix comes from
+the app manifest (`AppManifest(table_prefix="cmd_")`, read statically) or `--prefix`; the demo app
+has none, so its tables stay `greetings` and `products`. Admin views are grouped in a menu named
+after the manifest title (demo: "Demo").
+
+**References.** `--fields "recipe:ref,day:date"` adds `recipe_id`, a foreign key to the `recipe`
+resource of the same app (generate that one first), plus a `recipe` relationship. A required ref
+cascades on delete (through the ORM, so SQLite behaves like Postgres); `recipe:ref?` is nullable and
+is set to NULL instead. The API answers 422 when a body names a row of another workspace (or a
+missing one), and lists accept `?recipe_id=` as a filter.
+
+**Generated tests** cover the model, CRUD, roles, validation, scoped tokens (`<plural>:read` and
+`<plural>:write` with real service-account tokens via the `scoped_token` fixture), workspace
+isolation, OpenAPI `x-required-scopes`, the admin list and CSV export, and for refs the
+cross-workspace 422, the list filter and the delete behavior. `platform_app/core/testing.py`
+(`make_row`) builds referenced rows with placeholder values.
 
 The command is all-or-nothing. Before it writes anything it checks that the database is at the
 latest migration (otherwise autogenerate would produce a wrong revision) and stops with

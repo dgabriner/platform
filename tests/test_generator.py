@@ -188,3 +188,72 @@ def test_demo_products_declare_scopes_at_import():
     from platform_app.core.scopes import KNOWN_SCOPES
     assert {"products:read", "products:write"} <= set(KNOWN_SCOPES)
     assert "platform_app.apps.demo.api.products" in KNOWN_SCOPES["products:write"]
+
+
+def test_parse_ref_fields():
+    f = parse_fields("recipe:ref,day:date,parent:ref?")
+    assert [(x["column"], x["type"], x["optional"]) for x in f] == [
+        ("recipe_id", "ref", False), ("day", "date", False), ("parent_id", "ref", True)]
+    assert f[0]["target"]["Class"] == "Recipe" and f[0]["target"]["plural"] == "recipes"
+    for bad in ("recipe_id:ref", "user:ref", "recipe:ref", "recipe:ref,recipe_id:int"):
+        with pytest.raises(click.BadParameter):
+            parse_fields(bad)
+
+
+def test_render_refs_and_prefix():
+    files = render(names("plan_entry"), parse_fields("recipe:ref,day:date,note:str?,cook:ref?"), "meals",
+                   prefix="meal_", category="Meal Planner")
+    for src in files.values():
+        ast.parse(src)
+    model = files["platform_app/apps/meals/models/plan_entry.py"]
+    api = files["platform_app/apps/meals/api/plan_entries.py"]
+    admin = files["platform_app/apps/meals/admin/plan_entries.py"]
+    tests = files["platform_app/apps/meals/tests/test_plan_entries.py"]
+    assert '__tablename__ = "meal_plan_entries"' in model
+    assert "from platform_app.apps.meals.models.recipe import Recipe" in model
+    assert 'db.ForeignKey("meal_recipes.id", ondelete="CASCADE"), nullable=False, index=True)' in model
+    assert 'db.ForeignKey("meal_cooks.id", ondelete="SET NULL"), nullable=True, index=True)' in model
+    assert 'recipe = db.relationship(Recipe, backref=db.backref("plan_entries", cascade="all, delete-orphan"))' in model
+    assert 'cook = db.relationship(Cook, backref="plan_entries")' in model
+    # the API checks references against the current workspace and filters lists by them
+    assert 'REFS = {"recipe_id": Recipe, "cook_id": Cook}' in api
+    assert api.count("    _check_refs(data)\n") == 2 and "model.scoped()" in api
+    assert "recipe_id = fields.Integer(required=True)" in api and "cook_id = fields.Integer(allow_none=True)" in api
+    assert 'stmt = stmt.where(PlanEntry.recipe_id == args["recipe_id"])' in api
+    assert 'url_prefix="/api/v1/plan-entries"' in api and '@requires_scope("plan_entries:write")' in api
+    assert 'category="Meal Planner"' in admin and '"recipe_id"' in admin
+    assert 'REF_KEYS = ("recipe_id", "cook_id",)' in tests
+    assert '"recipe_id": make_row(Recipe, workspace_id=workspace_id).id' in tests
+    assert "def test_references_stay_in_workspace(" in tests and "def test_token_scopes(" in tests
+    assert "recipe_id" not in tests.split("CHANGED = ")[1].split("\n")[0]  # refs are never "changed"
+
+
+def test_cli_reads_prefix_and_title_from_manifest(app, tmp_path, monkeypatch):
+    _fake_repo(tmp_path, monkeypatch, apps=("demo", "pantry"))
+    (tmp_path / "platform_app/apps/pantry/__init__.py").write_text(
+        'from platform_app.core.manifest import AppManifest\n'
+        'APP = AppManifest(name="pantry", title="Pantry Shelf", table_prefix="pan_")\n')
+    runner = app.test_cli_runner()
+    r = runner.invoke(args=["new-feature", "tmp_jar", "--app", "pantry", "--fields", "label:str", "--no-migration"])
+    assert r.exit_code == 0, r.output
+    base = tmp_path / "platform_app/apps/pantry"
+    assert '__tablename__ = "pan_tmp_jars"' in (base / "models/tmp_jar.py").read_text()
+    assert 'category="Pantry Shelf"' in (base / "admin/tmp_jars.py").read_text()
+    r = runner.invoke(args=["new-feature", "tmp_lid", "--app", "pantry", "--fields", "jar:ref,size:int",
+                            "--no-migration"])
+    assert r.exit_code != 0 and "no model platform_app/apps/pantry/models/jar.py" in r.output
+    r = runner.invoke(args=["new-feature", "tmp_lid", "--app", "pantry", "--fields", "tmp_jar:ref,size:int",
+                            "--no-migration", "--prefix", "pan_"])
+    assert r.exit_code == 0, r.output
+    assert 'db.ForeignKey("pan_tmp_jars.id"' in (base / "models/tmp_lid.py").read_text()
+    r = runner.invoke(args=["new-feature", "tmp_cap", "--app", "pantry", "--prefix", "Bad-", "--no-migration"])
+    assert r.exit_code != 0 and "table prefix" in r.output
+
+
+def test_make_row_fills_required_columns_and_parents(app, db, make_workspace):
+    from platform_app.apps.demo.models import Product
+    from platform_app.core.testing import make_row
+    p = make_row(Product)
+    assert p.id and p.name == "Sample" and p.price == 1.0 and p.workspace.slug == "default"
+    other = make_workspace("other-ws")
+    assert make_row(Product, workspace_id=other.id, name="Rye").workspace_id == other.id
