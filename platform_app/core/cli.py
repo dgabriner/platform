@@ -166,7 +166,7 @@ def invites_cli():
 
 @invites_cli.command("create")
 @click.option("--workspace", "workspace_slug", default="default", show_default=True)
-@click.option("--role", type=click.Choice(["owner", "admin", "member", "viewer"]), default="viewer",
+@click.option("--role", type=click.Choice(["admin", "member", "viewer"]), default="viewer",
               show_default=True)
 @click.option("--email", default=None, help="Only this address may accept")
 @click.option("--expires", default="7d", show_default=True, help="7d, 48h or 30m (at most 30d)")

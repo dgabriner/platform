@@ -194,7 +194,7 @@ created only with `flask create-user` or by accepting an owner's invite:
 * In invite mode `GET` and `POST /signup` answer 404 and create nothing, and the nav and the login
   page hide the sign-up link. `SIGNUP_MODE=open` restores public sign-up (new accounts join the
   `default` workspace as `viewer`). Any other value stops the app at start-up.
-* An **invite** is created by an owner of a workspace for one role there (`viewer` to `owner`),
+* An **invite** is created by an owner of a workspace for one role there (`viewer`, `member` or `admin`; never `owner`),
   optionally for one email address, and expires (default 7 days, at most 30). Only a SHA-256 hash
   of its token is stored; the link `/invite/<token>` is shown once.
 * Opening the link signed out creates the account (email fixed if the invite names one) with that
@@ -334,7 +334,7 @@ flask create-user EMAIL --role owner|admin|member|viewer [--workspace SLUG] [--n
 flask workspaces list
 flask workspaces create SLUG --owner EMAIL [--name NAME]
 flask workspaces add-member SLUG EMAIL --role owner|admin|member|viewer
-flask invites create [--workspace SLUG] [--role viewer|member|admin|owner] [--email EMAIL] [--expires 7d] [--created-by OWNER_EMAIL] [--base-url URL]   # prints the link once
+flask invites create [--workspace SLUG] [--role viewer|member|admin] [--email EMAIL] [--expires 7d] [--created-by OWNER_EMAIL] [--base-url URL]   # prints the link once (never owner)
 flask invites list [--all]          # prefixes only
 flask invites revoke ID
 flask service-accounts create NAME [--workspace SLUG] [--role viewer|member|admin] [--created-by EMAIL]

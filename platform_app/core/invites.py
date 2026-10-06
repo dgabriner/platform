@@ -9,11 +9,12 @@ from flask import current_app
 
 from platform_app.core.extensions import db
 from platform_app.core.models.invite import INVITE_PREFIX_LEN, Invite, hash_invite_token
-from platform_app.core.models.workspace import WORKSPACE_ROLES
 from platform_app.core.utils import utcnow
 
 log = logging.getLogger("platform.auth.invites")
 SIGNUP_MODES = ("invite", "open")
+# Invites never grant owner (Danny). Owner is created via flask create-user / memberships.
+INVITE_ROLES = ("viewer", "member", "admin")
 _DURATION = re.compile(r"^\s*(\d+)\s*([dhm])\s*$")
 MAX_INVITE_AGE = timedelta(days=30)
 
@@ -47,7 +48,9 @@ def create_invite(workspace, role: str, created_by, expires: str = "7d", email: 
     try:
         role = normalize_role(role)
     except ValueError:
-        raise InviteError(f"Role must be one of {', '.join(WORKSPACE_ROLES)}") from None
+        raise InviteError(f"Role must be one of {', '.join(INVITE_ROLES)}") from None
+    if role == "owner" or role not in INVITE_ROLES:
+        raise InviteError("Invites cannot grant the owner role; use admin, member or viewer")
     if created_by is not None:
         m = membership(created_by, workspace)
         if m is None or m.role != "owner":
