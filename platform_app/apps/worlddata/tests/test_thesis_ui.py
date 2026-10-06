@@ -2,7 +2,6 @@
 from platform_app.apps.worlddata.models.claim import Claim
 from platform_app.apps.worlddata.models.thesis import Thesis
 from platform_app.apps.worlddata.seed_data import OIL_CLAIMS, OIL_THESIS
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 
 
