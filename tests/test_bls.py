@@ -195,6 +195,11 @@ def test_key_word_in_series_id_is_not_a_key_error(fake, app):
         "status": "REQUEST_NOT_PROCESSED", "message": ["Invalid Series for Series CUUR0000KEY"], "Results": {}})
     with pytest.raises(NotFound, match="Invalid Series"):
         get_connector("bls").fetch_series("CUUR0000KEY")
+    # Hyphenated ids such as X-KEY used to match KEY_WORD_RE via \b before "key".
+    fake.add("/publicAPI/v1/timeseries/data/X-KEY", json_body={
+        "status": "REQUEST_NOT_PROCESSED", "message": ["Invalid Series for Series X-KEY"], "Results": {}})
+    with pytest.raises(NotFound, match="Invalid Series"):
+        get_connector("bls").fetch_series("X-KEY")
 
 
 def test_refresh_of_an_invalid_series_is_stored_not_retried(app, db, fake):
