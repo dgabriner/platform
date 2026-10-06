@@ -5,7 +5,7 @@ from platform_app.apps.meals.models.recipe import Recipe
 
 
 class RecipeAdmin(OwnerModelView):
-    column_list = ("id", "name", "servings", "prep_minutes", "tags", "instructions", "workspace", "created_at", "updated_at")
+    column_list = ("id", "name", "servings", "prep_minutes", "tags", "instructions", "ingredients", "workspace", "created_at", "updated_at")
     column_searchable_list = ("name", "tags", "instructions")
     column_filters = ("name", "servings", "prep_minutes", "tags", "workspace_id", "created_at")
     column_default_sort = ("id", True)

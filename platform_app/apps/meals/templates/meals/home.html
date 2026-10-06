@@ -5,7 +5,7 @@
 {% block content %}
 <section class="hero" data-app-home="meals">
   <h1>Meal Planner</h1>
-  <p>Plan the week's meals from a recipe library: recipes, a weekly plan and later shopping lists.</p>
+  <p>Plan the week's meals from a recipe library: recipes, a weekly plan and a shopping list.</p>
 </section>
 
 <section class="card" style="margin-top:28px">
@@ -54,6 +54,25 @@
   </table>
 </section>
 
+<section class="card" style="margin-top:28px" data-shopping-list>
+  <h2>Shopping list <span class="small">week of {{ days[0].strftime("%b %d, %Y") }} &middot;
+    <a href="{{ url_for('meals.shopping_print', week=week) }}">printable view</a></span></h2>
+  {% if shopping %}
+  <table class="data" id="shopping-table">
+    <thead><tr><th>Item</th><th>Qty</th><th>From</th></tr></thead>
+    <tbody>
+    {% for row in shopping %}
+      <tr data-row="shopping-item"><td>{{ row.item }}</td><td>{{ row.quantity }}</td>
+        <td class="small">{{ row.from|join(", ") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">Plan meals whose recipes have ingredients to build a shopping list.</p>
+  {% endif %}
+</section>
+
+
 <div class="grid">
   <section class="card">
     <h2>Recipes <span class="small">{{ recipes|length }}</span></h2>
@@ -65,6 +84,7 @@
       {{ field('servings', 'Servings', type='number') }}
       {{ field('prep_minutes', 'Prep minutes', type='number') }}
       {{ field('tags', 'Tags') }}
+      {{ field('ingredients', 'Ingredients (one per line)', type='textarea') }}
       {{ actions('Add recipe') }}
     </form>
     {% else %}{{ write_only() }}{% endif %}
@@ -90,7 +110,7 @@
     <ul class="list">
       <li><code>/api/v1/recipes</code><div class="meta">scopes <b>recipes:read</b>, <b>recipes:write</b></div></li>
       <li><code>/api/v1/plan-entries</code><div class="meta">scopes <b>plan_entries:read</b>, <b>plan_entries:write</b></div></li>
-      <li>Foods and nutrients from USDA FoodData Central, then shopping lists and a pantry.</li>
+      <li>Foods and nutrients from USDA FoodData Central, then pantry and store sections.</li>
     </ul>
   </section>
 </div>

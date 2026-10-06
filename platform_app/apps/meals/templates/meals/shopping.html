@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Shopping list &middot; Meal Planner{% endblock %}
+{% block content %}
+<style>
+@media print {
+  header, nav, .flash, footer, .no-print { display: none !important; }
+  body { background: white; color: black; }
+  .card { box-shadow: none; border: none; }
+}
+</style>
+<section class="card" style="margin-top:28px" data-shopping-print>
+  <h1>Shopping list</h1>
+  <p class="small">Week of {{ days[0].strftime("%b %d, %Y") }} &middot; {{ planned }} planned meals
+    <span class="no-print"> &middot; <a href="{{ url_for('meals.home', week=week) }}">back to meals</a>
+    &middot; <a href="javascript:window.print()">print</a></span></p>
+  {% if shopping %}
+  <table class="data">
+    <thead><tr><th></th><th>Item</th><th>Qty</th><th>From</th></tr></thead>
+    <tbody>
+    {% for row in shopping %}
+      <tr><td>&#9744;</td><td>{{ row.item }}</td><td>{{ row.quantity }}</td>
+        <td class="small">{{ row.from|join(", ") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No ingredients for this week.</p>
+  {% endif %}
+</section>
+{% endblock %}

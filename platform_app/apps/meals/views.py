@@ -1,4 +1,4 @@
-"""Meal Planner pages: recipes and plan entries via HTMX; add a recipe to a day/slot."""
+"""Meal Planner pages: recipes and plan entries via HTMX; shopping list for the week."""
 from datetime import date, timedelta
 
 from flask import Blueprint, redirect, render_template, request, url_for
@@ -6,6 +6,7 @@ from flask import Blueprint, redirect, render_template, request, url_for
 from platform_app.apps.meals import MEALS, week_start
 from platform_app.apps.meals.models.plan_entry import PlanEntry
 from platform_app.apps.meals.models.recipe import Recipe
+from platform_app.apps.meals.shopping import shopping_list
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.ui import (
@@ -27,17 +28,22 @@ def _parse_recipe():
     prep_minutes = optional_int("prep_minutes")
     tags = form_str("tags")
     instructions = form_str("instructions", max_len=5000)
+    ingredients = form_str("ingredients", max_len=5000)
     return dict(name=name, servings=servings, prep_minutes=prep_minutes, tags=tags,
-                instructions=instructions)
+                instructions=instructions, ingredients=ingredients)
+
+
+def _week_from_request():
+    try:
+        return week_start(date.fromisoformat(request.args["week"])) if request.args.get("week") else week_start()
+    except ValueError:
+        return week_start()
 
 
 @bp.get("/")
 @requires_role("viewer")
 def home():
-    try:
-        start = week_start(date.fromisoformat(request.args["week"])) if request.args.get("week") else week_start()
-    except ValueError:
-        start = week_start()
+    start = _week_from_request()
     days = [start + timedelta(days=i) for i in range(7)]
     entries = db.session.execute(PlanEntry.scoped().where(PlanEntry.day >= days[0], PlanEntry.day <= days[-1])
                                  .order_by(PlanEntry.day, PlanEntry.id)).scalars().all()
@@ -45,11 +51,25 @@ def home():
     for e in entries:
         grid.setdefault((e.day, e.meal), []).append(e)
     recipes = db.session.execute(Recipe.scoped().order_by(Recipe.name).limit(200)).scalars().all()
+    shop = shopping_list(entries)
     return render_template("meals/home.html", days=days, meals=MEALS, grid=grid, recipes=recipes,
                            planned=len(entries), prev_week=(start - timedelta(days=7)).isoformat(),
                            next_week=(start + timedelta(days=7)).isoformat(),
                            can_write=require_write(), recipe_choices=_recipe_choices(),
-                           meal_choices=[(m, m.capitalize()) for m in MEALS])
+                           meal_choices=[(m, m.capitalize()) for m in MEALS],
+                           shopping=shop, week=start.isoformat())
+
+
+@bp.get("/shopping")
+@requires_role("viewer")
+def shopping_print():
+    """Printable shopping list for the selected week (aggregated from planned recipes)."""
+    start = _week_from_request()
+    days = [start + timedelta(days=i) for i in range(7)]
+    entries = db.session.execute(PlanEntry.scoped().where(PlanEntry.day >= days[0], PlanEntry.day <= days[-1])
+                                 .order_by(PlanEntry.day, PlanEntry.id)).scalars().all()
+    return render_template("meals/shopping.html", days=days, shopping=shopping_list(entries),
+                           week=start.isoformat(), planned=len(entries))
 
 
 @bp.post("/recipes")
