@@ -68,6 +68,15 @@ def create_holding():
     return htmx_redirect(url_for("portfolio.home"))
 
 
+@bp.get("/holdings/<int:item_id>")
+@requires_role("viewer")
+def detail(item_id):
+    """One holding: fields, allocation share, linked series chart, workspace scenarios."""
+    from platform_app.apps.portfolio.detail import holding_detail
+    obj = Holding.get_scoped_or_404(item_id, f"Holding {item_id} not found")
+    return render_template("portfolio/detail.html", d=holding_detail(obj))
+
+
 @bp.get("/holdings/<int:item_id>/edit")
 @requires_role("member")
 def edit_holding_form(item_id):

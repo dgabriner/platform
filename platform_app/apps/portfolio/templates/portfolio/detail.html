@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "macros/charts.html" import series_chart %}
+{% block title %}{{ d.holding.symbol }} &middot; Portfolio{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+{% endblock %}
+{% block content %}
+{% set h = d.holding %}{% set r = d.row %}
+<section class="hero" data-holding-detail="{{ h.id }}">
+  <p class="small"><a href="{{ url_for('portfolio.home') }}">Portfolio</a> / holdings</p>
+  <h1>{{ h.symbol }}{% if h.name %} <span class="small">{{ h.name }}</span>{% endif %}</h1>
+  <p>{% if h.account %}{{ h.account }} &middot; {% endif %}qty {{ h.quantity }}
+    {% if h.cost_basis is not none %} &middot; cost {{ "${:,.2f}".format(h.cost_basis) }}{% endif %}
+    {% if h.target_weight is not none %} &middot; target {{ "%.1f"|format(h.target_weight) }}%{% endif %}
+    {% if role_at_least('member') %} &middot; <a href="{{ url_for('portfolio.edit_holding_form', item_id=h.id) }}">Edit</a>{% endif %}</p>
+  {% if h.notes %}<p class="small">{{ h.notes }}</p>{% endif %}
+</section>
+
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-detail-allocation>
+    <h2>Allocation share</h2>
+    {% if r %}
+    <p style="font-size:28px;margin:6px 0">
+      {% if r.weight is not none %}<b>{{ "%.2f"|format(r.weight) }}%</b>{% else %}<b>-</b>{% endif %}
+      <span class="small">of {{ "${:,.2f}".format(d.allocation_total) }}</span></p>
+    <table class="data"><tbody>
+      <tr><td>Price</td><td>{% if r.price is not none %}{{ "{:,.2f}".format(r.price) }}{% else %}-{% endif %}
+        {% if r.price_source == 'cost_basis' %}
+          <span class="badge" data-cost-basis-badge>{{ r.price_note }}</span>
+        {% endif %}</td></tr>
+      <tr><td>Value</td><td>{% if r.value is not none %}{{ "${:,.2f}".format(r.value) }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Target %</td><td>{% if r.target_weight is not none %}{{ "%.1f"|format(r.target_weight) }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Normalized %</td><td>{% if r.normalized_target is not none %}{{ "%.2f"|format(r.normalized_target) }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Rebalance</td><td>{% if r.suggestion is not none %}
+        {% if r.suggestion > 0 %}buy {{ "${:,.2f}".format(r.suggestion) }}
+        {% elif r.suggestion < 0 %}sell {{ "${:,.2f}".format(-r.suggestion) }}
+        {% else %}ok{% endif %}{% else %}-{% endif %}</td></tr>
+    </tbody></table>
+    {% else %}<p class="small">No allocation row for this holding.</p>{% endif %}
+  </section>
+  <section class="card" data-detail-fields>
+    <h2>Holding</h2>
+    <table class="data"><tbody>
+      <tr><td>Symbol</td><td>{{ h.symbol }}</td></tr>
+      <tr><td>Name</td><td>{{ h.name or "-" }}</td></tr>
+      <tr><td>Account</td><td>{{ h.account or "-" }}</td></tr>
+      <tr><td>Quantity</td><td>{{ h.quantity }}</td></tr>
+      <tr><td>Cost basis</td><td>{% if h.cost_basis is not none %}{{ "${:,.2f}".format(h.cost_basis) }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Series</td><td>{% if d.series %}{{ d.series.key }}{% else %}-{% endif %}</td></tr>
+    </tbody></table>
+  </section>
+</div>
+
+{% if d.series %}
+<section class="card" style="margin-top:24px" data-chart-panel>
+  <h2>Price history <span class="small">{{ d.series.key }}</span></h2>
+  {{ series_chart(d.series.id, url_for('series_api.get_observations', series_id=d.series.id), title=h.symbol) }}
+</section>
+{% else %}
+<section class="card" style="margin-top:24px" data-no-series>
+  <h2>No price series linked</h2>
+  <p class="small">Link a core series on the edit page to see a price chart. Allocation may still use cost basis.</p>
+</section>
+{% endif %}
+
+<section class="card" style="margin-top:24px" data-detail-scenarios>
+  <h2>Scenarios <span class="small">workspace macro what-ifs</span></h2>
+  <p class="small">Scenarios are portfolio-wide (no per-holding link). These are the what-ifs for this workspace.</p>
+  {% if d.scenarios %}
+  <ul class="list">{% for s in d.scenarios %}
+    <li data-scenario="{{ s.id }}">{{ s.name }}
+      <span class="small">{% if s.horizon_months %}{{ s.horizon_months }} mo{% endif %}
+        {% if s.rate_change_pct is not none %} &middot; rates {{ "%+.1f"|format(s.rate_change_pct) }}%{% endif %}
+        {% if s.inflation_pct is not none %} &middot; inflation {{ "%.1f"|format(s.inflation_pct) }}%{% endif %}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No scenarios in this workspace yet.</p>{% endif %}
+</section>
+{% endblock %}

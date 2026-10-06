@@ -51,7 +51,7 @@
     {% for r in allocation.rows %}
       {% set h = r.holding %}
       <tr data-row="allocation" data-id="{{ h.id }}" data-price-source="{{ r.price_source or 'none' }}">
-        <td>{{ h.symbol }}</td>
+        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a></td>
         <td>{% if r.price is not none %}{{ "{:,.2f}".format(r.price) }}{% else %}-{% endif %}
             {% if r.price_source == 'cost_basis' %}<br><span class="badge" data-cost-basis-badge>{{ r.price_note }}</span>{% endif %}</td>
         <td>{% if r.value is not none %}{{ "${:,.2f}".format(r.value) }}{% else %}-{% endif %}</td>
@@ -92,7 +92,7 @@
     <tbody>
     {% for h in holdings %}
       <tr data-row="holding" data-id="{{ h.id }}">
-        <td>{{ h.symbol }}</td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
+        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a></td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
         <td>{{ h.quantity }}</td>
         <td>{{ "${:,.2f}".format(h.cost_basis) if h.cost_basis is not none else "" }}</td>
         <td>{{ h.target_weight if h.target_weight is not none else "-" }}</td>
