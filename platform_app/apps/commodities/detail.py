@@ -3,10 +3,11 @@ the series store. Used by the /commodities/<id> page and /api/v1/commodities/<id
 
     commodity_detail(commodity) -> {
         "commodity", "series" (core Series or None), "summary" (latest, 1w/1m/1y, min/max),
-        "range_5y" (low, high, average, points, since, position_pct), "recent" (newest first,
-        with the change from the previous point), "rules" (alert rules on its series in this
-        workspace, its own thresholds first), "watchlists" (this workspace's watchlists that
-        follow its series), "alert" / "alert_threshold" (live flag, as on the home page)}
+        "range_5y" (low, high, average, points, since, position_pct), "seasonality" (month-of-
+        year average vs current year monthly averages), "recent" (newest first, with the change
+        from the previous point), "rules" (alert rules on its series in this workspace, its own
+        thresholds first), "watchlists" (this workspace's watchlists that follow its series),
+        "alert" / "alert_threshold" (live flag, as on the home page)}
 
 No network: values come from observations already stored (seeded fake series in the demo).
 """
@@ -16,6 +17,41 @@ from platform_app.core.extensions import db
 
 RECENT_LIMIT = 20
 RANGE_YEARS = 5
+MONTH_LABELS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def seasonality(series_id: int, *, today: date | None = None) -> dict | None:
+    """Month-of-year average across all stored observations, plus this calendar year's monthly
+    averages. Used as the seasonality overlay on the detail chart. None with no observations.
+
+    Aggregates run in SQL (group by month); nothing loads every daily point into Python."""
+    from platform_app.core.models import Observation
+    today = today or date.today()
+    month = db.func.extract("month", Observation.date)
+    hist = db.session.execute(
+        db.select(month, db.func.avg(Observation.value), db.func.count())
+        .where(Observation.series_id == series_id).group_by(month)).all()
+    if not hist:
+        return None
+    avg_by = {int(m): float(a) for m, a, _n in hist}
+    year_start = date(today.year, 1, 1)
+    cur = db.session.execute(
+        db.select(month, db.func.avg(Observation.value))
+        .where(Observation.series_id == series_id,
+               Observation.date >= year_start, Observation.date <= today)
+        .group_by(month)).all()
+    cur_by = {int(m): float(a) for m, a in cur}
+    months = []
+    for i, label in enumerate(MONTH_LABELS, start=1):
+        months.append({
+            "month": i, "label": label,
+            "avg": round(avg_by[i], 4) if i in avg_by else None,
+            "current": round(cur_by[i], 4) if i in cur_by else None,
+        })
+    return {"year": today.year, "months": months}
+
+
 
 
 def five_year_range(series_id: int, *, today: date | None = None) -> dict | None:
@@ -95,6 +131,7 @@ def commodity_detail(commodity, *, today: date | None = None) -> dict:
         "alert": row["alert"],
         "alert_threshold": row["alert_threshold"],
         "range_5y": five_year_range(sid, today=today) if sid else None,
+        "seasonality": seasonality(sid, today=today) if sid else None,
         "recent": recent_observations(sid) if sid else [],
         "rules": series_rules(commodity),
         "watchlists": following_watchlists(commodity),
