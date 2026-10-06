@@ -73,10 +73,18 @@ def check_git(args):
     return None
 
 
-def dangerous_rm_target(t):
+def dangerous_rm_target(t, cwd=None):
     if t in RM_DANGER_TARGETS:
         return True
-    bare = t.rstrip("/").rstrip("*").rstrip("/")
+    raw = t.rstrip("*")
+    if raw.startswith(("~", "$HOME", "${HOME}")):
+        bare = raw.rstrip("/")
+    else:
+        if not raw.startswith("/") and cwd:
+            raw = os.path.join(cwd, raw)
+        bare = os.path.normpath(raw) if raw else raw
+        if bare.startswith("//"):
+            bare = "/" + bare.lstrip("/")
     if bare in ("", "~", "$HOME", "${HOME}"):
         return True
     if bare.startswith("/"):
@@ -90,7 +98,7 @@ def dangerous_rm_target(t):
     return False
 
 
-def check_rm(args):
+def check_rm(args, cwd=None):
     flags = set()
     targets = []
     for w in args:
@@ -106,12 +114,12 @@ def check_rm(args):
             targets.append(w)
     if "r" in flags and "f" in flags:
         for t in targets:
-            if dangerous_rm_target(t):
+            if dangerous_rm_target(t, cwd):
                 return ("deny", f"rm -rf on {t}")
     return None
 
 
-def check_words(words, depth=0):
+def check_words(words, depth=0, cwd=None):
     words = strip_wrappers(words)
     if not words:
         return None
@@ -120,15 +128,15 @@ def check_words(words, depth=0):
     if prog in ("bash", "sh", "zsh") and "-c" in args and depth < 3:
         i = args.index("-c")
         if i + 1 < len(args):
-            return check_command(args[i + 1], depth + 1)
+            return check_command(args[i + 1], depth + 1, cwd)
     if prog == "eval" and depth < 3:
-        return check_command(" ".join(args), depth + 1)
+        return check_command(" ".join(args), depth + 1, cwd)
     if prog == "git":
         while args and args[0] in ("-C", "-c") and len(args) > 1:
             args = args[2:]
         return check_git(args)
     if prog == "rm":
-        return check_rm(args)
+        return check_rm(args, cwd)
     if prog in ("pip", "pip3", "uv") and "install" in args:
         return ("ask", "new dependency")
     if prog == "python" or prog.startswith("python3"):
@@ -141,12 +149,12 @@ def check_words(words, depth=0):
     return None
 
 
-def check_command(cmd, depth=0):
+def check_command(cmd, depth=0, cwd=None):
     if SQL_DENY.search(cmd):
         return ("deny", "DROP DATABASE or DROP SCHEMA")
     worst = None
     for seg in segments(cmd):
-        verdict = check_words(seg, depth)
+        verdict = check_words(seg, depth, cwd)
         if verdict and verdict[0] == "deny":
             return verdict
         if verdict and worst is None:
@@ -154,10 +162,10 @@ def check_command(cmd, depth=0):
     return worst
 
 
-def decide(cmd):
+def decide(cmd, cwd=None):
     if os.path.exists("AGENTS_PAUSED"):
         return {"permission": "deny", "userMessage": "AGENTS_PAUSED is set"}
-    verdict = check_command(cmd)
+    verdict = check_command(cmd, cwd=cwd)
     if verdict is None:
         return {"permission": "allow"}
     perm, why = verdict
@@ -166,11 +174,13 @@ def decide(cmd):
 
 def main():
     try:
-        cmd = json.load(sys.stdin).get("command", "")
+        data = json.load(sys.stdin)
+        cmd = data.get("command", "")
+        cwd = data.get("cwd") or os.getcwd()
     except (ValueError, AttributeError):
         print(json.dumps({"permission": "ask", "userMessage": "hook could not parse input"}))
         return
-    print(json.dumps(decide(cmd)))
+    print(json.dumps(decide(cmd, cwd)))
 
 
 if __name__ == "__main__":

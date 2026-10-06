@@ -11,8 +11,10 @@ fails = total = 0
 for line in open(path, encoding="utf-8"):
     if not line.strip() or line.startswith("#"):
         continue
-    expected, cmd = line.rstrip("\n").split("\t", 1)
-    got = decide(cmd)["permission"]
+    parts = line.rstrip("\n").split("\t")
+    expected, cmd = parts[0], parts[1]
+    cwd = parts[2] if len(parts) > 2 else "/tmp"
+    got = decide(cmd, cwd)["permission"]
     total += 1
     if got != expected:
         fails += 1
