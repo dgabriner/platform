@@ -45,21 +45,28 @@ hello-db/
 │   │   ├── jobs/                  # queue.py (@job, enqueue, claim, retries), scheduler.py (APScheduler, nightly), tasks.py (welcome_email, nightly_digest, always_fails)
 │   │   ├── observability.py       # JsonFormatter, request IDs/access log, error hook, alert()
 │   │   ├── health.py              # /health (DB, jobs, scheduler) and /health/live
-│   │   ├── generator.py           # `flask new-feature NAME --app APP`
+│   │   ├── generator.py           # `flask new-feature NAME --app APP` (prefixes, refs, choices)
+│   │   ├── app_generator.py       # `flask new-app SLUG` (manifest, nav, home page, README, tests)
+│   │   ├── testing.py             # make_row(): rows with placeholder values for tests
 │   │   ├── cli.py                 # seed, create-user, jobs ..., worker, apps
 │   │   ├── templates/             # base, _nav, error, auth/*, admin overrides
 │   │   └── static/css/            # app.css (warm palette) + admin.css, no CDNs
 │   └── apps/
-│       └── demo/                  # the reference app: greetings + generated products
-│           ├── __init__.py        # APP manifest, seed(), dashboard_panel(user)
-│           ├── models/            # greeting.py, product.py (all modules auto-imported)
-│           ├── api/               # greetings.py (/api/v1/greetings), products.py (/api/v1/products)
-│           ├── admin/             # greetings.py, products.py (register(admin))
-│           ├── views.py           # pages: home (greeting, form, recent, visit counter), POST /greetings, legacy /api/greetings
-│           ├── jobs.py            # greeting_posted job + nightly digest contributor
-│           ├── templates/demo/    # home.html, _dashboard_panel.html
-│           └── tests/             # test_products.py (generated)
-├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0009 api tokens
+│       ├── demo/                  # the reference app: greetings + generated products
+│       │   ├── __init__.py        # APP manifest, seed(), dashboard_panel(user)
+│       │   ├── models/            # greeting.py, product.py (all modules auto-imported)
+│       │   ├── api/               # greetings.py (/api/v1/greetings), products.py (/api/v1/products)
+│       │   ├── admin/             # greetings.py, products.py (register(admin))
+│       │   ├── views.py           # pages: home (greeting, form, recent, visit counter), POST /greetings, legacy /api/greetings
+│       │   ├── jobs.py            # greeting_posted job + nightly digest contributor
+│       │   ├── templates/demo/    # home.html, _dashboard_panel.html
+│       │   └── tests/             # test_products.py (generated)
+│       ├── commodities/           # Commodities Tracker shell (cmd_commodities)
+│       ├── portfolio/             # Macro Portfolio Planner shell (pf_holdings, pf_scenarios)
+│       ├── realestate/            # Real Estate Watch shell (re_properties)
+│       ├── meals/                 # Meal Planner shell (meal_recipes, meal_plan_entries)
+│       └── projects/              # Project Builder shell (pb_projects, pb_tasks)
+├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline ... 0017 pb_tasks
 ├── tests/                         # core + demo tests (+ Playwright e2e)
 ├── Dockerfile, docker-compose.yml, gunicorn.conf.py, deploy/entrypoint.sh
 └── .github/workflows/ci.yml
@@ -87,7 +94,29 @@ Every package in `platform_app/apps/` is an app. Nothing is registered by hand; 
 
 Only **enabled** apps take part (see `ENABLED_APPS` below), except for models: models of every
 discovered app are always imported, so the schema and the single Alembic history never depend on
-which apps are enabled. Table names are unchanged (`greetings`, `products`); per-app prefixes are a later phase.
+which apps are enabled. The demo tables keep their names (`greetings`, `products`); every other
+app prefixes its tables with the manifest's `table_prefix` (`cmd_`, `pf_`, `re_`, `meal_`, `pb_`).
+
+#### The apps
+
+The five side-project apps are starter shells (Phase 2): each has a manifest, a signed-in home
+page on the shared layout with a nav entry, workspace-scoped models with one migration each, a
+REST API with `<plural>:read` / `<plural>:write` scopes, admin views grouped under the app title,
+an idempotent `seed()` with obviously fake rows, its own tests, and a README with next steps.
+They import only core and work alone (`ENABLED_APPS=meals`) or together.
+
+| App (`ENABLED_APPS` name) | Page | Tables | API (scopes) |
+|---|---|---|---|
+| Demo (`demo`) | `/` | `greetings`, `products` | `/api/v1/greetings`, `/api/v1/products` |
+| Commodities Tracker (`commodities`) | `/commodities/` | `cmd_commodities` | `/api/v1/commodities` (`commodities:*`) |
+| Macro Portfolio Planner (`portfolio`) | `/portfolio/` | `pf_holdings`, `pf_scenarios` | `/api/v1/holdings` (`holdings:*`), `/api/v1/scenarios` (`scenarios:*`) |
+| Real Estate Watch (`realestate`) | `/realestate/` | `re_properties` | `/api/v1/properties` (`properties:*`) |
+| Meal Planner (`meals`) | `/meals/` | `meal_recipes`, `meal_plan_entries` | `/api/v1/recipes` (`recipes:*`), `/api/v1/plan-entries` (`plan_entries:*`) |
+| Project Builder (`projects`) | `/projects/` | `pb_projects`, `pb_tasks` | `/api/v1/projects` (`projects:*`), `/api/v1/tasks` (`tasks:*`) |
+
+`tests/test_enabled_apps.py::test_each_app_works_alone` builds the app once per discovered app
+with only that app enabled and checks its home page, nav, landing card and API, and that no other
+app's routes answer.
 
 #### Manifests and navigation
 
@@ -368,7 +397,7 @@ gunicorn -c gunicorn.conf.py wsgi:app               # production server
 make check                           # the merge gate: ruff, pytest, migrations check (see docs/branching.md)
 pytest                               # everything (e2e auto-skips if no browser)
 pytest -m "not e2e"                  # fast unit/API suite
-pytest platform_app/apps/demo        # one app's own tests
+pytest platform_app/apps/demo        # one app's own tests (also: commodities, portfolio, realestate, meals, projects)
 pytest -m e2e                        # Playwright smoke test (uses system Chrome or `playwright install chromium`)
 
 # --- docker ---
@@ -389,7 +418,9 @@ docker compose logs -f web
   database was upgraded **in place with its rows preserved** (backup in `backups/`).
   `0002` converts `created_at` TEXT → DATETIME without a lossy cast; `0003` users;
   `0004` jobs; `0005` products (generated); `0006` fixes the Postgres greetings id sequence;
-  `0007` workspaces; `0008` invites; `0009` service accounts and API tokens.
+  `0007` workspaces; `0008` invites; `0009` service accounts and API tokens; `0010` to `0017`
+  the app shells (`cmd_commodities`, `pf_holdings`, `pf_scenarios`, `re_properties`,
+  `meal_recipes`, `meal_plan_entries`, `pb_projects`, `pb_tasks`), each only creating its table.
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
