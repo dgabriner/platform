@@ -10,7 +10,8 @@ The command is split into words with shlex, one shell segment at a time
 `cd <dir>` (or `pushd <dir>`) in an earlier segment moves the cwd used for later
 relative rm targets. After a `cd` the hook cannot follow (`cd -`, `cd $VAR`), a
 relative `rm -rf` asks instead of allowing.
-`pkill`, `killall`, `xargs kill` and `kill` on anything but a PID are denied (P1.20):
+`pkill`, `killall`, `killall5`, `fuser -k`, `xargs kill` and `kill` on anything but a PID are
+denied (P1.20, P1.21):
 the box is shared, so a name pattern can stop another agent's `make check`.
 """
 import json
@@ -210,8 +211,12 @@ def check_words(words, depth=0, cwd=None):
         return check_git(args)
     if prog == "rm":
         return check_rm(args, cwd)
-    if prog in ("pkill", "killall"):
+    if prog in ("pkill", "killall", "killall5"):
         return (KILL_BY_NAME[0], KILL_BY_NAME[1].format(prog))
+    if prog == "fuser" and any(w == "-k" or (w.startswith("-") and not w.startswith("--") and "k" in w[1:])
+                               or w == "--kill" for w in args):
+        return ("deny", "fuser -k kills whatever holds a port or file, which may be another agent's run; "
+                        "kill only the PID your own run printed")
     if prog == "kill":
         return check_kill(args)
     if prog == "xargs" and any(os.path.basename(w) in ("kill", "pkill", "killall") for w in args):

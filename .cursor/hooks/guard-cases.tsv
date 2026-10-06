@@ -107,3 +107,11 @@ allow	kill $!
 allow	kill -l
 allow	pgrep -af "make check"
 allow	ps -o pid,cmd -p 12345
+# P1.21: Reviewer Lows on P1.20
+deny	killall5
+deny	killall5 -9
+deny	fuser -k 5063/tcp
+deny	fuser -km /workspace/hello-db
+deny	fuser --kill 5063/tcp
+allow	fuser 5063/tcp
+allow	fuser -v 5063/tcp
