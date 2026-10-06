@@ -1,0 +1,11 @@
+---
+description: Testing conventions and anti-gaming rules
+globs: tests/**, platform_app/apps/*/tests/**
+alwaysApply: false
+---
+- Every test must pass on SQLite and on Postgres (`ENV_FILE=.env.postgres`). Geo tests that need PostGIS are marked `postgres_only`.
+- Pyramid: many pure unit tests, fewer API tests, a few Playwright smoke tests (`-m e2e`) per app.
+- Tests assert behavior from the spec, not echo the implementation.
+- Do not special-case test inputs in production code. Do not monkeypatch the code under test to make it pass.
+- Changing expected values or deleting an existing test requires a `test-change` mark and a written reason (tier 2).
+- Connector tests replay fixtures (vcrpy or saved JSON). Network access in tests is a failure.

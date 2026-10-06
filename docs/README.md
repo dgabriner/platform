@@ -1,0 +1,14 @@
+# docs/
+
+| Path | What it is |
+|---|---|
+| `branching.md` | Branch, worktree, commit, merge, and eight-field rules (from P1.6) |
+| `governance/RISK_TIERS.md` | Risk tiers T0 to T4 and who may do what |
+| `specs/TASK_SPEC_TEMPLATE.md` | Copy to `specs/NNNN-<slug>.md` before building |
+| `adr/0000-template.md` | Copy to `adr/NNNN-<slug>.md` for an architecture decision |
+| `retros/RETRO_TEMPLATE.md` | Blameless retro for a task, incident, or week |
+| `digests/WEEKLY_DIGEST_TEMPLATE.md` | Weekly digest for Danny (via Prime) |
+| `lessons/INBOX.md` | Append-only lessons inbox. Platform Reviewer adds a retro line per review |
+| `lessons/LESSONS.md` | Curated lessons, each with where it is enforced |
+
+Promotion ladder for a lesson: inbox, then rule (`.cursor/rules/`), then check (`make check` or a test), then generator. A lesson with no enforcement point after 60 days gets reviewed for removal.
