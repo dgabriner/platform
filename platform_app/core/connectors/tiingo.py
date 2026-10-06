@@ -26,7 +26,9 @@ class TiingoConnector(Connector):
     env_key = "TIINGO_API_KEY"
     base_url = "https://api.tiingo.com/tiingo"
     rate_limit = RateLimit(40, 3600)   # free Starter ~50/hour; leave headroom
-    # https://www.tiingo.com/documentation/general/overview — Starter ~50 req/hour
+    # https://www.tiingo.com/documentation/general/overview : Starter ~50 req/hour
+    # Free Starter: 50 requests/hour, 1,000/day, 500 unique symbols/month (https://www.tiingo.com/pricing)
+    daily_budget = 1000
     cache_ttl = 86400
     auth = "query:token"
     # Free Starter needs attribution; paid plans differ. https://www.tiingo.com/about/terms

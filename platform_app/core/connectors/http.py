@@ -1,6 +1,7 @@
 """HTTP for connectors: stdlib urllib (no extra dependency), a pluggable transport so tests
-replay recorded responses, rate limiting, and retries with exponential backoff on 429, 5xx
-and network errors (honouring Retry-After).
+replay recorded responses, the shared daily request budget (connectors/budget.py), rate
+limiting, and retries with exponential backoff on 429, 5xx and network errors (honouring
+Retry-After).
 
 Network is off in TestingConfig (CONNECTOR_ALLOW_NETWORK=False): the default transport
 refuses to connect, so a test that forgot its fake transport fails instead of calling an API.
@@ -54,6 +55,17 @@ class UrllibTransport:
             raise RetryableError(f"network error: {getattr(exc, 'reason', exc)}") from None
 
 
+def _spend_budget(connector) -> None:
+    """Claim one request from the connector's daily budget (raises BudgetExhausted). Needs the
+    database, so outside an app context (plain unit use) there is nothing to count against."""
+    from flask import has_app_context
+    limit = connector.budget_limit
+    if limit is None or not has_app_context():
+        return
+    from platform_app.core.connectors.budget import consume
+    consume(connector.name, limit)
+
+
 def _app_settings():
     from flask import current_app, has_app_context
     if not has_app_context():
@@ -97,6 +109,7 @@ class HttpClient:
         attempt = 0
         while True:
             attempt += 1
+            _spend_budget(self.connector)   # before waiting on the rate limit; nothing sent if spent
             if self.connector.rate_limit:
                 limiter_for(self.connector.name, self.connector.rate_limit).acquire()
             self.requests += 1

@@ -12,6 +12,26 @@ def _bool(name: str, default: bool = False) -> bool:
     return default if val is None else val.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def parse_daily_budgets(raw: str | None) -> dict:
+    """CONNECTOR_DAILY_BUDGETS: "tiingo=500,fred=2000" -> {"tiingo": 500, "fred": 2000}.
+    "none" as a value removes the cap for that connector. Bad input fails at startup."""
+    out = {}
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, value = part.partition("=")
+        name, value = name.strip().lower(), value.strip().lower()
+        if not sep or not name:
+            raise RuntimeError(f"CONNECTOR_DAILY_BUDGETS: expected name=number, got {part!r}")
+        if value == "none":
+            out[name] = None
+            continue
+        if not value.isdigit():
+            raise RuntimeError(f"CONNECTOR_DAILY_BUDGETS: {name} needs a whole number >= 0 or 'none', got {value!r}")
+        out[name] = int(value)
+    return out
+
 
 def assert_safe_test_database_uri(url: str) -> str:
     """Refuse Postgres URLs whose database name does not end in `_test`.
@@ -102,6 +122,10 @@ class BaseConfig:
     CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", True)
     CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
     CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
+    # Per-connector daily request budgets, shared by every process through the database
+    # (table connector_budgets). Unset connectors use their vendor free-tier default
+    # (Connector.daily_budget, e.g. tiingo 1000). Example: "tiingo=500,fred=2000,eia=none".
+    CONNECTOR_DAILY_BUDGETS = parse_daily_budgets(os.environ.get("CONNECTOR_DAILY_BUDGETS"))
     # How often the scheduler looks for due series_schedules rows (seconds)
     DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
 
@@ -146,6 +170,7 @@ class TestingConfig(BaseConfig):
     USDA_NASS_API_KEY = None
     TIINGO_API_KEY = None
     CONNECTOR_ALLOW_NETWORK = False
+    CONNECTOR_DAILY_BUDGETS = {}   # vendor defaults; tests override per app
 
     @classmethod
     def validate(cls):

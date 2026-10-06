@@ -3,6 +3,7 @@ import click
 from flask.cli import with_appcontext
 
 from platform_app.core.extensions import db
+from platform_app.core.models.series import INGEST_STATUSES
 
 
 def _series_or_fail(ref):
@@ -37,10 +38,12 @@ def data_cli():
 def connectors_cmd():
     """List connectors and whether each is configured (keys are never shown)."""
     from platform_app.core.connectors import enabled_connectors, get_connector
+    from platform_app.core.connectors.budget import used_today
     for name in enabled_connectors():
         st = get_connector(name).status()
         state = "configured" if st["configured"] else "NOT CONFIGURED"
-        click.echo(f"{name:<12} {state:<15} {st['title']}")
+        budget = "no daily cap" if st["daily_budget"] is None else f"budget {used_today(name)}/{st['daily_budget']} today"
+        click.echo(f"{name:<12} {state:<15} {budget:<22} {st['title']}")
         if not st["configured"]:
             click.echo(f"{'':<12} {st['message']}")
 
@@ -97,7 +100,7 @@ def _report(run):
         click.echo(f"Run #{run.id} ok: {run.series_key} fetched={run.rows_fetched} "
                    f"upserted={run.rows_upserted} requests={run.http_requests} ({run.duration_ms} ms)")
         return True
-    label = "not configured" if run.status == "not_configured" else "failed"
+    label = {"not_configured": "not configured", "budget_exhausted": "budget exhausted"}.get(run.status, "failed")
     click.echo(f"Run #{run.id} {label}: {run.series_key}: {run.error}", err=True)
     return False
 
@@ -169,7 +172,7 @@ def schedule_cmd(ref, every, pause, resume, remove):
 @data_cli.command("runs")
 @click.option("--limit", default=20, show_default=True)
 @click.option("--series", "series_ref", default=None)
-@click.option("--status", default=None, type=click.Choice(["running", "ok", "error", "not_configured"]))
+@click.option("--status", default=None, type=click.Choice(list(INGEST_STATUSES)))
 @with_appcontext
 def runs_cmd(limit, series_ref, status):
     """Show recent ingest runs (newest first)."""

@@ -130,9 +130,11 @@ class ConnectorStatusView(BaseView):
     @expose("/")
     def index(self):
         from platform_app.core.connectors import enabled_connectors, get_connector
+        from platform_app.core.connectors.budget import budget_status
         rows = []
         for name in enabled_connectors():
-            st = get_connector(name).status()
+            conn = get_connector(name)
+            st = {**conn.status(), **budget_status(conn)}
             last = db.session.execute(db.select(IngestRun).filter_by(connector=name)
                                       .order_by(IngestRun.id.desc()).limit(1)).scalar()
             last_ok = db.session.execute(db.select(db.func.max(IngestRun.finished_at))

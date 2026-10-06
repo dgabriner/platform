@@ -4,7 +4,7 @@ enabled. Connectors of disabled apps are hidden, like their jobs."""
 from platform_app.core.connectors.base import Connector
 
 CONNECTORS: dict[str, type] = {}   # process-global, like jobs.TASKS
-FRAMEWORK_MODULES = {"base", "http", "ratelimit", "registry", "testing"}  # every other module is a connector
+FRAMEWORK_MODULES = {"base", "budget", "http", "ratelimit", "registry", "testing"}  # every other module is a connector
 
 
 def register(cls):
