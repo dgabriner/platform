@@ -44,6 +44,8 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     init_observability(app)
 
     db.init_app(app)
+    from platform_app.core.extensions import enable_sqlite_foreign_keys
+    enable_sqlite_foreign_keys()  # SQLite: honor ondelete=CASCADE on raw/bulk deletes
     migrate.init_app(app, db, directory=os.path.join(BASE_DIR, "migrations"),
                      render_as_batch=True, compare_type=True)
 

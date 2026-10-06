@@ -20,3 +20,31 @@ login_manager = LoginManager()
 login_manager.login_view = "auth.login"
 login_manager.login_message_category = "error"
 api = Api()
+
+
+_sqlite_fk_on = False
+
+
+def enable_sqlite_foreign_keys():
+    """Turn on SQLite foreign key enforcement on every new connection.
+
+    SQLite defaults to foreign_keys=OFF, so ondelete=CASCADE is ignored for raw/bulk
+    deletes until this runs. Postgres always enforces FKs. Idempotent.
+    """
+    global _sqlite_fk_on
+    if _sqlite_fk_on:
+        return
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    @event.listens_for(Engine, "connect")
+    def _sqlite_fk(dbapi_conn, connection_record):
+        # Detect SQLite by the DB-API connection (Pool _ConnectionRecord has no .dialect here).
+        if type(dbapi_conn).__module__.split(".", 1)[0] != "sqlite3":
+            return
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+
+    _sqlite_fk_on = True
+

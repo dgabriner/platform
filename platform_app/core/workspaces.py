@@ -228,6 +228,89 @@ def get_scoped_or_404(model, item_id, description=None):
     return obj
 
 
+
+def _model_for_table(table):
+    """Mapped class for a Table (or table name), or None."""
+    name = getattr(table, "name", table)
+    for mapper in db.Model.registry.mappers:
+        if mapper.local_table is not None and mapper.local_table.name == name:
+            return mapper.class_
+    return None
+
+
+def _workspace_parent_refs(model):
+    """(fk_column_name, parent_model) for FKs from `model` to another workspace-scoped table.
+
+    Skips workspace_id itself and FKs to non-tenant tables (users, series, ...). Used by the
+    before_flush guard so admin forms cannot link a child (task, plan entry, generated :ref)
+    to a parent in another workspace.
+    """
+    from platform_app.core.models.workspace import WorkspaceScoped
+    refs = []
+    table = getattr(model, "__table__", None)
+    if table is None:
+        return refs
+    for col in table.columns:
+        if col.name == "workspace_id":
+            continue
+        for fk in col.foreign_keys:
+            if fk.column.table.name == "workspaces":
+                continue
+            parent = _model_for_table(fk.column.table)
+            if parent is None or not issubclass(parent, WorkspaceScoped):
+                continue
+            refs.append((col.name, parent))
+    return refs
+
+
+def _resolve_parent(session, obj, fk_attr, parent_model):
+    """Parent row for obj.fk_attr: identity map, pending new rows, or the relationship."""
+    parent_id = getattr(obj, fk_attr, None)
+    if parent_id is not None:
+        parent = session.get(parent_model, parent_id)
+        if parent is not None:
+            return parent
+        for pending in session.new:
+            if isinstance(pending, parent_model) and getattr(pending, "id", None) == parent_id:
+                return pending
+    rel = fk_attr[:-3] if fk_attr.endswith("_id") else None
+    if rel and hasattr(obj, rel):
+        return getattr(obj, rel)
+    return None
+
+
+def _check_ref_workspaces(session, flush_context, instances):
+    """before_flush: a workspace-scoped child and its workspace-scoped parent must match.
+
+    Catches cross-workspace links from admin forms (and any other path that bypasses the
+    API's _check_refs). Raises ValueError so the flush fails closed.
+    """
+    from platform_app.core.models.workspace import WorkspaceScoped
+    for obj in list(session.new) + [o for o in session.dirty if session.is_modified(o)]:
+        if not isinstance(obj, WorkspaceScoped):
+            continue
+        child_ws = obj.workspace_id
+        if child_ws is None and obj.workspace is not None:
+            child_ws = obj.workspace.id
+        if child_ws is None:
+            continue  # _fill_workspace_ids runs in the same flush; missing id is handled there
+        for fk_attr, parent_model in _workspace_parent_refs(type(obj)):
+            if getattr(obj, fk_attr, None) is None and not (
+                    fk_attr.endswith("_id") and getattr(obj, fk_attr[:-3], None) is not None):
+                continue
+            parent = _resolve_parent(session, obj, fk_attr, parent_model)
+            if parent is None:
+                continue  # missing parent: the DB foreign key rejects it
+            parent_ws = parent.workspace_id
+            if parent_ws is None and parent.workspace is not None:
+                parent_ws = parent.workspace.id
+            if parent_ws is not None and parent_ws != child_ws:
+                raise ValueError(
+                    f"{type(obj).__name__}.{fk_attr} points at {parent_model.__name__} "
+                    f"in workspace {parent_ws}, but this row is in workspace {child_ws}"
+                )
+
+
 def _fill_workspace_ids(session, flush_context, instances):
     """before_flush: new WorkspaceScoped rows created during a request without an explicit
     workspace_id get the request's current workspace. If the request has none (a signed-in user
@@ -253,6 +336,7 @@ def init_workspaces(app):
         from sqlalchemy import event
         from sqlalchemy.orm import Session
         event.listen(Session, "before_flush", _fill_workspace_ids)
+        event.listen(Session, "before_flush", _check_ref_workspaces)
         _listening = True
 
     def user_workspaces():
