@@ -195,11 +195,40 @@ def test_key_word_in_series_id_is_not_a_key_error(fake, app):
         "status": "REQUEST_NOT_PROCESSED", "message": ["Invalid Series for Series CUUR0000KEY"], "Results": {}})
     with pytest.raises(NotFound, match="Invalid Series"):
         get_connector("bls").fetch_series("CUUR0000KEY")
-    # Hyphenated ids such as X-KEY used to match KEY_WORD_RE via \b before "key".
+    # Hyphenated ids such as X-KEY used to match the old loose "key" word check.
     fake.add("/publicAPI/v1/timeseries/data/X-KEY", json_body={
         "status": "REQUEST_NOT_PROCESSED", "message": ["Invalid Series for Series X-KEY"], "Results": {}})
     with pytest.raises(NotFound, match="Invalid Series"):
         get_connector("bls").fetch_series("X-KEY")
+
+
+def test_loose_key_wording_is_not_a_key_error(fake, app):
+    """Only BLS's own phrase counts as a bad key; a stray "key" in the message does not."""
+    fake.add("/publicAPI/v1/timeseries/data/CUUR0000SA1", json_body={
+        "status": "REQUEST_NOT_PROCESSED", "Results": {},
+        "message": ["Invalid Series for Series CUUR0000SA1. Check the key series list."]})
+    with pytest.raises(NotFound, match="Invalid Series"):
+        get_connector("bls").fetch_series("CUUR0000SA1")
+    fake.add("/publicAPI/v1/timeseries/data/CUUR0000SA2", json_body={
+        "status": "REQUEST_NOT_PROCESSED", "Results": {}, "message": ["Missing key; try again"]})
+    with pytest.raises(ConnectorError, match="did not process") as exc:
+        get_connector("bls").fetch_series("CUUR0000SA2")
+    assert not isinstance(exc.value, NotFound) and "rejected BLS_API_KEY" not in str(exc.value)
+
+
+def test_key_error_wins_over_invalid_series_and_is_not_cached(app, db, fake):
+    """Key before NotFound: NotFound is cached, so a bad key must never be stored as a missing series."""
+    path = "/publicAPI/v2/timeseries/data/X-KEY"
+    fake.add(path, json_body={"status": "REQUEST_NOT_PROCESSED", "Results": {}, "message": [
+        "Invalid Series for Series X-KEY", "The key provided by the User is invalid."]}, times=2)
+    c = get_connector("bls", {"BLS_API_KEY": KEY})
+    for _ in range(2):
+        with pytest.raises(ConnectorError, match="rejected BLS_API_KEY") as exc:
+            c.fetch_series("X-KEY")
+        assert not isinstance(exc.value, NotFound)
+    assert len(fake.calls) == 2 and c.client.cache_hits == 0   # dropped from the cache each time
+    with db.engine.connect() as conn:
+        assert conn.execute(select(HttpCacheEntry.__table__)).all() == []
 
 
 def test_refresh_of_an_invalid_series_is_stored_not_retried(app, db, fake):
@@ -386,3 +415,13 @@ def test_key_never_appears_in_archive_cache_logs_or_runs(app, db, fake, tmp_path
     for form in key_forms(ODD_KEY):
         for where, text in (("archive", archived), ("cache", cached), ("logs", logged), ("runs", runs)):
             assert form not in text, (where, form)
+
+
+def test_demo_fixture_lives_outside_tests_and_matches_the_test_copy():
+    """The demo seed reads its own copy under platform_app, never the tests tree."""
+    from platform_app.core.data import bls_demo_seed
+    demo = bls_demo_seed._V1_FIXTURE
+    assert demo.is_file()
+    assert "tests" not in demo.relative_to(os.path.dirname(os.path.dirname(__file__))).parts
+    with open(demo, "rb") as a, open(fixture("v1_CUUR0000SA0.json"), "rb") as b:
+        assert a.read() == b.read()

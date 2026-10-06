@@ -20,7 +20,8 @@ from platform_app.core.extensions import db
 
 CPI = "CUUR0000SA0"
 DEMO_TITLE = "CPI-U All items, U.S. city average (BLS demo fixture)"
-_FIX = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "bls"
+# Shipped with the app (not tests/), so the demo works without the tests tree.
+_FIX = Path(__file__).resolve().parent / "fixtures" / "bls"
 _V1_FIXTURE = _FIX / "v1_CUUR0000SA0.json"
 _V1_PATH = f"/publicAPI/v1/timeseries/data/{CPI}"
 

@@ -42,7 +42,10 @@ FREQUENCIES = {"M": "Monthly", "Q": "Quarterly", "S": "Semiannual", "A": "Annual
 CATALOG_KEYS = ("series_title", "seasonality", "survey_name", "survey_abbreviation", "measure_data_type",
                 "area", "item", "commerce_industry", "occupation", "base_period")
 NOT_FOUND_MARKERS = ("does not exist", "invalid series")
-KEY_WORD_RE = re.compile(r"(?<![\w-])key(?![\w-])")  # word "key"; not inside CUUR0000KEY or X-KEY
+# BLS's bad-key wording: "The key provided by the User is invalid." Some answers echo the key
+# between "key" and "provided" (redacted before matching), so allow a short gap without a ";"
+# (messages are joined with "; "). A series id such as X-KEY or CUUR0000KEY never matches.
+KEY_ERROR_RE = re.compile(r"\bthe key\b[^;]{0,200}?\bprovided by the user is invalid\b")
 
 
 def _this_year() -> int:
@@ -207,11 +210,12 @@ class BlsConnector(Connector):
         if data.get("status") == "REQUEST_NOT_PROCESSED":
             if "threshold" in low:   # BLS's own daily limit (per key, or per address without one)
                 raise BudgetExhausted(f"BLS daily query limit reached ({self.api_version}): {msg}")
-            # NotFound before key: a series id like X-KEY must not read as a rejected key.
+            # Key before NotFound (P1.19): NotFound stays cached, so a bad key must never be
+            # stored as a missing series. KEY_ERROR_RE needs BLS's full phrase, so X-KEY is safe.
+            if KEY_ERROR_RE.search(low):   # "The key provided by the User is invalid."
+                raise ConnectorError(f"BLS rejected BLS_API_KEY: {msg}")
             if any(marker in low for marker in NOT_FOUND_MARKERS):   # "Invalid Series for Series ..."
                 raise NotFound(f"BLS: {msg}")
-            if KEY_WORD_RE.search(low):   # "The key provided by the User is invalid."
-                raise ConnectorError(f"BLS rejected BLS_API_KEY: {msg}")
             raise ConnectorError(f"BLS did not process the request: {msg or 'no message'}")
         if data.get("status") != "REQUEST_SUCCEEDED":
             raise ConnectorError(f"BLS: unexpected status {data.get('status')!r}: {msg}")
