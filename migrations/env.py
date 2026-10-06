@@ -73,6 +73,34 @@ def run_migrations_offline():
         context.run_migrations()
 
 
+def sqlite_foreign_keys(connection, on):
+    """Set PRAGMA foreign_keys on this SQLite connection, outside any transaction.
+
+    The app turns foreign keys ON for every SQLite connection (enable_sqlite_foreign_keys).
+    Alembic batch mode rebuilds a table (copy, DROP, rename), and with foreign keys ON the
+    DROP cascade-deletes child rows (e.g. pb_tasks when pb_projects is rebuilt). So the
+    migration runs with foreign keys OFF and they are switched back ON afterwards, before
+    the pooled connection goes back to the app. SQLite ignores this PRAGMA inside a
+    transaction, so end any autobegun transaction first and verify the value took.
+    """
+    if connection.in_transaction():
+        # nothing of ours is pending here: Alembic commits each migration itself, and on a
+        # failed migration its transaction has already rolled back
+        connection.rollback()
+    value = 'ON' if on else 'OFF'
+    connection.exec_driver_sql(f'PRAGMA foreign_keys={value}')
+    got = connection.exec_driver_sql('PRAGMA foreign_keys').scalar()
+    # end SQLAlchemy's autobegun transaction so Alembic does not treat it as external
+    connection.commit()
+    if got != int(on):
+        raise RuntimeError(f'could not set SQLite PRAGMA foreign_keys={value}')
+    if on:
+        problems = connection.exec_driver_sql('PRAGMA foreign_key_check').fetchall()
+        connection.commit()
+        if problems:
+            logger.warning('PRAGMA foreign_key_check after migrating: %s', problems)
+
+
 def run_migrations_online():
     """Run migrations in 'online' mode.
 
@@ -98,14 +126,21 @@ def run_migrations_online():
     connectable = get_engine()
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=get_metadata(),
-            **conf_args
-        )
+        sqlite = connection.dialect.name == 'sqlite'
+        if sqlite:
+            sqlite_foreign_keys(connection, False)
+        try:
+            context.configure(
+                connection=connection,
+                target_metadata=get_metadata(),
+                **conf_args
+            )
 
-        with context.begin_transaction():
-            context.run_migrations()
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            if sqlite:
+                sqlite_foreign_keys(connection, True)
 
 
 if context.is_offline_mode():
