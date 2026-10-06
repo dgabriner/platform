@@ -185,6 +185,7 @@ cd "$ROOT"
 DATABASE_URL="$DATABASE_URL" "$VENV/python" - <<'PY'
 from platform_app import create_app
 from platform_app.core import registry
+from platform_app.core.data.bls_demo_seed import ensure_bls_cpi_demo
 from platform_app.core.data.fake_seed import ensure_fake_series
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import ensure_default_workspace
@@ -195,6 +196,7 @@ app = create_app("development")
 with app.app_context():
     # Same path as `flask seed` for non-production charts and the five app shells.
     ensure_fake_series(commit=False)
+    ensure_bls_cpi_demo(commit=False)
     for pkg in registry.app_packages(registry.enabled_names()):
         if hasattr(pkg, "seed"):
             pkg.seed()
@@ -213,6 +215,9 @@ with app.app_context():
             in_stock=True,
             workspace_id=ws.id,
         ))
+    # Re-link BLS CPI onto the example watchlist if flask seed already created it.
+    from platform_app.core.alerts.seed import seed_demo
+    seed_demo(ws)
     db.session.commit()
 
     # Sanity counts so an empty demo fails loudly before gunicorn starts.
@@ -221,16 +226,31 @@ with app.app_context():
     from platform_app.apps.realestate.models.property import Property
     from platform_app.apps.meals.models.recipe import Recipe
     from platform_app.apps.projects.models.project import Project
+    from platform_app.core.models import Notification, Observation, Series, Watchlist
     counts = {
         "commodities": db.session.execute(db.select(db.func.count()).select_from(Commodity)).scalar(),
         "holdings": db.session.execute(db.select(db.func.count()).select_from(Holding)).scalar(),
         "properties": db.session.execute(db.select(db.func.count()).select_from(Property)).scalar(),
         "recipes": db.session.execute(db.select(db.func.count()).select_from(Recipe)).scalar(),
         "projects": db.session.execute(db.select(db.func.count()).select_from(Project)).scalar(),
+        "watchlists": db.session.execute(db.select(db.func.count()).select_from(Watchlist)).scalar(),
+        "unread_notifications": db.session.execute(
+            db.select(db.func.count()).select_from(Notification).where(Notification.read_at.is_(None))
+        ).scalar(),
     }
     missing = [k for k, n in counts.items() if not n]
     if missing:
         raise SystemExit(f"demo seed left empty apps: {missing} (counts={counts})")
+    bls = db.session.execute(
+        db.select(Series).filter_by(source="bls", external_id="CUUR0000SA0")).scalar()
+    if bls is None:
+        raise SystemExit("demo seed missing BLS CPI series CUUR0000SA0")
+    n_obs = db.session.execute(
+        db.select(db.func.count()).select_from(Observation).where(Observation.series_id == bls.id)
+    ).scalar()
+    if not n_obs:
+        raise SystemExit(f"demo seed BLS CPI series {bls.id} has no observations")
+    counts["bls_cpi_observations"] = n_obs
     print("demo seed ok:", counts)
 PY
 

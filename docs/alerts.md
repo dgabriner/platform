@@ -145,10 +145,13 @@ the app still writes both. Later task: stop writing `cmd_commodities.alert_above
 `flask seed` (not in production) adds "Example markets (fake)" with four fake series and two
 example rules: "Example equity up 5% in a week (fake)" (`pct_up` 5 over 7 days on
 FAKE-SPY-DEMO, about +7.8% at the end of the synthetic curve, so it fires) and "Example bond
-fund below 35 (fake)" (does not fire). With Commodities Tracker enabled, the fake wheat
-"above 8" rule is already crossed when it is created, so it starts disarmed and does not fire
-(its page flag still shows). The evaluator then runs once, so the dev owner's inbox shows the
-equity alert.
+fund below 35 (fake)" (does not fire). It also loads BLS CPI (`CUUR0000SA0`) from
+`tests/fixtures/bls/` through FakeTransport (no network) and links it onto that watchlist.
+With Commodities Tracker enabled, the fake wheat "above 8" rule is already crossed when it is
+created, so it starts disarmed and does not fire (its page flag still shows). The evaluator
+then runs once, so the dev owner's inbox shows the equity alert. `make demo` and
+`scripts/demo_restart_check.sh` assert the watchlist, an unread notification, and the BLS CPI
+series with observations.
 
 ## Tests
 
