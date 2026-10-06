@@ -17,7 +17,7 @@ test:
 # Runs only when a real (untracked) Postgres profile exists. The .example file is never used.
 test-pg:
 	@if [ -f .env.postgres ]; then \
-	  echo "pytest on Postgres (.env.postgres)"; ENV_FILE=.env.postgres $(VENV)/pytest -q; \
+	  echo "pytest on Postgres (.env.postgres)"; ENV_FILE=.env.postgres REQUIRE_DB_ENGINE=postgresql $(VENV)/pytest -q; \
 	else echo "SKIP test-pg: no .env.postgres (copy .env.postgres.example and fill it in)"; fi
 
 # Fresh throwaway SQLite (ENV_FILE unset so it can't override onto a real DB): upgrade to head, then fail if models drift from migrations.
