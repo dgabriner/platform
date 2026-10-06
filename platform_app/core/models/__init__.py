@@ -17,3 +17,6 @@ from platform_app.core.models.workspace import (  # noqa: E402,F401
 )
 from platform_app.core.models.invite import Invite  # noqa: E402,F401
 from platform_app.core.models.api_token import ApiToken, ServiceAccount  # noqa: E402,F401
+from platform_app.core.models.series import (  # noqa: E402,F401
+    INGEST_STATUSES, IngestRun, Observation, Series, SeriesSchedule,
+)
