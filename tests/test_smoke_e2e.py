@@ -27,7 +27,9 @@ def live_server(tmp_path):
     with app.app_context():
         db.create_all()
         from platform_app.core.workspaces import ensure_default_workspace, set_membership
+        from platform_app.core.data.fake_seed import ensure_fake_series
         ws = ensure_default_workspace()
+        ensure_fake_series(commit=False)
         db.session.add(Greeting(name="World", message="Hello, world!", workspace_id=ws.id))
         u = User(email="owner@e2e.local", name="Owner")
         u.set_password("password123")
@@ -75,3 +77,21 @@ def test_home_add_greeting_login_admin_docs(live_server, page):
     resp = page.goto(live_server + "/docs")
     assert resp.status == 200
     page.wait_for_selector(".swagger-ui", timeout=15000)
+
+
+def test_commodities_add_row_through_form(live_server, page):
+    """P2.2: member+ can add a commodity via the HTMX/HTML form on the app page."""
+    page.goto(live_server + "/login")
+    page.fill("#email", "owner@e2e.local")
+    page.fill("#password", "password123")
+    page.click("button:has-text('Sign in')")
+    page.wait_for_url("**/dashboard")
+
+    page.goto(live_server + "/commodities/")
+    page.wait_for_selector('[data-create-form="commodity"]')
+    page.fill("#name", "E2E Copper")
+    page.fill("#category", "metals")
+    page.fill("#unit", "lb")
+    page.click('[data-create-form="commodity"] button[type="submit"]')
+    page.wait_for_selector('text=E2E Copper', timeout=10000)
+    assert page.locator('[data-row="commodity"]').filter(has_text="E2E Copper").count() >= 1

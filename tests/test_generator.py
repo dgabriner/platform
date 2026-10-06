@@ -30,9 +30,16 @@ def test_parse_fields():
 def test_render_produces_valid_python():
     files = render(names("widget"), parse_fields("title:str,price:float,due:date?,on:bool"))
     assert set(files) == {"platform_app/apps/demo/models/widget.py", "platform_app/apps/demo/api/widgets.py",
-                          "platform_app/apps/demo/admin/widgets.py", "platform_app/apps/demo/tests/test_widgets.py"}
-    for src in files.values():
-        ast.parse(src)
+                          "platform_app/apps/demo/admin/widgets.py", "platform_app/apps/demo/ui/widgets.py",
+                          "platform_app/apps/demo/templates/demo/widgets_list.html",
+                          "platform_app/apps/demo/templates/demo/widgets_edit.html",
+                          "platform_app/apps/demo/tests/test_widgets.py",
+                          "platform_app/apps/demo/tests/test_widgets_ui.py"}
+    assert "csrf_field" in files["platform_app/apps/demo/templates/demo/widgets_list.html"]
+    assert "hx-post" in files["platform_app/apps/demo/templates/demo/widgets_list.html"]
+    for rel, src in files.items():
+        if rel.endswith(".py"):
+            ast.parse(src)
     assert '__tablename__ = "widgets"' in files["platform_app/apps/demo/models/widget.py"]
     assert 'url_prefix="/api/v1/widgets"' in files["platform_app/apps/demo/api/widgets.py"]
 
@@ -66,8 +73,9 @@ def test_cli_app_option_targets_app_and_creates_packages(app, tmp_path, monkeypa
                                            "--fields", "label:str,kg:float", "--no-migration"])
     assert r.exit_code == 0, r.output
     base = tmp_path / "platform_app/apps/pantry"
-    for rel in ("models/tmp_flour_bin.py", "api/tmp_flour_bins.py", "admin/tmp_flour_bins.py", "tests/test_tmp_flour_bins.py",
-                "models/__init__.py", "api/__init__.py", "admin/__init__.py", "tests/__init__.py"):
+    for rel in ("models/tmp_flour_bin.py", "api/tmp_flour_bins.py", "admin/tmp_flour_bins.py", "ui/tmp_flour_bins.py",
+                "tests/test_tmp_flour_bins.py", "tests/test_tmp_flour_bins_ui.py",
+                "models/__init__.py", "api/__init__.py", "admin/__init__.py", "ui/__init__.py", "tests/__init__.py"):
         assert (base / rel).exists(), rel
     assert "from platform_app.apps.pantry.models.tmp_flour_bin import TmpFlourBin" in (base / "api/tmp_flour_bins.py").read_text()
     assert not (tmp_path / "platform_app/apps/demo/models").exists()
@@ -203,8 +211,9 @@ def test_parse_ref_fields():
 def test_render_refs_and_prefix():
     files = render(names("plan_entry"), parse_fields("recipe:ref,day:date,note:str?,cook:ref?"), "meals",
                    prefix="meal_", category="Meal Planner")
-    for src in files.values():
-        ast.parse(src)
+    for rel, src in files.items():
+        if rel.endswith(".py"):
+            ast.parse(src)
     model = files["platform_app/apps/meals/models/plan_entry.py"]
     api = files["platform_app/apps/meals/api/plan_entries.py"]
     admin = files["platform_app/apps/meals/admin/plan_entries.py"]
@@ -299,8 +308,9 @@ def test_choice_fields():
         with pytest.raises(click.BadParameter):
             parse_fields(bad)
     files = render(names("listing"), parse_fields("title:str,status:new|watching|passed,size:s|m?"), "pantry")
-    for src in files.values():
-        ast.parse(src)
+    for rel, src in files.items():
+        if rel.endswith(".py"):
+            ast.parse(src)
     model, api = files["platform_app/apps/pantry/models/listing.py"], files["platform_app/apps/pantry/api/listings.py"]
     admin, tests = files["platform_app/apps/pantry/admin/listings.py"], files["platform_app/apps/pantry/tests/test_listings.py"]
     assert 'status = db.Column(db.String(40), nullable=False, default="new")' in model
