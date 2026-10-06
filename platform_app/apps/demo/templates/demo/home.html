@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros/tables.html" import export_link %}
 {% block nav %}{{ super() }}<span class="badge">Visits: <b>{{ visits }}</b></span>{% endblock %}
 {% block footer_links %} &middot; <a href="/api/greetings">/api/greetings</a>{% endblock %}
 {% block content %}
@@ -20,7 +21,7 @@
     </form>
   </section>
   <section class="card">
-    <h2>Recent greetings</h2>
+    <h2>Recent greetings{% if role_at_least('viewer') %} {{ export_link(url_for('demo.export_csv')) }}{% endif %}</h2>
     <ul class="list">
       {% for gr in recent %}
       <li><div class="msg">{{ gr.message }}</div>

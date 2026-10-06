@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% block title %}Project Builder &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="projects">
@@ -53,7 +53,7 @@
 {% endif %}
 
 <section class="card" style="margin-top:28px">
-  <h2>Projects <span class="small">{{ projects|length }}</span></h2>
+  <h2>Projects <span class="small">{{ projects|length }}</span> {{ export_link(url_for('projects.export_csv')) }}</h2>
   {% if projects %}
   <table class="data">
     <thead><tr><th>Project</th><th>Status</th><th>Target</th><th>Budget</th><th>Tasks done</th><th></th></tr></thead>

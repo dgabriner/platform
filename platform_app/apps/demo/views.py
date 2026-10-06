@@ -1,9 +1,10 @@
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 
-from platform_app.core.auth.decorators import current_user_id
+from platform_app.core.auth.decorators import current_user_id, requires_role
 from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
 from platform_app.apps.demo.models import Greeting
+from platform_app.apps.demo import export as csv_export
 from platform_app.core.models import Counter
 from platform_app.core.workspaces import current_workspace_id
 
@@ -52,3 +53,11 @@ def api_greetings_legacy():
     """Legacy (v0) endpoint kept for backwards compatibility. Prefer /api/v1/greetings."""
     rows = db.session.execute(Greeting.scoped().order_by(Greeting.id.desc())).scalars().all()
     return jsonify(count=len(rows), visits=Counter.get_value("visits"), greetings=[r.to_dict() for r in rows])
+
+
+@bp.get("/greetings/export")
+@requires_role("viewer")
+def export_csv():
+    """Download the greetings of the current workspace as CSV (members only, viewer and up;
+    reading greetings is public, exporting them is not)."""
+    return csv_export.csv_response()

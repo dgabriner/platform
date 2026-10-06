@@ -10,6 +10,7 @@ from platform_app.core.ui import (
     require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
+from platform_app.apps.commodities import export as csv_export
 
 bp = Blueprint("commodities", __name__, url_prefix="/commodities")
 
@@ -98,3 +99,10 @@ def delete(item_id):
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200  # empty swap removes the row
     return redirect(url_for("commodities.home"))
+
+
+@bp.get("/export")
+@requires_role("viewer")
+def export_csv():
+    """Download the commodity watchlist of the current workspace as CSV (any member role)."""
+    return csv_export.csv_response()

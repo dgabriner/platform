@@ -13,6 +13,7 @@ from platform_app.core.ui import (
     flash_error, flash_ok, form_str, htmx_redirect, optional_int, parse_date, require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
+from platform_app.apps.meals import export as csv_export
 
 bp = Blueprint("meals", __name__, url_prefix="/meals")
 
@@ -137,3 +138,10 @@ def delete_plan_entry(item_id):
     db.session.commit()
     flash_ok("Removed plan entry.")
     return htmx_redirect(url_for("meals.home", week=week))
+
+
+@bp.get("/recipes/export")
+@requires_role("viewer")
+def export_csv():
+    """Download the recipe library of the current workspace as CSV (any member role)."""
+    return csv_export.csv_response()

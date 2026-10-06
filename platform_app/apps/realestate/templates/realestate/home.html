@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% from "macros/maps.html" import property_map %}
 {% block title %}Real Estate Watch &middot; Hello, DB{% endblock %}
 {% block head_extra %}
@@ -69,7 +69,7 @@
 {% endif %}
 
 <section class="card" style="margin-top:28px" id="property-table">
-  <h2>Shortlist <span class="small">{% for s, n in counts.items() %}{{ s }} {{ n }}{{ " &middot; "|safe if not loop.last }}{% endfor %}</span></h2>
+  <h2>Shortlist <span class="small">{% for s, n in counts.items() %}{{ s }} {{ n }}{{ " &middot; "|safe if not loop.last }}{% endfor %}</span> {{ export_link(url_for('realestate.export_csv')) }}</h2>
   {{ property_map(map_points, map_style_url) }}
   {% if properties %}
   <table class="data">
