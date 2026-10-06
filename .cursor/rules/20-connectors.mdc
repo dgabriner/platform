@@ -4,7 +4,7 @@ globs: platform_app/core/connectors/**, platform_app/apps/*/connectors/**
 alwaysApply: false
 ---
 - Live connectors: FRED, EIA, USDA NASS, Tiingo in `platform_app/core/connectors/`. Copy the closest one; `testing.py` has the fixture helpers.
-- Subclass the base `Connector` in `base.py`. Declare `rate_limits`, `cache_ttl`, `auth`, `license_note`, and `daily_budget` (vendor free tier) from the vendor's published docs (link in a comment).
+- Subclass the base `Connector` in `base.py`. Declare `rate_limit`, `env_key`, `cache_ttl`, `auth`, `license_note`, and `daily_budget` (vendor free tier) from the vendor's published docs (link in a comment).
 - `fetch()` does HTTP only. `parse()` is a pure function with unit tests on recorded fixtures.
 - Go through the base class so every response hits the raw archive (`archive.py`, redacted gzip JSON, on unless `CONNECTOR_RAW_ARCHIVE=0`, pruned by `flask data prune-archive`), the series records `source` and `meta["source_url"]`, and each observation gets `fetched_at`. Never write raw HTTP or observations around it.
 - Every request claims from the shared daily budget (`budget.py`, table `connector_budgets`, override with `CONNECTOR_DAILY_BUDGETS`). A spent budget ends the run as `budget_exhausted`; never retry or bypass it. Claim before you open a write transaction (on SQLite the claim uses its own connection).

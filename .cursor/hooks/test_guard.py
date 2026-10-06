@@ -3,6 +3,7 @@
 import os
 import sys
 
+os.environ["HOME"] = "/home/box"  # fixed so ~ and $HOME cases are deterministic
 sys.path.insert(0, os.path.dirname(__file__))
 from guard_shell import decide  # noqa: E402
 

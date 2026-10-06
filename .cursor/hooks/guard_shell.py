@@ -6,6 +6,10 @@ Reads {"command": ..., "cwd": ...} as JSON on stdin and prints
 The command is split into words with shlex, one shell segment at a time
 (split on ; && || | and newlines), so flag order and spacing do not matter.
 `bash -c` and `sh -c` arguments are checked too.
+`~`, `$HOME` and `${HOME}` are expanded before rm targets are normalized, and a
+`cd <dir>` (or `pushd <dir>`) in an earlier segment moves the cwd used for later
+relative rm targets. After a `cd` the hook cannot follow (`cd -`, `cd $VAR`), a
+relative `rm -rf` asks instead of allowing.
 """
 import json
 import os
@@ -73,20 +77,52 @@ def check_git(args):
     return None
 
 
+UNKNOWN_CWD = "<unknown>"
+HOME_PREFIX = re.compile(r"^(~|\$HOME|\$\{HOME\})(?=/|$)")
+
+
+def home_dir():
+    return os.environ.get("HOME") or os.path.expanduser("~") or "/root"
+
+
+def expand_home(path):
+    """Replace a leading ~, $HOME or ${HOME} with the real home directory."""
+    return HOME_PREFIX.sub(lambda _m: home_dir(), path, count=1)
+
+
+def resolve(path, cwd):
+    """Absolute, normalized form of path, or None if it cannot be known."""
+    path = expand_home(path)
+    if not path.startswith("/"):
+        if not cwd or cwd == UNKNOWN_CWD:
+            return None
+        path = os.path.join(cwd, path)
+    bare = os.path.normpath(path)
+    if bare.startswith("//"):
+        bare = "/" + bare.lstrip("/")
+    return bare
+
+
+def next_cwd(words, cwd):
+    """The cwd after a `cd` or `pushd` segment."""
+    args = [w for w in words[1:] if w != "--"]
+    if not args:
+        return home_dir()
+    target = args[0]
+    if target == "-" or "$" in expand_home(target) or "`" in target:
+        return UNKNOWN_CWD
+    return resolve(target, cwd) or UNKNOWN_CWD
+
+
 def dangerous_rm_target(t, cwd=None):
     if t in RM_DANGER_TARGETS:
         return True
     raw = t.rstrip("*")
-    if raw.startswith(("~", "$HOME", "${HOME}")):
-        bare = raw.rstrip("/")
-    else:
-        if not raw.startswith("/") and cwd:
-            raw = os.path.join(cwd, raw)
-        bare = os.path.normpath(raw) if raw else raw
-        if bare.startswith("//"):
-            bare = "/" + bare.lstrip("/")
-    if bare in ("", "~", "$HOME", "${HOME}"):
+    if not raw:
         return True
+    bare = resolve(raw, cwd)
+    if bare is None:  # relative target after a cd the hook could not follow
+        return None
     if bare.startswith("/"):
         parts = [p for p in bare.split("/") if p]
         if len(parts) <= 1:  # any top-level folder such as /workspace or /home
@@ -113,9 +149,14 @@ def check_rm(args, cwd=None):
         else:
             targets.append(w)
     if "r" in flags and "f" in flags:
+        unsure = None
         for t in targets:
-            if dangerous_rm_target(t, cwd):
+            danger = dangerous_rm_target(t, cwd)
+            if danger:
                 return ("deny", f"rm -rf on {t}")
+            if danger is None and unsure is None:
+                unsure = ("ask", f"rm -rf on {t} after a cd the hook cannot follow")
+        return unsure
     return None
 
 
@@ -154,6 +195,10 @@ def check_command(cmd, depth=0, cwd=None):
         return ("deny", "DROP DATABASE or DROP SCHEMA")
     worst = None
     for seg in segments(cmd):
+        words = strip_wrappers(seg)
+        if words and words[0] in ("cd", "pushd"):
+            cwd = next_cwd(words, cwd)
+            continue
         verdict = check_words(seg, depth, cwd)
         if verdict and verdict[0] == "deny":
             return verdict
