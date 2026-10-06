@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Meal Planner &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="meals">
+  <h1>Meal Planner</h1>
+  <p>Plan the week's meals from a recipe library: recipes, a weekly plan and later shopping lists.</p>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Week of {{ days[0].strftime("%b %d, %Y") }} <span class="small">{{ planned }} planned</span></h2>
+  <p class="small"><a href="?week={{ prev_week }}">&larr; previous week</a> &middot; <a href="{{ url_for('meals.home') }}">this week</a> &middot; <a href="?week={{ next_week }}">next week &rarr;</a></p>
+  <table class="data">
+    <thead><tr><th>Day</th>{% for m in meals %}<th>{{ m|capitalize }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for d in days %}
+      <tr><td><b>{{ d.strftime("%a") }}</b> <span class="small">{{ d.strftime("%b %d") }}</span></td>
+        {% for m in meals %}<td>{% for e in grid[(d, m)] %}<div data-row="plan-entry">{{ e.recipe.name }}{% if e.servings %} <span class="small">x{{ e.servings }}</span>{% endif %}</div>{% endfor %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>Recipes <span class="small">{{ recipes|length }}</span></h2>
+    <ul class="list">
+      {% for r in recipes %}
+      <li data-row="recipe"><div class="msg">{{ r.name }}</div>
+        <div class="meta">{% if r.servings %}{{ r.servings }} servings{% endif %}{% if r.prep_minutes %} &middot; {{ r.prep_minutes }} min{% endif %}{% if r.tags %} &middot; {{ r.tags }}{% endif %}</div></li>
+      {% else %}
+      <li class="small">No recipes yet. Add one with <code>POST /api/v1/recipes</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_recipes/">admin</a>{% endif %}.</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <h2>API and next steps</h2>
+    <ul class="list">
+      <li><code>/api/v1/recipes</code><div class="meta">scopes <b>recipes:read</b>, <b>recipes:write</b></div></li>
+      <li><code>/api/v1/plan-entries</code><div class="meta">scopes <b>plan_entries:read</b>, <b>plan_entries:write</b>; filter with <code>?recipe_id=</code></div></li>
+      <li>Phase 2: foods and nutrients from USDA FoodData Central, then shopping lists and a pantry.</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}
