@@ -137,3 +137,13 @@ def test_unknown_series_at_source_is_not_retried(app, db):
     run_pending()
     db.session.refresh(j)
     assert j.status == "done" and j.result["status"] == "error" and "does not exist" in j.result["message"]
+
+
+def test_health_reports_last_ingest(app, client, db):
+    body = client.get("/health").json
+    assert body["checks"]["data"] == {"series": 0, "last_ingest": None, "errors_24h": 0}
+    s, _, _ = add_series("fred", "DGS10", fetch_metadata=False)
+    refresh_series(s)
+    data = client.get("/health").json["checks"]["data"]
+    assert data["series"] == 1 and data["last_ingest"]["status"] == "not_configured"
+    assert data["last_ingest"]["series"] == "fred:DGS10" and data["errors_24h"] == 0
