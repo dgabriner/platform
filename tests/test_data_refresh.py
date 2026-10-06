@@ -127,3 +127,13 @@ def test_find_series(app, db):
     assert find_series(str(a.id)) is a and find_series("other:X1") is b and find_series("nope") is None
     with pytest.raises(DataError, match="several sources"):
         find_series("X1")
+
+
+def test_unknown_series_at_source_is_not_retried(app, db):
+    s, _, _ = add_series("fred", "NOPE", fetch_metadata=False)
+    offline_fred(app).add("/fred/series", status=400, params={"series_id": "NOPE"},
+                          json_body={"error_code": 400, "error_message": "Bad Request.  The series does not exist."})
+    j = enqueue("refresh_series", series_id=s.id)
+    run_pending()
+    db.session.refresh(j)
+    assert j.status == "done" and j.result["status"] == "error" and "does not exist" in j.result["message"]

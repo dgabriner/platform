@@ -7,12 +7,12 @@
 An unconfigured connector never raises: the run is stored as not_configured with a message
 saying which variable to set. With raise_errors=True (used by the refresh_series job) other
 failures are re-raised after the run is stored, so the job queue retries with backoff and
-alerts on the final failure.
+alerts on the final failure. NotFound (the source has no such series) is stored, not raised.
 """
 import logging
 from datetime import timedelta
 
-from platform_app.core.connectors import NotConfigured, get_connector
+from platform_app.core.connectors import NotConfigured, NotFound, get_connector
 from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
@@ -115,6 +115,6 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         "ingest_run_id": run.id, "connector": run.connector, "series": run.series_key, "trigger": trigger,
         "status": run.status, "rows_fetched": run.rows_fetched, "rows_upserted": run.rows_upserted,
         "http_requests": run.http_requests, "duration_ms": run.duration_ms, "error": run.error})
-    if error is not None and raise_errors:
+    if error is not None and raise_errors and not isinstance(error, NotFound):  # retrying cannot help
         raise DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}") from None
     return run
