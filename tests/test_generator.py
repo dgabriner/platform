@@ -1,9 +1,11 @@
-"""Generator unit tests (rendering only — no files are written)."""
+"""Generator tests: rendering, CLI file output (into a temp repo) and all-or-nothing behavior."""
 import ast
+import os
 
 import click
 import pytest
 
+from platform_app.core.generator import ROOT as ROOT_DIR
 from platform_app.core.generator import names, parse_fields, pluralize, render
 
 
@@ -91,3 +93,59 @@ def test_demo_products_match_generator_output():
     for rel, content in files.items():
         with open(os.path.join(ROOT, rel)) as fh:
             assert fh.read() == content, rel
+
+
+def _snapshot(root):
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        rel = os.path.relpath(dirpath, root)
+        out[rel + "/"] = None
+        for f in filenames:
+            with open(os.path.join(dirpath, f), "rb") as fh:
+                out[os.path.join(rel, f)] = fh.read()
+    return out
+
+
+def test_cli_refuses_when_db_not_at_head_and_writes_nothing(app, tmp_path, monkeypatch):
+    """The test DB is built with create_all (no alembic_version), i.e. not at head."""
+    from platform_app.core.generator import db_revision_status
+    _fake_repo(tmp_path, monkeypatch, apps=("demo", "pantry"))
+    current, heads = db_revision_status()
+    assert current != heads and heads
+    before = _snapshot(tmp_path)
+    versions_before = sorted(os.listdir(os.path.join(ROOT_DIR, "migrations", "versions")))
+    r = app.test_cli_runner().invoke(args=["new-feature", "tmp_jar", "--app", "pantry", "--fields", "label:str"])
+    assert r.exit_code != 0
+    assert "not at the latest migration" in r.output and "nothing was written" in r.output
+    assert _snapshot(tmp_path) == before
+    assert sorted(os.listdir(os.path.join(ROOT_DIR, "migrations", "versions"))) == versions_before
+
+
+def test_cli_rolls_back_every_file_when_a_later_step_fails(app, tmp_path, monkeypatch):
+    import flask_migrate
+
+    import platform_app.core.generator as gen
+    _fake_repo(tmp_path, monkeypatch, apps=("demo", "pantry"))
+    versions = tmp_path / "migrations" / "versions"
+    versions.mkdir(parents=True)
+    (versions / "0001_initial.py").write_text("# existing\n")
+    existing = tmp_path / "platform_app/apps/pantry/api/tmp_jars.py"   # overwritten via --force
+    existing.parent.mkdir(parents=True)
+    existing.write_text("# hand written\n")
+    monkeypatch.setattr(app.extensions["migrate"], "directory", str(tmp_path / "migrations"))
+    monkeypatch.setattr(gen, "require_db_at_head", lambda: None)
+    monkeypatch.setattr(gen.importlib, "import_module", lambda name: None)
+
+    def failing_migrate(message, rev_id):   # Alembic writes the revision, then fails
+        (versions / f"{rev_id}_add_tmp_jars.py").write_text("# half done\n")
+        raise SystemExit(1)
+
+    monkeypatch.setattr(flask_migrate, "migrate", failing_migrate)
+    before = _snapshot(tmp_path)
+    r = app.test_cli_runner().invoke(args=["new-feature", "tmp_jar", "--app", "pantry", "--fields", "label:str",
+                                           "--force"])
+    assert r.exit_code != 0 and "all generated files were removed" in r.output, r.output
+    assert "created  platform_app/apps/pantry/models/tmp_jar.py" in r.output  # it did get that far
+    assert _snapshot(tmp_path) == before
+    assert existing.read_text() == "# hand written\n"
