@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Products &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-resource-list="products">
+  <h1>Products</h1>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="product">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('products_ui.create') }}" class="inline-form"
+        hx-post="{{ url_for('products_ui.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('description', 'Description', type='textarea') }}
+    {{ field('price', 'Price', type='number', required=true) }}
+    <div>{{ field('in_stock', 'In Stock', type='checkbox') }}</div>
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+<section class="card" style="margin-top:28px">
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data"><thead><tr><th>Name</th><th>Description</th><th>Price</th><th>In Stock</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-row="product" data-id="{{ row.id }}"><td>{{ row.name }}</td><td>{{ row.description }}</td><td>{{ row.price }}</td><td>{{ row.in_stock }}</td>
+      <td>{{ row_actions(edit_url=url_for('products_ui.edit_form', item_id=row.id),
+                         delete_url=url_for('products_ui.delete', item_id=row.id)) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty_state('products') }}{% endif %}
+</section>
+{% endblock %}
