@@ -109,14 +109,16 @@ def test_0024_up_down_up_keeps_rows_and_backfills_rules(app_at_prev):
     _fk_ok()
     db.session.remove()
 
-    flask_migrate.upgrade()
+    flask_migrate.upgrade(revision=HEAD)                  # 0024 only; 0025 (armed) has its own test
     assert _snapshot() == before
     assert _rules() == _expected_rules(ws_default)        # recreated from the kept columns
     _fk_ok()
 
 
-def test_head_is_0024(app_at_prev):
+def test_0024_is_followed_by_a_single_head(app_at_prev):
     from alembic.script import ScriptDirectory
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
-    assert ScriptDirectory.from_config(cfg).get_heads() == [HEAD]
+    script = ScriptDirectory.from_config(cfg)
+    assert script.get_heads() == ["0025_p31_managed_rules_armed"]   # P3.1 added 0025 on top
+    assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD

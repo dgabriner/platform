@@ -25,7 +25,9 @@ def sync_managed_rule(connection, *, managed_by: str, managed_ref: str, workspac
                       series_id: int | None, kind: str, threshold: float | None, name: str = "") -> str:
     """Create, update or delete the rule `managed_ref` so it matches the app row. A missing
     series or threshold deletes it (its events and notifications go with it). Returns
-    "created", "updated", "deleted" or "unchanged". A changed series or threshold re-arms it;
+    "created", "updated", "deleted" or "unchanged". A new rule starts armed only when its
+    condition does not already hold (initial_armed); a changed series or threshold re-arms it
+    (an event already recorded for the same observation date still blocks a re-fire);
     `enabled` is left as the user set it."""
     t = _table()
     row = connection.execute(select(t.c.id, t.c.workspace_id, t.c.series_id, t.c.kind, t.c.threshold, t.c.name)
@@ -40,8 +42,8 @@ def sync_managed_rule(connection, *, managed_by: str, managed_ref: str, workspac
     if row is None:
         connection.execute(t.insert().values(
             workspace_id=workspace_id, name=name, series_id=series_id, kind=kind, threshold=float(threshold),
-            window_days=None, enabled=True, armed=True, managed_by=managed_by, managed_ref=managed_ref,
-            created_at=now))
+            window_days=None, enabled=True, managed_by=managed_by, managed_ref=managed_ref, created_at=now,
+            armed=initial_armed(connection, series_id, kind, float(threshold))))
         return "created"
     want = {"workspace_id": workspace_id, "series_id": series_id, "kind": kind,
             "threshold": float(threshold), "name": name}
@@ -52,6 +54,34 @@ def sync_managed_rule(connection, *, managed_by: str, managed_ref: str, workspac
         values["armed"] = True
     connection.execute(t.update().where(t.c.id == row.id).values(**values))
     return "updated"
+
+
+def initial_armed(connection, series_id: int, kind: str, threshold: float, window_days: int | None = None) -> bool:
+    """Armed state for a rule that starts now: False when its condition already holds on the
+    series' latest observation, so a threshold that was crossed before the rule existed does
+    not fire on the first evaluation (it fires after the value clears and crosses again).
+    True when the condition does not hold or cannot be checked (no data, no percent base).
+    Uses `connection` so it works inside flush events and migrations."""
+    from datetime import timedelta
+
+    from platform_app.core.alerts.rules import condition_met
+    from platform_app.core.models import Observation
+    obs = Observation.__table__
+
+    def point(before=None):
+        stmt = select(obs.c.date, obs.c.value).where(obs.c.series_id == series_id)
+        if before is not None:
+            stmt = stmt.where(obs.c.date <= before)
+        return connection.execute(stmt.order_by(obs.c.date.desc()).limit(1)).first()
+
+    latest = point()
+    if latest is None:
+        return True
+    base = None
+    if kind in ("pct_up", "pct_down"):
+        b = point(latest.date - timedelta(days=window_days or 0))
+        base = float(b.value) if b is not None else None
+    return condition_met(kind, threshold, float(latest.value), base) is not True
 
 
 def delete_managed_rules(connection, managed_refs) -> int:
