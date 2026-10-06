@@ -17,7 +17,14 @@ def _series_or_fail(ref):
 
 
 def _fmt(dt):
-    return dt.strftime("%Y-%m-%d %H:%M") if dt else "never"
+    """Stored UTC -> DISPLAY_TZ, e.g. "2026-10-05 20:57 PDT"."""
+    if not dt:
+        return "never"
+    from flask import current_app
+
+    from platform_app.core.utils import to_local
+    loc = to_local(dt, current_app.config["DISPLAY_TZ"])
+    return loc.strftime("%Y-%m-%d %H:%M ") + loc.tzname()
 
 
 @click.group("data")
@@ -155,7 +162,7 @@ def schedule_cmd(ref, every, pause, resume, remove):
                              enabled=False if pause else True if resume or current is None else current.enabled)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from None
-    state = "paused" if not sched.enabled else f"next run {_fmt(sched.next_run_at)} UTC"
+    state = "paused" if not sched.enabled else f"next run {_fmt(sched.next_run_at)}"
     click.echo(f"{s.key}: every {format_interval(sched.interval_seconds)}, {state}")
 
 
