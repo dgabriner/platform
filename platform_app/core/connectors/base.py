@@ -1,0 +1,110 @@
+"""Connector interface: a source of time series (FRED, EIA, ...).
+
+A connector does HTTP and parsing only; it never writes to the database. The refresh service
+(platform_app.core.data.refresh) stores what it returns and logs an IngestRun per attempt.
+
+    @register
+    class MyConnector(Connector):
+        name = "mysource"                    # registry key, stored in series.source
+        title = "My source"
+        env_key = "MYSOURCE_API_KEY"         # config/env var holding the key (None: no key)
+        rate_limit = RateLimit(60, 60)       # at most 60 requests per 60 s, per process
+        base_url = "https://api.example.com"
+
+        def fetch_series(self, external_id) -> SeriesMeta: ...
+        def fetch_observations(self, external_id, since=None) -> list[Point]: ...
+"""
+from dataclasses import dataclass, field
+from datetime import date
+
+from platform_app.core.connectors.ratelimit import RateLimit
+
+
+class ConnectorError(Exception):
+    """A fetch failed for good (bad id, bad response). Not retried by the HTTP client."""
+
+
+class NotConfigured(ConnectorError):
+    """The connector needs a key (or other setting) that is not set."""
+
+
+class RetryableError(ConnectorError):
+    """A temporary failure (429, 5xx, network) that is worth retrying."""
+
+    def __init__(self, message, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class NotFound(ConnectorError):
+    """The source does not know this series id."""
+
+
+@dataclass
+class SeriesMeta:
+    external_id: str
+    title: str = ""
+    units: str = ""
+    frequency: str = ""
+    metadata: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Point:
+    date: date
+    value: float
+
+
+class Connector:
+    name: str = ""
+    title: str = ""
+    description: str = ""
+    env_key: str | None = None        # config key (and env var) of the API key, if one is needed
+    base_url: str = ""
+    rate_limit: RateLimit | None = None
+    # re-fetch this many days before the newest stored observation, to pick up revisions
+    lookback_days: int = 0
+    default_refresh_seconds: int = 86400
+
+    def __init__(self, config: dict | None = None, client=None):
+        from platform_app.core.connectors.http import HttpClient
+        self.config = dict(config or {})
+        self.client = client or HttpClient(self)
+
+    # --- configuration ---------------------------------------------------------------
+    @property
+    def api_key(self) -> str | None:
+        if not self.env_key:
+            return None
+        value = self.config.get(self.env_key)
+        return value.strip() if isinstance(value, str) and value.strip() else None
+
+    def is_configured(self) -> bool:
+        return self.env_key is None or self.api_key is not None
+
+    def not_configured_message(self) -> str:
+        return f"{self.name} is not configured: set {self.env_key} in the environment (or .env)"
+
+    def require_configured(self):
+        if not self.is_configured():
+            raise NotConfigured(self.not_configured_message())
+
+    def status(self) -> dict:
+        """Safe to show anywhere: never includes the key itself."""
+        return {"name": self.name, "title": self.title or self.name, "description": self.description,
+                "env_key": self.env_key, "configured": self.is_configured(),
+                "message": "ready" if self.is_configured() else self.not_configured_message(),
+                "rate_limit": str(self.rate_limit) if self.rate_limit else None,
+                "base_url": self.base_url}
+
+    def redact(self, text: str) -> str:
+        key = self.api_key
+        return text.replace(key, "***") if key and text else text
+
+    # --- the interface ---------------------------------------------------------------
+    def fetch_series(self, external_id: str) -> SeriesMeta:
+        raise NotImplementedError
+
+    def fetch_observations(self, external_id: str, since: date | None = None) -> list[Point]:
+        """Observations dated `since` or later (all history when None), oldest first."""
+        raise NotImplementedError

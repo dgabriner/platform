@@ -16,6 +16,8 @@ def register_cli(app):
     app.cli.add_command(invites_cli)
     app.cli.add_command(service_accounts_cli)
     app.cli.add_command(tokens_cli)
+    from platform_app.core.data.cli import data_cli
+    app.cli.add_command(data_cli)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
     from platform_app.core.app_generator import new_app

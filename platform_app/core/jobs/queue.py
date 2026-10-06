@@ -1,4 +1,5 @@
 """DB-backed job queue: @job registry, enqueue, atomic claim, run with retries."""
+import contextvars
 import logging
 import traceback
 from datetime import datetime, timedelta
@@ -12,6 +13,12 @@ from platform_app.core.utils import utcnow
 log = logging.getLogger("platform.jobs")
 TASKS: dict = {}
 NIGHTLY_CONTRIBUTORS: list = []  # fn() -> dict merged into the nightly_digest result
+_CURRENT_JOB_ID = contextvars.ContextVar("current_job_id", default=None)
+
+
+def current_job_id() -> int | None:
+    """Id of the job whose task is running right now (None outside run_job)."""
+    return _CURRENT_JOB_ID.get()
 
 
 def job(name: str):
@@ -83,6 +90,7 @@ def _claim_next():
 
 def run_job(j):
     fn = enabled_tasks().get(j.name)
+    token = _CURRENT_JOB_ID.set(j.id)
     try:
         if fn is None:
             raise KeyError(f"No task registered for {j.name!r}")
@@ -101,6 +109,8 @@ def run_job(j):
             log.error("job failed permanently", extra={"job": j.name, "job_id": j.id, "error": j.error})
             from platform_app.core.observability import alert
             alert(f"Job {j.name} #{j.id} failed", {"error": j.error, "attempts": j.attempts})
+    finally:
+        _CURRENT_JOB_ID.reset(token)
     j.finished_at = utcnow()
     db.session.commit()
     return j

@@ -38,11 +38,13 @@ hello-db/
 │   │   ├── web.py                 # core landing page at / (only when no enabled app serves /)
 │   │   ├── utils.py               # utcnow(), to_local()
 │   │   ├── workspaces.py          # current workspace (X-Workspace / session / first), role ladder, scoped queries
-│   │   ├── models/                # core models: user (API tokens), workspace + membership, counter, job
+│   │   ├── models/                # core models: user (API tokens), workspace + membership, counter, job, series (+ observations, schedules, ingest runs)
 │   │   ├── auth/                  # decorators (roles_required), security (session/Bearer, CSRF, errors), routes (/signup /invite /login /logout /forgot /reset /dashboard /team)
 │   │   ├── api/                   # API base (BEARER, Swagger assets, blueprint discovery) + auth.py (/api/v1/auth/*, /api/v1/users)
 │   │   ├── admin/                 # OwnerModelView base, owner-only index, views/ (users, jobs)
-│   │   ├── jobs/                  # queue.py (@job, enqueue, claim, retries), scheduler.py (APScheduler, nightly), tasks.py (welcome_email, nightly_digest, always_fails)
+│   │   ├── jobs/                  # queue.py (@job, enqueue, claim, retries), scheduler.py (APScheduler, nightly, data schedules), tasks.py (welcome_email, nightly_digest, always_fails)
+│   │   ├── data/                  # time series: upsert, refresh service, schedules, refresh_series job, `flask data` CLI
+│   │   ├── connectors/            # Connector base, registry, HTTP client (rate limit, retries), FakeTransport, fred.py
 │   │   ├── observability.py       # JsonFormatter, request IDs/access log, error hook, alert()
 │   │   ├── health.py              # /health (DB, jobs, scheduler) and /health/live
 │   │   ├── generator.py           # `flask new-feature NAME --app APP` (prefixes, refs, choices)
@@ -66,7 +68,7 @@ hello-db/
 │       ├── realestate/            # Real Estate Watch shell (re_properties)
 │       ├── meals/                 # Meal Planner shell (meal_recipes, meal_plan_entries)
 │       └── projects/              # Project Builder shell (pb_projects, pb_tasks)
-├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline ... 0017 pb_tasks
+├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline ... 0018 data core
 ├── tests/                         # core + demo tests (+ Playwright e2e)
 ├── Dockerfile, docker-compose.yml, gunicorn.conf.py, deploy/entrypoint.sh
 └── .github/workflows/ci.yml
@@ -87,6 +89,7 @@ Every package in `platform_app/apps/` is an app. Nothing is registered by hand; 
 | `admin/*.py` defining `register(admin)` | adds the views to `/admin` |
 | `views.py` defining `bp` | registers the page blueprint |
 | `jobs.py` | imports it, so its `@job` tasks and `@nightly_contributor` hooks register |
+| `connectors.py` (or `connectors/`) | imports it, so its `@register` data connectors appear (see docs/data.md) |
 | `templates/` | adds it to the Jinja search path (namespace files as `templates/<name>/…`) |
 | `__init__.py`: `APP = AppManifest(...)` | title, description, nav entries, home endpoint, nav order |
 | `__init__.py`: `seed()` / `dashboard_panel(user)` | called by `flask seed` / rendered on `/dashboard` |
@@ -297,6 +300,17 @@ and API tokens (list, revoke action, and an "Issue token" page that shows the pl
 **Migration `0009_api_tokens`** adds `service_accounts` and `api_tokens`. It touches no existing
 table; a downgrade drops both, so every scoped token stops working.
 
+### Time series and data connectors
+
+Core keeps shared time series (`series`, `observations`), refresh schedules
+(`series_schedules`) and a log of every refresh (`ingest_runs`). Connectors fetch from outside
+sources; the first is **FRED** (`FRED_API_KEY`). Without its key the app still starts and the
+connector reports "not configured". Refreshes run through the job queue on a per-series
+interval. Read API with scopes `series:read` / `series:write`, admin views under **Data**,
+and `flask data ...` commands. Full guide: [docs/data.md](docs/data.md).
+
+**Migration `0018_data_core`** adds the four tables only; a downgrade drops them.
+
 ---
 
 ## Setup (local)
@@ -343,6 +357,10 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 | `GUNICORN_BIND` / `GUNICORN_WORKERS` / `GUNICORN_THREADS` | `127.0.0.1:5055` / `2` / `4` | |
 | `ENABLED_APPS` | unset (all apps) | comma list of apps under `platform_app/apps/`, `all`, or `none` (core only) |
 | `HOME_ENDPOINT` | unset | Flask endpoint for the brand/home link; unset uses the first enabled app's manifest |
+| `FRED_API_KEY` | unset | FRED connector key; unset = "not configured" (the app still starts) |
+| `DATA_SCHEDULE_SECONDS` | `60` | how often the scheduler enqueues due series refreshes |
+| `CONNECTOR_HTTP_TIMEOUT` / `CONNECTOR_MAX_RETRIES` | `30` / `3` | connector HTTP timeout (s) and retries on 429/5xx/network |
+| `CONNECTOR_ALLOW_NETWORK` | `true` (`false` in tests) | `false` makes connectors refuse to open connections |
 
 ---
 
@@ -403,6 +421,15 @@ flask jobs run                      # run all due jobs once and exit
 flask jobs list [--status failed] [--limit 20]
 flask worker                        # foreground worker: queue poller + nightly scheduler
 
+# --- data (see docs/data.md) ---
+flask data connectors               # which connectors are configured (keys never shown)
+flask data add-series fred DGS10 [--every 1d|6h|none] [--no-fetch] [--refresh]
+flask data series [--source fred]
+flask data refresh REF... [--full] [--enqueue] | --all | --due
+flask data schedule REF --every 6h | --pause | --resume | --remove
+flask data runs [--limit 20] [--series REF] [--status error]
+flask data observations REF [--limit 10]
+
 # --- apps ---
 flask apps                          # discovered apps, enabled or disabled (ENABLED_APPS)
 
@@ -441,7 +468,8 @@ docker compose logs -f web
   `0004` jobs; `0005` products (generated); `0006` fixes the Postgres greetings id sequence;
   `0007` workspaces; `0008` invites; `0009` service accounts and API tokens; `0010` to `0017`
   the app shells (`cmd_commodities`, `pf_holdings`, `pf_scenarios`, `re_properties`,
-  `meal_recipes`, `meal_plan_entries`, `pb_projects`, `pb_tasks`), each only creating its table.
+  `meal_recipes`, `meal_plan_entries`, `pb_projects`, `pb_tasks`), each only creating its table; `0018` data core
+  (series, observations, series schedules, ingest runs).
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
@@ -471,7 +499,7 @@ API tokens"). The OpenAPI spec documents the `bearerAuth` scheme, the declared s
 operation's `x-required-scopes`. The legacy `GET /api/greetings` endpoint is kept for compatibility.
 
 ### 6. Admin (`/admin`)
-Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Invites, Service accounts, API tokens, Users (active filter, role in the default workspace, set password,
+Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Invites, Service accounts, API tokens, Data (Connectors, Series, Series schedules, Observations, Ingest runs), Users (active filter, role in the default workspace, set password,
 hashes never shown or exported), Greetings, Jobs (re-queue action), plus generated resources.
 Every list has search, filters, and **Export → CSV**.
 
@@ -489,7 +517,7 @@ Run the scheduler in-process (`SCHEDULER_ENABLED=true`, starts on first request)
 ### 9. Observability
 * Logs: one JSON object per line (`ts`, `level`, `logger`, `msg`, `request_id`, plus extras); gunicorn uses the same formatter.
 * Every response carries `X-Request-ID` (honours an incoming one); access log includes method, path, status, duration, user (or `service_account_id` and `token_id` for tokens).
-* `GET /health` → `200 {"status":"ok","checks":{"database":{…},"jobs":{…},"scheduler":{…}}}` or `503` if the DB is down. `GET /health/live` is a trivial liveness probe.
+* `GET /health` → `200 {"status":"ok","checks":{"database":{…},"jobs":{…},"data":{…},"scheduler":{…}}}` or `503` if the DB is down. `GET /health/live` is a trivial liveness probe.
 * Unhandled exceptions → logged with traceback, `alert()` called, and a friendly 500 (JSON for `/api`). Alerts dedupe for 60 s. Add sinks with `observability.register_alert_handler(fn)`.
 
 ### 10. Generators

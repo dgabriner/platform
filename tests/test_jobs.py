@@ -69,7 +69,7 @@ def test_nightly_is_deduplicated_and_runs(db):
 def test_scheduler_has_poll_and_nightly(app):
     sched = build_scheduler(app)
     ids = {j.id for j in sched.get_jobs()}
-    assert ids == {"poll-queue", "nightly-digest"}
+    assert ids == {"poll-queue", "data-schedules", "nightly-digest"}
 
 
 def test_admin_jobs_view(client, login, owner):

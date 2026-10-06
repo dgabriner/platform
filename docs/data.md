@@ -1,0 +1,158 @@
+# Data core: series, connectors, schedules
+
+Shared by every app (`platform_app/core`). An app that needs prices, rates or any other
+dated numbers stores them as **series** with **observations**, filled by a **connector** on
+a **schedule** through the existing job queue. Branch `p2.1-data-core`, migration
+`0018_data_core`.
+
+## Tables (`core/models/series.py`)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `series` | `source`, `external_id`, `title`, `units`, `frequency`, `metadata` (JSON; model attribute `meta`), `last_fetched`, `created_at`, `updated_at` | unique (`source`, `external_id`); `source` is the connector name. Platform-wide, not workspace-scoped |
+| `observations` | `series_id`, `date`, `value`, `updated_at` | unique (`series_id`, `date`); missing values are not stored |
+| `series_schedules` | `series_id` (unique), `interval_seconds`, `enabled`, `next_run_at`, `last_enqueued_at` | one schedule per series |
+| `ingest_runs` | `connector`, `series_id`, `series_key`, `trigger`, `job_id`, `status`, `since`, `rows_fetched`, `rows_upserted`, `http_requests`, `error`, `started_at`, `finished_at` | one row per refresh attempt; `status` is `running`, `ok`, `error` or `not_configured` |
+
+Writing observations: `platform_app.core.data.upsert_observations(series_id, [(date, value), ...])`.
+It is one `INSERT ... ON CONFLICT (series_id, date) DO UPDATE ... WHERE value IS DISTINCT FROM
+excluded.value` per 500 rows, the same statement on SQLite (3.35 or newer, for `RETURNING`) and
+Postgres. Running it twice with the same data changes nothing; the return value is the number of
+rows inserted or changed. Delete a series with `delete_series()` (SQLite does not enforce the
+`ON DELETE CASCADE` foreign keys, so observations are removed explicitly).
+
+## Connectors (`core/connectors/`)
+
+```python
+from platform_app.core.connectors import Connector, Point, RateLimit, SeriesMeta, register
+
+@register
+class EiaConnector(Connector):
+    name = "eia"                       # stored in series.source
+    title = "EIA"
+    env_key = "EIA_API_KEY"            # read from app config / env; None if no key is needed
+    base_url = "https://api.eia.gov/v2"
+    rate_limit = RateLimit(4, 1)       # per process; keep under the vendor's limit
+    lookback_days = 30                 # re-read recent history to catch revisions
+
+    def fetch_series(self, external_id) -> SeriesMeta: ...
+    def fetch_observations(self, external_id, since=None) -> list[Point]: ...
+```
+
+* HTTP goes through `self.client.get_json(url, params)` (`core/connectors/http.py`): stdlib
+  `urllib`, timeout `CONNECTOR_HTTP_TIMEOUT`, retries on 429, 5xx and network errors up to
+  `CONNECTOR_MAX_RETRIES` with exponential backoff (1 s, 2 s, 4 s ... capped at 60 s) or the
+  server's `Retry-After`. Other 4xx answers are returned to the connector, which raises
+  `NotFound` or `ConnectorError`. The API key is redacted from logged URLs and stored errors.
+* Core connectors are every module in `core/connectors/` except the framework ones. An app adds
+  its own in `apps/<name>/connectors.py` (or a `connectors/` package); it is loaded only when the
+  app is enabled, and connectors of disabled apps are hidden.
+* Keys come only from the environment. A connector whose key is unset is **not configured**: the
+  app starts normally, `flask data connectors`, `/api/v1/connectors` and `/admin` say which
+  variable to set, and every refresh is stored as a `not_configured` run (never raised, never
+  retried).
+
+### FRED (`core/connectors/fred.py`)
+
+`fred`, https://api.stlouisfed.org/fred, key in `FRED_API_KEY` (free:
+https://fred.stlouisfed.org/docs/api/api_key.html). Uses `fred/series` for metadata and
+`fred/series/observations` (paged by `limit`/`offset`, 100000 per page) for values. FRED's
+missing-value marker `.` is skipped. Rate limit 100 requests per 60 s per process (FRED allows
+120 per minute). Each refresh re-reads the last 90 days before the newest stored date, so
+revisions are picked up; unchanged values are not rewritten.
+
+## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
+
+* `refresh_series(series, trigger=...)` fetches metadata (when missing, or with `full=True`) and
+  observations since `newest stored date - lookback_days` (all history the first time), upserts
+  them, sets `last_fetched` and stores an `IngestRun`. Every run also writes one JSON log line,
+  `ingest run finished`, with the counts, duration and error.
+* Job `refresh_series(series_id, trigger, full)` runs that in the worker. A failure is stored on
+  its run and re-raised, so the queue retries with backoff and alerts after the last attempt.
+  `NotFound` (the source does not know the id) and `not_configured` are stored but not retried.
+* Schedules: the scheduler (in-process with `SCHEDULER_ENABLED=true`, or `flask worker`) checks
+  `series_schedules` every `DATA_SCHEDULE_SECONDS` (default 60). Each due row is claimed with an
+  atomic `UPDATE ... WHERE next_run_at = <old>` and becomes one `refresh_series` job with a
+  dedupe key, so several schedulers never double-enqueue. The next run is counted from now, so a
+  stopped worker does not cause a burst of catch-up runs. `flask data refresh --due` or the
+  `enqueue_due_refreshes` job do the same by hand.
+
+## CLI
+
+```bash
+flask data connectors                              # configured or not (keys never shown)
+flask data add-series fred DGS10 [--every 1d|6h|none] [--no-fetch] [--refresh]
+flask data series [--source fred]                  # counts, latest date, schedule
+flask data refresh DGS10 [fred:CPIAUCSL ...] [--full] [--enqueue]
+flask data refresh --all | --due
+flask data schedule DGS10 --every 6h | --pause | --resume | --remove
+flask data runs [--limit 20] [--series DGS10] [--status error]
+flask data observations DGS10 [--limit 10]
+```
+
+A series is named by id, `source:external_id`, or an external id that is unique across sources.
+`refresh` without `--enqueue` runs in the current process and exits 1 if any run failed or the
+connector is not configured.
+
+## API (`/api/v1`, docs at `/docs`)
+
+| Method and path | Role | Token scope |
+|---|---|---|
+| `GET /series?source=&q=&limit=&offset=` | viewer | `series:read` |
+| `GET /series/{id}` (adds observation count, first and latest date) | viewer | `series:read` |
+| `GET /series/{id}/observations?start=&end=&limit=&order=` | viewer | `series:read` |
+| `GET /connectors` | viewer | `series:read` |
+| `GET /ingest-runs?series_id=&status=&limit=` | viewer | `series:read` |
+| `POST /series` `{"source", "external_id", "refresh_every": "1d" or null, "refresh_now": true}` | admin | `series:write` |
+| `POST /series/{id}/refresh` `{"full": false}` (202, returns the job id) | admin | `series:write` |
+| `PUT` / `PATCH /series/{id}/schedule` `{"every": "6h", "enabled": true}` | admin | `series:write` |
+| `DELETE /series/{id}/schedule` | admin | `series:write` |
+
+`observations` returns the most recent `limit` (default 1000, at most 20000) rows between `start`
+and `end` (inclusive), sorted by `order` (default `asc`). Writes never call the source during the
+request: `POST /series` stores the series (409 if it exists, 422 for an unknown connector) and
+queues a `refresh_series` job that fetches metadata and values. If the connector is not
+configured, the response has a `note` saying which variable to set. Bots use a service account
+with role ceiling `admin` for writes:
+
+```bash
+flask service-accounts create macro-bot --role admin
+flask tokens create --service-account macro-bot --scopes series:read,series:write
+```
+
+## Admin (`/admin`, owners of the default workspace)
+
+Menu **Data**: Connectors (configured or not, key variable, rate limit, last run, last success),
+Series (add with a connector picker; "Refresh now" action; delete removes observations too),
+Series schedules, Observations (read-only, filter by series and date), Ingest runs (read-only).
+`/health` adds `checks.data`: series count, last ingest run and refresh errors in the last 24 h.
+
+## Adding a FRED series once a key exists
+
+```bash
+echo 'FRED_API_KEY=<your key>' >> .env              # or the env of the web and worker processes
+flask data connectors                               # fred should say "configured"
+flask data add-series fred DGS10 --every 1d --refresh
+flask data observations DGS10
+flask data runs --limit 5
+```
+
+The worker (`flask worker`, or `SCHEDULER_ENABLED=true` in the web process) then refreshes it
+daily. A series added before the key existed (title equals its id) gets its metadata on the
+first successful refresh: `flask data refresh DGS10`.
+
+## Tests
+
+No test touches the network. `TestingConfig` sets `FRED_API_KEY=None` and
+`CONNECTOR_ALLOW_NETWORK=False` (the real transport refuses to connect). Tests replay responses
+with `platform_app.core.connectors.testing.FakeTransport` set as
+`app.extensions["connector_transport"]` (`connector_sleep` skips backoff waits). FRED fixtures
+live in `tests/fixtures/fred/` (see the README there for how to re-record them with a real key).
+
+## Not built yet (next steps)
+
+* Rate limits are per process; the shared Postgres token bucket, HTTP cache and raw payload
+  archive from the platform report are later steps.
+* No vintages (`vintage_ts`): a revised value replaces the old one.
+* Series are global. If apps ever need private series, add a nullable `workspace_id`.
+* Schedules are intervals, not cron expressions.

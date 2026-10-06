@@ -11,6 +11,7 @@ Conventions inside apps/<name>/ (all optional):
     admin/        (or admin.py)   modules defining `register(admin)`
     views.py      (or views/)     module defining `bp` (flask.Blueprint) for pages
     jobs.py       (or jobs/)      @job tasks / @nightly_contributor hooks
+    connectors.py (or connectors/) data connectors (@register from core.connectors)
     templates/    templates (namespace them: templates/<name>/...)
     tests/        the app's tests (collected by pytest)
 

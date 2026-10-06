@@ -1,4 +1,5 @@
-"""Scheduling: in-process/blocking APScheduler that polls the queue + the nightly digest."""
+"""Scheduling: in-process/blocking APScheduler that polls the queue, enqueues due series
+refreshes (series_schedules) and runs the nightly digest."""
 import logging
 from datetime import datetime
 
@@ -39,7 +40,19 @@ def build_scheduler(app, blocking: bool = False):
             finally:
                 db.session.remove()
 
+    def data_schedules():
+        with app.app_context():
+            try:
+                from platform_app.core.data.schedules import enqueue_due
+                enqueue_due()
+            except Exception:  # noqa: BLE001  (never kill the scheduler thread)
+                log.exception("data schedule tick failed")
+                db.session.rollback()
+            finally:
+                db.session.remove()
+
     sched.add_job(poll, "interval", seconds=app.config["JOB_POLL_SECONDS"], id="poll-queue")
+    sched.add_job(data_schedules, "interval", seconds=app.config["DATA_SCHEDULE_SECONDS"], id="data-schedules")
     sched.add_job(nightly, "cron", hour=app.config["NIGHTLY_HOUR"], minute=0, id="nightly-digest")
     return sched
 
@@ -47,6 +60,7 @@ def build_scheduler(app, blocking: bool = False):
 def init_jobs(app):
     from platform_app.core import registry
     from platform_app.core.jobs import tasks  # noqa: F401  (register core task functions)
+    from platform_app.core.data import tasks as data_tasks  # noqa: F401  (refresh_series, ...)
     for name in registry.enabled_names(app):
         registry.import_submodules(name, "jobs")  # register enabled apps' tasks
 
