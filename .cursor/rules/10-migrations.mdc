@@ -1,0 +1,12 @@
+---
+description: Safe Alembic migrations that run on both SQLite and Postgres
+globs: migrations/**, platform_app/**/models/**, platform_app/**/models.py
+alwaysApply: false
+---
+- Every model change needs an Alembic migration generated with `flask --app wsgi db migrate`, then reviewed by hand. The migration travels in the same commit as the model change.
+- Migrations must upgrade cleanly on both SQLite and Postgres. `make check` runs upgrade plus `flask db check` on a fresh database.
+- Use expand, migrate, contract: add new columns or tables first (nullable or with a default), backfill in a separate step, remove old columns in a later change.
+- On Postgres, create indexes on large tables with `postgresql_concurrently=True` inside an autocommit block, and set `lock_timeout` for DDL on existing tables. Avoid table rewrites.
+- Every migration must have a working `downgrade()`.
+- App tables use the app prefix. Once workspaces land, they include `workspace_id` with an index.
+- Any drop, rename, or type change is tier 3. Any additive migration is tier 2.

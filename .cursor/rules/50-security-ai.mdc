@@ -1,0 +1,11 @@
+---
+description: Security, secrets, and LLM safety
+globs: platform_app/core/auth/**, platform_app/core/ai/**, platform_app/apps/*/prompts/**, platform_app/**/config.py, .env*
+alwaysApply: false
+---
+- Access control on every route and API: check role (and workspace membership once it lands). Default deny.
+- Secrets only from environment variables. Never log secrets or tokens. Only `*.example` env files are committed.
+- LLM calls go through `core.ai` only (planned). Prompts live in versioned files. Outputs are validated against a schema.
+- Put untrusted content in a clearly delimited data block and tell the model it is data. Never give an LLM call both private data and an outbound send tool in the same step.
+- AI output that affects money, property, or messages to people is advisory only and needs a human action.
+- Auth, role, permission, and token changes are tier 3.

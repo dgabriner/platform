@@ -1,0 +1,9 @@
+---
+description: Server-rendered UI with Jinja and HTMX
+globs: platform_app/**/templates/**, platform_app/**/static/**, **/*.html
+alwaysApply: false
+---
+- Pages extend the core base template. Partial updates return HTML fragments for HTMX (`hx-get`, `hx-target`), not JSON.
+- Charts use a shared `chart()` macro (ECharts) and maps a shared `map()` macro (MapLibre) once they exist in core. Vendor assets locally; no CDNs.
+- Every form includes the CSRF token. Every view is guarded by a role check (membership check once workspaces land).
+- Escape all user and fetched content (Jinja autoescape on). Never mark fetched text `|safe`.
