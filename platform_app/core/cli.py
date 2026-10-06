@@ -14,6 +14,8 @@ def register_cli(app):
     app.cli.add_command(apps_cmd)
     app.cli.add_command(workspaces_cli)
     app.cli.add_command(invites_cli)
+    app.cli.add_command(service_accounts_cli)
+    app.cli.add_command(tokens_cli)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
 
@@ -223,6 +225,169 @@ def invites_revoke(invite_id):
     revoke_invite(inv)
     db.session.commit()
     click.echo(f"Revoked invite {invite_id}")
+
+
+def _workspace_or_fail(slug):
+    from platform_app.core.models import Workspace
+    from platform_app.core.workspaces import ensure_default_workspace
+    if not slug:
+        return ensure_default_workspace()
+    ws = db.session.execute(db.select(Workspace).filter_by(slug=slug)).scalar()
+    if ws is None:
+        raise click.ClickException(f"No workspace {slug!r}")
+    return ws
+
+
+def _service_account_or_fail(ref, workspace_slug=None):
+    from platform_app.core.models import ServiceAccount
+    stmt = db.select(ServiceAccount)
+    if str(ref).isdigit():
+        stmt = stmt.filter_by(id=int(ref))
+    else:
+        stmt = stmt.filter_by(name=ref)
+        if workspace_slug:
+            stmt = stmt.filter_by(workspace_id=_workspace_or_fail(workspace_slug).id)
+    found = db.session.execute(stmt).scalars().all()
+    if not found:
+        raise click.ClickException(f"No service account {ref!r}")
+    if len(found) > 1:
+        raise click.ClickException(f"{ref!r} exists in several workspaces; add --workspace or use the id")
+    return found[0]
+
+
+@click.group("service-accounts")
+def service_accounts_cli():
+    """Bot identities for API tokens."""
+
+
+@service_accounts_cli.command("create")
+@click.argument("name")
+@click.option("--workspace", "workspace_slug", default=None, help="Workspace slug (default: default)")
+@click.option("--role", "role_ceiling", type=click.Choice(["viewer", "member", "admin"]), default="viewer",
+              show_default=True, help="Role ceiling: the most any of its tokens can do")
+@click.option("--created-by", "created_by_email", default=None)
+@with_appcontext
+def service_accounts_create(name, workspace_slug, role_ceiling, created_by_email):
+    """Create a service account in a workspace."""
+    from platform_app.core.auth.tokens import TokenError, create_service_account
+    from platform_app.core.models import User
+    creator = None
+    if created_by_email:
+        creator = db.session.execute(db.select(User).filter_by(email=created_by_email.strip().lower())).scalar()
+        if creator is None:
+            raise click.ClickException(f"No user {created_by_email}")
+    try:
+        sa = create_service_account(name, _workspace_or_fail(workspace_slug), role_ceiling, creator)
+    except TokenError as exc:
+        raise click.ClickException(str(exc)) from None
+    db.session.commit()
+    click.echo(f"Created service account #{sa.id} {sa.name!r} in {sa.workspace.slug!r} (ceiling {sa.role_ceiling})")
+
+
+@service_accounts_cli.command("list")
+@with_appcontext
+def service_accounts_list():
+    """List service accounts."""
+    from platform_app.core.models import ServiceAccount
+    for sa in db.session.execute(db.select(ServiceAccount).order_by(ServiceAccount.id)).scalars():
+        state = "disabled" if sa.disabled else "active"
+        click.echo(f"#{sa.id:<4} {sa.name:<24} {sa.workspace.slug:<16} {sa.role_ceiling:<7} {state}")
+
+
+@service_accounts_cli.command("disable")
+@click.argument("ref")
+@click.option("--workspace", "workspace_slug", default=None)
+@click.option("--enable", is_flag=True, help="Re-enable instead")
+@with_appcontext
+def service_accounts_disable(ref, workspace_slug, enable):
+    """Disable (or --enable) a service account; its tokens stop working at once."""
+    sa = _service_account_or_fail(ref, workspace_slug)
+    sa.disabled = not enable
+    db.session.commit()
+    click.echo(f"{sa.name!r} is now {'active' if enable else 'disabled'}")
+
+
+@click.group("tokens")
+def tokens_cli():
+    """Scoped API tokens (shown once at creation; only a hash is stored)."""
+
+
+@tokens_cli.command("create")
+@click.option("--service-account", "sa_ref", default=None, help="Service account name or id")
+@click.option("--user", "user_email", default=None, help="Or: a personal scoped token for this user")
+@click.option("--workspace", "workspace_slug", default=None,
+              help="Workspace slug (user tokens; service accounts use their own)")
+@click.option("--scopes", required=True, help="Comma list, e.g. greetings:read,products:write or *:read")
+@click.option("--expires", default="90d", show_default=True, help="90d, 12h, 30m, YYYY-MM-DD or never")
+@click.option("--name", default="", help="Label shown in lists")
+@with_appcontext
+def tokens_create(sa_ref, user_email, workspace_slug, scopes, expires, name):
+    """Create a token and print it once."""
+    from platform_app.core.auth.tokens import TokenError, issue_token
+    from platform_app.core.models import User
+    if bool(sa_ref) == bool(user_email):
+        raise click.ClickException("Pass exactly one of --service-account or --user")
+    sa = user = None
+    if sa_ref:
+        sa = _service_account_or_fail(sa_ref, workspace_slug)
+        ws = sa.workspace if not workspace_slug else _workspace_or_fail(workspace_slug)
+    else:
+        user = db.session.execute(db.select(User).filter_by(email=user_email.strip().lower())).scalar()
+        if user is None:
+            raise click.ClickException(f"No user {user_email}")
+        ws = _workspace_or_fail(workspace_slug)
+    try:
+        tok, plaintext = issue_token(scopes=scopes.split(","), expires=expires, service_account=sa, user=user,
+                                     workspace=ws, name=name)
+    except TokenError as exc:
+        raise click.ClickException(str(exc)) from None
+    db.session.commit()
+    click.echo(f"Token #{tok.id} for {tok.owner_label} in {tok.workspace.slug!r}")
+    click.echo(f"  scopes:  {', '.join(tok.scopes)}")
+    click.echo(f"  expires: {tok.expires_at.isoformat() + 'Z' if tok.expires_at else 'never'}")
+    click.echo("Copy it now; it is not stored and cannot be shown again:")
+    click.echo(plaintext)
+
+
+@tokens_cli.command("list")
+@click.option("--all", "show_all", is_flag=True, help="Include revoked and expired tokens")
+@with_appcontext
+def tokens_list(show_all):
+    """List tokens (prefix only, never the token)."""
+    from platform_app.core.models import ApiToken
+    for t in db.session.execute(db.select(ApiToken).order_by(ApiToken.id)).scalars():
+        if not show_all and t.status != "active":
+            continue
+        exp = t.expires_at.strftime("%Y-%m-%d %H:%M") if t.expires_at else "never"
+        used = t.last_used_at.strftime("%Y-%m-%d %H:%M") if t.last_used_at else "never"
+        click.echo(f"#{t.id:<4} {t.prefix}...  {t.owner_label:<28} {t.workspace.slug:<12} {t.status:<8} "
+                   f"expires={exp} last_used={used} scopes={','.join(t.scopes)}")
+
+
+@tokens_cli.command("revoke")
+@click.argument("ref")
+@with_appcontext
+def tokens_revoke(ref):
+    """Revoke a token by id or by its displayed prefix."""
+    from platform_app.core.auth.tokens import revoke_token
+    from platform_app.core.models import ApiToken
+    stmt = db.select(ApiToken).filter_by(id=int(ref)) if ref.isdigit() else \
+        db.select(ApiToken).filter_by(prefix=ref.rstrip("."))
+    found = db.session.execute(stmt).scalars().all()
+    if len(found) != 1:
+        raise click.ClickException("No such token" if not found else "Prefix is ambiguous; use the id")
+    revoke_token(found[0])
+    db.session.commit()
+    click.echo(f"Revoked token #{found[0].id} ({found[0].prefix}...)")
+
+
+@tokens_cli.command("scopes")
+@with_appcontext
+def tokens_scopes():
+    """List the scopes declared by enabled endpoints."""
+    from platform_app.core.scopes import enabled_scopes
+    for scope in enabled_scopes():
+        click.echo(scope)
 
 
 @click.group("jobs")

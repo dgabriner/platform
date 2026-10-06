@@ -1,0 +1,47 @@
+{% extends "admin/master.html" %}
+{% block body %}
+<h4 class="mb-3">Issue an API token</h4>
+{% if plaintext %}
+<div class="alert alert-warning" role="alert">
+  <p><b>Copy this token now.</b> It is not stored and will not be shown again.</p>
+  <pre class="mb-2" id="new-token" style="white-space:pre-wrap;user-select:all">{{ plaintext }}</pre>
+  <p class="mb-0 small">#{{ token.id }} &middot; {{ token.owner_label }} &middot; workspace {{ token.workspace.slug }}
+    &middot; scopes {{ token.scopes|join(", ") }} &middot;
+    expires {{ token.expires_at.strftime("%Y-%m-%d %H:%M") ~ " UTC" if token.expires_at else "never" }}</p>
+</div>
+<p><a href="{{ get_url('.index_view') }}">Back to API tokens</a></p>
+{% else %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if not accounts %}
+<p>No active service accounts yet. <a href="{{ url_for('admin_service_accounts.create_view') }}">Create one</a> first.</p>
+{% else %}
+<form method="post">
+  {{ csrf_form.csrf_token }}
+  <div class="form-group">
+    <label for="service_account">Service account</label>
+    <select class="form-control" id="service_account" name="service_account" required>
+      {% for a in accounts %}<option value="{{ a.id }}"{% if form.get('service_account') == a.id|string %} selected{% endif %}>{{ a.name }} ({{ a.workspace.slug }}, ceiling {{ a.role_ceiling }})</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label>Scopes</label>
+    {% for s in scopes %}
+    <div class="form-check"><input class="form-check-input" type="checkbox" name="scopes" value="{{ s }}" id="scope-{{ loop.index }}"{% if s in form.getlist('scopes') %} checked{% endif %}>
+      <label class="form-check-label" for="scope-{{ loop.index }}"><code>{{ s }}</code></label></div>
+    {% endfor %}
+    <input class="form-control mt-2" name="extra_scopes" placeholder="wildcards, comma separated: *:read, greetings:*" value="{{ form.get('extra_scopes', '') }}">
+  </div>
+  <div class="form-group">
+    <label for="expires">Expires</label>
+    <input class="form-control" id="expires" name="expires" value="{{ form.get('expires', '90d') }}" placeholder="90d, 12h, 2027-01-31 or never">
+  </div>
+  <div class="form-group">
+    <label for="name">Label (optional)</label>
+    <input class="form-control" id="name" name="name" maxlength="80" value="{{ form.get('name', '') }}">
+  </div>
+  <button class="btn btn-primary" type="submit">Issue token</button>
+</form>
+<p class="small mt-3">The token can do at most what its scopes allow <i>and</i> what the service account's role ceiling allows in its workspace.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

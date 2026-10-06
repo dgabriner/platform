@@ -1,4 +1,7 @@
 """Service accounts and scoped API tokens."""
+import hashlib
+import logging
+import re
 from datetime import timedelta
 
 import pytest
@@ -166,6 +169,32 @@ def test_last_used_at_updates(client, db, bot):
     assert db.session.get(ApiToken, tok.id).last_used_at > first - timedelta(minutes=5)
 
 
+def test_only_the_hash_is_stored_and_never_logged(app, client, db, default_ws, caplog, capsys):
+    caplog.set_level(logging.DEBUG)
+    sa = ServiceAccount(name="logger-bot", workspace=default_ws, role_ceiling="viewer")
+    db.session.add(sa)
+    db.session.commit()
+    r = app.test_cli_runner().invoke(args=["tokens", "create", "--service-account", "logger-bot",
+                                           "--scopes", "greetings:read", "--expires", "30d"])
+    assert r.exit_code == 0, r.output
+    plaintext = re.search(r"^(hdbt_\S+)$", r.output, re.M).group(1)
+    assert r.output.count(plaintext) == 1
+    tok = db.session.execute(db.select(ApiToken).filter_by(service_account_id=sa.id)).scalar_one()
+    assert tok.token_hash == hashlib.sha256(plaintext.encode()).hexdigest()
+    assert tok.prefix == plaintext[:12] and len(plaintext) > 40
+    row = db.session.execute(db.text("SELECT * FROM api_tokens WHERE id = :i"), {"i": tok.id}).mappings().one()
+    assert not any(plaintext in str(v) for v in row.values())
+    client.get(G, headers={"Authorization": f"Bearer {plaintext}"})
+    client.get(G, headers={"Authorization": f"Bearer {plaintext}x"})  # rejected attempt is logged too
+    from platform_app.core.observability import JsonFormatter
+    fmt = JsonFormatter()
+    logged = "\n".join(fmt.format(rec) for rec in caplog.records) + capsys.readouterr().out
+    assert "api token created" in logged and tok.prefix in logged and f'"token_id": {tok.id}' in logged
+    assert plaintext not in logged
+    listed = app.test_cli_runner().invoke(args=["tokens", "list"]).output
+    assert tok.prefix in listed and plaintext not in listed
+
+
 def test_legacy_user_bearer_tokens_still_work(client, db, owner, member, token_for, rows):
     h = token_for(member)  # hdb_... personal token: full access of the user, no scopes involved
     assert client.post(G, headers=h, json={"name": "a", "message": "b"}).status_code == 201
@@ -175,6 +204,34 @@ def test_legacy_user_bearer_tokens_still_work(client, db, owner, member, token_f
 
 
 # --- CLI ---------------------------------------------------------------------------------
+def test_cli_service_accounts_and_tokens(app, db, owner):
+    run = app.test_cli_runner().invoke
+    r = run(args=["service-accounts", "create", "ci-bot", "--role", "member", "--created-by", "owner@test.local"])
+    assert r.exit_code == 0, r.output
+    assert run(args=["service-accounts", "create", "ci-bot"]).exit_code != 0             # duplicate
+    assert run(args=["service-accounts", "create", "boss-bot", "--role", "owner"]).exit_code != 0  # no owner bots
+    r = run(args=["tokens", "create", "--service-account", "ci-bot", "--scopes", "greetings:read,nope:read"])
+    assert r.exit_code != 0 and "matches no declared scope" in r.output
+    r = run(args=["tokens", "create", "--service-account", "ci-bot", "--scopes", "greetings:read", "--expires", "soon"])
+    assert r.exit_code != 0
+    r = run(args=["tokens", "create", "--service-account", "ci-bot", "--scopes", "*:read,greetings:write",
+                  "--expires", "never", "--name", "ci"])
+    assert r.exit_code == 0 and "expires: never" in r.output
+    tok = db.session.execute(db.select(ApiToken)).scalar_one()
+    assert tok.scopes == ["*:read", "greetings:write"] and tok.expires_at is None
+    assert f"#{tok.id}" in run(args=["tokens", "list"]).output
+    assert run(args=["tokens", "revoke", tok.prefix + "..."]).exit_code == 0
+    db.session.expire_all()
+    assert db.session.get(ApiToken, tok.id).revoked_at is not None
+    assert f"#{tok.id}" not in run(args=["tokens", "list"]).output
+    assert "revoked" in run(args=["tokens", "list", "--all"]).output
+    assert "greetings:write" in run(args=["tokens", "scopes"]).output
+    assert run(args=["service-accounts", "disable", "ci-bot"]).exit_code == 0
+    assert db.session.execute(db.select(ServiceAccount)).scalar_one().disabled
+    r = run(args=["tokens", "create", "--user", "owner@test.local", "--workspace", "default", "--scopes", "users:read"])
+    assert r.exit_code == 0, r.output
+
+
 def test_parse_expires():
     now = utcnow()
     assert parse_expires("90d", now) == now + timedelta(days=90)
@@ -186,6 +243,45 @@ def test_parse_expires():
 
 
 # --- admin -------------------------------------------------------------------------------
+def test_admin_issue_page_shows_plaintext_once_and_revokes(client, db, login, owner, default_ws):
+    sa = ServiceAccount(name="admin-made", workspace=default_ws, role_ceiling="member")
+    db.session.add(sa)
+    db.session.commit()
+    login(owner)
+    assert b"Issue token" in client.get("/admin/admin_api_tokens/").data
+    page = client.get("/admin/admin_api_tokens/issue/").data.decode()
+    csrf = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', page).group(1)
+    assert client.post("/admin/admin_api_tokens/issue/", data={
+        "service_account": sa.id, "scopes": ["greetings:read"]}).status_code == 400  # no CSRF
+    r = client.post("/admin/admin_api_tokens/issue/", data={
+        "csrf_token": csrf, "service_account": sa.id, "scopes": ["greetings:read", "products:read"],
+        "expires": "7d", "name": "from admin"})
+    assert r.status_code == 201 and r.headers["Cache-Control"] == "no-store"
+    plaintext = re.search(r"(hdbt_[\w-]+)", r.data.decode()).group(1)
+    tok = db.session.execute(db.select(ApiToken).filter_by(service_account_id=sa.id)).scalar_one()
+    assert tok.created_by_id == owner.id and tok.scopes == ["greetings:read", "products:read"]
+    listing = client.get("/admin/admin_api_tokens/").data.decode()
+    assert tok.prefix in listing and plaintext not in listing
+    assert plaintext not in client.get(f"/admin/admin_api_tokens/details/?id={tok.id}").data.decode()
+    assert plaintext not in client.get("/admin/admin_api_tokens/export/csv/").data.decode()
+    assert client.get(G, headers={"Authorization": f"Bearer {plaintext}"}).status_code == 200
+    list_page = client.get("/admin/admin_api_tokens/").data.decode()
+    csrf = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', list_page).group(1)
+    r = client.post("/admin/admin_api_tokens/action/", data={"action": "revoke", "rowid": [str(tok.id)],
+                                                            "csrf_token": csrf})
+    assert r.status_code == 302
+    client.post("/logout")
+    assert client.get(G, headers={"Authorization": f"Bearer {plaintext}"}).status_code == 401
+
+
+def test_admin_token_views_are_platform_owner_only(client, login, member, make_workspace, make_user):
+    login(member)
+    assert client.get("/admin/admin_api_tokens/").status_code == 403
+    assert client.get("/admin/admin_api_tokens/issue/").status_code == 403
+    assert client.get("/admin/admin_service_accounts/").status_code == 403
+
+
+# --- OpenAPI -----------------------------------------------------------------------------
 def test_openapi_documents_bearer_scopes(client):
     spec = client.get("/openapi.json").json
     desc = spec["components"]["securitySchemes"]["bearerAuth"]["description"]
