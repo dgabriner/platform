@@ -150,8 +150,7 @@ and sends the key as the `registrationkey` query param, which also brings catalo
 `external_id` is a BLS series id such as `CUUR0000SA0` (CPI-U, all items, not seasonally
 adjusted); upper case letters, digits, `_`, `-` and `#` only. Both metadata and values use
 `GET /timeseries/data/{id}`, values in `startyear`/`endyear` windows (all history the first
-time: windows back from this year until one is empty after data was found, so without a key a
-first refresh of CPI, which starts in 1913, uses 12 of the 25 daily queries). Periods `M01`..`M12`
+time: windows back from this year until one is empty after data was found). Periods `M01`..`M12`
 map to the first of the month, `Q01`..`Q04` to the first of the quarter, `S01`/`S02` to Jan 1
 and Jul 1, `A01` to Jan 1; annual averages inside sub-annual series (`M13`, `Q05`, `S03`) and
 `-` values are skipped. "Series does not exist" and "Invalid Series" raise `NotFound`; the
@@ -160,6 +159,12 @@ key, server trouble) as HTTP 200, so the connector drops them from the HTTP cach
 request asks BLS again; "does not exist" answers stay cached. Lookback 366 days. Terms:
 public domain, cite BLS and the retrieval date
 (https://www.bls.gov/developers/termsOfService.htm).
+
+**Cost of a full-history refresh with no BLS key:** it walks 10-year windows (one v1 query
+each) back from this year, so CPI (`CUUR0000SA0`, data from 1913) takes about 12 of the 25
+daily v1 queries (13 counting the metadata request when the series is added). A second long
+series the same day can run out of the 25, which ends that run as `budget_exhausted`. Set `BLS_API_KEY` (v2: 20-year windows, 500 queries per day) before
+backfilling several long series.
 
 
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
