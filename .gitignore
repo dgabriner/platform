@@ -12,3 +12,5 @@ backups/
 .env.*
 !.env.*.example
 !.env.example
+# Local demo DB/password (make demo); lives under /workspace/demo-data by default
+/demo-data/

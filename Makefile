@@ -46,3 +46,16 @@ secrets:
 .PHONY: hooks-test
 hooks-test:
 	@$(PY) .cursor/hooks/test_guard.py
+
+# Click-around demo for Danny. Port 5056+, DB outside the repo. Never touches :5055 or hello.db.
+DEMO_DIR  ?= /workspace/demo-data
+DEMO_DB   ?= $(DEMO_DIR)/demo.db
+DEMO_PORT ?= 5056
+
+.PHONY: demo demo-stop
+
+demo:
+	DEMO_DIR=$(DEMO_DIR) DEMO_DB=$(DEMO_DB) DEMO_PORT=$(DEMO_PORT) VENV=$(VENV) ./scripts/demo.sh start
+
+demo-stop:
+	DEMO_DIR=$(DEMO_DIR) DEMO_DB=$(DEMO_DB) DEMO_PORT=$(DEMO_PORT) VENV=$(VENV) ./scripts/demo.sh stop
