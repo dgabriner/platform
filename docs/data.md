@@ -70,8 +70,17 @@ class EiaConnector(Connector):
   default, off in `TestingConfig`). Every response, retried ones included, is written as gzip
   JSON to `CONNECTOR_RAW_ARCHIVE_DIR` (default `instance/raw_archive/`, not committed) at
   `<connector>/<UTC day>/<time>-<ingest run id or adhoc>-<id>.json.gz`, with the URL and body
-  passed through `redact()` first. A failed write is logged and the ingest goes on. Files are
-  not pruned yet.
+  passed through `redact()` first. A failed write is logged and the ingest goes on. HTTP cache
+  hits are not archived (no response was received).
+* **Raw archive retention** (`prune_archive()` in the same module). Files older than
+  `CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS` (default 30) are deleted, then the oldest files until the
+  archive fits in `CONNECTOR_RAW_ARCHIVE_MAX_MB` (default 1024); `0` turns either limit off.
+  Age is the file's modification time. Only `*.json.gz` files (and `.tmp` leftovers older than
+  an hour) are deleted, symlinks are never followed, and emptied day folders are removed. It
+  runs from the nightly digest (`CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY`, default on, off in
+  tests; the result has `raw_archive_pruned_files`), as the `prune_raw_archive` job, and by
+  hand with `flask data prune-archive [--max-age-days N] [--max-mb N] [--dry-run]`. It prunes
+  the archive folder even when `CONNECTOR_RAW_ARCHIVE` is off, so old files still age out.
 * Core connectors are every module in `core/connectors/` except the framework ones. An app adds
   its own in `apps/<name>/connectors.py` (or a `connectors/` package); it is loaded only when the
   app is enabled, and connectors of disabled apps are hidden.
@@ -215,6 +224,7 @@ flask data refresh DGS10 [fred:CPIAUCSL ...] [--full] [--enqueue]
 flask data refresh --all | --due
 flask data schedule DGS10 --every 6h | --pause | --resume | --remove
 flask data runs [--limit 20] [--series DGS10] [--status error]
+flask data prune-archive [--max-age-days 30] [--max-mb 1024] [--dry-run]   # raw archive retention
 flask data observations DGS10 [--limit 10]
 ```
 
@@ -302,7 +312,7 @@ live in `tests/fixtures/fred/` (see the README there for how to re-record them w
 
 ## Not built yet (next steps)
 
-* The raw archive is files only, with no pruning and no link from the admin pages yet.
+* The raw archive is files only, with no link from the admin pages yet.
 * No vintages (`vintage_ts`): a revised value replaces the old one, so stored values are
   always the latest revision.
 * Series are global. If apps ever need private series, add a nullable `workspace_id`.
