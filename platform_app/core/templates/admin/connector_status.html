@@ -1,0 +1,22 @@
+{% extends "admin/master.html" %}
+{% block body %}
+<h4 class="mb-3">Data connectors</h4>
+<p class="text-muted">Keys come from environment variables only. This page shows whether each one is set, never its value.</p>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Connector</th><th>Status</th><th>Key variable</th><th>Rate limit</th><th>Series</th><th>Last run</th><th>Last success</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><b>{{ r.name }}</b><br><span class="small text-muted">{{ r.title }}</span></td>
+    <td>{% if r.configured %}<span class="badge badge-success">configured</span>{% else %}<span class="badge badge-warning">not configured</span><br><span class="small">{{ r.message }}</span>{% endif %}</td>
+    <td><code>{{ r.env_key or "none needed" }}</code></td>
+    <td>{{ r.rate_limit or "" }}</td>
+    <td>{{ r.series }}</td>
+    <td>{% if r.last %}{{ r.last.started_at|localtime }}: {{ r.last.status }} ({{ r.last.series_key }}){% if r.last.error %}<br><span class="small text-muted">{{ r.last.error[:200] }}</span>{% endif %}{% else %}never{% endif %}</td>
+    <td>{{ r.last_ok|localtime if r.last_ok else "never" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p><a href="{{ url_for('admin_series.index_view') }}">Series</a> &middot; <a href="{{ url_for('admin_ingest_runs.index_view') }}">Ingest runs</a></p>
+{% endblock %}
