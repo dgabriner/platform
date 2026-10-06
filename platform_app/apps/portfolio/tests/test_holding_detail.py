@@ -4,9 +4,7 @@ from platform_app.apps.portfolio.detail import holding_detail
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.core.data.fake_seed import ensure_fake_series, fake_series_by_key
-from platform_app.core.extensions import db as _db
 from platform_app.core.testing import make_row
-from platform_app.core.workspaces import ensure_default_workspace
 
 
 def _holding(**kw):
