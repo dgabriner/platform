@@ -47,8 +47,19 @@ against its series' latest observation:
 
 The unique (`rule_id`, `observation_date`) key means a rule never fires twice for the same
 observation date, even if it is re-armed in between (a revised value) or two evaluators race
-on Postgres (the loser's insert is rolled back and counted as a duplicate). Each rule commits
-on its own. Changing a rule's series, kind, threshold or window re-arms it.
+on Postgres (the loser's insert is rolled back and counted as a duplicate). Only that unique
+key (`uq_alert_events_rule_id`) counts as "already recorded"; any other database error while
+recording (a foreign key, a NOT NULL) is rolled back and raised, so the job fails and retries
+and the rule stays armed with no event. Each rule commits on its own.
+
+Editing a rule (its series, kind, threshold or window, on the page, in the API, or a managed
+rule through its app) re-arms it. Re-arming does not undo history: if an event is already
+recorded for the latest observation date, the edited rule does not fire again for that date.
+It fires on the next evaluation that sees a newer observation meeting the condition, that is,
+when new data arrives.
+
+New managed rules start armed only when their condition does not already hold (see "Managed
+rules" below). Rules created on the pages or in the API start armed.
 
 When it runs:
 
@@ -99,8 +110,15 @@ An app with its own threshold columns keeps them mirrored as core rules with
 every write path (pages, API, `/admin`), and delete them with the commodity. A threshold
 without a linked series stays in its column only until a series is linked.
 
+A new managed rule (a new commodity, a threshold added, or a series linked later) starts
+armed only when the latest value has not already crossed its threshold
+(`core.alerts.managed.initial_armed`). A threshold that is already crossed starts disarmed:
+no alert on the first evaluation, and an alert once the price clears and crosses again.
+Migration `0025_p31_managed_rules_armed` (data only) applied the same rule to managed rules
+that 0024 backfilled and that have no events yet; rules with events keep their state.
+
 The commodities page computes its above / below flag from those rules against the latest
-value, so it shows the same flags as before. Managed rules are read-only on the core pages
+value, so it shows the same flags as before, armed or not. Managed rules are read-only on the core pages
 and API except `enabled` (the API answers 409); a disabled rule shows no flag and does not
 fire. Unwatched commodities keep their rules too, so they can still fire into the inbox.
 
@@ -114,7 +132,9 @@ the app still writes both. Later task: stop writing `cmd_commodities.alert_above
 example rules: "Example equity up 5% in a week (fake)" (`pct_up` 5 over 7 days on
 FAKE-SPY-DEMO, about +7.8% at the end of the synthetic curve, so it fires) and "Example bond
 fund below 35 (fake)" (does not fire). With Commodities Tracker enabled, the fake wheat
-"above 8" rule fires too. The evaluator then runs once, so the dev owner's inbox shows alerts.
+"above 8" rule is already crossed when it is created, so it starts disarmed and does not fire
+(its page flag still shows). The evaluator then runs once, so the dev owner's inbox shows the
+equity alert.
 
 ## Tests
 
@@ -123,3 +143,9 @@ fund below 35 (fake)" (does not fire). With Commodities Tracker enabled, the fak
 `tests/test_watchlists_alerts_pages.py`, `tests/test_watchlists_alerts_api.py`,
 `tests/test_migration_0024.py` (up, down, up on seeded SQLite) and
 `platform_app/apps/commodities/tests/test_core_alert_rules.py` (rule sync, flags unchanged).
+P3.1: `tests/test_alert_managed_armed.py` and
+`platform_app/apps/commodities/tests/test_managed_rule_armed.py` (no first-evaluation burst),
+`tests/test_migration_0025.py` (armed recompute, up, down, up), and
+`tests/test_alert_fire_errors.py` (only the unique key is a duplicate; a forced foreign key
+failure propagates with the rule still armed; Postgres only: two threads racing on one rule
+record exactly one event, and an insert that loses to a committed event is a duplicate).
