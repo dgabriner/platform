@@ -80,7 +80,7 @@ class ObservationAdmin(OwnerModelView):
     can_create = False
     can_edit = False
     can_delete = False
-    column_list = ("series", "date", "value", "updated_at")
+    column_list = ("series", "date", "value", "updated_at", "fetched_at")
     column_filters = ("series_id", "date", "value")
     column_default_sort = ("date", True)
     page_size = 50

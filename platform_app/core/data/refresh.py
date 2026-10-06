@@ -98,12 +98,14 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         # (and their budget claims, which commit on their own connection) are in flight.
         meta = connector.fetch_series(series.external_id) if need_meta else None
         points = connector.fetch_observations(series.external_id, since=since)
+        fetched_at = utcnow()
         if meta is not None:
             apply_meta(series, meta)
         run.since = since
         run.rows_fetched = len(points)
-        run.rows_upserted = upsert_observations(series_id, [(p.date, p.value) for p in points], commit=False)
-        series.last_fetched = utcnow()
+        run.rows_upserted = upsert_observations(series_id, [(p.date, p.value) for p in points], commit=False,
+                                                fetched_at=fetched_at)
+        series.last_fetched = fetched_at
         run.status = "ok"
         error = None
     except NotConfigured as exc:
