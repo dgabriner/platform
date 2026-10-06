@@ -1,0 +1,96 @@
+"""Application factory: core modules + every app discovered under platform_app/apps/."""
+import os
+
+from dotenv import load_dotenv
+from flask import Flask
+
+from platform_app.core.extensions import db, migrate
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
+    """Create the app. `env` picks a config class (else APP_ENV, default development)."""
+    load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
+    # Optional profile file, e.g. ENV_FILE=.env.postgres (overrides .env keys).
+    env_file = os.environ.get("ENV_FILE")
+    if env_file:
+        path = env_file if os.path.isabs(env_file) else os.path.join(BASE_DIR, env_file)
+        load_dotenv(path, override=True)
+    # Config class attributes read os.environ at import time. Reload so values loaded just above
+    # (.env, ENV_FILE) apply even if something imported the module earlier (pytest collection
+    # does), otherwise TestingConfig silently keeps the in-memory SQLite default.
+    import importlib
+
+    from platform_app.core import config as config_module
+    get_config = importlib.reload(config_module).get_config
+
+    cfg = get_config(env)
+    cfg.validate()
+    app = Flask(__name__, template_folder="core/templates", static_folder="core/static")
+    app.config.from_object(cfg)
+    if overrides:
+        app.config.update(overrides)
+    if app.config.get("TESTING"):
+        from platform_app.core.config import assert_safe_test_database_uri
+        assert_safe_test_database_uri(app.config["SQLALCHEMY_DATABASE_URI"])
+    if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
+        # wait for locks instead of failing when several workers write at once
+        opts = dict(app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
+        opts.setdefault("connect_args", {"timeout": 15})
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = opts
+
+    from platform_app.core.observability import init_observability
+    init_observability(app)
+
+    db.init_app(app)
+    migrate.init_app(app, db, directory=os.path.join(BASE_DIR, "migrations"),
+                     render_as_batch=True, compare_type=True)
+
+    from platform_app.core import models  # noqa: F401  (core models)
+    from platform_app.core import registry
+    registry.load_models()  # apps/<name>/models
+    from platform_app.core.auth.security import setup_auth
+    setup_auth(app)
+
+    from platform_app.core.auth.routes import bp as auth_bp
+    app.register_blueprint(auth_bp)
+    for bp in registry.collect("views", "bp"):  # apps/<name>/views.py pages
+        app.register_blueprint(bp)
+
+    # templates: core/templates first, then each app's templates/ folder
+    from jinja2 import ChoiceLoader, FileSystemLoader
+    app.jinja_loader = ChoiceLoader(
+        [FileSystemLoader(os.path.join(os.path.dirname(__file__), "core", "templates"))]
+        + [FileSystemLoader(p) for p in registry.template_folders()])
+
+    def home_url():
+        """Link target for the brand/home links: HOME_ENDPOINT if it exists, else '/'."""
+        from flask import url_for
+        from werkzeug.routing import BuildError
+        try:
+            return url_for(app.config.get("HOME_ENDPOINT") or "")
+        except BuildError:
+            return "/"
+    app.jinja_env.globals["home_url"] = home_url
+
+    from platform_app.core.api import init_api
+    init_api(app)
+
+    from platform_app.core.admin import init_admin
+    init_admin(app)
+
+    from platform_app.core.jobs import init_jobs
+    init_jobs(app)
+
+    from platform_app.core.cli import register_cli
+    register_cli(app)
+
+    from platform_app.core.utils import to_local
+
+    @app.template_filter("localtime")
+    def _localtime(dt, fmt="%b %d, %Y %I:%M %p"):
+        loc = to_local(dt, app.config["DISPLAY_TZ"])
+        return loc.strftime(fmt) + " " + loc.tzname() if loc else ""
+
+    return app

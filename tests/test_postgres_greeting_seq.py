@@ -8,10 +8,10 @@ import psycopg
 import pytest
 from sqlalchemy import text
 
-from app import create_app
-from app.config import normalize_db_url
-from app.extensions import db
-from app.models import Greeting
+from platform_app import create_app
+from platform_app.core.config import normalize_db_url
+from platform_app.core.extensions import db
+from platform_app.apps.demo.models.greeting import Greeting
 
 
 def _base_postgres_url() -> str | None:

@@ -17,9 +17,10 @@ sync_api = pytest.importorskip("playwright.sync_api")
 def live_server(tmp_path):
     from werkzeug.serving import make_server
 
-    from app import create_app
-    from app.extensions import db
-    from app.models import Greeting, User
+    from platform_app import create_app
+    from platform_app.core.extensions import db
+    from platform_app.apps.demo.models import Greeting
+    from platform_app.core.models import User
 
     app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'e2e.db'}",
                                  "CSRF_ENABLED": True})

@@ -20,30 +20,43 @@ The original "Hello, world!" greetings feature is kept as the worked example res
 
 ## Architecture
 
+One Flask app (a modular monolith): a shared **core** plus feature **apps** that plug in by
+convention. The Python package is `platform_app` (not `platform`, which would shadow the stdlib).
+
 ```
 hello-db/
-├── wsgi.py                    # entrypoint: gunicorn wsgi:app / flask --app wsgi ...
-├── app/
-│   ├── __init__.py            # create_app(env, overrides): config → logging → db → auth → blueprints → API → admin → jobs → CLI
-│   ├── config.py              # Base/Development/Testing/Staging/Production config classes (APP_ENV)
-│   ├── extensions.py          # db, migrate, login_manager, api (flask-smorest)
-│   ├── utils.py               # utcnow(), to_local()
-│   ├── models/                # one module per model, ALL auto-imported (greeting, counter, user, job, product…)
-│   ├── auth/
-│   │   ├── decorators.py      # roles_required(...), login_required
-│   │   ├── security.py        # session + Bearer-token loaders, CSRF, JSON/HTML error pages
-│   │   └── routes.py          # /signup /login /logout /forgot /reset/<token> /dashboard /team
-│   ├── web/routes.py          # home page (greeting, form, recent list, visit counter), legacy /api/greetings
-│   ├── api/                   # every module with `blp` is auto-registered (auth.py, greetings.py, products.py…)
-│   ├── admin/                 # OwnerModelView base + views/ (auto-discovered: users, greetings, jobs, products…)
-│   ├── jobs/                  # queue (enqueue/run_pending/scheduler) + tasks.py (@job functions)
-│   ├── observability.py       # JsonFormatter, request IDs/access log, /health, error hook, alert()
-│   ├── generator.py           # `flask new-feature`
-│   ├── cli.py                 # seed, create-user, jobs …, worker
-│   ├── templates/             # Jinja templates (base, home, auth/*, admin overrides)
-│   └── static/css/            # app.css (warm palette) + admin.css — no CDNs
-├── migrations/versions/       # 0001 baseline … 0005 products
-├── tests/                     # pytest (+ Playwright e2e)
+├── wsgi.py                        # entrypoint: gunicorn wsgi:app / flask --app wsgi ...
+├── conftest.py                    # shared pytest fixtures (app, client, users, login, token_for)
+├── platform_app/
+│   ├── __init__.py                # create_app(env, overrides): config → logging → db → models → auth → app pages → API → admin → jobs → CLI
+│   ├── core/                      # shared platform code; never imports a specific app
+│   │   ├── config.py              # Base/Development/Testing/Staging/Production config classes (APP_ENV)
+│   │   ├── extensions.py          # db, migrate, login_manager, api (flask-smorest)
+│   │   ├── registry.py            # discovers apps/<name>/ and their models/api/admin/views/jobs/templates
+│   │   ├── utils.py               # utcnow(), to_local()
+│   │   ├── models/                # core models: user (+roles, API tokens), counter, job
+│   │   ├── auth/                  # decorators (roles_required), security (session/Bearer, CSRF, errors), routes (/signup /login /logout /forgot /reset /dashboard /team)
+│   │   ├── api/                   # API base (BEARER, Swagger assets, blueprint discovery) + auth.py (/api/v1/auth/*, /api/v1/users)
+│   │   ├── admin/                 # OwnerModelView base, owner-only index, views/ (users, jobs)
+│   │   ├── jobs/                  # queue.py (@job, enqueue, claim, retries), scheduler.py (APScheduler, nightly), tasks.py (welcome_email, nightly_digest, always_fails)
+│   │   ├── observability.py       # JsonFormatter, request IDs/access log, error hook, alert()
+│   │   ├── health.py              # /health (DB, jobs, scheduler) and /health/live
+│   │   ├── generator.py           # `flask new-feature NAME --app APP`
+│   │   ├── cli.py                 # seed, create-user, jobs …, worker
+│   │   ├── templates/             # base, _nav, error, auth/*, admin overrides
+│   │   └── static/css/            # app.css (warm palette) + admin.css, no CDNs
+│   └── apps/
+│       └── demo/                  # the reference app: greetings + generated products
+│           ├── __init__.py        # LABEL, seed(), dashboard_panel(user)
+│           ├── models/            # greeting.py, product.py (all modules auto-imported)
+│           ├── api/               # greetings.py (/api/v1/greetings), products.py (/api/v1/products)
+│           ├── admin/             # greetings.py, products.py (register(admin))
+│           ├── views.py           # pages: home (greeting, form, recent, visit counter), POST /greetings, legacy /api/greetings
+│           ├── jobs.py            # greeting_posted job + nightly digest contributor
+│           ├── templates/demo/    # home.html, _dashboard_panel.html
+│           └── tests/             # test_products.py (generated)
+├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0005 products
+├── tests/                         # core + demo tests (+ Playwright e2e)
 ├── Dockerfile, docker-compose.yml, gunicorn.conf.py, deploy/entrypoint.sh
 └── .github/workflows/ci.yml
 ```
@@ -52,9 +65,24 @@ Request flow: gunicorn → `create_app()` → before_request (request ID, CSRF, 
 start) → Flask-Login loads the user from the session cookie **or** `Authorization: Bearer` →
 view (guarded by `@roles_required`) → after_request writes one JSON access-log line.
 
-**Auto-discovery** is what makes the generator work without editing any registry:
-`app/models/*.py` are imported on startup, `app/api/*.py` with a `blp` are registered, and
-`app/admin/views/*.py` expose `register(admin)`.
+### How apps plug in (`platform_app/core/registry.py`)
+
+Every package in `platform_app/apps/` is an app. Nothing is registered by hand; core looks for:
+
+| In `apps/<name>/` | Core does |
+|---|---|
+| `models/*.py` (or `models.py`) | imports them so SQLAlchemy/Alembic see the tables |
+| `api/*.py` defining `blp` | registers the flask-smorest blueprint (OpenAPI at `/docs`) |
+| `admin/*.py` defining `register(admin)` | adds the views to `/admin` |
+| `views.py` defining `bp` | registers the page blueprint |
+| `jobs.py` | imports it, so its `@job` tasks and `@nightly_contributor` hooks register |
+| `templates/` | adds it to the Jinja search path (namespace files as `templates/<name>/…`) |
+| `__init__.py`: `seed()` / `dashboard_panel(user)` | called by `flask seed` / rendered on `/dashboard` |
+| `tests/` | collected by pytest (`testpaths = tests platform_app/apps`) |
+
+Rules: core never imports `platform_app.apps.*` (enforced by `tests/test_registry.py`); an app may
+import `platform_app.core.*`. The brand/home links go to `HOME_ENDPOINT` (default `demo.home`,
+falls back to `/`). Table names are unchanged (`greetings`, `products`); per-app prefixes are a later phase.
 
 ### Roles & permissions
 
@@ -155,7 +183,7 @@ flask jobs list [--status failed] [--limit 20]
 flask worker                        # foreground worker: queue poller + nightly scheduler
 
 # --- generator ---
-flask new-feature NAME --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime" [--upgrade] [--no-migration] [--force]
+flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime" [--upgrade] [--no-migration] [--force]
 
 # --- run ---
 flask run --port 5055                               # dev server
@@ -164,6 +192,7 @@ gunicorn -c gunicorn.conf.py wsgi:app               # production server
 # --- tests ---
 pytest                               # everything (e2e auto-skips if no browser)
 pytest -m "not e2e"                  # fast unit/API suite
+pytest platform_app/apps/demo        # one app's own tests
 pytest -m e2e                        # Playwright smoke test (uses system Chrome or `playwright install chromium`)
 
 # --- docker ---
@@ -179,7 +208,7 @@ docker compose logs -f web
 ## Features in detail
 
 ### 1. Migrations
-* Models live in `app/models/`; naming conventions in `extensions.py` keep constraint names stable.
+* Core models live in `platform_app/core/models/`, app models in `platform_app/apps/<app>/models/`; naming conventions in `core/extensions.py` keep constraint names stable. There is a single Alembic history for everything.
 * `0001_baseline` matches the original pre-Alembic `hello.db` and is idempotent, so the old
   database was upgraded **in place with its rows preserved** (backup in `backups/`).
   `0002` converts `created_at` TEXT → DATETIME without a lossy cast; `0003` users;
@@ -187,7 +216,7 @@ docker compose logs -f web
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
-`app/config.py` — pick with `APP_ENV`. Staging/production require `SECRET_KEY`, set secure cookies,
+`platform_app/core/config.py`: pick with `APP_ENV`. Staging/production require `SECRET_KEY`, set secure cookies,
 and never seed default passwords. `.env` is loaded automatically (git-ignored); `.env.example` documents every key.
 
 ### 3. Accounts & roles
@@ -216,12 +245,13 @@ hashes never shown or exported), Greetings, Jobs (re-queue action), plus generat
 Every list has search, filters, and **Export → CSV**.
 
 ### 8. Background jobs
-`app/jobs`: `enqueue(name, run_at=None, dedupe_key=None, **payload)` writes a row to `jobs`;
+`platform_app/core/jobs`: `enqueue(name, run_at=None, dedupe_key=None, **payload)` writes a row to `jobs`;
 a poller (APScheduler, every `JOB_POLL_SECONDS`) claims rows atomically and runs the `@job`
 function, retrying with exponential backoff (alert on final failure). Example jobs:
 `welcome_email` (on sign-up, log-only), `greeting_posted` (on every new greeting),
-`nightly_digest` (scheduled nightly at 02:00 PT — counts the day's greetings, prunes finished
-jobs older than 30 days; deduped per date so multiple schedulers are safe).
+`nightly_digest` (core task, scheduled nightly at 02:00 PT; merges every app's
+`@nightly_contributor` stats (demo adds the day's greeting counts), prunes finished jobs older than
+30 days; deduped per date so multiple schedulers are safe). App tasks live in `apps/<app>/jobs.py`.
 Run the scheduler in-process (`SCHEDULER_ENABLED=true`, starts on first request) or as a separate
 `flask worker` process (what docker-compose does). Redis/RQ isn't needed.
 
@@ -233,11 +263,14 @@ Run the scheduler in-process (`SCHEDULER_ENABLED=true`, starts on first request)
 
 ### 10. Generator
 ```bash
-flask new-feature product --fields "name:str,description:text?,price:float,in_stock:bool" --upgrade
+flask new-feature product --app demo --fields "name:str,description:text?,price:float,in_stock:bool" --upgrade
 ```
-creates `app/models/product.py`, `migrations/versions/0005_products_add_products.py`,
-`app/api/products.py` (`/api/v1/products`), `app/admin/views/products.py`, `tests/test_products.py`.
-That `product` resource was generated with exactly this command and is kept as a demo.
+writes into `platform_app/apps/<app>/` (`--app` defaults to `demo`; the app package must exist):
+`models/product.py`, `api/products.py` (`/api/v1/products`), `admin/products.py`,
+`tests/test_products.py`, plus `migrations/versions/0005_products_add_products.py` in the shared
+history. Missing `models/ api/ admin/ tests/` packages in the target app are created. Unknown apps
+and table names that already exist are rejected. The demo `product` resource is exactly this
+command's output (`tests/test_generator.py` checks the committed files match).
 
 ---
 

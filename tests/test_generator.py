@@ -4,7 +4,7 @@ import ast
 import click
 import pytest
 
-from app.generator import names, parse_fields, pluralize, render
+from platform_app.core.generator import names, parse_fields, pluralize, render
 
 
 def test_names_and_plurals():
@@ -27,22 +27,67 @@ def test_parse_fields():
 
 def test_render_produces_valid_python():
     files = render(names("widget"), parse_fields("title:str,price:float,due:date?,on:bool"))
-    assert set(files) == {"app/models/widget.py", "app/api/widgets.py",
-                          "app/admin/views/widgets.py", "tests/test_widgets.py"}
+    assert set(files) == {"platform_app/apps/demo/models/widget.py", "platform_app/apps/demo/api/widgets.py",
+                          "platform_app/apps/demo/admin/widgets.py", "platform_app/apps/demo/tests/test_widgets.py"}
     for src in files.values():
         ast.parse(src)
-    assert '__tablename__ = "widgets"' in files["app/models/widget.py"]
-    assert 'url_prefix="/api/v1/widgets"' in files["app/api/widgets.py"]
+    assert '__tablename__ = "widgets"' in files["platform_app/apps/demo/models/widget.py"]
+    assert 'url_prefix="/api/v1/widgets"' in files["platform_app/apps/demo/api/widgets.py"]
 
 
 def test_cli_writes_files_and_refuses_overwrite(app, tmp_path, monkeypatch):
-    import app.generator as gen
-    for d in ("app/models", "app/api", "app/admin/views", "tests"):
+    import platform_app.core.generator as gen
+    for d in ("platform_app/apps/demo/models", "platform_app/apps/demo/api", "platform_app/apps/demo/admin",
+              "platform_app/apps/demo/tests"):
         (tmp_path / d).mkdir(parents=True)
+    (tmp_path / "platform_app/apps/demo/__init__.py").write_text("")
     monkeypatch.setattr(gen, "ROOT", str(tmp_path))
     runner = app.test_cli_runner()
     r = runner.invoke(args=["new-feature", "gadget", "--fields", "title:str,qty:int", "--no-migration"])
     assert r.exit_code == 0, r.output
-    assert (tmp_path / "app/api/gadgets.py").exists() and (tmp_path / "tests/test_gadgets.py").exists()
+    assert (tmp_path / "platform_app/apps/demo/api/gadgets.py").exists() and (tmp_path / "platform_app/apps/demo/tests/test_gadgets.py").exists()
     r = runner.invoke(args=["new-feature", "gadget", "--no-migration"])
     assert r.exit_code != 0 and "Refusing to overwrite" in r.output
+
+
+def _fake_repo(tmp_path, monkeypatch, apps=("demo",)):
+    import platform_app.core.generator as gen
+    for a in apps:
+        (tmp_path / f"platform_app/apps/{a}").mkdir(parents=True)
+        (tmp_path / f"platform_app/apps/{a}/__init__.py").write_text("")
+    monkeypatch.setattr(gen, "ROOT", str(tmp_path))
+
+
+def test_cli_app_option_targets_app_and_creates_packages(app, tmp_path, monkeypatch):
+    _fake_repo(tmp_path, monkeypatch, apps=("demo", "pantry"))
+    r = app.test_cli_runner().invoke(args=["new-feature", "tmp_flour_bin", "--app", "pantry",
+                                           "--fields", "label:str,kg:float", "--no-migration"])
+    assert r.exit_code == 0, r.output
+    base = tmp_path / "platform_app/apps/pantry"
+    for rel in ("models/tmp_flour_bin.py", "api/tmp_flour_bins.py", "admin/tmp_flour_bins.py", "tests/test_tmp_flour_bins.py",
+                "models/__init__.py", "api/__init__.py", "admin/__init__.py", "tests/__init__.py"):
+        assert (base / rel).exists(), rel
+    assert "from platform_app.apps.pantry.models.tmp_flour_bin import TmpFlourBin" in (base / "api/tmp_flour_bins.py").read_text()
+    assert not (tmp_path / "platform_app/apps/demo/models").exists()
+
+
+def test_cli_unknown_app_is_rejected(app, tmp_path, monkeypatch):
+    _fake_repo(tmp_path, monkeypatch)
+    r = app.test_cli_runner().invoke(args=["new-feature", "gizmo", "--app", "nope", "--no-migration"])
+    assert r.exit_code != 0 and "Unknown app 'nope'" in r.output and "demo" in r.output
+
+
+def test_cli_rejects_existing_table(app, tmp_path, monkeypatch):
+    _fake_repo(tmp_path, monkeypatch)
+    r = app.test_cli_runner().invoke(args=["new-feature", "product", "--no-migration"])
+    assert r.exit_code != 0 and "already exists" in r.output
+
+
+def test_demo_products_match_generator_output():
+    """The committed demo `product` resource is exactly what the generator produces."""
+    import os
+    from platform_app.core.generator import ROOT
+    files = render(names("product"), parse_fields("name:str,description:text?,price:float,in_stock:bool"), "demo")
+    for rel, content in files.items():
+        with open(os.path.join(ROOT, rel)) as fh:
+            assert fh.read() == content, rel

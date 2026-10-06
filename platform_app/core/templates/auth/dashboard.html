@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Hello, DB{% endblock %}
+{% block content %}
+<div class="grid">
+  <section class="card">
+    <h2>Hi, {{ current_user.name or current_user.email }}</h2>
+    <p class="small">{{ current_user.email }} &middot; <span class="role">{{ current_user.role }}</span></p>
+    <p class="small">Member since {{ current_user.created_at|localtime }}</p>
+    <form method="post" action="{{ url_for('auth.new_token') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">Generate API token</button>
+    </form>
+    <p class="small">Use it as <code>Authorization: Bearer &lt;token&gt;</code> on <a href="/docs">/api/v1</a>. Generating a new one revokes the old.</p>
+  </section>
+  {% for panel in panels %}{{ panel }}{% endfor %}
+</div>
+{% endblock %}

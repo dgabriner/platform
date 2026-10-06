@@ -3,8 +3,8 @@ import logging
 
 import pytest
 
-from app import observability
-from app.observability import JsonFormatter
+from platform_app.core import observability
+from platform_app.core.observability import JsonFormatter
 
 
 @pytest.fixture(autouse=True)
