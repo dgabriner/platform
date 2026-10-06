@@ -7,6 +7,7 @@ from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.demo.models.product import Product
+from platform_app.apps.demo import export as csv_export
 
 blp = Blueprint("products_api", __name__, url_prefix="/api/v1/products",
                 description="Products CRUD in the current workspace (read: viewer, write: member, delete: admin; "
@@ -99,3 +100,14 @@ def delete_product(item_id):
     obj = _get_or_404(item_id)
     db.session.delete(obj)
     db.session.commit()
+
+
+@blp.get("/export")
+@blp.doc(security=BEARER, responses={"200": {
+    "description": "CSV file (demo-products-<YYYY-MM-DD>.csv), header row first",
+    "content": {"text/csv": {"schema": {"type": "string"}}}}})
+@requires_role("viewer")
+@requires_scope("products:read")
+def export_products_csv():
+    """Download the products of the current workspace as CSV (viewer and above)."""
+    return csv_export.csv_response()
