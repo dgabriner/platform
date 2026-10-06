@@ -35,7 +35,7 @@ class EiaConnector(Connector):
     title = "EIA"
     env_key = "EIA_API_KEY"            # read from app config / env; None if no key is needed
     base_url = "https://api.eia.gov/v2"
-    rate_limit = RateLimit(4, 1)       # per process; keep under the vendor's limit
+    rate_limit = RateLimit(4, 1)       # shared by all processes; keep under the vendor's limit
     daily_budget = 9000                # requests per UTC day, all processes (vendor free tier)
     cache_ttl = 86400                  # seconds parsed results may be reused
     auth = "query:api_key"             # how the key is sent
@@ -85,8 +85,8 @@ class EiaConnector(Connector):
 `fred`, https://api.stlouisfed.org/fred, key in `FRED_API_KEY` (free:
 https://fred.stlouisfed.org/docs/api/api_key.html). Uses `fred/series` for metadata and
 `fred/series/observations` (paged by `limit`/`offset`, 100000 per page) for values. FRED's
-missing-value marker `.` is skipped. Rate limit 100 requests per 60 s per process (FRED allows
-120 per minute). Each refresh re-reads the last 90 days before the newest stored date, so
+missing-value marker `.` is skipped. Rate limit 100 requests per 60 s, shared by all processes
+(FRED allows 120 per minute). Each refresh re-reads the last 90 days before the newest stored date, so
 revisions are picked up; unchanged values are not rewritten.
 
 **Stored values are the latest revision.** The 90-day lookback overwrites a revised value in
@@ -100,7 +100,7 @@ backtest work that needs the data as first published.
 https://www.eia.gov/opendata/register.php). `external_id` is an EIA series id such as
 `PET.EMM_EPM0_PTE_NUS_DPG.W`. Metadata and observations both use `GET /v2/seriesid/{id}`
 (path-encoded). Null values are skipped; periods may be yearly, monthly, or daily. Rate limit
-4 requests per second per process. Lookback 30 days.
+4 requests per second, shared by all processes. Lookback 30 days.
 
 ### USDA NASS (`core/connectors/usda.py`)
 
@@ -113,7 +113,8 @@ Every row in the response must share the same `short_desc`, `agg_level_desc`, `s
 `ConnectorError`. Duplicate dates with different values also raise. Suppressed cells
 (`(D)`, `(Z)`, ...) are skipped. Weekly rows use `week_ending`; monthly use
 `reference_period_desc`; only the exact `YEAR` period is annual (Jan 1). Forecast vintages
-such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s. Weekly refresh default.
+such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s, shared by all processes.
+Weekly refresh default.
 
 ### Tiingo (`core/connectors/tiingo.py`)
 
@@ -121,8 +122,8 @@ such as `YEAR - AUG FORECAST` are refused. Rate limit 15 per 60 s. Weekly refres
 https://www.tiingo.com/). `external_id` is a ticker such as `AAPL` (must match
 `/^[A-Z0-9.\-]{1,12}$/`). Metadata from `/tiingo/daily/{ticker}`; prices from
 `/tiingo/daily/{ticker}/prices` using `adjClose` when present, else `close`. Path segments
-are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per hour
-(under the free Starter cap). Attribution is required by Tiingo's free plan.
+are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per hour, shared
+by all processes (under the free Starter cap). Attribution is required by Tiingo's free plan.
 
 
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
@@ -146,6 +147,38 @@ are URL-encoded. The token is sent as the `token` query param. Rate limit 40 per
   two workers (or a worker plus a web process with `SCHEDULER_ENABLED=true`) can together exceed
   a vendor's per-hour limit. Keep one worker until the shared rate limiter (P2.7 job scale-up)
   lands.
+
+## Shared rate limits (`core/connectors/ratelimit.py`, table `connector_rate_limits`)
+
+Two limits apply to every connector request, both shared by all processes through the
+database:
+
+1. The **daily budget** (above, `connector_budgets`): one unit per request per UTC day. This is
+   the only place requests are counted.
+2. The **short-window rate limit** (`rate_limit`, for example `RateLimit(100, 60)` for FRED).
+   With `CONNECTOR_RATE_LIMIT_BACKEND=db` (the default) it is a sliding window of recent call
+   times stored in `connector_rate_limits`, one row per connector, so all web workers,
+   `flask worker` processes and CLI runs share it.
+
+Every connector gets both through `self.client` (`HttpClient.get`, budget first, then the
+window), so FRED, EIA, USDA NASS and Tiingo all use the same path; a connector never calls the
+limiter itself.
+
+* Each window check is one short transaction on its own connection, never the caller's
+  session. It UPDATEs the connector's row first (a row lock on Postgres, the write lock on
+  SQLite), then reads the recent call times, drops those older than the window, and either
+  records the call or sleeps until the oldest call ages out and tries again. Concurrent callers
+  are serialized by that lock, so the window is never overspent (tested with 4 engines on a
+  SQLite file and on Postgres: exactly 7 of 20 attempts pass a limit of 7).
+* Call times are wall-clock Unix seconds, so hosts that share one database need synced clocks.
+* On SQLite, "database is locked" answers under contention are retried for up to 5 s. If the
+  table cannot be used at all (database down, migration not applied), the request falls back
+  to the old per-process window and logs `shared rate limit unavailable`.
+* Callers must not hold a write transaction on a SQLite file while a connector fetches (the
+  budget claim and the window would wait on that lock). `refresh_series` fetches everything
+  before it writes any row for this reason.
+* `CONNECTOR_RATE_LIMIT_BACKEND=memory` keeps per-process windows (N processes may spend N
+  times the limit). Code outside an app context always uses the per-process window.
 
 ## CLI
 
@@ -244,9 +277,9 @@ live in `tests/fixtures/fred/` (see the README there for how to re-record them w
 
 ## Not built yet (next steps)
 
-* Short-window rate limits are per process (run one `flask worker`); the shared rate limiter and
-  HTTP cache are in P2.7 job scale-up. The raw archive is files only, with no pruning and no
-  link from the admin pages yet.
+* Short-window rate limits are shared (above), but there is no HTTP cache yet (P2.7 job
+  scale-up). The raw archive is files only, with no pruning and no link from the admin
+  pages yet.
 * No vintages (`vintage_ts`): a revised value replaces the old one, so stored values are
   always the latest revision.
 * Series are global. If apps ever need private series, add a nullable `workspace_id`.

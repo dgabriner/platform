@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from platform_app.core.connectors.archive import archive_response
 from platform_app.core.connectors.base import ConnectorError, RetryableError
-from platform_app.core.connectors.ratelimit import limiter_for
+from platform_app.core.connectors.ratelimit import shared_limiter_for
 
 log = logging.getLogger("platform.connectors")
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -116,7 +116,7 @@ class HttpClient:
             attempt += 1
             _spend_budget(self.connector)   # before waiting on the rate limit; nothing sent if spent
             if self.connector.rate_limit:
-                limiter_for(self.connector.name, self.connector.rate_limit).acquire()
+                shared_limiter_for(self.connector.name, self.connector.rate_limit).acquire()
             self.requests += 1
             try:
                 resp = transport("GET", full, {"Accept": "application/json",

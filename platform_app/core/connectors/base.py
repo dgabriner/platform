@@ -8,7 +8,7 @@ A connector does HTTP and parsing only; it never writes to the database. The ref
         name = "mysource"                    # registry key, stored in series.source
         title = "My source"
         env_key = "MYSOURCE_API_KEY"         # config/env var holding the key (None: no key)
-        rate_limit = RateLimit(60, 60)       # at most 60 requests per 60 s, per process
+        rate_limit = RateLimit(60, 60)       # at most 60 requests per 60 s, all processes
         daily_budget = 1000                  # requests per UTC day, all processes (vendor free tier)
         cache_ttl = 86400                    # reuse parsed results this long
         auth = "query:api_key"               # how the key is sent
