@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "macros/charts.html" import series_chart %}
+{% block title %}{{ d.commodity.name }} &middot; Commodities{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+{% endblock %}
+{% block content %}
+{% set c = d.commodity %}{% set s = d.summary %}{% set r5 = d.range_5y %}
+<section class="hero" data-commodity-detail="{{ c.id }}">
+  <p class="small"><a href="{{ url_for('commodities.home') }}">Commodities</a> / {{ c.category }}</p>
+  <h1>{{ c.name }}</h1>
+  <p>{{ c.category }} &middot; priced per {{ c.unit }} &middot; {{ "watching" if c.watching else "not watching" }}
+    {% if role_at_least('member') %} &middot; <a href="{{ url_for('commodities.edit_form', item_id=c.id) }}">Edit</a>{% endif %}</p>
+  {% if c.notes %}<p class="small">{{ c.notes }}</p>{% endif %}
+</section>
+
+{% if not d.series %}
+<section class="card" style="margin-top:28px" data-no-series>
+  <h2>No price series linked</h2>
+  <p class="small">{% if c.series_key %}Planned source: {{ c.series_source or "?" }} {{ c.series_key }}. {% endif %}Link a core series on the edit page to see prices, the chart and recent observations.</p>
+</section>
+{% else %}
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-detail-summary>
+    <h2>Latest <span class="small">{{ d.series.key }}{% if d.series.units %} &middot; {{ d.series.units }}{% endif %}</span></h2>
+    {% if s %}
+    <p style="font-size:28px;margin:6px 0"><b>{{ "%.4g"|format(s.latest) }}</b> <span class="small">on {{ s.latest_date }}</span></p>
+    <table class="data"><tbody>
+      <tr><td>1 week</td><td>{% if s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td></tr>
+      <tr><td>1 month</td><td>{% if s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}-{% endif %}</td></tr>
+      <tr><td>1 year</td><td>{% if s.change_1y_pct is not none %}{{ "%+.2f"|format(s.change_1y_pct) }}%{% else %}-{% endif %}</td></tr>
+    </tbody></table>
+    {% if d.alert %}<p data-detail-alert="{{ d.alert }}"><b>{{ d.alert }} {{ d.alert_threshold }}</b></p>{% endif %}
+    {% else %}<p class="small">No observations stored yet.</p>{% endif %}
+  </section>
+  <section class="card" data-detail-range>
+    <h2>5 year range</h2>
+    {% if r5 %}
+    <table class="data"><tbody>
+      <tr><td>Low</td><td>{{ "%.4g"|format(r5.low) }}</td></tr>
+      <tr><td>High</td><td>{{ "%.4g"|format(r5.high) }}</td></tr>
+      <tr><td>Average</td><td>{{ "%.4g"|format(r5.average) }}</td></tr>
+      <tr><td>Latest in range</td><td>{% if r5.position_pct is not none %}{{ r5.position_pct }}% of the way from low to high{% else %}-{% endif %}</td></tr>
+    </tbody></table>
+    <p class="small">{{ r5.points }} points since {{ r5.since }}.</p>
+    {% else %}<p class="small">No observations in the last 5 years.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card" style="margin-top:24px" data-chart-panel>
+  <h2>Price history</h2>
+  {{ series_chart(d.series.id, url_for('series_api.get_observations', series_id=d.series.id), title=c.name) }}
+</section>
+
+<section class="card" style="margin-top:24px" data-detail-recent>
+  <h2>Recent observations <span class="small">newest {{ d.recent|length }}</span></h2>
+  {% if d.recent %}
+  <table class="data">
+    <thead><tr><th>Date</th><th>Value</th><th>Change</th><th>Change %</th></tr></thead>
+    <tbody>{% for o in d.recent %}
+      <tr data-row="observation"><td>{{ o.date }}</td><td>{{ "%.4g"|format(o.value) }}</td>
+        <td>{% if o.change is not none %}{{ "%+.4g"|format(o.change) }}{% else %}-{% endif %}</td>
+        <td>{% if o.change_pct is not none %}{{ "%+.2f"|format(o.change_pct) }}%{% else %}-{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="small">No observations stored yet.</p>{% endif %}
+</section>
+{% endif %}
+
+<div class="grid" style="margin-top:24px">
+  <section class="card" data-detail-rules>
+    <h2>Alert rules <span class="small">on this series</span></h2>
+    {% if d.rules %}
+    <ul class="list">{% for rule in d.rules %}
+      <li data-rule="{{ rule.id }}">{{ rule.kind }} {{ rule.threshold }}{% if rule.window_days %} over {{ rule.window_days }} days{% endif %}
+        <span class="small">{{ "this commodity's threshold" if rule.managed_by == 'commodities' else "workspace rule" }}
+        &middot; {{ "on" if rule.enabled else "off" }}{% if rule.last_fired_at %} &middot; last fired {{ rule.last_fired_at|localtime }}{% endif %}</span></li>
+    {% endfor %}</ul>
+    {% else %}<p class="small">No alert rules on this series. Set thresholds on the edit page.</p>{% endif %}
+    <p class="small"><a href="{{ url_for('alerts.rules') }}">All alert rules</a></p>
+  </section>
+  <section class="card" data-detail-watchlists>
+    <h2>Watchlists <span class="small">that follow this series</span></h2>
+    {% if d.watchlists %}
+    <ul class="list">{% for w in d.watchlists %}
+      <li><a href="{{ url_for('alerts.watchlist_detail', watchlist_id=w.id) }}">{{ w.name }}</a></li>
+    {% endfor %}</ul>
+    {% else %}<p class="small">No watchlist in this workspace follows this series.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

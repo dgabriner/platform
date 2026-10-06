@@ -44,7 +44,7 @@
       {% set c = row.commodity %}
       {% set s = row.summary %}
       <tr data-row="commodity-summary" data-id="{{ c.id }}" {% if row.alert %}class="alert-{{ row.alert }}"{% endif %}>
-        <td>{{ c.name }}</td>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td>
         {% if s %}
         <td>{{ "%.4g"|format(s.latest) }} <span class="small">{{ s.latest_date }}</span></td>
         <td>{% if s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td>
@@ -75,7 +75,7 @@
     <tbody>
     {% for c in commodities %}
       <tr data-row="commodity" data-id="{{ c.id }}">
-        <td>{{ c.name }}</td><td>{{ c.category }}</td><td>{{ c.unit }}</td>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td><td>{{ c.category }}</td><td>{{ c.unit }}</td>
         <td>{% if c.series_id %}<span class="small">#{{ c.series_id }}</span>
             {% elif c.series_key %}{{ c.series_source or "?" }} {{ c.series_key }}
             {% else %}<span class="small">not linked</span>{% endif %}</td>
@@ -116,7 +116,8 @@
     <h2>Coming next</h2>
     <ul class="list">
       <li>Live price series from FRED, EIA, USDA NASS and the World Bank Pink Sheet.</li>
-      <li>Seasonality views, bakery input baskets.</li>
+      <li>Open a commodity for its 5 year range, chart and recent observations.</li>
+      <li>Seasonality overlays, bakery input baskets.</li>
       <li>Alert thresholds are core alert rules now: see <a href="{{ url_for('alerts.rules') }}">Alerts</a> and your inbox.</li>
     </ul>
   </section>

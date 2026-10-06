@@ -50,6 +50,15 @@ def home():
                            chart_row=chart_row, summaries=summaries)
 
 
+@bp.get("/<int:item_id>")
+@requires_role("viewer")
+def detail(item_id):
+    """One commodity: latest price, 5 year range, chart, recent observations, rules, watchlists."""
+    from platform_app.apps.commodities.detail import commodity_detail
+    obj = Commodity.get_scoped_or_404(item_id, f"Commodity {item_id} not found")
+    return render_template("commodities/detail.html", d=commodity_detail(obj))
+
+
 @bp.post("/")
 @requires_role("member")
 def create():

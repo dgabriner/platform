@@ -12,7 +12,8 @@ no network calls in tests).
 | Home page (signed in, viewer and up) | `/commodities/`, nav entry "Commodities" |
 | Table | `cmd_commodities` (name, category, unit, series_*, watching, alert_above, alert_below, notes) |
 | Price change summary | Latest value, 1w/1m/1y change, min/max from the linked series; above/below alert flags |
-| API | `/api/v1/commodities`; token scopes `commodities:read`, `commodities:write` |
+| Detail page (P4.0) | `/commodities/<id>` (viewer and up): latest price, 5 year range, price history chart, 20 newest observations, alert rules and watchlists on its series |
+| API | `/api/v1/commodities`, `/api/v1/commodities/<id>/detail`; token scopes `commodities:read`, `commodities:write` |
 | Admin | `/admin/admin_commodities/` (menu "Commodities Tracker") |
 | Seed | four rows named `Example ... (fake)`; wheat and crude linked to fake series with alert thresholds |
 | Migration | `0010_cmd_commodities`, `0019_app_ui_series`, `0020_p25_first_feat` |
@@ -23,8 +24,28 @@ For each watched commodity with a linked series, the home page shows a price cha
 (latest, 1 week / 1 month / 1 year percent change, min and max over history) and flags the row
 when the latest value is at or above `alert_above` or at or below `alert_below`.
 
+## Detail page (P4.0)
+
+Each commodity name on the home page links to `/commodities/<id>`. The page and
+`GET /api/v1/commodities/<id>/detail` (viewer, token scope `commodities:read`) show, for the
+commodity's linked core series:
+
+- the latest value with 1 week, 1 month and 1 year change, and the above or below alert flag;
+- the 5 year range: low, high, average, number of points, and where the latest value sits
+  (0 percent at the low, 100 percent at the high; blank when the series is flat);
+- the price history chart (the shared `series_chart()` macro) and the 20 newest observations,
+  each with its change from the point before;
+- the alert rules on that series in this workspace (the commodity's own thresholds first) and
+  this workspace's watchlists that follow the series.
+
+Everything is read from stored observations (`detail.py`); nothing calls a connector. Series
+are global, but rules and watchlists come from `AlertRule.scoped()` and `Watchlist.scoped()`,
+so another workspace's rules or lists on the same series never show. A commodity of another
+workspace is 404, and with the app switched off the routes do not exist. Members also get an
+Edit link; there is no new write path and no migration.
+
 ## Next steps
 
 1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.
-2. Unit normalization and seasonality views.
-3. Baskets (for example "bakery inputs") and core alert rules (Phase 3).
+2. Unit normalization and seasonality overlays on the detail chart.
+3. Baskets (for example "bakery inputs") with a basket index (needs one additive migration).
