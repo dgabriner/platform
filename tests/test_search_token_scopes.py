@@ -65,3 +65,12 @@ def test_session_users_are_unchanged(client, rows, login, viewer):
     assert apps == set(TABLES)
     page = client.get("/search?q=zephyr").get_data(as_text=True)
     assert all(f'data-search-app="{a}"' in page for a in TABLES)
+
+
+def test_source_scope_must_be_a_concrete_read_scope(app):
+    from platform_app.apps.demo.models.greeting import Greeting
+    from platform_app.core.search import SearchSource
+    for bad in ("greetings:write", "*:read", "nonsense"):
+        with pytest.raises(ValueError):
+            SearchSource(app="demo", label="G", model=Greeting, columns=("name",), title="name",
+                         endpoint="demo.home", scope=bad).check()
