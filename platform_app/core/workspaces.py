@@ -260,5 +260,9 @@ def init_workspaces(app):
         return memberships_of(current_user) if current_user.is_authenticated else []
 
     from platform_app.core.invites import signup_open
+    def role_at_least_tpl(minimum: str) -> bool:
+        return role_at_least(current_role(), minimum)
+
     app.jinja_env.globals.update(current_workspace=current_workspace, current_role=current_role,
-                                 user_workspaces=user_workspaces, signup_open=signup_open)
+                                 user_workspaces=user_workspaces, signup_open=signup_open,
+                                 role_at_least=role_at_least_tpl)

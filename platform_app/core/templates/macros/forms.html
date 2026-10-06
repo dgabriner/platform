@@ -1,0 +1,37 @@
+{# Shared form helpers. Import with: {% from "macros/forms.html" import csrf_field, field, actions, write_only %} #}
+
+{% macro csrf_field() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{% macro field(name, label, value='', type='text', required=false, placeholder='', choices=none, rows=3) -%}
+{% if type == 'checkbox' -%}
+<label class="check"><input id="{{ name }}" name="{{ name }}" type="checkbox" value="1" {% if value %}checked{% endif %}> {{ label }}</label>
+{%- else -%}
+<label for="{{ name }}">{{ label }}{% if required %} <span class="req">*</span>{% endif %}</label>
+{% if type == 'textarea' -%}
+<textarea id="{{ name }}" name="{{ name }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %} rows="{{ rows }}">{{ value or '' }}</textarea>
+{%- elif type == 'select' -%}
+<select id="{{ name }}" name="{{ name }}"{% if required %} required{% endif %}>
+  {% for opt_val, opt_label in choices %}
+  <option value="{{ opt_val }}" {% if (value|string) == (opt_val|string) %}selected{% endif %}>{{ opt_label }}</option>
+  {% endfor %}
+</select>
+{%- else -%}
+<input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
+{%- endif %}
+{%- endif %}
+{%- endmacro %}
+
+{% macro actions(submit_label='Save', cancel_url=none) -%}
+<div class="form-actions">
+  <button type="submit">{{ submit_label }}</button>
+  {% if cancel_url %}<a class="btn btn-ghost" href="{{ cancel_url }}">Cancel</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro write_only() -%}
+{% if not role_at_least('member') %}
+<p class="small">Signed in as a viewer: this page is read-only. Ask a workspace member to make changes.</p>
+{% endif %}
+{%- endmacro %}

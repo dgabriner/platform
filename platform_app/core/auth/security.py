@@ -51,7 +51,7 @@ def setup_auth(app):
             return
         if request.path.startswith(CSRF_EXEMPT_PREFIXES) or request.is_json:
             return  # JSON bodies can't be sent cross-site without a CORS preflight
-        sent = request.form.get("csrf_token", "")
+        sent = request.form.get("csrf_token") or request.headers.get("X-CSRFToken") or ""
         if not sent or not hmac.compare_digest(sent, session.get("_csrf", "")):
             abort(400, description="Missing or invalid CSRF token. Reload the page and try again.")
 
