@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from platform_app.core.connectors.archive import archive_response
 from platform_app.core.connectors.base import ConnectorError, RetryableError
 from platform_app.core.connectors.ratelimit import limiter_for
 
@@ -76,7 +77,9 @@ def _app_settings():
 
 
 class HttpClient:
-    """client.get_json(url, params) with rate limit + retries. Counts requests in .requests."""
+    """client.get_json(url, params) with rate limit + retries. Counts requests in .requests.
+    Set .ingest_run_id to link archived raw responses to an ingest run; .archived lists the
+    archive files written."""
 
     backoff_base = 1.0
     backoff_cap = 60.0
@@ -89,6 +92,8 @@ class HttpClient:
         self._max_retries = max_retries
         self._timeout = timeout
         self.requests = 0
+        self.ingest_run_id = None
+        self.archived = []
 
     def _settings(self):
         app_transport, app_sleep, allow, timeout, retries = _app_settings()
@@ -116,6 +121,9 @@ class HttpClient:
             try:
                 resp = transport("GET", full, {"Accept": "application/json",
                                                "User-Agent": "hello-db-platform/1"}, timeout)
+                path = archive_response(self.connector, safe, resp, ingest_run_id=self.ingest_run_id)
+                if path:
+                    self.archived.append(path)
                 if resp.status in RETRY_STATUSES:
                     ra = resp.headers.get("retry-after")
                     raise RetryableError(f"HTTP {resp.status}", retry_after=float(ra) if ra and ra.isdigit() else None)

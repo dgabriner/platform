@@ -126,6 +126,10 @@ class BaseConfig:
     # (table connector_budgets). Unset connectors use their vendor free-tier default
     # (Connector.daily_budget, e.g. tiingo 1000). Example: "tiingo=500,fred=2000,eia=none".
     CONNECTOR_DAILY_BUDGETS = parse_daily_budgets(os.environ.get("CONNECTOR_DAILY_BUDGETS"))
+    # Raw response archive (platform_app/core/connectors/archive.py): every connector response,
+    # redacted, as gzip JSON under CONNECTOR_RAW_ARCHIVE_DIR (default <instance>/raw_archive).
+    CONNECTOR_RAW_ARCHIVE = _bool("CONNECTOR_RAW_ARCHIVE", True)
+    CONNECTOR_RAW_ARCHIVE_DIR = os.environ.get("CONNECTOR_RAW_ARCHIVE_DIR") or None
     # How often the scheduler looks for due series_schedules rows (seconds)
     DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
 
@@ -171,6 +175,8 @@ class TestingConfig(BaseConfig):
     TIINGO_API_KEY = None
     CONNECTOR_ALLOW_NETWORK = False
     CONNECTOR_DAILY_BUDGETS = {}   # vendor defaults; tests override per app
+    CONNECTOR_RAW_ARCHIVE = False  # tests turn it on with a tmp_path dir
+    CONNECTOR_RAW_ARCHIVE_DIR = None
 
     @classmethod
     def validate(cls):

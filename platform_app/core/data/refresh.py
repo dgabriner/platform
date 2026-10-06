@@ -87,6 +87,7 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
     connector = None
     try:
         connector = get_connector(series.source)
+        connector.client.ingest_run_id = run_id   # links archived raw responses to this run
         connector.require_configured()
         need_meta = full or not series.meta or series.title in ("", series.external_id)
         check_budget(connector, connector.estimate_requests(need_meta))
