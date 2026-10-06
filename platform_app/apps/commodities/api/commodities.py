@@ -110,6 +110,7 @@ class CommodityDetailSchema(Schema):
     alert = fields.String(allow_none=True)
     alert_threshold = fields.Float(allow_none=True)
     range_5y = fields.Dict(allow_none=True)
+    seasonality = fields.Dict(allow_none=True)
     recent = fields.List(fields.Nested(ObservationPointSchema))
     rules = fields.List(fields.Nested(DetailRuleSchema))
     watchlists = fields.List(fields.Nested(DetailWatchlistSchema))
