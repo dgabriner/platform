@@ -13,8 +13,11 @@ FAKE_SOURCE = "fake"
 
 # (external_id, title, units, frequency, base, amplitude, days)
 FAKE_SERIES = (
-    ("FAKE-WHEAT-DEMO", "Example Wheat Price (fake demo series)", "USD/bushel", "daily", 6.5, 0.8, 60),
-    ("FAKE-SPY-DEMO", "Example Equity Index (fake demo series)", "index", "daily", 100.0, 8.0, 90),
+    ("FAKE-WHEAT-DEMO", "Example Wheat Price (fake demo series)", "USD/bushel", "daily", 6.5, 0.8, 400),
+    ("FAKE-CRUDE-DEMO", "Example Crude Oil (fake demo series)", "USD/barrel", "daily", 75.0, 5.0, 400),
+    ("FAKE-SPY-DEMO", "Example Equity Index (fake demo series)", "index", "daily", 100.0, 8.0, 400),
+    ("FAKE-BOND-DEMO", "Example Bond Fund (fake demo series)", "USD", "daily", 40.0, 1.5, 400),
+    ("FAKE-ENERGY-DEMO", "Example Energy Stock (fake demo series)", "USD", "daily", 80.0, 6.0, 400),
 )
 
 

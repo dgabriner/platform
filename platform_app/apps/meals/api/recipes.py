@@ -21,6 +21,7 @@ class RecipeSchema(Schema):
     prep_minutes = fields.Integer(allow_none=True)
     tags = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
     instructions = fields.String(allow_none=True)
+    ingredients = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 

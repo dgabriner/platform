@@ -13,6 +13,7 @@ class Project(WorkspaceScoped, db.Model):
     description = db.Column(db.Text, nullable=True)
     target_date = db.Column(db.Date, nullable=True)
     budget = db.Column(db.Float, nullable=True)
+    budget_spent = db.Column(db.Float, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

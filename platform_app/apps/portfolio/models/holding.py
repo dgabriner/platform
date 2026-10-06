@@ -15,6 +15,7 @@ class Holding(WorkspaceScoped, db.Model):
     cost_basis = db.Column(db.Float, nullable=True)
     series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="SET NULL"),
                          nullable=True, index=True)
+    target_weight = db.Column(db.Float, nullable=True)  # target percent of portfolio (0-100)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)

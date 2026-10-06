@@ -1,11 +1,13 @@
-"""Commodities Tracker pages: list, create, edit, delete with HTMX; optional series chart."""
+"""Commodities Tracker pages: list, create, edit, delete with HTMX; price summaries and alerts."""
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.commodities.models.commodity import Commodity
+from platform_app.apps.commodities.pricing import watched_summaries
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.ui import (
-    bool_field, flash_error, flash_ok, form_str, htmx_redirect, optional_int, require_write,
+    bool_field, flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int,
+    require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
 
@@ -26,9 +28,12 @@ def _parse_commodity_form():
     series_key = form_str("series_key")
     series_id = optional_int("series_id")
     watching = bool_field("watching")
+    alert_above = optional_float("alert_above")
+    alert_below = optional_float("alert_below")
     notes = form_str("notes", max_len=5000)
     return dict(name=name, category=category, unit=unit, series_source=series_source,
-                series_key=series_key, series_id=series_id, watching=watching, notes=notes)
+                series_key=series_key, series_id=series_id, watching=watching,
+                alert_above=alert_above, alert_below=alert_below, notes=notes)
 
 
 @bp.get("/")
@@ -37,10 +42,11 @@ def home():
     rows = db.session.execute(Commodity.scoped().order_by(Commodity.watching.desc(), Commodity.name)
                               .limit(200)).scalars().all()
     chart_row = next((r for r in rows if r.series_id), None)
+    summaries = watched_summaries(rows)
     return render_template("commodities/home.html", commodities=rows,
                            watching=sum(1 for r in rows if r.watching),
                            can_write=require_write(), series_choices=_series_choices(),
-                           chart_row=chart_row)
+                           chart_row=chart_row, summaries=summaries)
 
 
 @bp.post("/")

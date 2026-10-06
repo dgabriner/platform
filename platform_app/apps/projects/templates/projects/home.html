@@ -8,6 +8,34 @@
   <p>Plan things to build: projects, tasks, and later materials, budgets and timelines.</p>
 </section>
 
+<section class="card" style="margin-top:28px" data-progress-tracking>
+  <h2>Progress and budget <span class="small">sorted by urgency</span></h2>
+  {% if progress_rows %}
+  <table class="data" id="progress-table">
+    <thead><tr><th>Project</th><th>Done</th><th>Hours</th><th>Budget</th><th>Overdue</th><th>Target</th></tr></thead>
+    <tbody>
+    {% for r in progress_rows %}
+      {% set p = r.project %}
+      <tr data-row="project-progress" data-id="{{ p.id }}">
+        <td>{{ p.name }}</td>
+        <td>{{ r.percent_done }}% ({{ r.done_tasks }}/{{ r.total_tasks }})</td>
+        <td>{{ r.hours_used }} / {{ r.hours_planned }}</td>
+        <td>{% if r.budget is not none %}{{ "${:,.0f}".format(r.budget_spent or 0) }} / {{ "${:,.0f}".format(r.budget) }}
+            {% else %}-{% endif %}</td>
+        <td>{% if r.overdue_count %}{{ r.overdue_count }}
+              <span class="small">({% for t in r.overdue %}{{ t.title }}{% if not loop.last %}; {% endif %}{% endfor %})</span>
+            {% else %}0{% endif %}</td>
+        <td>{% if p.target_date %}{{ p.target_date.isoformat() }}{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">Add projects and tasks to track progress.</p>
+  {% endif %}
+</section>
+
+
 {% if can_write %}
 <section class="card" style="margin-top:28px" data-create-form="project">
   <h2>Add project</h2>
@@ -64,6 +92,8 @@
     {{ field('status', 'Status', type='select', choices=task_status_choices, value='todo') }}
     {{ field('due_date', 'Due date', type='date') }}
     {{ field('estimate_hours', 'Estimate hours', type='number') }}
+      {{ field('hours_spent', 'Hours spent', type='number') }}
+      {{ field('due_date', 'Due date', type='date') }}
     {{ actions('Add task') }}
   </form>
 </section>

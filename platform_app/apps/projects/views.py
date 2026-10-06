@@ -1,9 +1,12 @@
-"""Project Builder pages: projects and tasks; add tasks and toggle done via HTMX."""
+"""Project Builder pages: projects and tasks; progress and budget tracking by urgency."""
+from datetime import date
+
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.projects import TASK_STATUSES
 from platform_app.apps.projects.models.project import Project
 from platform_app.apps.projects.models.task import Task
+from platform_app.apps.projects.progress import projects_by_urgency
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.ui import (
@@ -30,7 +33,9 @@ def _parse_project():
     description = form_str("description", max_len=5000)
     target_date = parse_date("target_date")
     budget = optional_float("budget")
-    return dict(name=name, status=status, description=description, target_date=target_date, budget=budget)
+    budget_spent = optional_float("budget_spent")
+    return dict(name=name, status=status, description=description, target_date=target_date,
+                budget=budget, budget_spent=budget_spent)
 
 
 def _parse_task():
@@ -43,9 +48,10 @@ def _parse_task():
         raise ValueError("invalid status")
     due_date = parse_date("due_date")
     estimate_hours = optional_float("estimate_hours")
+    hours_spent = optional_float("hours_spent")
     notes = form_str("notes", max_len=5000)
     return dict(project_id=project_id, title=title, status=status, due_date=due_date,
-                estimate_hours=estimate_hours, notes=notes)
+                estimate_hours=estimate_hours, hours_spent=hours_spent, notes=notes)
 
 
 @bp.get("/")
@@ -54,6 +60,10 @@ def home():
     projects = db.session.execute(Project.scoped().order_by(Project.id).limit(200)).scalars().all()
     tasks = db.session.execute(Task.scoped().order_by(Task.due_date.is_(None), Task.due_date, Task.id)
                                .limit(500)).scalars().all()
+    by_project = {}
+    for t in tasks:
+        by_project.setdefault(t.project_id, []).append(t)
+    progress_rows = projects_by_urgency(projects, by_project, today=date.today())
     progress = {p.id: [0, 0] for p in projects}
     for t in tasks:
         if t.project_id in progress:
@@ -61,6 +71,7 @@ def home():
             progress[t.project_id][0] += t.status == "done"
     board = {s: [t for t in tasks if t.status == s] for s in TASK_STATUSES}
     return render_template("projects/home.html", projects=projects, progress=progress, board=board,
+                           progress_rows=progress_rows, today=date.today(),
                            can_write=require_write(), project_choices=_project_choices(),
                            project_status_choices=[(s, s) for s in PROJECT_STATUSES],
                            task_status_choices=[(s, s) for s in TASK_STATUSES])

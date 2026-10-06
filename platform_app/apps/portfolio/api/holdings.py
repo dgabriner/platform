@@ -22,6 +22,7 @@ class HoldingSchema(Schema):
     quantity = fields.Float(required=True)
     cost_basis = fields.Float(allow_none=True)
     series_id = fields.Integer(allow_none=True)
+    target_weight = fields.Float(allow_none=True)
     notes = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)

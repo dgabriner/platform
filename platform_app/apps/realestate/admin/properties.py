@@ -5,7 +5,7 @@ from platform_app.apps.realestate.models.property import Property
 
 
 class PropertyAdmin(OwnerModelView):
-    column_list = ("id", "name", "status", "address", "county", "state", "price", "acreage", "latitude", "longitude", "listing_url", "notes", "workspace", "created_at", "updated_at")
+    column_list = ("id", "name", "status", "address", "county", "state", "price", "acreage", "latitude", "longitude", "listing_url", "down_payment_pct", "loan_rate_pct", "loan_term_years", "notes", "workspace", "created_at", "updated_at")
     column_searchable_list = ("name", "address", "county", "state", "listing_url", "notes")
     column_filters = ("name", "status", "address", "county", "state", "price", "acreage", "latitude", "longitude", "listing_url", "workspace_id", "created_at")
     column_default_sort = ("id", True)

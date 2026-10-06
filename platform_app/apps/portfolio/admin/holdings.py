@@ -5,10 +5,10 @@ from platform_app.apps.portfolio.models.holding import Holding
 
 
 class HoldingAdmin(OwnerModelView):
-    column_list = ("id", "symbol", "name", "account", "quantity", "cost_basis", "series_id",
+    column_list = ("id", "symbol", "name", "account", "quantity", "cost_basis", "series_id", "target_weight",
                    "notes", "workspace", "created_at", "updated_at")
     column_searchable_list = ("symbol", "name", "account", "notes")
-    column_filters = ("symbol", "name", "account", "quantity", "cost_basis", "series_id",
+    column_filters = ("symbol", "name", "account", "quantity", "cost_basis", "series_id", "target_weight",
                       "workspace_id", "created_at")
     column_default_sort = ("id", True)
 

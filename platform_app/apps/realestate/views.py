@@ -1,12 +1,13 @@
-"""Real Estate Watch pages: property CRUD with HTMX; optional MapLibre map."""
+"""Real Estate Watch pages: property CRUD with HTMX; deal calculator vs shortlist median."""
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
 from platform_app.apps.realestate import STATUSES
+from platform_app.apps.realestate.deals import shortlist_deals
 from platform_app.apps.realestate.models.property import Property
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.ui import (
-    flash_error, flash_ok, form_str, htmx_redirect, optional_float, require_write,
+    flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
 
@@ -30,10 +31,14 @@ def _parse_property():
     latitude = optional_float("latitude")
     longitude = optional_float("longitude")
     listing_url = form_str("listing_url", max_len=1000)
+    down_payment_pct = optional_float("down_payment_pct")
+    loan_rate_pct = optional_float("loan_rate_pct")
+    loan_term_years = optional_int("loan_term_years")
     notes = form_str("notes", max_len=5000)
     return dict(name=name, status=status, address=address, county=county, state=state,
                 price=price, acreage=acreage, latitude=latitude, longitude=longitude,
-                listing_url=listing_url, notes=notes)
+                listing_url=listing_url, down_payment_pct=down_payment_pct,
+                loan_rate_pct=loan_rate_pct, loan_term_years=loan_term_years, notes=notes)
 
 
 @bp.get("/")
@@ -41,14 +46,15 @@ def _parse_property():
 def home():
     rows = db.session.execute(Property.scoped().order_by(Property.id.desc()).limit(500)).scalars().all()
     order = {s: i for i, s in enumerate(STATUSES)}
-    rows.sort(key=lambda p: order.get(p.status, len(order)))
+    rows_sorted = sorted(rows, key=lambda p: order.get(p.status, len(order)))
     counts = {s: sum(1 for p in rows if p.status == s) for s in STATUSES}
     map_style = current_app.config.get("MAP_STYLE_URL")
     points = [{"name": p.name, "lat": p.latitude, "lon": p.longitude}
               for p in rows if p.latitude is not None and p.longitude is not None]
-    return render_template("realestate/home.html", properties=rows, counts=counts,
+    deals = shortlist_deals(rows)
+    return render_template("realestate/home.html", properties=rows_sorted, counts=counts,
                            can_write=require_write(), status_choices=_status_choices(),
-                           map_style_url=map_style, map_points=points)
+                           map_style_url=map_style, map_points=points, deals=deals)
 
 
 @bp.post("/")

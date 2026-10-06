@@ -1,30 +1,30 @@
 # Commodities Tracker (`commodities`)
 
 Watch the commodity prices that matter to Danny: grains, energy, metals and bakery inputs
-(wheat, butter, natural gas). This is the Phase 2 starter shell: a workspace-scoped watchlist with
-a page, an API, admin views, seed rows and tests. No outside data is fetched yet.
+(wheat, butter, natural gas). Workspace-scoped watchlist with a page, an API, admin views,
+seed rows and tests. Price numbers come from linked core series (fake demo series in seed;
+no network calls in tests).
 
 ## What is here
 
 | Piece | Where |
 |---|---|
 | Home page (signed in, viewer and up) | `/commodities/`, nav entry "Commodities" |
-| Table | `cmd_commodities` (name, category, unit, series_source, series_key, watching, notes) |
-| API | `/api/v1/commodities` (list, create, get, update, delete); token scopes `commodities:read`, `commodities:write` |
+| Table | `cmd_commodities` (name, category, unit, series_*, watching, alert_above, alert_below, notes) |
+| Price change summary | Latest value, 1w/1m/1y change, min/max from the linked series; above/below alert flags |
+| API | `/api/v1/commodities`; token scopes `commodities:read`, `commodities:write` |
 | Admin | `/admin/admin_commodities/` (menu "Commodities Tracker") |
-| Seed | four rows named `Example ... (fake)` in the default workspace |
-| Migration | `0010_cmd_commodities` |
+| Seed | four rows named `Example ... (fake)`; wheat and crude linked to fake series with alert thresholds |
+| Migration | `0010_cmd_commodities`, `0019_app_ui_series`, `0020_p25_first_feat` |
 
-`series_source` and `series_key` are placeholders for the series a commodity will follow (for
-example a FRED or EIA series id). The seed uses fake keys such as `FAKE-WHEAT` on purpose.
+## First feature (P2.5)
+
+For each watched commodity with a linked series, the home page shows a price change summary
+(latest, 1 week / 1 month / 1 year percent change, min and max over history) and flags the row
+when the latest value is at or above `alert_above` or at or below `alert_below`.
 
 ## Next steps
 
-1. Phase 2 data connectors: FRED (oil, metals and many other series), EIA API v2 (crude, gasoline,
-   diesel, natural gas), USDA NASS Quick Stats (prices received for grains and livestock), and the
-   World Bank Pink Sheet for long monthly history. Store prices in the shared `series` and
-   `observations` tables with provenance, and link each commodity to its series.
-2. Unit normalization (bushel, barrel, MMBtu, lb) and a commodity detail page with a chart
-   (5 year range, seasonality).
-3. Baskets (for example "bakery inputs") with a basket index.
-4. Alerts on price moves once the core alert rules exist (Phase 3).
+1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.
+2. Unit normalization and seasonality views.
+3. Baskets (for example "bakery inputs") and core alert rules (Phase 3).
