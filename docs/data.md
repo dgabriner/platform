@@ -37,7 +37,7 @@ class EiaConnector(Connector):
     base_url = "https://api.eia.gov/v2"
     rate_limit = RateLimit(4, 1)       # shared by all processes; keep under the vendor's limit
     daily_budget = 9000                # requests per UTC day, all processes (vendor free tier)
-    cache_ttl = 86400                  # seconds parsed results may be reused
+    cache_ttl = 600                    # reuse identical 200 responses for 10 minutes (None: off)
     auth = "query:api_key"             # how the key is sent
     license_note = "..."               # short terms note + vendor URL (see 20-connectors.mdc)
     lookback_days = 30                 # re-read recent history to catch revisions
@@ -180,6 +180,31 @@ limiter itself.
 * `CONNECTOR_RATE_LIMIT_BACKEND=memory` keeps per-process windows (N processes may spend N
   times the limit). Code outside an app context always uses the per-process window.
 
+## HTTP response cache (`core/connectors/cache.py`, table `connector_http_cache`)
+
+A connector opts in with `cache_ttl = <seconds>` (the base default is None: off). Core
+connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900. All of them get the cache through
+`self.client`, the same path as the rate limiter. An identical request (same
+connector, URL and query, in any parameter order, and the same API key) made within the TTL is
+answered from `connector_http_cache` by any process: no network call, no rate-limit slot, and
+not counted in `http_requests` or the daily budget (the `ingest run finished` log line has
+`cache_hits`). A hit is not written to the raw archive either: only real responses are.
+
+* Only `200` responses are stored, at most `CONNECTOR_HTTP_CACHE_MAX_BYTES` (default 5 MB) each.
+  Retries, 4xx and 5xx answers always go to the network.
+* The key is a SHA-256 of the request, so the API key is never stored; the `url` column is
+  redacted with `Connector.redact()`. Expired rows of a connector are deleted when it stores a
+  new response.
+* `refresh_series(full=True)` (`flask data refresh --full`) skips cache reads, so a full refresh
+  always asks the source (and refreshes the cache). A normal refresh within the TTL may reuse a
+  response, so a value revised at the source shows up after at most `cache_ttl` seconds.
+  Keep `cache_ttl` well under the shortest refresh interval (a test checks the core connectors
+  stay at or under one hour and under their default refresh), or a scheduled refresh can keep
+  reading an old response.
+* Best-effort: a database error is logged (`http cache read failed` or `write failed`) and the
+  request goes to the network. Reads and writes use their own connection, never the caller's
+  session. `CONNECTOR_HTTP_CACHE=false` turns it off.
+
 ## CLI
 
 ```bash
@@ -277,9 +302,7 @@ live in `tests/fixtures/fred/` (see the README there for how to re-record them w
 
 ## Not built yet (next steps)
 
-* Short-window rate limits are shared (above), but there is no HTTP cache yet (P2.7 job
-  scale-up). The raw archive is files only, with no pruning and no link from the admin
-  pages yet.
+* The raw archive is files only, with no pruning and no link from the admin pages yet.
 * No vintages (`vintage_ts`): a revised value replaces the old one, so stored values are
   always the latest revision.
 * Series are global. If apps ever need private series, add a nullable `workspace_id`.

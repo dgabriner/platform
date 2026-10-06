@@ -10,7 +10,7 @@ A connector does HTTP and parsing only; it never writes to the database. The ref
         env_key = "MYSOURCE_API_KEY"         # config/env var holding the key (None: no key)
         rate_limit = RateLimit(60, 60)       # at most 60 requests per 60 s, all processes
         daily_budget = 1000                  # requests per UTC day, all processes (vendor free tier)
-        cache_ttl = 86400                    # reuse parsed results this long
+        cache_ttl = 600                      # reuse identical 200 responses for 10 minutes (None: off)
         auth = "query:api_key"               # how the key is sent
         license_note = "See https://example.com/terms"  # vendor terms link
         base_url = "https://api.example.com"
@@ -74,8 +74,9 @@ class Connector:
     # Requests per UTC day across every process, shared through the database. Default: the
     # vendor's free-tier daily limit (None: no daily cap). Override with CONNECTOR_DAILY_BUDGETS.
     daily_budget: int | None = None
-    # How long parsed results may be reused before a re-fetch (seconds). Align with vendor freshness.
-    cache_ttl: int = 86400
+    # Seconds an identical 200 response is reused from connector_http_cache (None or 0: never).
+    # Keep it well under the shortest refresh interval, or a refresh can see an old response.
+    cache_ttl: float | None = None
     # How the key is sent: "query:<param>", "header:<name>", or "none".
     auth: str = "none"
     # Short terms note with a vendor URL (required by .cursor/rules/20-connectors.mdc).
@@ -128,7 +129,7 @@ class Connector:
                 "message": "ready" if self.is_configured() else self.not_configured_message(),
                 "rate_limit": str(self.rate_limit) if self.rate_limit else None,
                 "daily_budget": self.budget_limit,
-                "cache_ttl": self.cache_ttl, "auth": self.auth,
+                "cache_ttl": self.cache_ttl or None, "auth": self.auth,
                 "license_note": self.license_note, "base_url": self.base_url}
 
     def redact(self, text: str) -> str:

@@ -134,6 +134,9 @@ class BaseConfig:
     # every process (connector_rate_limits); "memory": per-process windows (N processes may
     # spend N times the limit). The daily budget above is always shared.
     CONNECTOR_RATE_LIMIT_BACKEND = os.environ.get("CONNECTOR_RATE_LIMIT_BACKEND", "db").strip().lower()
+    # Shared HTTP response cache (connector_http_cache); TTL comes from each connector's cache_ttl
+    CONNECTOR_HTTP_CACHE = _bool("CONNECTOR_HTTP_CACHE", True)
+    CONNECTOR_HTTP_CACHE_MAX_BYTES = int(os.environ.get("CONNECTOR_HTTP_CACHE_MAX_BYTES", 5_000_000))
     # How often the scheduler looks for due series_schedules rows (seconds)
     DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
 

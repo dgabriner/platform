@@ -27,7 +27,8 @@ class EiaConnector(Connector):
     # No published daily quota; https://www.eia.gov/opendata/faqs.php says stay under ~9,000
     # requests/hour and 5/second. One hour of that is a generous daily budget for this app.
     daily_budget = 9000
-    cache_ttl = 86400
+    # HTTP cache: identical requests within 10 minutes reuse the response; far under the daily refresh.
+    cache_ttl = 600
     auth = "query:api_key"
     # https://www.eia.gov/about/copyrights_reuse.php
     license_note = (

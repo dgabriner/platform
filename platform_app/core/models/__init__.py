@@ -21,4 +21,4 @@ from platform_app.core.models.series import (  # noqa: E402,F401
     INGEST_STATUSES, IngestRun, Observation, Series, SeriesSchedule,
 )
 from platform_app.core.models.connector_budget import ConnectorBudget  # noqa: E402,F401
-from platform_app.core.models.connector_state import ConnectorRateLimit  # noqa: E402,F401
+from platform_app.core.models.connector_state import ConnectorRateLimit, HttpCacheEntry  # noqa: E402,F401

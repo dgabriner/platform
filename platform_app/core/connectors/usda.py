@@ -128,7 +128,8 @@ class UsdaNassConnector(Connector):
     # https://quickstats.nass.usda.gov/api : free key; no crisp published rate, stay polite
     # No published daily quota; 1,000 requests/day is far more than weekly crop series need.
     daily_budget = 1000
-    cache_ttl = 86400 * 7
+    # HTTP cache: identical queries within an hour reuse the response; far under the weekly refresh.
+    cache_ttl = 3600
     auth = "query:key"
     # Federal statistical data; see https://www.nass.usda.gov/Data_and_Statistics/
     license_note = (
