@@ -137,6 +137,19 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         "status": run.status, "rows_fetched": run.rows_fetched, "rows_upserted": run.rows_upserted,
         "http_requests": run.http_requests, "cache_hits": connector.client.cache_hits if connector else 0,
         "duration_ms": run.duration_ms, "error": run.error})
+    if run.status == "ok" and run.rows_upserted:
+        _queue_alert_evaluation(series_id, trigger)
     if error is not None and raise_errors and not isinstance(error, NotFound):  # retrying cannot help
         raise DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}") from None
     return run
+
+
+def _queue_alert_evaluation(series_id: int, trigger: str) -> None:
+    """New or changed observations: queue an evaluate_alerts job when enabled alert rules watch
+    this series (core.alerts). A failure here is logged and never fails the refresh."""
+    from platform_app.core.alerts.evaluator import enqueue_evaluation
+    try:
+        enqueue_evaluation([series_id], trigger=f"refresh:{trigger}")
+    except Exception:  # noqa: BLE001
+        db.session.rollback()
+        log.warning("could not queue alert evaluation", extra={"series_id": series_id}, exc_info=True)

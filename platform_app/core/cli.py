@@ -18,6 +18,8 @@ def register_cli(app):
     app.cli.add_command(tokens_cli)
     from platform_app.core.data.cli import data_cli
     app.cli.add_command(data_cli)
+    from platform_app.core.alerts.cli import alerts_cli
+    app.cli.add_command(alerts_cli)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
     from platform_app.core.app_generator import new_app
@@ -59,6 +61,14 @@ def seed():
             set_membership(u, ws, "owner")
             click.echo(f"Dev owner is owner of workspace {ws.slug!r}")
     db.session.commit()
+    if current_app.config["ENV_NAME"] != "production":
+        # Example watchlist and alert rules on the fake series, then one evaluation so the demo
+        # inbox has an alert (in-app only). After the dev owner so they get the notification.
+        from platform_app.core.alerts.evaluator import evaluate_alerts
+        from platform_app.core.alerts.seed import seed_demo
+        seed_demo(ws)
+        out = evaluate_alerts()
+        click.echo(f"Alerts: {out['rules']} rules checked, {out['fired']} fired")
 
 
 @click.command("apps")

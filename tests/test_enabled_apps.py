@@ -333,7 +333,9 @@ def test_flask_apps_command(build):
 
 
 # --- every real app, alone ---------------------------------------------------------------
-CORE_API = ("/api/v1/auth", "/api/v1/users", "/api/v1/series", "/api/v1/connectors", "/api/v1/ingest-runs")
+# Core API prefixes present whatever ENABLED_APPS says (P2.1 series; P3.0 watchlists, alerts, inbox).
+CORE_API = ("/api/v1/auth", "/api/v1/users", "/api/v1/series", "/api/v1/connectors", "/api/v1/ingest-runs",
+            "/api/v1/watchlists", "/api/v1/alert-rules", "/api/v1/alert-events", "/api/v1/notifications")
 
 
 @pytest.mark.parametrize("name", registry.app_names())

@@ -1,4 +1,4 @@
-"""Core models (users, counters, jobs). Every module in this package is imported automatically.
+"""Core models (users, counters, jobs, series, watchlists, alerts). Every module in this package is imported automatically.
 App models live in platform_app/apps/<app>/models/ and are loaded by core.registry.load_models()."""
 import importlib
 import pkgutil
@@ -22,3 +22,7 @@ from platform_app.core.models.series import (  # noqa: E402,F401
 )
 from platform_app.core.models.connector_budget import ConnectorBudget  # noqa: E402,F401
 from platform_app.core.models.connector_state import ConnectorRateLimit, HttpCacheEntry  # noqa: E402,F401
+from platform_app.core.models.watchlist import Watchlist, WatchlistItem  # noqa: E402,F401
+from platform_app.core.models.alert import (  # noqa: E402,F401
+    ALERT_KINDS, AlertEvent, AlertRule, Notification,
+)

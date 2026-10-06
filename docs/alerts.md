@@ -1,0 +1,125 @@
+# Watchlists, alerts and the inbox (`platform_app/core/alerts`, `platform_app/core/notify`)
+
+Phase 3 (P3.0). Series are global data (see `docs/data.md`); watchlists, alert rules, alert
+events and notifications belong to one workspace and are always read through the current
+workspace (`Model.scoped()`, `get_scoped_or_404`). Another workspace's rows answer 404 on
+pages and in the API. Everything here is in-app only: no email, SMS, webhook or other
+outside send.
+
+## Tables (migration `0024_p30_watchlists_alerts`, additive)
+
+| Table | What it holds |
+|---|---|
+| `watchlists` | Named list per workspace (name unique in the workspace) |
+| `watchlist_items` | One series on one watchlist (unique per list) |
+| `alert_rules` | One condition on one series: `kind`, `threshold`, `window_days`, `enabled`, `armed`, optional `managed_by` / `managed_ref` |
+| `alert_events` | One row per firing, unique per (`rule_id`, `observation_date`) |
+| `notifications` | Inbox rows per user and workspace, `read_at` empty while unread |
+
+Deleting a rule deletes its events and their notifications. Deleting a series deletes rules,
+events and watchlist items on it.
+
+## Rule kinds
+
+| Kind | Fires when (latest observation `v` on date `d`) |
+|---|---|
+| `above` | `v >= threshold` |
+| `below` | `v <= threshold` |
+| `pct_up` | `(v - base) / abs(base) * 100 >= threshold` |
+| `pct_down` | `(v - base) / abs(base) * 100 <= -threshold` |
+
+`base` is the last observation on or before `d - window_days`. Percent rules need
+`window_days` (1 to 3660) and a positive `threshold` (a percent, e.g. `5`). Without a base
+value, or with a base of 0, a percent rule has no answer and the evaluator leaves it alone.
+`above` and `below` include the threshold itself (same as the Commodities Tracker flags before
+P3.0).
+
+## Evaluator: fire once, dedupe, re-arm
+
+`evaluate_alerts(series_ids=None)` (`core/alerts/evaluator.py`) checks each enabled rule
+against its series' latest observation:
+
+* met and armed: record an `alert_events` row for that observation date, add a notification
+  for every active member of the rule's workspace, set `armed = False`;
+* met and not armed: nothing (it already fired for this episode, counted as `held`);
+* not met: set `armed = True` (re-arm), so it fires again the next time the condition holds;
+* no data (or a percent rule without a base): nothing changes.
+
+The unique (`rule_id`, `observation_date`) key means a rule never fires twice for the same
+observation date, even if it is re-armed in between (a revised value) or two evaluators race
+on Postgres (the loser's insert is rolled back and counted as a duplicate). Each rule commits
+on its own. Changing a rule's series, kind, threshold or window re-arms it.
+
+When it runs:
+
+* After a data refresh: `refresh_series()` queues an `evaluate_alerts` job (normal job queue,
+  `flask worker` or the in-process scheduler) for the series when the run is `ok`, wrote new or
+  changed observations, and at least one enabled rule watches it. Queueing never fails the
+  refresh.
+* On demand: `flask alerts evaluate` (all enabled rules), `--series-id N` (repeatable) to
+  limit it, `--enqueue` to queue the job instead of running in the CLI process.
+* `flask seed` (not in production) runs it once after adding the demo data.
+
+New rules are checked at the next refresh of their series or the next `flask alerts evaluate`.
+
+## Pages and roles
+
+| Page | Viewer | Member and above |
+|---|---|---|
+| `/watchlists/`, `/watchlists/<id>` | read | create, rename, delete, add and remove series |
+| `/alerts/` (rules and recent events) | read | create, edit, enable or disable, delete |
+| `/notifications/` | own inbox, mark read, mark all read | same |
+
+The nav shows Watchlists, Alerts and Inbox with the unread count for the signed-in user in the
+current workspace.
+
+## API and token scopes
+
+| Endpoint | Role | Scope |
+|---|---|---|
+| `GET /api/v1/watchlists`, `GET /api/v1/watchlists/<id>` | viewer | `watchlists:read` |
+| `POST /api/v1/watchlists`, `PATCH /api/v1/watchlists/<id>`, `POST .../items`, `DELETE .../items/<series_id>` | member | `watchlists:write` |
+| `DELETE /api/v1/watchlists/<id>` | admin | `watchlists:write` |
+| `GET /api/v1/alert-rules`, `GET /api/v1/alert-rules/<id>`, `GET /api/v1/alert-events` | viewer | `alerts:read` |
+| `POST /api/v1/alert-rules`, `PATCH /api/v1/alert-rules/<id>` | member | `alerts:write` |
+| `DELETE /api/v1/alert-rules/<id>` | admin | `alerts:write` |
+| `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count` | viewer | `notifications:read` |
+| `POST /api/v1/notifications/<id>/read`, `POST /api/v1/notifications/read-all` | viewer | `notifications:write` |
+
+Delete is admin in the API (the generated-feature ladder) and member on the pages (the app page
+pattern). Service accounts have no inbox: their tokens get 403 on `/notifications`.
+
+## Managed rules (Commodities Tracker)
+
+An app with its own threshold columns keeps them mirrored as core rules with
+`managed_by = "<app>"` and a unique `managed_ref`. Commodities Tracker does this for
+`alert_above` and `alert_below`: one rule per threshold when the commodity has a linked
+`series_id` (`managed_ref` `cmd_commodities:<id>:above` or `:below`). Mapper events on
+`Commodity` (`apps/commodities/models/commodity.py`) sync the rules in the same transaction on
+every write path (pages, API, `/admin`), and delete them with the commodity. A threshold
+without a linked series stays in its column only until a series is linked.
+
+The commodities page computes its above / below flag from those rules against the latest
+value, so it shows the same flags as before. Managed rules are read-only on the core pages
+and API except `enabled` (the API answers 409); a disabled rule shows no flag and does not
+fire. Unwatched commodities keep their rules too, so they can still fire into the inbox.
+
+Expand, migrate, contract: migration 0024 backfilled the rules from the existing columns and
+the app still writes both. Later task: stop writing `cmd_commodities.alert_above` /
+`alert_below` and drop them in a separate tier 3 migration once nothing reads them.
+
+## Demo data
+
+`flask seed` (not in production) adds "Example markets (fake)" with four fake series and two
+example rules: "Example equity up 5% in a week (fake)" (`pct_up` 5 over 7 days on
+FAKE-SPY-DEMO, about +7.8% at the end of the synthetic curve, so it fires) and "Example bond
+fund below 35 (fake)" (does not fire). With Commodities Tracker enabled, the fake wheat
+"above 8" rule fires too. The evaluator then runs once, so the dev owner's inbox shows alerts.
+
+## Tests
+
+`tests/test_alert_rules.py` (kinds, dedupe, re-arm, refresh job, CLI, seed),
+`tests/test_alerts_isolation.py` (pages and API across workspaces),
+`tests/test_watchlists_alerts_pages.py`, `tests/test_watchlists_alerts_api.py`,
+`tests/test_migration_0024.py` (up, down, up on seeded SQLite) and
+`platform_app/apps/commodities/tests/test_core_alert_rules.py` (rule sync, flags unchanged).

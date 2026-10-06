@@ -11,6 +11,12 @@
     <noscript><button type="submit" style="width:auto;margin:0;padding:7px 14px;font-size:14px">Switch</button></noscript>
   </form>
   {% elif ws %}<span class="small" data-workspace="{{ ws.slug }}">{{ ws.name }}</span>{% endif %}
+  {% if ws %}
+  <a href="{{ url_for('alerts.watchlists') }}" data-core-nav="watchlists">Watchlists</a>
+  <a href="{{ url_for('alerts.rules') }}" data-core-nav="alerts">Alerts</a>
+  {% set unread = nav_unread_count() %}
+  <a href="{{ url_for('notify.inbox') }}" data-core-nav="inbox">Inbox{% if unread %} <span class="role" id="nav-unread" data-unread="{{ unread }}">{{ unread }}</span>{% endif %}</a>
+  {% endif %}
   <a href="{{ url_for('auth.dashboard') }}">{{ current_user.name or current_user.email }} <span class="role">{{ current_role() or "no workspace" }}</span></a>
   {% if current_user.has_role('member') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}
   {% if current_user.is_platform_owner %}<a href="/admin/">Admin</a>{% endif %}

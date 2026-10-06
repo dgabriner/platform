@@ -1,0 +1,13 @@
+<tr data-row="notification" data-id="{{ n.id }}" data-read="{{ 'yes' if n.read_at else 'no' }}">
+  <td class="small">{{ n.created_at|localtime }}</td>
+  <td>{% if n.read_at %}{{ n.title }}{% else %}<b>{{ n.title }}</b>{% endif %}
+      <div class="small">{{ n.body }}</div>
+      {% if n.url %}<a class="small" href="{{ n.url }}">Open</a>{% endif %}</td>
+  <td>{% if not n.read_at %}
+    <form method="post" action="{{ url_for('notify.read_one', notification_id=n.id) }}" style="display:inline"
+          hx-post="{{ url_for('notify.read_one', notification_id=n.id) }}" hx-target="closest tr" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm">Mark read</button>
+    </form>
+  {% else %}<span class="small">read</span>{% endif %}</td>
+</tr>

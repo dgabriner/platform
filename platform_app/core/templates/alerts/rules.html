@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Alerts &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-core-page="alerts">
+  <h1>Alerts</h1>
+  <p>Rules on any series. The evaluator checks enabled rules after every data refresh (and on
+     <code>flask alerts evaluate</code>), fires once per observation date, and re-arms after the
+     condition clears. Alerts go to each member's inbox in this app only.</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="alert-rule">
+  <h2>New rule</h2>
+  {% if series_choices %}
+  <form method="post" action="{{ url_for('alerts.rule_create') }}" class="inline-form"
+        hx-post="{{ url_for('alerts.rule_create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name') }}
+    {{ field('series_id', 'Series', type='select', choices=series_choices, required=true) }}
+    {{ field('kind', 'Condition', type='select', choices=kind_choices, required=true) }}
+    {{ field('threshold', 'X (value or percent)', type='number', required=true) }}
+    {{ field('window_days', 'N days (percent rules)', type='number') }}
+    {{ actions('Add rule') }}
+  </form>
+  {% else %}<p class="small">No series exist yet. The platform owner adds them under Admin, Data.</p>{% endif %}
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:28px">
+  <h2>Rules <span class="small">{{ rules|length }}</span></h2>
+  {% if rules %}
+  <table class="data" id="alert-rules">
+    <thead><tr><th>Name</th><th>Series</th><th>Condition</th><th>State</th><th>Last fired</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rules %}
+      <tr data-row="alert-rule" data-id="{{ r.id }}">
+        <td>{{ r.name or "-" }}{% if r.is_managed %} <span class="small" data-managed="{{ r.managed_by }}">managed by {{ r.managed_by }}</span>{% endif %}</td>
+        <td><code>{{ r.series.key }}</code></td>
+        <td>{{ r.condition_text }}</td>
+        <td>{% if not r.enabled %}<span class="small">disabled</span>{% elif r.armed %}armed{% else %}<b>firing</b>{% endif %}</td>
+        <td class="small">{{ r.last_fired_at|localtime if r.last_fired_at else "never" }}</td>
+        <td>
+          {% if role_at_least('member') %}
+          <form method="post" action="{{ url_for('alerts.rule_toggle', rule_id=r.id) }}" style="display:inline">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-sm">{{ "Disable" if r.enabled else "Enable" }}</button>
+          </form>
+          {% endif %}
+          {% if not r.is_managed %}
+          {{ row_actions(edit_url=url_for('alerts.rule_edit_form', rule_id=r.id),
+                         delete_url=url_for('alerts.rule_delete', rule_id=r.id),
+                         delete_confirm='Delete this alert rule and its history?') }}
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('alert rules', 'Add one above (member+) or with the API.') }}
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:28px">
+  <h2>Recent alert events <span class="small">newest first</span></h2>
+  {% if events %}
+  <table class="data" id="alert-events">
+    <thead><tr><th>When</th><th>Rule</th><th>Observation</th><th>Value</th><th>Message</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr data-row="alert-event" data-id="{{ e.id }}">
+        <td class="small">{{ e.created_at|localtime }}</td>
+        <td>{{ e.rule }}</td>
+        <td>{{ e.observation_date }}</td>
+        <td>{{ "%.4g"|format(e.value) }}</td>
+        <td class="small">{{ e.message }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No alerts have fired in this workspace yet.</p>
+  {% endif %}
+  <p class="small">API: <code>/api/v1/alert-rules</code>, <code>/api/v1/alert-events</code>, scopes <b>alerts:read</b>, <b>alerts:write</b>.</p>
+</section>
+{% endblock %}
