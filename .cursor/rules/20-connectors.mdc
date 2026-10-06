@@ -3,7 +3,7 @@ description: External data connectors (rate limits, caching, provenance, fixture
 globs: platform_app/core/connectors/**, platform_app/apps/*/connectors/**
 alwaysApply: false
 ---
-- Planned module. Until `platform_app/core/connectors/base.py` exists, propose the base class as its own tier 2 change before writing any connector.
+- The connector framework is being built in P2.1 (FRED first). Until it merges, do not write a second connector; build on that branch's base class once it lands.
 - Subclass the base `Connector`. Declare `rate_limits`, `cache_ttl`, `auth`, and `license_note` from the vendor's published docs (link in a comment).
 - `fetch()` does HTTP only. `parse()` is a pure function with unit tests on recorded fixtures.
 - Store every raw response in the raw archive and stamp observations with `source`, `source_url`, `fetched_at`.

@@ -8,4 +8,5 @@ alwaysApply: false
 - LLM calls go through `core.ai` only (planned). Prompts live in versioned files. Outputs are validated against a schema.
 - Put untrusted content in a clearly delimited data block and tell the model it is data. Never give an LLM call both private data and an outbound send tool in the same step.
 - AI output that affects money, property, or messages to people is advisory only and needs a human action.
-- Auth, role, permission, and token changes are tier 3.
+- Sign-up stays invite-only. Invites never grant owner. Tokens are hashed and scoped; never log or return a token after creation.
+- Auth, role, permission, invite, and token changes are tier 3.
