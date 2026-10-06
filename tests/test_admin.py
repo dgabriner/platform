@@ -49,11 +49,12 @@ def test_admin_create_user_with_csrf(client, db, login, owner):
     page = client.get("/admin/admin_users/new/").data.decode()
     token = re.search(r'id="csrf_token" name="csrf_token" type="hidden" value="([^"]+)"', page).group(1)
     r = client.post("/admin/admin_users/new/", data={"csrf_token": token, "email": "New@Staff.local",
-                                                     "name": "New", "role": "staff", "active": "y",
-                                                     "new_password": "staffpass1"})
+                                                     "name": "New", "default_workspace_role": "member",
+                                                     "active": "y", "new_password": "staffpass1"})
     assert r.status_code == 302
     u = db.session.execute(db.select(User).filter_by(email="new@staff.local")).scalar()
-    assert u.role == "staff" and u.check_password("staffpass1")
+    assert u.workspace_role == "member" and u.check_password("staffpass1")
     # without CSRF the form is rejected (re-rendered, no new row)
-    client.post("/admin/admin_users/new/", data={"email": "x@y.local", "role": "driver", "new_password": "abcdefgh1"})
+    client.post("/admin/admin_users/new/", data={"email": "x@y.local", "default_workspace_role": "viewer",
+                                                 "new_password": "abcdefgh1"})
     assert db.session.execute(db.select(User).filter_by(email="x@y.local")).scalar() is None

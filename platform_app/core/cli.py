@@ -12,6 +12,7 @@ def register_cli(app):
     app.cli.add_command(jobs_cli)
     app.cli.add_command(worker)
     app.cli.add_command(apps_cmd)
+    app.cli.add_command(workspaces_cli)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
 
@@ -19,10 +20,12 @@ def register_cli(app):
 @click.command("seed")
 @with_appcontext
 def seed():
-    """Run every app's seed() and create the dev owner account (non-production only)."""
+    """Ensure the default workspace, run every app's seed() and create the dev owner (non-production)."""
     from platform_app.core import registry
     from platform_app.core.models import User
+    from platform_app.core.workspaces import ensure_default_workspace, membership, set_membership
 
+    ws = ensure_default_workspace()
     for pkg in registry.app_packages(registry.enabled_names()):  # enabled apps' seed() hooks
         if hasattr(pkg, "seed"):
             pkg.seed()
@@ -31,13 +34,19 @@ def seed():
     if current_app.config["ENV_NAME"] == "production" or not pw:
         click.echo("Skipping dev owner (production or DEV_OWNER_PASSWORD unset). "
                    "Use `flask create-user EMAIL --role owner`.")
-    elif not db.session.execute(db.select(User).filter_by(email=email)).scalar():
-        u = User(email=email, name="Dev Owner", role="owner")
-        u.set_password(pw)
-        db.session.add(u)
-        click.echo(f"Created dev owner {email} / {pw}")
     else:
-        click.echo(f"Dev owner {email} already exists")
+        u = db.session.execute(db.select(User).filter_by(email=email)).scalar()
+        if u is None:
+            u = User(email=email, name="Dev Owner", role="owner")
+            u.set_password(pw)
+            db.session.add(u)
+            click.echo(f"Created dev owner {email} / {pw}")
+        else:
+            click.echo(f"Dev owner {email} already exists")
+        m = membership(u, ws) if u.id else None
+        if m is None or m.role != "owner":
+            set_membership(u, ws, "owner")
+            click.echo(f"Dev owner is owner of workspace {ws.slug!r}")
     db.session.commit()
 
 
@@ -54,22 +63,97 @@ def apps_cmd():
 
 @click.command("create-user")
 @click.argument("email")
-@click.option("--role", type=click.Choice(["owner", "staff", "driver"]), default="driver")
+@click.option("--role", type=click.Choice(["owner", "admin", "member", "viewer", "staff", "driver"]),
+              default="viewer", show_default=True, help="Workspace role (staff/driver are legacy aliases)")
+@click.option("--workspace", "workspace_slug", default=None, help="Workspace slug (default: the default workspace)")
 @click.option("--name", default="")
 @click.password_option()
 @with_appcontext
-def create_user(email, role, name, password):
-    """Create a user (prompts for a password)."""
-    from platform_app.core.models import User
+def create_user(email, role, workspace_slug, name, password):
+    """Create a user in a workspace (prompts for a password)."""
+    from platform_app.core.models import User, Workspace
+    from platform_app.core.workspaces import ensure_default_workspace, normalize_role, set_membership
 
     email = email.strip().lower()
     if db.session.execute(db.select(User).filter_by(email=email)).scalar():
         raise click.ClickException(f"{email} already exists")
-    u = User(email=email, name=name or email.split("@")[0], role=role)
+    if workspace_slug:
+        ws = db.session.execute(db.select(Workspace).filter_by(slug=workspace_slug)).scalar()
+        if ws is None:
+            raise click.ClickException(f"No workspace {workspace_slug!r}")
+    else:
+        ws = ensure_default_workspace()
+    role = normalize_role(role)
+    u = User(email=email, name=name or email.split("@")[0])
     u.set_password(password)
     db.session.add(u)
+    set_membership(u, ws, role)
     db.session.commit()
-    click.echo(f"Created {role} {email}")
+    click.echo(f"Created {email} as {role} of workspace {ws.slug!r}")
+
+
+@click.group("workspaces")
+def workspaces_cli():
+    """Workspace commands."""
+
+
+@workspaces_cli.command("list")
+@with_appcontext
+def workspaces_list():
+    """List workspaces with member counts."""
+    from platform_app.core.models import Membership, Workspace
+    rows = db.session.execute(
+        db.select(Workspace, db.func.count(Membership.id)).outerjoin(Membership)
+        .group_by(Workspace.id).order_by(Workspace.id)).all()
+    for ws, n in rows:
+        click.echo(f"{ws.id:<4} {ws.slug:<24} {n:>3} member(s)  {ws.name}")
+
+
+@workspaces_cli.command("create")
+@click.argument("slug")
+@click.option("--name", default="")
+@click.option("--owner", "owner_email", required=True, help="Existing user who becomes the owner")
+@with_appcontext
+def workspaces_create(slug, name, owner_email):
+    """Create a workspace with an owner."""
+    import re
+    from platform_app.core.models import User, Workspace
+    from platform_app.core.workspaces import set_membership
+    slug = slug.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", slug) or slug.isdigit():
+        raise click.ClickException("Slug: lowercase letters, digits and dashes, not only digits")
+    if db.session.execute(db.select(Workspace).filter_by(slug=slug)).scalar():
+        raise click.ClickException(f"Workspace {slug!r} already exists")
+    owner = db.session.execute(db.select(User).filter_by(email=owner_email.strip().lower())).scalar()
+    if owner is None:
+        raise click.ClickException(f"No user {owner_email}")
+    ws = Workspace(slug=slug, name=name or slug.replace("-", " ").title())
+    db.session.add(ws)
+    set_membership(owner, ws, "owner")
+    db.session.commit()
+    click.echo(f"Created workspace {slug!r} (id {ws.id}) owned by {owner.email}")
+
+
+@workspaces_cli.command("add-member")
+@click.argument("slug")
+@click.argument("email")
+@click.option("--role", type=click.Choice(["owner", "admin", "member", "viewer"]), default="viewer",
+              show_default=True)
+@with_appcontext
+def workspaces_add_member(slug, email, role):
+    """Add a user to a workspace, or change their role there."""
+    from platform_app.core.models import User, Workspace
+    from platform_app.core.workspaces import membership, owner_count, set_membership
+    ws = db.session.execute(db.select(Workspace).filter_by(slug=slug)).scalar()
+    user = db.session.execute(db.select(User).filter_by(email=email.strip().lower())).scalar()
+    if ws is None or user is None:
+        raise click.ClickException("Unknown workspace or user")
+    m = membership(user, ws)
+    if m is not None and m.role == "owner" and role != "owner" and owner_count(ws, m) == 0:
+        raise click.ClickException("A workspace needs at least one owner")
+    set_membership(user, ws, role)
+    db.session.commit()
+    click.echo(f"{user.email} is now {role} of {slug!r}")
 
 
 @click.group("jobs")
