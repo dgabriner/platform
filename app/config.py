@@ -12,6 +12,27 @@ def _bool(name: str, default: bool = False) -> bool:
     return default if val is None else val.strip().lower() in {"1", "true", "yes", "on"}
 
 
+
+def assert_safe_test_database_uri(url: str) -> str:
+    """Refuse Postgres URLs whose database name does not end in `_test`.
+
+    The test suite runs drop_all(); pointing TEST_DATABASE_URL at the dev DB
+    would wipe it. SQLite (including `:memory:` and temp files) is always allowed.
+    """
+    from urllib.parse import urlparse
+
+    url = normalize_db_url(url)
+    if not url.startswith("postgresql"):
+        return url
+    parsed = urlparse(url.replace("postgresql+psycopg://", "postgresql://", 1))
+    dbname = (parsed.path or "").lstrip("/").split("?")[0]
+    if not dbname.endswith("_test"):
+        raise RuntimeError(
+            f"Refusing Postgres test database {dbname!r}: name must end with '_test' "
+            "(got TEST_DATABASE_URL / SQLALCHEMY_DATABASE_URI for TestingConfig)."
+        )
+    return url
+
 def normalize_db_url(url: str) -> str:
     """Accept postgres:// and postgresql:// URLs and use the psycopg3 driver."""
     if url.startswith("postgres://"):
@@ -84,12 +105,17 @@ class TestingConfig(BaseConfig):
     ENV_NAME = "testing"
     TESTING = True
     SECRET_KEY = "testing-secret"
-    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    # Default in-memory SQLite. Set TEST_DATABASE_URL (see .env.postgres.example) to run on Postgres.
+    SQLALCHEMY_DATABASE_URI = normalize_db_url(os.environ.get("TEST_DATABASE_URL", "sqlite://"))
     CSRF_ENABLED = False
     SCHEDULER_ENABLED = False
     LOG_JSON = True
     ALERT_WEBHOOK_URL = None
     DEV_OWNER_PASSWORD = "test-owner-pass"
+
+    @classmethod
+    def validate(cls):
+        assert_safe_test_database_uri(cls.SQLALCHEMY_DATABASE_URI)
 
 
 class StagingConfig(BaseConfig):

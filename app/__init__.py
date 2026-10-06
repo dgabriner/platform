@@ -12,6 +12,11 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     """Create the app. `env` picks a config class (else APP_ENV, default development)."""
     load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
+    # Optional profile file, e.g. ENV_FILE=.env.postgres (overrides .env keys).
+    env_file = os.environ.get("ENV_FILE")
+    if env_file:
+        path = env_file if os.path.isabs(env_file) else os.path.join(BASE_DIR, env_file)
+        load_dotenv(path, override=True)
     from app.config import get_config  # imported after .env so class attrs see env vars
 
     cfg = get_config(env)
@@ -20,6 +25,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     app.config.from_object(cfg)
     if overrides:
         app.config.update(overrides)
+    if app.config.get("TESTING"):
+        from app.config import assert_safe_test_database_uri
+        assert_safe_test_database_uri(app.config["SQLALCHEMY_DATABASE_URI"])
     if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
         # wait for locks instead of failing when several workers write at once
         opts = dict(app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
