@@ -27,6 +27,7 @@ from platform_app.core.models.workspace import (
 HEADER = "X-Workspace"
 SESSION_KEY = "workspace_id"
 _ENV_KEY = "platform_app.workspace"          # per-request cache: (workspace_id, role)
+_DENIED_KEY = "platform_app.workspace_denied"  # set when this request's workspace was refused
 LEGACY_ROLES = {"owner": "owner", "staff": "member", "driver": "viewer"}
 RANK = {r: i for i, r in enumerate(WORKSPACE_ROLES)}
 
@@ -119,6 +120,14 @@ def _find(mems, key):
     return None
 
 
+def _deny(response_or_code, **kwargs):
+    """Record that this request's workspace was refused, then abort. The refusal is not cached
+    as a workspace, so every normal lookup keeps raising; only the safe_* lookups (used while
+    rendering pages, including the error page) see the flag and return None."""
+    request.environ[_DENIED_KEY] = True
+    abort(response_or_code, **kwargs)
+
+
 def resolve_request_workspace():
     """Work out (workspace_id, role) for this request and cache it. Raises 403 (or the login
     response for anonymous clients) when the X-Workspace header names a workspace the client
@@ -131,7 +140,7 @@ def resolve_request_workspace():
     tok = current_token()
     if tok is not None:
         if header and header not in (str(tok.workspace_id), tok.workspace.slug):
-            abort(403, description="This token is pinned to another workspace.")
+            _deny(403, description="This token is pinned to another workspace.")
         request.environ[_ENV_KEY] = (tok.workspace_id, token_role(tok))
         return None
     if current_user.is_authenticated:
@@ -139,7 +148,7 @@ def resolve_request_workspace():
         if header:
             m = _find(mems, header)
             if m is None:
-                abort(403, description=f"You are not a member of workspace {header!r}.")
+                _deny(403, description=f"You are not a member of workspace {header!r}.")
         else:
             m = _find(mems, session.get(SESSION_KEY, "")) if session.get(SESSION_KEY) else None
             m = m or (mems[0] if mems else None)
@@ -147,7 +156,7 @@ def resolve_request_workspace():
         return None
     ws = default_workspace()
     if header and (ws is None or header not in (str(ws.id), ws.slug)):
-        abort(make_response(login_manager.unauthorized()))
+        _deny(make_response(login_manager.unauthorized()))
     request.environ[_ENV_KEY] = (ws.id if ws else None, None)
     return None
 
@@ -180,6 +189,27 @@ def current_workspace() -> Workspace | None:
 def current_role() -> str | None:
     c = _cached()
     return c[1] if c else None
+
+
+def workspace_refused() -> bool:
+    """True once this request's X-Workspace (or token workspace) has been refused."""
+    return has_request_context() and bool(request.environ.get(_DENIED_KEY))
+
+
+def safe_current_workspace_id() -> int | None:
+    """current_workspace_id() for page chrome (nav, error pages): None once the request's
+    workspace was refused, instead of raising the same 403 again. Before any refusal it
+    resolves normally, so it never lets a request past the check. Views and role checks keep
+    using current_workspace_id()."""
+    return None if workspace_refused() else current_workspace_id()
+
+
+def safe_current_role() -> str | None:
+    return None if workspace_refused() else current_role()
+
+
+def safe_current_workspace() -> Workspace | None:
+    return None if workspace_refused() else current_workspace()
 
 
 def token_role(tok) -> str | None:
@@ -345,8 +375,10 @@ def init_workspaces(app):
 
     from platform_app.core.invites import signup_open
     def role_at_least_tpl(minimum: str) -> bool:
-        return role_at_least(current_role(), minimum)
+        return role_at_least(safe_current_role(), minimum)
 
-    app.jinja_env.globals.update(current_workspace=current_workspace, current_role=current_role,
+    # Templates get the safe lookups: a page (or the 403 page itself) rendered after the request's
+    # workspace was refused shows no workspace instead of raising the 403 again (P3.4).
+    app.jinja_env.globals.update(current_workspace=safe_current_workspace, current_role=safe_current_role,
                                  user_workspaces=user_workspaces, signup_open=signup_open,
                                  role_at_least=role_at_least_tpl)

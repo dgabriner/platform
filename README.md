@@ -197,7 +197,10 @@ a ladder, `viewer < member < admin < owner`: a check for `member` also admits ad
 
 * **Current workspace.** API: the `X-Workspace` header (workspace id or slug), else the user's
   first workspace (oldest membership). Pages: the workspace picked in the nav switcher (stored in
-  the session), else the first one. Naming a workspace you do not belong to answers 403.
+  the session), else the first one. Naming a workspace you do not belong to answers 403 (a JSON
+  body on the API, the 403 page on pages). Templates use the `safe_current_*` lookups in
+  `core/workspaces.py`, which return None once the request's workspace was refused, so the 403
+  page renders instead of raising again (P3.4). Views and role checks keep the raising lookups.
   Anonymous visitors see the `default` workspace, so the public home page keeps working.
 * **Scoping.** Feature rows carry `workspace_id` (`WorkspaceScoped` mixin in
   `core/models/workspace.py`). Read through `Model.scoped()` and `Model.get_scoped_or_404(id)`:
