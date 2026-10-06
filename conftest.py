@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 from urllib.parse import urlparse, urlunparse
 
@@ -33,30 +34,79 @@ def _swap_db_name(url: str, name: str) -> str:
 
 
 def _conninfo(url: str, dbname: str) -> str:
+    """Build a libpq conninfo string safely (password may contain special characters)."""
+    from psycopg.conninfo import make_conninfo
     parsed = urlparse(url.replace("postgresql+psycopg://", "postgresql://", 1))
-    return (
-        f"host={parsed.hostname} port={parsed.port or 5432} "
-        f"user={parsed.username} password={parsed.password or ''} dbname={dbname}"
+    return make_conninfo(
+        host=parsed.hostname or "127.0.0.1",
+        port=parsed.port or 5432,
+        user=parsed.username,
+        password=parsed.password or "",
+        dbname=dbname,
     )
+
+
+_HELLO_TEST_DB_RE = re.compile(r"^hello_test_(\d+)_([0-9a-f]+)_test$")
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists but we cannot signal it
+    return True
+
+
+def _drop_db(conn, name: str) -> None:
+    from psycopg import sql
+    conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+def _cleanup_stale_test_databases(maint: str) -> int:
+    """Drop leftover hello_test_<pid>_<id>_test DBs whose creating pid is gone."""
+    import psycopg
+    dropped = 0
+    with psycopg.connect(maint, autocommit=True) as conn:
+        rows = conn.execute(
+            "SELECT datname FROM pg_database WHERE datname LIKE %s",
+            ("hello_test_%_test",),
+        ).fetchall()
+        for (name,) in rows:
+            m = _HELLO_TEST_DB_RE.match(name)
+            if not m:
+                continue
+            if _pid_alive(int(m.group(1))):
+                continue
+            _drop_db(conn, name)
+            dropped += 1
+            print(f"Dropped stale Postgres test database: {name}")
+    return dropped
 
 
 def _provision_isolated_postgres():
     """Give this pytest process its own Postgres database ending in `_test`.
 
     Stops parallel agents from sharing hello_test and breaking each other's drop_all.
+    The `hello` role needs CREATEDB (see README).
     """
     _load_env_files()
     base = os.environ.get("TEST_DATABASE_URL", "")
     if not base.startswith("postgres"):
         return
     import psycopg
+    from psycopg import sql
 
     owner = urlparse(base.replace("postgresql+psycopg://", "postgresql://", 1)).username or "hello"
     db_name = f"hello_test_{os.getpid()}_{uuid.uuid4().hex[:8]}_test"
     isolated_url = normalize_db_url(_swap_db_name(base, db_name))
     maint = _conninfo(base, "postgres")
+    _cleanup_stale_test_databases(maint)
     with psycopg.connect(maint, autocommit=True) as conn:
-        conn.execute(f'CREATE DATABASE "{db_name}" OWNER {owner}')
+        conn.execute(
+            sql.SQL("CREATE DATABASE {} OWNER {}").format(
+                sql.Identifier(db_name), sql.Identifier(owner)))
     os.environ["TEST_DATABASE_URL_ISOLATED"] = isolated_url
     # Keep TEST_DATABASE_URL pointing at the isolated DB too, for anything that
     # reads it after dotenv without going through create_app.
@@ -75,7 +125,8 @@ def _drop_isolated_postgres():
 
     try:
         with psycopg.connect(maint, autocommit=True) as conn:
-            conn.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+            _drop_db(conn, db_name)
+        _cleanup_stale_test_databases(maint)
     finally:
         _ISOLATED_PG["db_name"] = None
         os.environ.pop("TEST_DATABASE_URL_ISOLATED", None)

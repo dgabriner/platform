@@ -25,7 +25,7 @@ pytest -m e2e                              # Playwright smoke (skipped if Chromi
 ```
 
 ## How work flows here
-Until P0.5 merges, all Postgres runs share `hello_test`: post in the team channel before a long Postgres run, or use your own named test database.
+Postgres pytest uses a per-run `hello_test_<pid>_<id>_test` database (the `hello` role needs CREATEDB). Parallel `make check` / handbook runs do not collide.
 Local git only. Nothing is pushed until Danny says so. One task, one branch, one worktree under `/workspace/worktrees/<branch>`. Nobody edits `/workspace/hello-db` directly. Author runs `make check`, posts branch and SHA in the team channel, Platform Reviewer reruns the checks, Coder merges with `--no-ff`, Handoff posts the eight-field handoff. Full rules: `docs/branching.md`.
 
 ## Definition of done (every task)
