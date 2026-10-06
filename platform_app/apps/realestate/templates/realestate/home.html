@@ -1,46 +1,70 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/maps.html" import property_map %}
 {% block title %}Real Estate Watch &middot; Hello, DB{% endblock %}
+{% block head_extra %}
+{% if map_style_url and map_points %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/maplibre-gl.css') }}">
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if map_style_url and map_points %}
+<script src="{{ url_for('static', filename='vendor/maplibre-gl.js') }}"></script>
+{% endif %}
+{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="realestate">
   <h1>Real Estate Watch</h1>
   <p>Watch and plan land and property: a shortlist with price, acreage and location.</p>
 </section>
-<section class="card" style="margin-top:28px">
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="property">
+  <h2>Add property</h2>
+  <form method="post" action="{{ url_for('realestate.create') }}" class="inline-form"
+        hx-post="{{ url_for('realestate.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('status', 'Status', type='select', choices=status_choices, value='new') }}
+    {{ field('address', 'Address') }}
+    {{ field('county', 'County') }}
+    {{ field('state', 'State') }}
+    {{ field('price', 'Price', type='number') }}
+    {{ field('acreage', 'Acreage', type='number') }}
+    {{ field('latitude', 'Latitude', type='number') }}
+    {{ field('longitude', 'Longitude', type='number') }}
+    {{ actions('Add property') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:28px" id="property-table">
   <h2>Shortlist <span class="small">{% for s, n in counts.items() %}{{ s }} {{ n }}{{ " &middot; "|safe if not loop.last }}{% endfor %}</span></h2>
+  {{ property_map(map_points, map_style_url) }}
   {% if properties %}
   <table class="data">
-    <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Per acre</th></tr></thead>
+    <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Per acre</th><th></th></tr></thead>
     <tbody>
     {% for p in properties %}
-      <tr data-row="property">
+      <tr data-row="property" data-id="{{ p.id }}">
         <td>{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %}<a href="{{ p.listing_url }}" rel="noopener noreferrer">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</td>
         <td><span class="role">{{ p.status }}</span></td>
         <td>{{ [p.county, p.state]|select|join(", ") }}{% if p.latitude is not none and p.longitude is not none %}<div class="meta">{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}</div>{% endif %}</td>
         <td>{{ "${:,.0f}".format(p.price) if p.price is not none else "" }}</td>
         <td>{{ "{:,.2f}".format(p.acreage) if p.acreage is not none else "" }}</td>
         <td>{{ "${:,.0f}".format(p.price_per_acre) if p.price_per_acre is not none else "" }}</td>
+        <td>{{ row_actions(edit_url=url_for('realestate.edit_form', item_id=p.id),
+                           delete_url=url_for('realestate.delete', item_id=p.id),
+                           delete_confirm='Delete this property?') }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <p class="small">No properties in this workspace yet. Add one with <code>POST /api/v1/properties</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_properties/">admin</a>{% endif %}.</p>
+  {{ empty_state('properties', 'Use the form above (member+) or the API.') }}
   {% endif %}
 </section>
-<div class="grid">
-  <section class="card">
-    <h2>API</h2>
-    <ul class="list">
-      <li><code>/api/v1/properties</code><div class="meta">scopes <b>properties:read</b>, <b>properties:write</b>; a bot service account can post candidates</div></li>
-    </ul>
-    <p class="small">See <a href="/docs">API docs</a>.</p>
-  </section>
-  <section class="card">
-    <h2>Coming next</h2>
-    <ul class="list">
-      <li>Phase 2: the Real Estate bot and its Google Sheet as the first connector; USDA NASS land values.</li>
-      <li>Later: PostGIS parcels and California overlays (water, fire, flood, soils), a map with a drive time ring, dossiers with sources.</li>
-    </ul>
-  </section>
-</div>
 {% endblock %}

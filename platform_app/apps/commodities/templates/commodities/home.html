@@ -1,29 +1,71 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/charts.html" import series_chart %}
 {% block title %}Commodities Tracker &middot; Hello, DB{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="commodities">
   <h1>Commodities Tracker</h1>
   <p>Watch commodity prices that matter: grains, energy, metals and bakery inputs.</p>
 </section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="commodity">
+  <h2>Add commodity</h2>
+  <form method="post" action="{{ url_for('commodities.create') }}" class="inline-form"
+        hx-post="{{ url_for('commodities.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('category', 'Category', required=true) }}
+    {{ field('unit', 'Unit', required=true) }}
+    {{ field('series_source', 'Series source') }}
+    {{ field('series_key', 'Series key') }}
+    {{ field('series_id', 'Core series', type='select', choices=series_choices) }}
+    <div>{{ field('watching', 'Watching', type='checkbox', value=true) }}</div>
+    {{ actions('Add commodity') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
 <section class="card" style="margin-top:28px">
   <h2>Watchlist <span class="small">{{ watching }} watched of {{ commodities|length }}</span></h2>
   {% if commodities %}
-  <table class="data">
-    <thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Series</th><th>Watching</th></tr></thead>
+  <table class="data" id="commodities-table">
+    <thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Series</th><th>Watching</th><th></th></tr></thead>
     <tbody>
     {% for c in commodities %}
-      <tr data-row="commodity">
+      <tr data-row="commodity" data-id="{{ c.id }}">
         <td>{{ c.name }}</td><td>{{ c.category }}</td><td>{{ c.unit }}</td>
-        <td>{% if c.series_key %}{{ c.series_source or "?" }} {{ c.series_key }}{% else %}<span class="small">not linked</span>{% endif %}</td>
+        <td>{% if c.series_id %}<span class="small">#{{ c.series_id }}</span>
+            {% elif c.series_key %}{{ c.series_source or "?" }} {{ c.series_key }}
+            {% else %}<span class="small">not linked</span>{% endif %}</td>
         <td>{{ "yes" if c.watching else "no" }}</td>
+        <td>{{ row_actions(edit_url=url_for('commodities.edit_form', item_id=c.id),
+                           delete_url=url_for('commodities.delete', item_id=c.id),
+                           delete_confirm='Delete this commodity?') }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <p class="small">No commodities in this workspace yet. Add one with <code>POST /api/v1/commodities</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_commodities/">admin</a>{% endif %}.</p>
+  {{ empty_state('commodities', 'Use the form above (member+) or the API.') }}
   {% endif %}
 </section>
+
+{% if chart_row %}
+<section class="card" style="margin-top:24px" data-chart-panel>
+  <h2>Price chart <span class="small">{{ chart_row.name }} (series #{{ chart_row.series_id }})</span></h2>
+  {{ series_chart(chart_row.series_id,
+       url_for('series_api.get_observations', series_id=chart_row.series_id),
+       title=chart_row.name) }}
+</section>
+{% endif %}
+
 <div class="grid">
   <section class="card">
     <h2>API</h2>
@@ -35,8 +77,8 @@
   <section class="card">
     <h2>Coming next</h2>
     <ul class="list">
-      <li>Phase 2: price series from FRED, EIA, USDA NASS and the World Bank Pink Sheet.</li>
-      <li>Charts with 5 year range and seasonality, baskets such as bakery inputs, price alerts.</li>
+      <li>Live price series from FRED, EIA, USDA NASS and the World Bank Pink Sheet.</li>
+      <li>Seasonality views, bakery input baskets, price alerts.</li>
     </ul>
   </section>
 </div>

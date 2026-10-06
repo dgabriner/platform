@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit {{ item.name }} &middot; Real Estate{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit property</h2>
+  <form method="post" action="{{ url_for('realestate.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=item.name, required=true) }}
+    {{ field('status', 'Status', type='select', choices=status_choices, value=item.status) }}
+    {{ field('address', 'Address', value=item.address or '') }}
+    {{ field('county', 'County', value=item.county or '') }}
+    {{ field('state', 'State', value=item.state or '') }}
+    {{ field('price', 'Price', type='number', value=item.price if item.price is not none else '') }}
+    {{ field('acreage', 'Acreage', type='number', value=item.acreage if item.acreage is not none else '') }}
+    {{ field('latitude', 'Latitude', type='number', value=item.latitude if item.latitude is not none else '') }}
+    {{ field('longitude', 'Longitude', type='number', value=item.longitude if item.longitude is not none else '') }}
+    {{ field('listing_url', 'Listing URL', value=item.listing_url or '') }}
+    {{ field('notes', 'Notes', value=item.notes or '', type='textarea') }}
+    {{ actions('Save', cancel_url=url_for('realestate.home')) }}
+  </form>
+</section>
+{% endblock %}

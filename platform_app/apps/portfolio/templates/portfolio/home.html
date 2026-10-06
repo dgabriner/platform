@@ -1,51 +1,83 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/charts.html" import series_chart %}
 {% block title %}Macro Portfolio Planner &middot; Hello, DB{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="portfolio">
   <h1>Macro Portfolio Planner</h1>
   <p>Plan a stock portfolio against macro scenarios: holdings, allocation and what-ifs.</p>
 </section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="holding">
+  <h2>Add holding</h2>
+  <form method="post" action="{{ url_for('portfolio.create_holding') }}" class="inline-form"
+        hx-post="{{ url_for('portfolio.create_holding') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('symbol', 'Symbol', required=true) }}
+    {{ field('name', 'Name') }}
+    {{ field('account', 'Account') }}
+    {{ field('quantity', 'Quantity', type='number', required=true) }}
+    {{ field('cost_basis', 'Cost basis', type='number') }}
+    {{ field('series_id', 'Core series', type='select', choices=series_choices) }}
+    {{ actions('Add holding') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
 <section class="card" style="margin-top:28px">
-  <h2>Holdings <span class="small">{{ holdings|length }} positions, cost basis {{ "{:,.2f}".format(total_cost) }}</span></h2>
+  <h2>Holdings <span class="small">{{ holdings|length }} &middot; cost {{ "${:,.0f}".format(total_cost) }}</span></h2>
   {% if holdings %}
   <table class="data">
-    <thead><tr><th>Symbol</th><th>Name</th><th>Account</th><th>Quantity</th><th>Cost basis</th></tr></thead>
+    <thead><tr><th>Symbol</th><th>Name</th><th>Account</th><th>Qty</th><th>Cost</th><th>Series</th><th></th></tr></thead>
     <tbody>
     {% for h in holdings %}
-      <tr data-row="holding">
-        <td><b>{{ h.symbol }}</b></td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
-        <td>{{ "{:,.4g}".format(h.quantity) }}</td>
-        <td>{{ "{:,.2f}".format(h.cost_basis) if h.cost_basis is not none else "" }}</td>
+      <tr data-row="holding" data-id="{{ h.id }}">
+        <td>{{ h.symbol }}</td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
+        <td>{{ h.quantity }}</td>
+        <td>{{ "${:,.2f}".format(h.cost_basis) if h.cost_basis is not none else "" }}</td>
+        <td>{% if h.series_id %}<span class="small">#{{ h.series_id }}</span>{% else %}<span class="small">-</span>{% endif %}</td>
+        <td>{{ row_actions(edit_url=url_for('portfolio.edit_holding_form', item_id=h.id),
+                           delete_url=url_for('portfolio.delete_holding', item_id=h.id),
+                           delete_confirm='Delete this holding?') }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <p class="small">No holdings in this workspace yet. Add one with <code>POST /api/v1/holdings</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_holdings/">admin</a>{% endif %}.</p>
+  {{ empty_state('holdings', 'Use the form above (member+) or the API.') }}
   {% endif %}
 </section>
-<div class="grid">
-  <section class="card">
-    <h2>Macro scenarios</h2>
-    <ul class="list">
-      {% for s in scenarios %}
-      <li data-row="scenario"><div class="msg">{{ s.name }}</div>
-        <div class="meta">{% if s.horizon_months %}{{ s.horizon_months }} months{% endif %}
-          {% if s.rate_change_pct is not none %} &middot; rates {{ "%+.2f"|format(s.rate_change_pct) }} pts{% endif %}
-          {% if s.inflation_pct is not none %} &middot; inflation {{ "%.1f"|format(s.inflation_pct) }}%{% endif %}</div></li>
-      {% else %}
-      <li class="small">No scenarios yet. Add one with <code>POST /api/v1/scenarios</code>.</li>
-      {% endfor %}
-    </ul>
-  </section>
-  <section class="card">
-    <h2>API and next steps</h2>
-    <ul class="list">
-      <li><code>/api/v1/holdings</code><div class="meta">scopes <b>holdings:read</b>, <b>holdings:write</b></div></li>
-      <li><code>/api/v1/scenarios</code><div class="meta">scopes <b>scenarios:read</b>, <b>scenarios:write</b></div></li>
-      <li>Phase 2: daily prices from Tiingo and macro series (rates, CPI, yield curve) from FRED.</li>
-    </ul>
-    <p class="small">Analysis only, not advice. See <a href="/docs">API docs</a>.</p>
-  </section>
-</div>
+
+{% if chart_row %}
+<section class="card" style="margin-top:24px" data-chart-panel>
+  <h2>Price chart <span class="small">{{ chart_row.symbol }} (series #{{ chart_row.series_id }})</span></h2>
+  {{ series_chart(chart_row.series_id,
+       url_for('series_api.get_observations', series_id=chart_row.series_id),
+       title=chart_row.symbol) }}
+</section>
+{% endif %}
+
+<section class="card" style="margin-top:24px">
+  <h2>Scenarios <span class="small">{{ scenarios|length }}</span></h2>
+  {% if scenarios %}
+  <table class="data">
+    <thead><tr><th>Name</th><th>Horizon</th><th>Rate change</th><th>Inflation</th></tr></thead>
+    <tbody>
+    {% for s in scenarios %}
+      <tr data-row="scenario"><td>{{ s.name }}</td><td>{{ s.horizon_months }} mo</td>
+        <td>{{ s.rate_change_pct }}%</td><td>{{ s.inflation_pct }}%</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('scenarios') }}
+  {% endif %}
+</section>
 {% endblock %}

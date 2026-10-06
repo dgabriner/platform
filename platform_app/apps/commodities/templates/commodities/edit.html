@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit {{ item.name }} &middot; Commodities{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit commodity</h2>
+  <form method="post" action="{{ url_for('commodities.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=item.name, required=true) }}
+    {{ field('category', 'Category', value=item.category, required=true) }}
+    {{ field('unit', 'Unit', value=item.unit, required=true) }}
+    {{ field('series_source', 'Series source', value=item.series_source or '') }}
+    {{ field('series_key', 'Series key', value=item.series_key or '') }}
+    {{ field('series_id', 'Core series', type='select', value=(item.series_id|string if item.series_id else ''), choices=series_choices) }}
+    <div>{{ field('watching', 'Watching', type='checkbox', value=item.watching) }}</div>
+    {{ field('notes', 'Notes', value=item.notes or '', type='textarea') }}
+    {{ actions('Save', cancel_url=url_for('commodities.home')) }}
+  </form>
+</section>
+{% endblock %}
