@@ -415,3 +415,13 @@ def test_key_never_appears_in_archive_cache_logs_or_runs(app, db, fake, tmp_path
     for form in key_forms(ODD_KEY):
         for where, text in (("archive", archived), ("cache", cached), ("logs", logged), ("runs", runs)):
             assert form not in text, (where, form)
+
+
+def test_demo_fixture_lives_outside_tests_and_matches_the_test_copy():
+    """The demo seed reads its own copy under platform_app, never the tests tree."""
+    from platform_app.core.data import bls_demo_seed
+    demo = bls_demo_seed._V1_FIXTURE
+    assert demo.is_file()
+    assert "tests" not in demo.relative_to(os.path.dirname(os.path.dirname(__file__))).parts
+    with open(demo, "rb") as a, open(fixture("v1_CUUR0000SA0.json"), "rb") as b:
+        assert a.read() == b.read()

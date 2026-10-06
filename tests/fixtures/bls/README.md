@@ -22,4 +22,6 @@ the saved body):
     curl -s "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0" > v1_CUUR0000SA0.json
     curl -s "https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0?catalog=true&registrationkey=$BLS_API_KEY" > v2_catalog_CUUR0000SA0.json
 
-then update the expected values in the tests.
+then update the expected values in the tests. The demo seed has its own copy of
+`v1_CUUR0000SA0.json` in `platform_app/core/data/fixtures/bls/`; keep the two identical
+(`tests/test_bls.py` checks it).
