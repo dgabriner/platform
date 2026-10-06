@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% from "macros/charts.html" import series_chart %}
 {% block title %}Commodities Tracker &middot; Hello, DB{% endblock %}
 {% block scripts %}
@@ -68,7 +68,7 @@
 </section>
 
 <section class="card" style="margin-top:28px">
-  <h2>Watchlist <span class="small">{{ watching }} watched of {{ commodities|length }}</span></h2>
+  <h2>Watchlist <span class="small">{{ watching }} watched of {{ commodities|length }}</span> {{ export_link(url_for('commodities.export_csv')) }}</h2>
   {% if commodities %}
   <table class="data" id="commodities-table">
     <thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Series</th><th>Alerts</th><th>Watching</th><th></th></tr></thead>
