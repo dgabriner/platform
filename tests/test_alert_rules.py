@@ -196,11 +196,14 @@ def test_seed_demo_fires_at_least_one_alert(app, db):
     app.config["DEV_OWNER_PASSWORD"] = "seed-test-password"
     r = app.test_cli_runner().invoke(args=["seed"])
     assert r.exit_code == 0, r.output
-    from platform_app.core.models import AlertEvent, User, Watchlist
+    from platform_app.core.models import AlertEvent, Observation, Series, User, Watchlist, WatchlistItem
     assert db.session.execute(db.select(db.func.count(AlertEvent.id))).scalar() >= 1
     assert db.session.execute(db.select(Watchlist)).scalars().all()
     owner = db.session.execute(db.select(User).filter_by(email=app.config["DEV_OWNER_EMAIL"])).scalar_one()
     assert db.session.execute(db.select(Notification).filter_by(user_id=owner.id)).first() is not None
+    bls = db.session.execute(db.select(Series).filter_by(source="bls", external_id="CUUR0000SA0")).scalar_one()
+    assert db.session.execute(db.select(db.func.count()).select_from(Observation).where(Observation.series_id == bls.id)).scalar() >= 1
+    assert db.session.execute(db.select(WatchlistItem).filter_by(series_id=bls.id)).first() is not None
     r2 = app.test_cli_runner().invoke(args=["seed"])               # idempotent: nothing new fires
     assert r2.exit_code == 0 and "0 fired" in r2.output
     assert db.session.execute(db.select(db.func.count(Watchlist.id))).scalar() == 1
