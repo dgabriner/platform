@@ -47,7 +47,13 @@ def used_today(name: str, *, today: date | None = None) -> int:
 
 def consume(name: str, limit: int, *, today: date | None = None) -> int:
     """Claim one request from today's budget; returns the count including this one.
-    Raises BudgetExhausted (nothing is counted) when `limit` requests were already made."""
+    Raises BudgetExhausted (nothing is counted) when `limit` requests were already made.
+
+    Callers must not hold a write transaction on file SQLite while calling this. The claim
+    commits on its own connection, and SQLite has one database-wide write lock: it would wait
+    for the caller's lock (and fail with "database is locked" after the busy timeout) instead
+    of counting. refresh_series fetches everything before it writes any row for this reason;
+    the shared rate limiter (ratelimit.DbRateLimiter) has the same rule."""
     from sqlalchemy.dialects import postgresql, sqlite
 
     from platform_app.core.models import ConnectorBudget
