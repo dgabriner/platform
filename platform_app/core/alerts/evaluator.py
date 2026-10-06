@@ -11,7 +11,9 @@ For every enabled rule (optionally only rules on `series_ids`):
 
 `alert_events` is unique per (rule_id, observation_date), so even a re-armed rule never fires
 twice for the same observation date, and two evaluators racing on Postgres cannot both record
-it (the loser's insert fails and is rolled back). Each rule is committed on its own.
+it (the loser's insert fails on that key and is rolled back; only that unique violation is
+treated as "already recorded", any other IntegrityError is raised with the rule left armed).
+Each rule is committed on its own.
 Nothing here sends email, SMS or any outside message.
 """
 import logging
@@ -44,9 +46,24 @@ def _member_user_ids(workspace_id: int) -> list[int]:
         .order_by(Membership.user_id)).scalars())
 
 
+DEDUPE_CONSTRAINT = "uq_alert_events_rule_id"   # UNIQUE (rule_id, observation_date) on alert_events
+_SQLITE_DEDUPE_MESSAGE = "UNIQUE constraint failed: alert_events.rule_id, alert_events.observation_date"
+
+
+def is_dedupe_violation(exc: IntegrityError) -> bool:
+    """True only for the alert_events (rule_id, observation_date) unique key. Postgres names the
+    constraint (SQLSTATE 23505 plus constraint_name); SQLite only says which columns failed."""
+    orig = getattr(exc, "orig", None)
+    diag = getattr(orig, "diag", None)
+    if diag is not None:   # psycopg
+        return getattr(orig, "sqlstate", None) == "23505" and diag.constraint_name == DEDUPE_CONSTRAINT
+    return _SQLITE_DEDUPE_MESSAGE in str(orig)
+
+
 def _fire(rule, series, res, now) -> bool:
     """Record the event and notifications for one rule. True when recorded, False when the
-    (rule, observation date) event already exists. Commits."""
+    (rule, observation date) event already exists. Commits. Any IntegrityError other than that
+    unique key is rolled back (the rule stays armed, no event) and raised."""
     from platform_app.core.models import AlertEvent, Notification
     rule.armed = False
     rule.last_evaluated_at = now
@@ -69,8 +86,11 @@ def _fire(rule, series, res, now) -> bool:
                                         title=title, body=body, url="/alerts/", alert_event_id=ev.id,
                                         created_at=now))
         db.session.commit()
-    except IntegrityError:   # another evaluator recorded the same (rule, date) first
-        db.session.rollback()
+    except IntegrityError as exc:
+        db.session.rollback()   # nothing of this firing is kept: the rule is armed again in the DB
+        if not is_dedupe_violation(exc):
+            raise               # any other failure (a foreign key, a NOT NULL) is a real error
+        # another evaluator recorded the same (rule, date) first: its event stands, stay disarmed
         rule = db.session.get(type(rule), rule.id)
         if rule is not None:
             rule.armed, rule.last_evaluated_at = False, now
