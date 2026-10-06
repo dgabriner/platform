@@ -40,3 +40,8 @@ migrations-check:
 secrets:
 	@if command -v gitleaks >/dev/null; then gitleaks detect --no-banner --redact; \
 	else echo "SKIP secrets: gitleaks not installed"; echo secrets >> $(SKIPS); fi
+
+# Run sample commands through the Cursor shell guard hook (.cursor/hooks/guard-cases.tsv).
+.PHONY: hooks-test
+hooks-test:
+	@$(PY) .cursor/hooks/test_guard.py

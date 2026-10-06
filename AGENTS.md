@@ -6,9 +6,9 @@ Read this first. It is short on purpose. Scoped rules live in `.cursor/rules/`, 
 A Flask 3 modular monolith that Danny's apps build on. `platform_app/core/` holds shared modules (auth, api, admin, jobs, models, web, observability, registry, generator). Each app lives in `platform_app/apps/<name>/` and plugs in through `core/registry.py`. `platform_app/apps/demo/` (greetings, products) is the reference app. Postgres 17 + PostGIS is the target database; SQLite stays for fast tests. Both engines must pass.
 
 Status (update as branches merge, see /workspace/platform-plan/BOARD.md):
-- On `main`: Postgres profile and engine guard (`test-pg` fails unless the engine is really Postgres), single Alembic head check, gitleaks secrets gate.
-- In review, do not code against them until merged: `platform_app` core/apps split (P1.1), `ENABLED_APPS` and app registration (P1.2), workspaces, memberships, owner/admin/member/viewer roles, invite-only sign-up (P1.3), service accounts with workspace-pinned scoped tokens (P1.4), one Postgres test database per run (P0.5).
-- Building: app shells for commodities, portfolio, realestate, meals, projects (P2.0) and the data core with series and observations, the connector framework, schedules, and FRED (P2.1).
+- On `main`: Postgres profile and engine guard, single Alembic head check, gitleaks gate, skipped-gate summary, the `platform_app` core/apps split, `ENABLED_APPS` and app registration, workspaces with owner/admin/member/viewer roles and invite-only sign-up, and service accounts with workspace-pinned scoped tokens.
+- In review, do not code against them until merged: auth follow-ups (P1.11: invites never grant owner, scoped `hdbt_` tokens from `/auth/token`, legacy `hdb_` removal on 2026-12-31), one Postgres test database per run (P0.5), the five app shells and `flask new-app` (P2.0).
+- Building: the data core with series and observations, the connector framework, schedules, and FRED (P2.1).
 - Planned: `core/notify`, `core/ai`, HTMX + ECharts + MapLibre UI macros, and the extra generators listed at the bottom.
 
 ## Setup and commands
@@ -19,6 +19,7 @@ flask --app wsgi db upgrade
 ENV_FILE=.env.postgres flask --app wsgi db upgrade   # Postgres profile (start it with: pg_ctlcluster 17 main start)
 make check                                 # ruff, pytest on SQLite and Postgres, single-head and drift check, gitleaks. Run before every review.
 STRICT=1 make check                        # same, but any SKIPPED gate fails. Use this for review evidence.
+make hooks-test                            # runs sample commands through the Cursor shell guard hook
 pytest -m "not e2e"                        # fast suite
 pytest -m e2e                              # Playwright smoke (skipped if Chromium is missing)
 ```
@@ -46,7 +47,7 @@ Local git only. Nothing is pushed until Danny says so. One task, one branch, one
 - Do not add a dependency without saying why (tier 2).
 - Sign-up is invite-only (Danny's decision). Accounts come from `flask create-user` or a single-use, expiring invite. Invites can never grant owner. Do not add an open sign-up path.
 - Service tokens are hashed, scoped, and pinned to one workspace. A service account's role is always below owner.
-- Do not merge your own work. Do not commit to `main` directly. Do not force-push or rewrite history.
+- Do not merge your own work. Do not commit to `main` directly. Do not force-push or rewrite history. New `hdb_` tokens are deprecated; use scoped tokens once P1.11 lands.
 - No en dashes or em dashes in docs, commits, or anything written as Danny.
 
 ## Risk tiers (short form, full table in docs/governance/RISK_TIERS.md)
