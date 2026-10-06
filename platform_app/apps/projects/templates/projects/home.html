@@ -17,7 +17,7 @@
     {% for r in progress_rows %}
       {% set p = r.project %}
       <tr data-row="project-progress" data-id="{{ p.id }}">
-        <td>{{ p.name }}</td>
+        <td><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a></td>
         <td>{{ r.percent_done }}% ({{ r.done_tasks }}/{{ r.total_tasks }})</td>
         <td>{{ r.hours_used }} / {{ r.hours_planned }}</td>
         <td>{% if r.budget is not none %}{{ "${:,.0f}".format(r.budget_spent or 0) }} / {{ "${:,.0f}".format(r.budget) }}
@@ -60,7 +60,7 @@
     <tbody>
     {% for p in projects %}
       <tr data-row="project" data-id="{{ p.id }}">
-        <td>{{ p.name }}</td><td><span class="role">{{ p.status }}</span></td>
+        <td><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a></td><td><span class="role">{{ p.status }}</span></td>
         <td>{{ p.target_date.strftime("%b %d, %Y") if p.target_date else "" }}</td>
         <td>{{ "${:,.0f}".format(p.budget) if p.budget is not none else "" }}</td>
         <td>{{ progress[p.id][0] }} / {{ progress[p.id][1] }}</td>

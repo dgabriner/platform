@@ -104,6 +104,61 @@ def delete_project(item_id):
     db.session.commit()
 
 
+
+
+class TaskBriefSchema(Schema):
+    id = fields.Integer()
+    title = fields.String()
+    status = fields.String()
+    due_date = fields.Date(allow_none=True)
+    estimate_hours = fields.Float(allow_none=True)
+    hours_spent = fields.Float(allow_none=True)
+    notes = fields.String(allow_none=True)
+
+
+class ProgressSchema(Schema):
+    total_tasks = fields.Integer()
+    done_tasks = fields.Integer()
+    percent_done = fields.Float()
+    hours_planned = fields.Float()
+    hours_used = fields.Float()
+    budget = fields.Float(allow_none=True)
+    budget_spent = fields.Float(allow_none=True)
+    overdue_count = fields.Integer()
+
+
+class ProjectDetailSchema(Schema):
+    project = fields.Nested(ProjectSchema)
+    progress = fields.Nested(ProgressSchema)
+    tasks = fields.List(fields.Nested(TaskBriefSchema))
+    board_todo = fields.Method("_board_todo")
+    board_doing = fields.Method("_board_doing")
+    board_done = fields.Method("_board_done")
+
+    def _brief(self, tasks):
+        return TaskBriefSchema(many=True).dump(tasks)
+
+    def _board_todo(self, d):
+        return self._brief(d["board"].get("todo", []))
+
+    def _board_doing(self, d):
+        return self._brief(d["board"].get("doing", []))
+
+    def _board_done(self, d):
+        return self._brief(d["board"].get("done", []))
+
+
+@blp.get("/<int:item_id>/detail")
+@blp.doc(security=BEARER)
+@blp.response(200, ProjectDetailSchema)
+@requires_role("viewer")
+@requires_scope("projects:read")
+def get_project_detail(item_id):
+    """One project with progress/budget metrics and tasks grouped by kanban status."""
+    from platform_app.apps.projects.detail import project_detail
+    return project_detail(_get_or_404(item_id))
+
+
 @blp.get("/export")
 @blp.doc(security=BEARER, responses={"200": {
     "description": "CSV file (projects-projects-<YYYY-MM-DD>.csv), header row first",
