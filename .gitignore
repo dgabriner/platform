@@ -9,3 +9,6 @@ server.log
 .pytest_cache/
 instance/
 backups/
+.env.*
+!.env.*.example
+!.env.example
