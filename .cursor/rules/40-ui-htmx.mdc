@@ -8,3 +8,4 @@ alwaysApply: false
 - Vendor assets live in `platform_app/core/static/vendor/` (HTMX, ECharts, MapLibre); no CDNs. Shared page JS is `static/js/ui.js`.
 - Every form includes `csrf_field()`. HTMX requests get the `X-CSRFToken` header from `ui.js`, so do not add it per request. Every view is guarded by a role check (membership check once workspaces land).
 - Escape all user and fetched content (Jinja autoescape on). Never mark fetched text `|safe`.
+- External links: only render `href` when the stored URL starts with `http://` or `https://` (reject `javascript:`, bare hosts, and other schemes). Keep `rel="noopener noreferrer"`. Add a test that a non-http stored URL never becomes an href (see Real Estate listing_url and World Data evidence).
