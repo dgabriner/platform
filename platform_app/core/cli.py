@@ -62,10 +62,14 @@ def seed():
             click.echo(f"Dev owner is owner of workspace {ws.slug!r}")
     db.session.commit()
     if current_app.config["ENV_NAME"] != "production":
-        # Example watchlist and alert rules on the fake series, then one evaluation so the demo
-        # inbox has an alert (in-app only). After the dev owner so they get the notification.
+        # BLS CPI from fixtures (no network), then example watchlist/rules and one evaluation so
+        # the demo inbox has an alert (in-app only). After the main commit and the dev owner so
+        # connector budget writes are not blocked by the open fake-series transaction, and the
+        # owner gets the notification.
         from platform_app.core.alerts.evaluator import evaluate_alerts
         from platform_app.core.alerts.seed import seed_demo
+        from platform_app.core.data.bls_demo_seed import ensure_bls_cpi_demo
+        ensure_bls_cpi_demo(commit=False)
         seed_demo(ws)
         out = evaluate_alerts()
         click.echo(f"Alerts: {out['rules']} rules checked, {out['fired']} fired")
