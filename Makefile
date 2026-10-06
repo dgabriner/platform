@@ -9,7 +9,7 @@ SKIPS    ?= /dev/null
 # STRICT=1 make check fails if any gate was skipped.
 check:
 	@f=$$(mktemp /tmp/hello-db-skips.XXXXXX); \
-	$(MAKE) --no-print-directory lint test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
+	$(MAKE) --no-print-directory lint hooks-test test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
 	if [ -s $$f ]; then \
 	  s=$$(paste -sd, $$f); rm -f $$f; \
 	  if [ -n "$(STRICT)" ]; then echo "make check: FAILED in STRICT mode, skipped gates: $$s"; exit 1; fi; \
