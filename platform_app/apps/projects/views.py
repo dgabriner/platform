@@ -14,6 +14,7 @@ from platform_app.core.ui import (
     require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
+from platform_app.apps.projects import export as csv_export
 
 bp = Blueprint("projects", __name__, url_prefix="/projects")
 
@@ -146,3 +147,10 @@ def delete_task(item_id):
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200
     return redirect(url_for("projects.home"))
+
+
+@bp.get("/projects/export")
+@requires_role("viewer")
+def export_csv():
+    """Download the projects of the current workspace as CSV (any member role)."""
+    return csv_export.csv_response()
