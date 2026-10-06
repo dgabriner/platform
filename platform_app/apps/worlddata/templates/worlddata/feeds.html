@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Feeds &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-feeds-list>
+  <h1>Feeds</h1>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a>
+    &middot; <a href="{{ url_for('worlddata.news_inbox') }}">News inbox</a></p>
+  <p>RSS and allowlisted browser pages. Members can add, edit, and poll.</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="feed">
+  <h2>Add feed</h2>
+  <form method="post" action="{{ url_for('worlddata.create_feed') }}" class="inline-form"
+        hx-post="{{ url_for('worlddata.create_feed') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=kind_choices) }}
+    {{ field('url', 'URL', required=true) }}
+    {{ field('poll_minutes', 'Poll minutes', type='number', value='60') }}
+    <label><input type="checkbox" name="enabled" value="1" checked> Enabled</label>
+    {{ actions('Add feed') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:28px" data-feed-table>
+  <h2>Configured <span class="small">{{ feeds|length }}</span></h2>
+  {% if feeds %}
+  <table class="data">
+    <thead><tr><th>Name</th><th>Kind</th><th>Enabled</th><th>Poll</th><th>Last fetch</th>{% if can_write %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in feeds %}
+      <tr data-row="feed" data-id="{{ f.id }}" data-kind="{{ f.kind }}">
+        <td>{{ f.name }}
+          <div class="small">{% if f.url and f.url.startswith(("https://", "http://")) %}
+            <a href="{{ f.url }}" rel="noopener noreferrer">{{ f.url[:60] }}</a>
+          {% else %}{{ f.url[:60] }}{% endif %}</div>
+          {% if f.last_error %}<div class="small" data-feed-error>{{ f.last_error[:120] }}</div>{% endif %}
+        </td>
+        <td><span class="role">{{ f.kind }}</span></td>
+        <td>{{ "yes" if f.enabled else "no" }}</td>
+        <td>{{ f.poll_minutes }}m</td>
+        <td class="small">{% if f.last_fetched_at %}{{ f.last_fetched_at.strftime('%Y-%m-%d %H:%M') }}{% else %}-{% endif %}</td>
+        {% if can_write %}
+        <td>
+          <form method="post" action="{{ url_for('worlddata.edit_feed', item_id=f.id) }}" class="inline-form"
+                style="display:inline">
+            {{ csrf_field() }}
+            <input type="hidden" name="name" value="{{ f.name }}">
+            <input type="hidden" name="poll_minutes" value="{{ f.poll_minutes }}">
+            <input type="hidden" name="enabled" value="{{ '1' if not f.enabled else '0' }}">
+            <button type="submit" class="linkish">{{ "Enable" if not f.enabled else "Disable" }}</button>
+          </form>
+          <form method="post" action="{{ url_for('worlddata.poll_feed_ui', item_id=f.id) }}"
+                hx-post="{{ url_for('worlddata.poll_feed_ui', item_id=f.id) }}" hx-swap="none"
+                style="display:inline">{{ csrf_field() }}
+            <button type="submit" class="linkish">Poll</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No feeds yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

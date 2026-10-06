@@ -1,0 +1,5 @@
+<select name="claim_id" id="claim-select">
+  {% for v, label in claim_choices %}
+  <option value="{{ v }}">{{ label }}</option>
+  {% endfor %}
+</select>
