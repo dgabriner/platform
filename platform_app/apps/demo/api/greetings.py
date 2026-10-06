@@ -11,6 +11,7 @@ from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
 from platform_app.core.workspaces import current_role, current_workspace_id, role_at_least
 from platform_app.apps.demo.models import Greeting
+from platform_app.apps.demo import export as csv_export
 
 blp = Blueprint("greetings_api", __name__, url_prefix="/api/v1/greetings",
                 description="Greetings CRUD in the current workspace (read: public for the default "
@@ -115,3 +116,15 @@ def delete_greeting(greeting_id):
     g = _get_or_404(greeting_id)
     db.session.delete(g)
     db.session.commit()
+
+
+@blp.get("/export")
+@blp.doc(security=BEARER, responses={"200": {
+    "description": "CSV file (demo-greetings-<YYYY-MM-DD>.csv), header row first",
+    "content": {"text/csv": {"schema": {"type": "string"}}}}})
+@requires_role("viewer")
+@requires_scope("greetings:read")
+def export_greetings_csv():
+    """Download the greetings of the current workspace as CSV (viewer and above, unlike the
+    public list)."""
+    return csv_export.csv_response()

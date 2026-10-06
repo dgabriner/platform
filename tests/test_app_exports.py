@@ -45,9 +45,9 @@ SPECS = [
          "projects:read", "projects", "platform_app.apps.projects.models.project:Project", "name",
          ("id", "name", "status", "description", "target_date", "budget", "budget_spent",
           "created_at", "updated_at")),
-    Spec("demo", "/demo/products/", "/demo/products/export", "/api/v1/products/export",
-         "products:read", "products", "platform_app.apps.demo.models.product:Product", "name",
-         ("id", "name", "description", "price", "in_stock", "created_at", "updated_at")),
+    Spec("demo", "/", "/greetings/export", "/api/v1/greetings/export",
+         "greetings:read", "greetings", "platform_app.apps.demo.models.greeting:Greeting", "name",
+         ("id", "name", "message", "author_id", "created_at", "updated_at")),
 ]
 IDS = [s.app for s in SPECS]
 by_app = pytest.mark.parametrize("spec", SPECS, ids=IDS)

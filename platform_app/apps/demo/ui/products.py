@@ -9,7 +9,6 @@ from platform_app.core.ui import (  # noqa: F401
     parse_date, require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
-from platform_app.apps.demo import export as csv_export
 
 bp = Blueprint("products_ui", __name__, url_prefix="/demo/products")
 
@@ -80,10 +79,3 @@ def delete(item_id):
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200
     return redirect(url_for("products_ui.list_page"))
-
-
-@bp.get("/export")
-@requires_role("viewer")
-def export_csv():
-    """Download the products of the current workspace as CSV (any member role)."""
-    return csv_export.csv_response()

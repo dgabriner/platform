@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions, export_link %}
+{% from "macros/tables.html" import empty_state, row_actions %}
 {% block title %}Products &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-resource-list="products">
@@ -21,7 +21,7 @@
 </section>
 {% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
 <section class="card" style="margin-top:28px">
-  <h2>Rows <span class="small">{{ rows|length }}</span> {{ export_link(url_for('products_ui.export_csv')) }}</h2>
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
   {% if rows %}
   <table class="data"><thead><tr><th>Name</th><th>Description</th><th>Price</th><th>In Stock</th><th></th></tr></thead>
   <tbody>{% for row in rows %}
