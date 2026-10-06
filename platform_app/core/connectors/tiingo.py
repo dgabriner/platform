@@ -7,11 +7,15 @@ external_id is a ticker symbol such as AAPL. Metadata from /tiingo/daily/{ticker
 observations from /tiingo/daily/{ticker}/prices (adjClose when present, else close).
 The token is sent as the `token` query param so the shared HttpClient needs no header change.
 """
+import re
 from datetime import date
+from urllib.parse import quote
 
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
+
+_TICKER_RE = re.compile(r"^[A-Z0-9.\-]{1,12}$")
 
 
 @register
@@ -32,6 +36,14 @@ class TiingoConnector(Connector):
     )
     lookback_days = 14
 
+    def _normalize_ticker(self, external_id: str) -> str:
+        ticker = (external_id or "").strip().upper()
+        if not ticker:
+            raise NotFound("Tiingo: empty ticker")
+        if not _TICKER_RE.match(ticker):
+            raise NotFound(f"Tiingo: ticker {external_id!r} must match ticker pattern")
+        return ticker
+
     def _get(self, path: str, **params):
         self.require_configured()
         status, data = self.client.get_json(
@@ -49,10 +61,8 @@ class TiingoConnector(Connector):
         return data
 
     def fetch_series(self, external_id: str) -> SeriesMeta:
-        ticker = external_id.strip().upper()
-        if not ticker:
-            raise NotFound("Tiingo: empty ticker")
-        data = self._get(f"daily/{ticker}")
+        ticker = self._normalize_ticker(external_id)
+        data = self._get(f"daily/{quote(ticker, safe='')}")
         if isinstance(data, list):
             data = data[0] if data else {}
         if not isinstance(data, dict) or not data:
@@ -69,11 +79,11 @@ class TiingoConnector(Connector):
                           frequency="Daily", metadata={k: v for k, v in meta.items() if v})
 
     def fetch_observations(self, external_id: str, since: date | None = None) -> list[Point]:
-        ticker = external_id.strip().upper()
+        ticker = self._normalize_ticker(external_id)
         params = {}
         if since is not None:
             params["startDate"] = since.isoformat()
-        data = self._get(f"daily/{ticker}/prices", **params)
+        data = self._get(f"daily/{quote(ticker, safe='')}/prices", **params)
         if not isinstance(data, list):
             raise ConnectorError(f"Tiingo: unexpected prices payload for {ticker!r}")
         points = []

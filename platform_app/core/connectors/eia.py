@@ -8,6 +8,7 @@ external_id is an EIA series id such as PET.EMM_EPM0_PTE_NUS_DPG.W. Metadata and
 observations both come from GET /v2/seriesid/{id}.
 """
 from datetime import date
+from urllib.parse import quote
 
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
@@ -39,8 +40,10 @@ class EiaConnector(Connector):
         path_id = external_id.strip()
         if not path_id:
             raise NotFound("EIA: empty series id")
+        # Encode every path character so dots and slashes cannot alter the path.
+        encoded = quote(path_id, safe="")
         status, data = self.client.get_json(
-            f"{self.base_url}/seriesid/{path_id}",
+            f"{self.base_url}/seriesid/{encoded}",
             {**params, "api_key": self.api_key},
         )
         if status == 404:

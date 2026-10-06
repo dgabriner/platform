@@ -5,8 +5,9 @@ Without it the connector reports "not configured".
 
 external_id is a query string of Quick Stats filters (no key), for example:
   commodity_desc=CORN&statisticcat_desc=PRICE RECEIVED&agg_level_desc=NATIONAL&freq_desc=MONTHLY
-Observations come from api_GET; the period is built from year + reference_period_desc when
-present, otherwise year alone (Jan 1).
+Observations come from api_GET. Rows must share one short_desc, agg_level_desc,
+state_alpha and freq_desc (mixed queries are rejected). Weekly rows use week_ending;
+monthly use reference_period_desc; annual YEAR uses Jan 1 of that year.
 """
 from datetime import date
 from urllib.parse import parse_qsl, urlencode
@@ -36,7 +37,43 @@ def _parse_filters(external_id: str) -> dict:
     return filters
 
 
+_SERIES_KEYS = ("short_desc", "agg_level_desc", "state_alpha", "freq_desc")
+
+
+def _series_identity(row: dict) -> tuple:
+    return tuple((row.get(k) or "").strip() for k in _SERIES_KEYS)
+
+
+def _assert_homogeneous(rows: list[dict]) -> None:
+    """Reject a Quick Stats payload that mixes statistics into one series."""
+    if not rows:
+        return
+    first = _series_identity(rows[0])
+    for row in rows[1:]:
+        if _series_identity(row) != first:
+            raise ConnectorError(
+                "USDA NASS: query mixes series "
+                f"(expected short_desc/agg_level_desc/state_alpha/freq_desc={first!r}; "
+                f"got {_series_identity(row)!r}). Tighten the filters so every row matches."
+            )
+
+
 def _period_date(row: dict) -> date | None:
+    """Date one observation. Weekly prefers week_ending; monthly uses month tokens; YEAR is Jan 1."""
+    freq = (row.get("freq_desc") or "").strip().upper()
+    ref = (row.get("reference_period_desc") or row.get("reference_period") or "").strip().upper()
+
+    # Weekly: use the week-ending calendar date when present.
+    if freq.startswith("WEEK") or ref.startswith("WEEK"):
+        ending = (row.get("week_ending") or row.get("week_ending_date") or "").strip()
+        if ending:
+            try:
+                return date.fromisoformat(ending[:10])
+            except ValueError:
+                return None
+        # No week_ending: cannot invent a date without colliding with Jan 1 annuals.
+        return None
+
     year = row.get("year")
     if not year:
         return None
@@ -44,13 +81,21 @@ def _period_date(row: dict) -> date | None:
         y = int(str(year).strip())
     except ValueError:
         return None
-    ref = (row.get("reference_period_desc") or row.get("reference_period") or "").strip().upper()
-    # "JAN", "JANUARY", "WEEK #12", "YEAR" -> month 1 when unknown month-like token
-    month = 1
+
+    # Annual YEAR (and bare annual freq) -> Jan 1; never treat as a month.
+    if ref == "YEAR" or freq.startswith("ANNUAL") or freq == "YEAR":
+        if ref and ref != "YEAR" and ref in _MONTHS:
+            # Annual payload with a month token is inconsistent; skip the row.
+            return None
+        return date(y, 1, 1)
+
+    month = None
     for token, m in _MONTHS.items():
         if ref == token or ref.startswith(token + " "):
             month = m
             break
+    if month is None:
+        return None
     return date(y, month, 1)
 
 
@@ -111,6 +156,7 @@ class UsdaNassConnector(Connector):
         rows = data.get("data") or []
         if not rows:
             raise NotFound(f"USDA NASS: no rows for {external_id!r}")
+        _assert_homogeneous(rows)
         row = rows[0]
         title = row.get("short_desc") or row.get("commodity_desc") or external_id
         units = row.get("unit_desc") or ""
@@ -134,6 +180,7 @@ class UsdaNassConnector(Connector):
         rows = data.get("data") or []
         if not rows:
             raise NotFound(f"USDA NASS: no rows for {external_id!r}")
+        _assert_homogeneous(rows)
         points = []
         for row in rows:
             d = _period_date(row)

@@ -69,3 +69,10 @@ def test_bad_token_is_reported_and_redacted(fake, app):
     with pytest.raises(ConnectorError, match="rejected TIINGO_API_KEY") as exc:
         c.fetch_series("AAPL")
     assert "wrongtoken" not in str(exc.value)
+
+
+def test_invalid_ticker_rejected(tiingo):
+    with pytest.raises(NotFound, match="must match"):
+        tiingo.fetch_series("../etc")
+    with pytest.raises(NotFound, match="must match"):
+        tiingo.fetch_series("THIS_TICKER_IS_WAY_TOO_LONG")

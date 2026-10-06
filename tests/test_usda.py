@@ -70,3 +70,18 @@ def test_bad_key_is_reported_and_redacted(fake, app):
     with pytest.raises(ConnectorError, match="rejected USDA_NASS_API_KEY") as exc:
         c.fetch_series(QUERY)
     assert "wrongkey" not in str(exc.value)
+
+
+def test_mixed_series_is_rejected(fake, usda):
+    fake.add("/api/api_GET", json_file=fixture("mixed.json"))
+    with pytest.raises(ConnectorError, match="mixes series"):
+        usda.fetch_observations("commodity_desc=CORN")
+
+
+def test_weekly_uses_week_ending(fake, usda):
+    fake.add("/api/api_GET", json_file=fixture("weekly.json"))
+    pts = usda.fetch_observations(
+        "commodity_desc=CORN&statisticcat_desc=CONDITION&freq_desc=WEEKLY"
+    )
+    assert [p.date for p in pts] == [date(2026, 3, 15), date(2026, 3, 22)]
+    assert pts[0].value == 65.0
