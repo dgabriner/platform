@@ -4,4 +4,5 @@ from platform_app.core.search import SearchSource
 
 SOURCES = [SearchSource(app="meals", label="Recipes", model=Recipe,
                         columns=("name", "tags", "ingredients"),
-                        title="name", subtitle="tags", endpoint="meals.home")]
+                        title="name", subtitle="tags", endpoint="meals.home",
+                        scope="recipes:read")]

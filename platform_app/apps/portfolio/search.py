@@ -4,4 +4,5 @@ from platform_app.core.search import SearchSource
 
 SOURCES = [SearchSource(app="portfolio", label="Holdings", model=Holding,
                         columns=("symbol", "name", "account", "notes"),
-                        title="symbol", subtitle="name", endpoint="portfolio.home")]
+                        title="symbol", subtitle="name", endpoint="portfolio.home",
+                        scope="holdings:read")]

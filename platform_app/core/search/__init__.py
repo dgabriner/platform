@@ -4,12 +4,18 @@ Each app opts in with a `search.py` module defining SOURCES, a list of SearchSou
 
     SOURCES = [SearchSource(app="commodities", label="Commodities", model=Commodity,
                             columns=("name", "category", "notes"), title="name",
-                            subtitle="category", endpoint="commodities.home")]
+                            subtitle="category", endpoint="commodities.home",
+                            scope="commodities:read")]
 
 Core collects them with registry.collect("search", "SOURCES", enabled apps), so a disabled
 app's rows never appear. Matching is a case-insensitive LIKE '%q%' over the listed text columns
 (the same SQL on SQLite and Postgres), with %, _ and the escape character escaped so the query
 is always literal text. Rows come from Model.scoped(): the current workspace only.
+
+Token scopes: each source names its table's own read scope (the one its list and export
+endpoints need). A request authenticated by a scoped API token only searches the sources whose
+scope the token allows, so search:read alone opens no table. Session users (pages) search every
+enabled source: the viewer role already lets them open every app page.
 """
 from dataclasses import dataclass
 
@@ -29,6 +35,7 @@ class SearchSource:
     columns: tuple      # text columns searched
     title: str          # column shown as the result title
     endpoint: str       # page each result links to (url_for endpoint)
+    scope: str          # the table's own read scope, e.g. "holdings:read" (token requests)
     subtitle: str | None = None
 
     def check(self):
@@ -37,7 +44,17 @@ class SearchSource:
                 raise ValueError(f"search source {self.app}: {self.model.__name__} has no column {c!r}")
         if "workspace_id" not in self.model.__table__.c:
             raise ValueError(f"search source {self.app}: {self.model.__name__} is not workspace scoped")
+        from platform_app.core.scopes import parse_scope
+        resource, action = parse_scope(self.scope)
+        if action != "read" or resource == "*":
+            raise ValueError(f"search source {self.app}: scope must be a concrete <resource>:read, not {self.scope!r}")
         return self
+
+    def allowed(self) -> bool:
+        """False when this request uses a scoped API token that lacks the table's read scope."""
+        from platform_app.core.auth.tokens import current_token
+        tok = current_token()
+        return tok is None or tok.allows(self.scope)
 
 
 def escape_like(text: str) -> str:
@@ -82,6 +99,8 @@ def search(q, limit: int = PER_APP_LIMIT) -> list[dict]:
         return []
     groups = []
     for src in sources():
+        if not src.allowed():
+            continue  # a token without this table's read scope never sees its rows
         rows, more = search_source(src, q, limit)
         if not rows:
             continue
