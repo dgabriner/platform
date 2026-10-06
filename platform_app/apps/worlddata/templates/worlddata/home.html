@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}World Data &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="worlddata">
+  <h1>World Data</h1>
+  <p>Thesis-first world data: oil and energy first, linked series and news around claims.</p>
+</section>
+<section class="card" style="margin-top:28px" data-ui-ready="1">
+  <h2>Shell (W1.1)</h2>
+  <p class="small">App package, nav and scopes are live. Theses, claims and news land in later
+    World Data tasks. Models use table prefix <code>wd_</code>.</p>
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>Scopes</h2>
+    <p class="small"><code>worlddata:read</code> and <code>worlddata:write</code> for upcoming API routes.</p>
+  </section>
+  <section class="card">
+    <h2>Docs</h2>
+    <p class="small">See <code>platform_app/apps/worlddata/README.md</code> and the World Data v1 design.</p>
+  </section>
+</div>
+{% endblock %}
