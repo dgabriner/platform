@@ -8,6 +8,7 @@ Workspace-scoped holdings and scenarios with a page, API, admin, seed and tests.
 | Piece | Where |
 |---|---|
 | Home page | `/portfolio/` |
+| Detail page (P4.3) | `/portfolio/holdings/<id>` and `/api/v1/portfolio/holdings/<id>/detail`: fields, allocation share, cost-basis badge, series chart, workspace scenarios |
 | Tables | `pf_holdings` (symbol, qty, cost, series_id, target_weight), `pf_scenarios` |
 | Allocation | Current value from linked series latest price times quantity, weights, ECharts pie, target weight and buy/sell suggestions |
 | API | `/api/v1/holdings`, `/api/v1/scenarios` |
@@ -29,6 +30,22 @@ P2.7 follow-ups:
 - A holding with no linked series (or a series with no data yet) is priced at its cost basis.
   Those rows carry a "cost basis, no price series" badge and the page shows the share of total
   value that is cost based.
+
+## Holding detail (P4.3)
+
+Each holding symbol on the home page links to `/portfolio/holdings/<id>`. The page and
+`GET /api/v1/portfolio/holdings/<id>/detail` (viewer, token scope `holdings:read`) show:
+
+- holding fields (symbol, name, account, quantity, cost basis, target weight, notes);
+- allocation share of the current portfolio (price, value, weight, target, normalized target,
+  rebalance suggestion), with the same cost-basis badge as the home page when priced from cost;
+- the linked series price chart when `series_id` is set (shared `series_chart` macro, stored
+  observations only);
+- this workspace's macro scenarios. Scenarios are portfolio-wide (`pf_scenarios` has no holding
+  foreign key), so the list is the workspace what-ifs that apply to the book.
+
+Another workspace's holding is 404; its scenarios stay hidden. With the app switched off both
+routes are 404. No migration and no change under `platform_app/core/`.
 
 ## Next steps
 
