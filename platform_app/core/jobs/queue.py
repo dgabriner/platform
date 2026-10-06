@@ -28,12 +28,27 @@ def nightly_contributor(fn):
     return fn
 
 
+def enabled_tasks() -> dict:
+    """Tasks usable by the current app: core tasks + tasks of enabled apps.
+
+    TASKS is process-global (decorators run at import), so tasks of an app that is disabled
+    for this Flask app may still be present; they are filtered out here."""
+    from platform_app.core.registry import owned_by_enabled_app
+    return {n: fn for n, fn in TASKS.items() if owned_by_enabled_app(fn)}
+
+
+def enabled_nightly_contributors() -> list:
+    from platform_app.core.registry import owned_by_enabled_app
+    return [fn for fn in NIGHTLY_CONTRIBUTORS if owned_by_enabled_app(fn)]
+
+
 def enqueue(name: str, *, run_at: datetime | None = None, dedupe_key: str | None = None,
             max_attempts: int = 3, **payload):
     from platform_app.core.models import Job
 
-    if name not in TASKS:
-        raise KeyError(f"Unknown job {name!r}; registered: {sorted(TASKS)}")
+    tasks = enabled_tasks()
+    if name not in tasks:
+        raise KeyError(f"Unknown job {name!r} (or its app is disabled); available: {sorted(tasks)}")
     j = Job(name=name, payload=payload, run_at=run_at or utcnow(), dedupe_key=dedupe_key,
             max_attempts=max_attempts)
     db.session.add(j)
@@ -53,7 +68,9 @@ def _claim_next():
 
     now = utcnow()
     for job_id in db.session.execute(
-            db.select(Job.id).where(Job.status == "queued", Job.run_at <= now)
+            # jobs of disabled apps stay queued until their app is enabled again
+            db.select(Job.id).where(Job.status == "queued", Job.run_at <= now,
+                                    Job.name.in_(list(enabled_tasks())))
             .order_by(Job.run_at, Job.id).limit(5)).scalars().all():
         res = db.session.execute(
             update(Job).where(Job.id == job_id, Job.status == "queued")
@@ -65,7 +82,7 @@ def _claim_next():
 
 
 def run_job(j):
-    fn = TASKS.get(j.name)
+    fn = enabled_tasks().get(j.name)
     try:
         if fn is None:
             raise KeyError(f"No task registered for {j.name!r}")

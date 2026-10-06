@@ -49,20 +49,25 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
 
     from platform_app.core import models  # noqa: F401  (core models)
     from platform_app.core import registry
-    registry.load_models()  # apps/<name>/models
+    registry.load_models()  # apps/<name>/models: ALL discovered apps (one schema for Alembic)
+    enabled = registry.resolve_enabled(app.config.get("ENABLED_APPS"))
+    app.extensions["platform_apps"] = {"enabled": enabled}
     from platform_app.core.auth.security import setup_auth
     setup_auth(app)
 
     from platform_app.core.auth.routes import bp as auth_bp
     app.register_blueprint(auth_bp)
-    for bp in registry.collect("views", "bp"):  # apps/<name>/views.py pages
+    for bp in registry.collect("views", "bp", enabled):  # enabled apps' views.py pages
         app.register_blueprint(bp)
+    if not any(rule.rule == "/" for rule in app.url_map.iter_rules()):
+        from platform_app.core.web import bp as core_web_bp  # landing page when no app owns "/"
+        app.register_blueprint(core_web_bp)
 
     # templates: core/templates first, then each app's templates/ folder
     from jinja2 import ChoiceLoader, FileSystemLoader
     app.jinja_loader = ChoiceLoader(
         [FileSystemLoader(os.path.join(os.path.dirname(__file__), "core", "templates"))]
-        + [FileSystemLoader(p) for p in registry.template_folders()])
+        + [FileSystemLoader(p) for p in registry.template_folders(enabled)])
 
     def home_url():
         """Brand/home link: HOME_ENDPOINT, else the first enabled app's manifest home, else '/'."""

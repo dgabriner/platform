@@ -22,7 +22,7 @@ def seed():
     from platform_app.core import registry
     from platform_app.core.models import User
 
-    for pkg in registry.app_packages():  # each app may define seed() in its __init__.py
+    for pkg in registry.app_packages(registry.enabled_names()):  # enabled apps' seed() hooks
         if hasattr(pkg, "seed"):
             pkg.seed()
     email = current_app.config["DEV_OWNER_EMAIL"]
@@ -86,9 +86,10 @@ def jobs_list(status, limit):
 def jobs_enqueue(name, payload):
     """Enqueue a job by name, e.g. `flask jobs enqueue nightly_digest`."""
     import json
-    from platform_app.core.jobs import TASKS, enqueue
-    if name not in TASKS:
-        raise click.ClickException(f"Unknown job. Registered: {', '.join(sorted(TASKS))}")
+    from platform_app.core.jobs import enabled_tasks, enqueue
+    tasks = enabled_tasks()
+    if name not in tasks:
+        raise click.ClickException(f"Unknown job (or its app is disabled). Available: {', '.join(sorted(tasks))}")
     j = enqueue(name, **json.loads(payload))
     click.echo(f"Enqueued #{j.id} {name}")
 
@@ -104,8 +105,8 @@ def jobs_run():
 @jobs_cli.command("tasks")
 def jobs_tasks():
     """List registered task names."""
-    from platform_app.core.jobs import TASKS
-    for name, fn in sorted(TASKS.items()):
+    from platform_app.core.jobs import enabled_tasks
+    for name, fn in sorted(enabled_tasks().items()):
         click.echo(f"{name:<18} {(fn.__doc__ or '').strip().splitlines()[0] if fn.__doc__ else ''}")
 
 

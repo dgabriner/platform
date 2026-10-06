@@ -29,5 +29,5 @@ def init_api(app):
             api.register_blueprint(blp)
 
     from platform_app.core import registry
-    for blp in registry.collect("api", "blp"):
+    for blp in registry.collect("api", "blp", registry.enabled_names(app)):
         api.register_blueprint(blp)

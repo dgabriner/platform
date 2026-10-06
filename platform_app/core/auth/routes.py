@@ -119,7 +119,7 @@ def reset(token):
 @login_required
 def dashboard():
     # each app may contribute a card via apps/<name>/__init__.py: dashboard_panel(user) -> HTML
-    panels = [Markup(pkg.dashboard_panel(current_user)) for pkg in registry.app_packages()
+    panels = [Markup(pkg.dashboard_panel(current_user)) for pkg in registry.app_packages(registry.enabled_names())
               if hasattr(pkg, "dashboard_panel")]
     return render_template("auth/dashboard.html", panels=panels)
 

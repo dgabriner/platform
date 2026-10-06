@@ -51,6 +51,9 @@ class BaseConfig:
         os.environ.get("DATABASE_URL", f"sqlite:///{os.path.join(BASE_DIR, 'hello.db')}"))
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
     DISPLAY_TZ = os.environ.get("DISPLAY_TZ", "America/Los_Angeles")
+    # Which apps under platform_app/apps/ are active: comma list, "all"/unset = every discovered
+    # app, "none" = core only. Disabled apps keep their tables (models are always loaded).
+    ENABLED_APPS = os.environ.get("ENABLED_APPS")
     # Brand/home link target. Unset => first enabled app manifest's home_endpoint, else "/".
     HOME_ENDPOINT = os.environ.get("HOME_ENDPOINT") or None
 

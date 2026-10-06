@@ -47,8 +47,8 @@ def build_scheduler(app, blocking: bool = False):
 def init_jobs(app):
     from platform_app.core import registry
     from platform_app.core.jobs import tasks  # noqa: F401  (register core task functions)
-    for name in registry.app_names():
-        registry.import_submodules(name, "jobs")  # register each app's tasks
+    for name in registry.enabled_names(app):
+        registry.import_submodules(name, "jobs")  # register enabled apps' tasks
 
     if not app.config.get("SCHEDULER_ENABLED") or app.testing:
         return

@@ -14,6 +14,7 @@ or a separate `flask worker` process can poll the same table safely. Failed jobs
 with exponential backoff up to `max_attempts`.
 """
 from platform_app.core.jobs.queue import (  # noqa: F401  (public API)
-    NIGHTLY_CONTRIBUTORS, TASKS, enqueue, job, nightly_contributor, run_job, run_pending,
+    NIGHTLY_CONTRIBUTORS, TASKS, enabled_nightly_contributors, enabled_tasks, enqueue, job,
+    nightly_contributor, run_job, run_pending,
 )
 from platform_app.core.jobs.scheduler import build_scheduler, init_jobs, schedule_nightly  # noqa: F401

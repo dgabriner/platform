@@ -55,7 +55,9 @@ class OwnerIndexView(AdminIndexView):
 
     @expose("/")
     def index(self):
-        models = sorted({m.class_ for m in db.Model.registry.mappers}, key=lambda c: c.__tablename__)
+        from platform_app.core import registry as apps_registry
+        models = sorted((m.class_ for m in db.Model.registry.mappers
+                         if apps_registry.owned_by_enabled_app(m.class_)), key=lambda c: c.__tablename__)
         stats = [(cls.__tablename__, db.session.query(cls).count()) for cls in models]
         return self.render("admin/hello_index.html", stats=stats)
 
@@ -69,6 +71,6 @@ def init_admin(app):
         if not m.name.startswith("_"):
             importlib.import_module(f"{__name__}.views.{m.name}").register(admin)
     from platform_app.core import registry
-    for register in registry.collect("admin", "register"):
+    for register in registry.collect("admin", "register", registry.enabled_names(app)):
         register(admin)
     return admin
