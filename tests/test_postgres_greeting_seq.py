@@ -68,8 +68,10 @@ def upgraded_postgres_app():
         with app.app_context():
             db.session.remove()
             db.engine.dispose()
+        import conftest as cf
         with psycopg.connect(maint, autocommit=True) as conn:
-            conn.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+            cf._terminate_own_backends(conn, db_name)
+            cf._drop_db(conn, db_name)
 
 
 def test_insert_greeting_after_postgres_upgrade(upgraded_postgres_app):

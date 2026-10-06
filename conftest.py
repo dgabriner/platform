@@ -14,7 +14,7 @@ from platform_app.core.models import User, Workspace
 from platform_app.core.workspaces import ensure_default_workspace, set_membership
 
 # Populated by pytest_sessionstart when isolating Postgres; cleaned in sessionfinish.
-_ISOLATED_PG = {"db_name": None, "maint_conninfo": None}
+_ISOLATED_PG = {"db_name": None, "maint_conninfo": None, "guard": None}
 
 
 def _load_env_files():
@@ -59,13 +59,46 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def _drop_db(conn, name: str) -> None:
+def _terminate_own_backends(conn, name: str) -> None:
+    """End leftover connections to `name` that belong to our own role (pooled engines)."""
+    conn.execute(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+        "WHERE datname = %s AND pid <> pg_backend_pid() AND usename = current_user",
+        (name,),
+    )
+
+
+def _drop_db(conn, name: str, *, attempts: int = 5) -> bool:
+    """Drop `name` without FORCE. Return True if it is gone, False if it is still in use.
+
+    No WITH (FORCE): FORCE has to terminate every backend on the database and fails with
+    "permission denied to terminate process" when one of them is not ours, such as an
+    autovacuum worker or another run (P0.6). Plain DROP DATABASE asks autovacuum to exit by
+    itself, and if a live run is connected it fails with ObjectInUse, which we treat as
+    "not ours to drop" instead of killing that run.
+    """
+    import time
+
+    import psycopg
     from psycopg import sql
-    conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+    stmt = sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name))
+    for i in range(attempts):
+        try:
+            conn.execute(stmt)
+            return True
+        except psycopg.errors.ObjectInUse:
+            if i == attempts - 1:
+                return False
+            time.sleep(0.5 * (i + 1))
+    return False
 
 
 def _cleanup_stale_test_databases(maint: str) -> int:
-    """Drop leftover hello_test_<pid>_<id>_test DBs whose creating pid is gone."""
+    """Drop leftover hello_test_<pid>_<id>_test DBs whose creating pid is gone.
+
+    A database another run is still using (its guard connection is open) is skipped, and
+    one that fails to drop for any reason is left for a later run, never a failure here.
+    """
     import psycopg
     dropped = 0
     with psycopg.connect(maint, autocommit=True) as conn:
@@ -77,11 +110,18 @@ def _cleanup_stale_test_databases(maint: str) -> int:
             m = _HELLO_TEST_DB_RE.match(name)
             if not m:
                 continue
+            if name == _ISOLATED_PG.get("db_name"):
+                continue
             if _pid_alive(int(m.group(1))):
                 continue
-            _drop_db(conn, name)
-            dropped += 1
-            print(f"Dropped stale Postgres test database: {name}")
+            try:
+                gone = _drop_db(conn, name, attempts=1)
+            except psycopg.Error as exc:
+                print(f"Left stale Postgres test database {name}: {exc.__class__.__name__}")
+                continue
+            if gone:
+                dropped += 1
+                print(f"Dropped stale Postgres test database: {name}")
     return dropped
 
 
@@ -107,6 +147,9 @@ def _provision_isolated_postgres():
         conn.execute(
             sql.SQL("CREATE DATABASE {} OWNER {}").format(
                 sql.Identifier(db_name), sql.Identifier(owner)))
+    # Hold one idle connection to our database for the whole session, so another run's
+    # stale cleanup sees it in use (plain DROP fails) even if it cannot see our pid.
+    _ISOLATED_PG["guard"] = psycopg.connect(_conninfo(base, db_name), autocommit=True)
     os.environ["TEST_DATABASE_URL_ISOLATED"] = isolated_url
     # Keep TEST_DATABASE_URL pointing at the isolated DB too, for anything that
     # reads it after dotenv without going through create_app.
@@ -123,10 +166,20 @@ def _drop_isolated_postgres():
         return
     import psycopg
 
+    guard = _ISOLATED_PG.get("guard")
+    if guard is not None:
+        guard.close()
+        _ISOLATED_PG["guard"] = None
     try:
         with psycopg.connect(maint, autocommit=True) as conn:
-            _drop_db(conn, db_name)
+            _terminate_own_backends(conn, db_name)
+            if not _drop_db(conn, db_name):
+                print(f"Could not drop {db_name} yet (still in use); a later run will clean it up.")
+        _ISOLATED_PG["db_name"] = None
         _cleanup_stale_test_databases(maint)
+    except psycopg.Error as exc:
+        # Teardown must not turn a green run red; the stale sweep catches leftovers.
+        print(f"Postgres test database cleanup skipped: {exc.__class__.__name__}: {exc}")
     finally:
         _ISOLATED_PG["db_name"] = None
         os.environ.pop("TEST_DATABASE_URL_ISOLATED", None)
