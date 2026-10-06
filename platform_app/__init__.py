@@ -17,7 +17,13 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     if env_file:
         path = env_file if os.path.isabs(env_file) else os.path.join(BASE_DIR, env_file)
         load_dotenv(path, override=True)
-    from platform_app.core.config import get_config  # imported after .env so class attrs see env vars
+    # Config class attributes read os.environ at import time. Reload so values loaded just above
+    # (.env, ENV_FILE) apply even if something imported the module earlier (pytest collection
+    # does), otherwise TestingConfig silently keeps the in-memory SQLite default.
+    import importlib
+
+    from platform_app.core import config as config_module
+    get_config = importlib.reload(config_module).get_config
 
     cfg = get_config(env)
     cfg.validate()
