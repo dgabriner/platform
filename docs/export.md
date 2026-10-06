@@ -20,7 +20,7 @@ The main page of each app has an **Export CSV** button (the `export_link()` macr
 - **Columns:** each app lists a fixed set in `platform_app/apps/<app>/export.py`. Workspace ids and anything named like a hash, token, password or secret are refused by `core.export.check_columns`.
 - **File name:** `<app>-<table>-<YYYY-MM-DD>.csv` (today in `DISPLAY_TZ`), sent as `Content-Disposition: attachment`, with `Cache-Control: no-store`.
 - **Empty table:** the file still has the header row.
-- **Formula injection:** a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote (`'`). Numbers, booleans and dates are written by the exporter itself, so a negative number such as a longitude stays a number.
+- **Formula injection:** a text cell gets a leading single quote (`'`) in front of its original text when it starts with a tab or a carriage return, or when its first character after any leading whitespace (spaces, tabs, CR, LF and other Unicode whitespace) is `=`, `+`, `-`, `@` or `|` (P3.6). So `" =HYPERLINK(...)"`, `"|cmd"`, `"  @x"` and the text `"-5"` are quoted, while `" plain"` is not. Numbers, booleans and dates are written by the exporter itself, so a negative number such as a longitude stays a number.
 - **Format:** stdlib `csv`, UTF-8, streamed row by row. Booleans are `true` or `false`, dates are `YYYY-MM-DD`, timestamps are UTC ISO 8601 with a `Z`, empty values are blank.
 
 ## Adding export to a new app
