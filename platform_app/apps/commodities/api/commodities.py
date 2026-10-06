@@ -81,6 +81,55 @@ def get_commodity(item_id):
     return _get_or_404(item_id)
 
 
+class ObservationPointSchema(Schema):
+    date = fields.String()
+    value = fields.Float()
+    change = fields.Float(allow_none=True)
+    change_pct = fields.Float(allow_none=True)
+
+
+class DetailRuleSchema(Schema):
+    id = fields.Integer()
+    kind = fields.String()
+    threshold = fields.Float()
+    window_days = fields.Integer(allow_none=True)
+    enabled = fields.Boolean()
+    managed = fields.Boolean(attribute="is_managed")
+    last_fired_at = fields.DateTime(allow_none=True)
+
+
+class DetailWatchlistSchema(Schema):
+    id = fields.Integer()
+    name = fields.String()
+
+
+class CommodityDetailSchema(Schema):
+    commodity = fields.Nested(CommoditySchema)
+    series_key = fields.Method("_series_key")
+    summary = fields.Dict(allow_none=True)
+    alert = fields.String(allow_none=True)
+    alert_threshold = fields.Float(allow_none=True)
+    range_5y = fields.Dict(allow_none=True)
+    recent = fields.List(fields.Nested(ObservationPointSchema))
+    rules = fields.List(fields.Nested(DetailRuleSchema))
+    watchlists = fields.List(fields.Nested(DetailWatchlistSchema))
+
+    def _series_key(self, d):
+        return d["series"].key if d.get("series") is not None else None
+
+
+@blp.get("/<int:item_id>/detail")
+@blp.doc(security=BEARER)
+@blp.response(200, CommodityDetailSchema)
+@requires_role("viewer")
+@requires_scope("commodities:read")
+def get_commodity_detail(item_id):
+    """One commodity with its latest price, 5 year range, recent observations (newest first),
+    alert rules on its series and the watchlists that follow it, all in the current workspace."""
+    from platform_app.apps.commodities.detail import commodity_detail
+    return commodity_detail(_get_or_404(item_id))
+
+
 @blp.route("/<int:item_id>", methods=["PUT", "PATCH"])
 @blp.doc(security=BEARER)
 @blp.arguments(CommodityPatchSchema(partial=True))
