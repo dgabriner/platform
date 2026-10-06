@@ -25,10 +25,10 @@ def sync_managed_rule(connection, *, managed_by: str, managed_ref: str, workspac
                       series_id: int | None, kind: str, threshold: float | None, name: str = "") -> str:
     """Create, update or delete the rule `managed_ref` so it matches the app row. A missing
     series or threshold deletes it (its events and notifications go with it). Returns
-    "created", "updated", "deleted" or "unchanged". A new rule starts armed only when its
-    condition does not already hold (initial_armed); a changed series or threshold re-arms it
-    (an event already recorded for the same observation date still blocks a re-fire);
-    `enabled` is left as the user set it."""
+    "created", "updated", "deleted" or "unchanged". A new rule, and a rule whose series, kind
+    or threshold changes, starts armed only when its condition does not already hold
+    (initial_armed), so neither creating nor editing fires for a value that is already past
+    the threshold. A name-only change leaves `armed` alone; `enabled` is left as the user set it."""
     t = _table()
     row = connection.execute(select(t.c.id, t.c.workspace_id, t.c.series_id, t.c.kind, t.c.threshold, t.c.name)
                              .where(t.c.managed_ref == managed_ref)).first()
@@ -51,7 +51,8 @@ def sync_managed_rule(connection, *, managed_by: str, managed_ref: str, workspac
         return "unchanged"
     values = dict(want, updated_at=now)
     if row.series_id != series_id or row.threshold != float(threshold) or row.kind != kind:
-        values["armed"] = True
+        # a changed condition starts over exactly like a new rule: disarmed when it already holds
+        values["armed"] = initial_armed(connection, series_id, kind, float(threshold))
     connection.execute(t.update().where(t.c.id == row.id).values(**values))
     return "updated"
 
