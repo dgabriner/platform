@@ -253,6 +253,72 @@ def login(client):
 
 
 @pytest.fixture()
+def scoped_token(app):
+    """scoped_token(scopes, ceiling="admin", workspace=None) -> Authorization header for a new
+    service-account token with exactly those scopes (default: the default workspace)."""
+    from platform_app.core.auth.tokens import create_service_account, issue_token
+    made = []
+
+    def _token(scopes, ceiling="admin", workspace=None):
+        made.append(1)
+        sa = create_service_account(f"test-bot-{len(made)}", workspace or ensure_default_workspace(), ceiling)
+        _tok, plaintext = issue_token(scopes=scopes, service_account=sa)
+        _db.session.commit()
+        return {"Authorization": f"Bearer {plaintext}"}
+    return _token
+
+
+class BuiltApp:
+    """A separate app built with its own ENABLED_APPS (see the app_with fixture)."""
+
+    def __init__(self, app):
+        self.app = app
+        self.client = app.test_client()
+
+    def user(self, email, role, workspace=None):
+        return _make_user(email, role, workspace=workspace)
+
+    def login(self, user, password="password123"):
+        return self.client.post("/login", data={"email": user.email, "password": password})
+
+    def token(self, user):
+        t = user.issue_api_token()
+        _db.session.commit()
+        return {"Authorization": f"Bearer {t}"}
+
+
+@pytest.fixture()
+def app_with():
+    """app_with("meals") -> BuiltApp for an app created with ENABLED_APPS="meals" (tables and
+    the default workspace exist). Do not combine with the `app` fixture in one test."""
+    ctxs = []
+
+    def _build(enabled):
+        a = create_app("testing", {"ENABLED_APPS": enabled})
+        a.test_client_class = FreshUserClient
+        ctx = a.app_context()
+        ctx.push()
+        _db.create_all()
+        ensure_default_workspace()
+        _db.session.commit()
+        ctxs.append(ctx)
+        return BuiltApp(a)
+
+    yield _build
+    # Postgres: end every app's session and pooled connections before dropping (see test_enabled_apps).
+    apps = [c.app for c in ctxs]
+    for ctx in reversed(ctxs):
+        _db.session.remove()
+        _db.engine.dispose()
+        ctx.pop()
+    for a in reversed(apps):
+        with a.app_context():
+            _db.drop_all()
+            _db.session.remove()
+            _db.engine.dispose()
+
+
+@pytest.fixture()
 def token_for(app):
     def _token(user):
         t = user.issue_api_token()

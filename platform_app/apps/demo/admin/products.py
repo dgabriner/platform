@@ -12,4 +12,5 @@ class ProductAdmin(OwnerModelView):
 
 
 def register(admin):
-    admin.add_view(ProductAdmin(Product, db.session, name="Products", endpoint="admin_products"))
+    admin.add_view(ProductAdmin(Product, db.session, name="Products", endpoint="admin_products",
+                                category="Demo"))

@@ -9,8 +9,14 @@ SAMPLE = {"name": 'Sample', "description": 'Some longer text', "price": 2.5, "in
 CHANGED = {"name": 'Changed', "description": 'Changed text', "price": 3.75, "in_stock": False}
 
 
+def _sample(workspace_id=None):
+    """A valid request body. References (if any) point at new rows in `workspace_id`
+    (default: the default workspace)."""
+    return {**SAMPLE}
+
+
 def test_model_roundtrip(db):
-    obj = Product(**{k: v for k, v in _loaded(SAMPLE).items()})
+    obj = Product(**_loaded(_sample()))
     db.session.add(obj)
     db.session.commit()
     assert obj.id and obj.created_at is not None
@@ -18,7 +24,7 @@ def test_model_roundtrip(db):
 
 def test_crud(client, member, owner, token_for):
     hs, ho = token_for(member), token_for(owner)
-    r = client.post(URL, json=SAMPLE, headers=hs)
+    r = client.post(URL, json=_sample(), headers=hs)
     assert r.status_code == 201, r.json
     item_id = r.json["id"]
     assert client.get(f"{URL}/{item_id}", headers=hs).json["id"] == item_id
@@ -37,7 +43,7 @@ def test_permissions(client, viewer, token_for):
     assert client.get(URL).status_code == 401
     hd = token_for(viewer)
     assert client.get(URL, headers=hd).status_code == 200
-    assert client.post(URL, json=SAMPLE, headers=hd).status_code == 403
+    assert client.post(URL, json=_sample(), headers=hd).status_code == 403
 
 
 def test_validation(client, member, token_for):
@@ -45,11 +51,27 @@ def test_validation(client, member, token_for):
     assert r.status_code == 422
 
 
+def test_token_scopes(client, scoped_token):
+    """Scoped tokens: products:read and products:write are separate; other scopes do not help."""
+    hr, hw = scoped_token(["products:read"]), scoped_token(["products:write"])
+    assert client.post(URL, json=_sample(), headers=hr).status_code == 403
+    assert client.get(URL, headers=hw).status_code == 403
+    r = client.post(URL, json=_sample(), headers=hw)
+    assert r.status_code == 201, r.json
+    item_id = r.json["id"]
+    assert client.get(f"{URL}/{item_id}", headers=hr).status_code == 200
+    assert any(o["id"] == item_id for o in client.get(URL, headers=hr).json)
+    assert client.get(URL, headers=scoped_token(["users:read"])).status_code == 403
+    member_bot = scoped_token(["products:write"], ceiling="member")
+    assert client.delete(f"{URL}/{item_id}", headers=member_bot).status_code == 403  # role ceiling
+    assert client.delete(f"{URL}/{item_id}", headers=hw).status_code == 204
+
+
 def test_workspace_isolation(client, owner, member, make_user, make_workspace, token_for):
     other = make_workspace("other-ws")
     outsider = make_user("outsider@test.local", "owner", workspace=other)
     hm, ho, hx = token_for(member), token_for(owner), token_for(outsider)
-    r = client.post(URL, json=SAMPLE, headers=hx)
+    r = client.post(URL, json=_sample(other.id), headers=hx)
     assert r.status_code == 201 and r.json["workspace_id"] == other.id
     item_id = r.json["id"]
     assert all(o["id"] != item_id for o in client.get(URL, headers=hm).json)
@@ -61,11 +83,13 @@ def test_workspace_isolation(client, owner, member, make_user, make_workspace, t
 
 
 def test_in_openapi(client):
-    assert URL in client.get("/openapi.json").json["paths"]
+    paths = client.get("/openapi.json").json["paths"]
+    assert paths[URL]["get"]["x-required-scopes"] == ["products:read"]
+    assert paths[URL]["post"]["x-required-scopes"] == ["products:write"]
 
 
 def test_admin_list_and_csv(client, login, owner, db):
-    db.session.add(Product(**_loaded(SAMPLE)))
+    db.session.add(Product(**_loaded(_sample())))
     db.session.commit()
     login(owner)
     assert client.get("/admin/admin_products/").status_code == 200

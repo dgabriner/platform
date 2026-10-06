@@ -18,6 +18,8 @@ def register_cli(app):
     app.cli.add_command(tokens_cli)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
+    from platform_app.core.app_generator import new_app
+    app.cli.add_command(new_app)
 
 
 @click.command("seed")

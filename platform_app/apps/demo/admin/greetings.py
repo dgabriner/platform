@@ -16,4 +16,4 @@ class GreetingAdmin(OwnerModelView):
 
 
 def register(admin):
-    admin.add_view(GreetingAdmin(Greeting, db.session, name="Greetings", endpoint="admin_greetings"))
+    admin.add_view(GreetingAdmin(Greeting, db.session, name="Greetings", endpoint="admin_greetings", category="Demo"))

@@ -4,6 +4,7 @@ Models of every discovered app are always loaded, so the schema (and Alembic his
 depend on which apps are enabled.
 """
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -109,7 +110,9 @@ def test_env_var_is_read():
 # --- default: everything on ------------------------------------------------------------
 def test_default_enables_all_discovered(build):
     c = build(None)
-    assert c.app.extensions["platform_apps"]["enabled"] == registry.app_names()
+    enabled = c.app.extensions["platform_apps"]["enabled"]
+    assert sorted(enabled) == registry.app_names()                  # every discovered app ...
+    assert enabled == [m.name for m in registry.manifests()]         # ... in manifest (nav) order
     assert "demo" in c.app.blueprints and "core" not in c.app.blueprints
     assert "greeting_posted" in enabled_tasks()
 
@@ -321,6 +324,43 @@ def test_two_apps_nav_order_and_isolation(build, extra_app):
 def test_flask_apps_command(build):
     c = build("none")
     r = c.app.test_cli_runner().invoke(args=["apps"])
-    assert r.exit_code == 0 and r.output.startswith("demo") and "disabled" in r.output
+    lines = r.output.splitlines()
+    assert r.exit_code == 0 and len(lines) == len(registry.app_names())
+    assert any(line.startswith("demo ") and " disabled " in line for line in lines)
+    assert all(" disabled " in line for line in lines)
     r = build(None).app.test_cli_runner().invoke(args=["apps"])
     assert "demo             enabled   Demo: " in r.output
+
+
+# --- every real app, alone ---------------------------------------------------------------
+CORE_API = ("/api/v1/auth", "/api/v1/users")
+
+
+@pytest.mark.parametrize("name", registry.app_names())
+def test_each_app_works_alone(build, name):
+    """ENABLED_APPS=<one app>: its home page, nav entry and API work; no other app leaks in."""
+    from flask import url_for
+    c = build(name)
+    owner = c.user("owner@test.local", "owner")
+    hd = c.bearer(owner)
+    mine = [b.url_prefix for b in registry.collect("api", "blp", [name])]
+    others = [b.url_prefix for b in registry.collect("api", "blp", [n for n in registry.app_names() if n != name])]
+    paths = c.get("/openapi.json").json["paths"]
+    assert all(p.startswith(CORE_API + tuple(mine)) for p in paths), sorted(paths)
+    for prefix in mine:
+        assert prefix in paths and c.get(prefix, headers=hd).status_code == 200, prefix
+    for prefix in others:
+        assert c.get(prefix, headers=hd).status_code == 404, prefix
+
+    c.login(owner)
+    m = registry.manifest(name)
+    if m.home_endpoint:
+        with c.app.test_request_context():
+            home = url_for(m.home_endpoint)
+        r = c.get(home)
+        assert r.status_code == 200, home
+        html = r.data.decode()
+        assert set(re.findall(r'data-app="([a-z0-9_]+)"', html)) <= {name}
+        assert f'class="brand" href="{home}"' in html
+    landing = c.get("/")
+    assert landing.status_code == 200 and f'data-app="{name}"' in landing.data.decode()

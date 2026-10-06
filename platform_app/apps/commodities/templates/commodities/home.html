@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Commodities Tracker &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="commodities">
+  <h1>Commodities Tracker</h1>
+  <p>Watch commodity prices that matter: grains, energy, metals and bakery inputs.</p>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Watchlist <span class="small">{{ watching }} watched of {{ commodities|length }}</span></h2>
+  {% if commodities %}
+  <table class="data">
+    <thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Series</th><th>Watching</th></tr></thead>
+    <tbody>
+    {% for c in commodities %}
+      <tr data-row="commodity">
+        <td>{{ c.name }}</td><td>{{ c.category }}</td><td>{{ c.unit }}</td>
+        <td>{% if c.series_key %}{{ c.series_source or "?" }} {{ c.series_key }}{% else %}<span class="small">not linked</span>{% endif %}</td>
+        <td>{{ "yes" if c.watching else "no" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No commodities in this workspace yet. Add one with <code>POST /api/v1/commodities</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_commodities/">admin</a>{% endif %}.</p>
+  {% endif %}
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>API</h2>
+    <ul class="list">
+      <li><code>/api/v1/commodities</code><div class="meta">scopes <b>commodities:read</b>, <b>commodities:write</b></div></li>
+    </ul>
+    <p class="small">See <a href="/docs">API docs</a>.</p>
+  </section>
+  <section class="card">
+    <h2>Coming next</h2>
+    <ul class="list">
+      <li>Phase 2: price series from FRED, EIA, USDA NASS and the World Bank Pink Sheet.</li>
+      <li>Charts with 5 year range and seasonality, baskets such as bakery inputs, price alerts.</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

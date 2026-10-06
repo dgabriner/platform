@@ -188,3 +188,125 @@ def test_demo_products_declare_scopes_at_import():
     from platform_app.core.scopes import KNOWN_SCOPES
     assert {"products:read", "products:write"} <= set(KNOWN_SCOPES)
     assert "platform_app.apps.demo.api.products" in KNOWN_SCOPES["products:write"]
+
+
+def test_parse_ref_fields():
+    f = parse_fields("recipe:ref,day:date,parent:ref?")
+    assert [(x["column"], x["type"], x["optional"]) for x in f] == [
+        ("recipe_id", "ref", False), ("day", "date", False), ("parent_id", "ref", True)]
+    assert f[0]["target"]["Class"] == "Recipe" and f[0]["target"]["plural"] == "recipes"
+    for bad in ("recipe_id:ref", "user:ref", "recipe:ref", "recipe:ref,recipe_id:int"):
+        with pytest.raises(click.BadParameter):
+            parse_fields(bad)
+
+
+def test_render_refs_and_prefix():
+    files = render(names("plan_entry"), parse_fields("recipe:ref,day:date,note:str?,cook:ref?"), "meals",
+                   prefix="meal_", category="Meal Planner")
+    for src in files.values():
+        ast.parse(src)
+    model = files["platform_app/apps/meals/models/plan_entry.py"]
+    api = files["platform_app/apps/meals/api/plan_entries.py"]
+    admin = files["platform_app/apps/meals/admin/plan_entries.py"]
+    tests = files["platform_app/apps/meals/tests/test_plan_entries.py"]
+    assert '__tablename__ = "meal_plan_entries"' in model
+    assert "from platform_app.apps.meals.models.recipe import Recipe" in model
+    assert 'db.ForeignKey("meal_recipes.id", ondelete="CASCADE"), nullable=False, index=True)' in model
+    assert 'db.ForeignKey("meal_cooks.id", ondelete="SET NULL"), nullable=True, index=True)' in model
+    assert 'recipe = db.relationship(Recipe, backref=db.backref("plan_entries", cascade="all, delete-orphan"))' in model
+    assert 'cook = db.relationship(Cook, backref="plan_entries")' in model
+    # the API checks references against the current workspace and filters lists by them
+    assert 'REFS = {"recipe_id": Recipe, "cook_id": Cook}' in api
+    assert api.count("    _check_refs(data)\n") == 2 and "model.scoped()" in api
+    assert "recipe_id = fields.Integer(required=True)" in api and "cook_id = fields.Integer(allow_none=True)" in api
+    assert 'stmt = stmt.where(PlanEntry.recipe_id == args["recipe_id"])' in api
+    assert 'url_prefix="/api/v1/plan-entries"' in api and '@requires_scope("plan_entries:write")' in api
+    assert 'category="Meal Planner"' in admin and '"recipe_id"' in admin
+    assert 'REF_KEYS = ("recipe_id", "cook_id",)' in tests
+    assert '"recipe_id": make_row(Recipe, workspace_id=workspace_id).id' in tests
+    assert "def test_references_stay_in_workspace(" in tests and "def test_token_scopes(" in tests
+    assert "recipe_id" not in tests.split("CHANGED = ")[1].split("\n")[0]  # refs are never "changed"
+
+
+def test_cli_reads_prefix_and_title_from_manifest(app, tmp_path, monkeypatch):
+    _fake_repo(tmp_path, monkeypatch, apps=("demo", "pantry"))
+    (tmp_path / "platform_app/apps/pantry/__init__.py").write_text(
+        'from platform_app.core.manifest import AppManifest\n'
+        'APP = AppManifest(name="pantry", title="Pantry Shelf", table_prefix="pan_")\n')
+    runner = app.test_cli_runner()
+    r = runner.invoke(args=["new-feature", "tmp_jar", "--app", "pantry", "--fields", "label:str", "--no-migration"])
+    assert r.exit_code == 0, r.output
+    base = tmp_path / "platform_app/apps/pantry"
+    assert '__tablename__ = "pan_tmp_jars"' in (base / "models/tmp_jar.py").read_text()
+    assert 'category="Pantry Shelf"' in (base / "admin/tmp_jars.py").read_text()
+    r = runner.invoke(args=["new-feature", "tmp_lid", "--app", "pantry", "--fields", "jar:ref,size:int",
+                            "--no-migration"])
+    assert r.exit_code != 0 and "no model platform_app/apps/pantry/models/jar.py" in r.output
+    r = runner.invoke(args=["new-feature", "tmp_lid", "--app", "pantry", "--fields", "tmp_jar:ref,size:int",
+                            "--no-migration", "--prefix", "pan_"])
+    assert r.exit_code == 0, r.output
+    assert 'db.ForeignKey("pan_tmp_jars.id"' in (base / "models/tmp_lid.py").read_text()
+    r = runner.invoke(args=["new-feature", "tmp_cap", "--app", "pantry", "--prefix", "Bad-", "--no-migration"])
+    assert r.exit_code != 0 and "table prefix" in r.output
+
+
+def test_make_row_fills_required_columns_and_parents(app, db, make_workspace):
+    from platform_app.apps.demo.models import Product
+    from platform_app.core.testing import make_row
+    p = make_row(Product)
+    assert p.id and p.name == "Sample" and p.price == 1.0 and p.workspace.slug == "default"
+    other = make_workspace("other-ws")
+    assert make_row(Product, workspace_id=other.id, name="Rye").workspace_id == other.id
+
+
+def test_new_app_scaffolds_a_package_new_feature_can_extend(app, tmp_path, monkeypatch):
+    import platform_app.core.app_generator as appgen
+    _fake_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(appgen, "ROOT", str(tmp_path))
+    runner = app.test_cli_runner()
+    r = runner.invoke(args=["new-app", "tmp_pantry", "--title", "Pantry", "--description", "Shelves and jars",
+                            "--prefix", "pan_", "--order", "150"])
+    assert r.exit_code == 0, r.output
+    base = tmp_path / "platform_app/apps/tmp_pantry"
+    for rel in ("__init__.py", "views.py", "templates/tmp_pantry/home.html", "README.md", "tests/test_pages.py",
+                "models/__init__.py", "api/__init__.py", "admin/__init__.py", "tests/__init__.py"):
+        assert (base / rel).exists(), rel
+    for rel in ("__init__.py", "views.py", "tests/test_pages.py"):
+        ast.parse((base / rel).read_text())
+    init = (base / "__init__.py").read_text()
+    assert 'NavItem("Pantry", "tmp_pantry.home", login_required=True)' in init and "order=150" in init
+    assert 'url_prefix="/tmp-pantry"' in (base / "views.py").read_text()
+    assert '{% extends "base.html" %}' in (base / "templates/tmp_pantry/home.html").read_text()
+    # new-feature picks up the manifest's prefix and title
+    r = runner.invoke(args=["new-feature", "tmp_jar", "--app", "tmp_pantry", "--fields", "label:str",
+                            "--no-migration"])
+    assert r.exit_code == 0, r.output
+    assert '__tablename__ = "pan_tmp_jars"' in (base / "models/tmp_jar.py").read_text()
+    assert 'category="Pantry"' in (base / "admin/tmp_jars.py").read_text()
+    # refuses an existing app, bad names and unsafe text
+    assert runner.invoke(args=["new-app", "tmp_pantry"]).exit_code != 0
+    for bad in (["new-app", "Bad-Name"], ["new-app", "core"], ["new-app", "class"],
+                ["new-app", "tmp_x", "--title", 'say "hi"'], ["new-app", "tmp_x", "--prefix", "x"]):
+        assert runner.invoke(args=bad).exit_code != 0, bad
+    assert not (tmp_path / "platform_app/apps/tmp_x").exists()
+
+
+def test_choice_fields():
+    f = parse_fields("status:new|watching|passed,size:s|m?")
+    assert [(x["type"], x["choices"], x["optional"]) for x in f] == [
+        ("choice", ["new", "watching", "passed"], False), ("choice", ["s", "m"], True)]
+    for bad in ("status:new", "status:a|a", "status:New|old", "status:a||b"):
+        with pytest.raises(click.BadParameter):
+            parse_fields(bad)
+    files = render(names("listing"), parse_fields("title:str,status:new|watching|passed,size:s|m?"), "pantry")
+    for src in files.values():
+        ast.parse(src)
+    model, api = files["platform_app/apps/pantry/models/listing.py"], files["platform_app/apps/pantry/api/listings.py"]
+    admin, tests = files["platform_app/apps/pantry/admin/listings.py"], files["platform_app/apps/pantry/tests/test_listings.py"]
+    assert 'status = db.Column(db.String(40), nullable=False, default="new")' in model
+    assert 'size = db.Column(db.String(40), nullable=True)' in model
+    assert 'status = fields.String(load_default="new", validate=validate.OneOf(["new", "watching", "passed"]))' in api
+    assert 'size = fields.String(allow_none=True, validate=validate.OneOf(["s", "m"]))' in api
+    assert '"status": [("new", "new"), ("watching", "watching"), ("passed", "passed")]' in admin
+    assert "def test_choices_are_validated(" in tests and 'r.json["status"] == "new"' in tests
+    assert "SAMPLE = {\"title\": 'Sample', \"status\": 'new', \"size\": 's'}" in tests

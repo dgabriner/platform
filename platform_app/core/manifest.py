@@ -9,10 +9,12 @@
         nav=[NavItem("Greetings", "demo.home")],
         home_endpoint="demo.home",         # candidate target for the site brand/home link
         order=100,                         # nav ordering across apps (lower first)
+        table_prefix="",                   # e.g. "cmd_": `flask new-feature --app` prefixes tables
     )
 
 An app without APP gets a default manifest (title from the name, no nav, no home endpoint).
 """
+import re
 from dataclasses import dataclass, field
 
 
@@ -39,8 +41,11 @@ class AppManifest:
     nav: tuple[NavItem, ...] = field(default_factory=tuple)
     home_endpoint: str | None = None
     order: int = 100
+    table_prefix: str = ""             # "" or lowercase ending in "_", e.g. "cmd_" (used by the generator)
 
     def __post_init__(self):
         object.__setattr__(self, "nav", tuple(self.nav))
+        if self.table_prefix and not re.fullmatch(r"[a-z][a-z0-9]*_", self.table_prefix):
+            raise ValueError(f"apps/{self.name}: table_prefix {self.table_prefix!r} must look like 'abc_'")
         if not self.title:
             object.__setattr__(self, "title", self.name.replace("_", " ").title())
