@@ -9,7 +9,7 @@
 | `adr/0000-template.md` | Copy to `adr/NNNN-<slug>.md` for an architecture decision |
 | `retros/RETRO_TEMPLATE.md` | Blameless retro for a task, incident, or week |
 | `digests/WEEKLY_DIGEST_TEMPLATE.md` | Weekly digest for Danny (via Prime) |
-| `lessons/INBOX.md` | Append-only lessons inbox. Platform Reviewer adds a retro line per review |
+| `lessons/INBOX.md` | How the lessons inbox works. Entries are one file each in `lessons/inbox/<task-id>.md`; `make lessons` prints the index |
 | `lessons/LESSONS.md` | Curated lessons, each with where it is enforced |
 
 Promotion ladder for a lesson: inbox, then rule (`.cursor/rules/`), then check (`make check` or a test), then generator. A lesson with no enforcement point after 60 days gets reviewed for removal.

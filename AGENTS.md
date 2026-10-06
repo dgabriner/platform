@@ -69,7 +69,7 @@ Local git only. Nothing is pushed until Danny says so. One task, one branch, one
 
 ## Where knowledge goes
 - One-off observation: the retro lines in the review post.
-- Possible lesson: append to `docs/lessons/INBOX.md`. Never edit this file or `.cursor/rules/` directly to add a lesson.
+- Possible lesson: add one file, `docs/lessons/inbox/<task-id>.md` (copy `_TEMPLATE.md`; see `docs/lessons/INBOX.md`). Never add entries to `INBOX.md` itself, and never edit this file or `.cursor/rules/` directly to add a lesson.
 - The weekly curator promotes lessons into a rule, a check, or a generator by its own reviewed change, and records it in `docs/lessons/LESSONS.md`.
 
 ## Generators (use them instead of hand-writing structure)

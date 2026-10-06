@@ -1,4 +1,4 @@
-# Curated lessons (promoted from INBOX by the weekly curator)
+# Curated lessons (promoted from `inbox/` by the weekly curator, who deletes the inbox file in the same change)
 
 Each lesson has an id, a source, where it now lives (rule, check, generator, skill), and a last-validated date.
 Lessons with no enforcement point after 60 days are reviewed for removal.
