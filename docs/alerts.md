@@ -49,17 +49,28 @@ The unique (`rule_id`, `observation_date`) key means a rule never fires twice fo
 observation date, even if it is re-armed in between (a revised value) or two evaluators race
 on Postgres (the loser's insert is rolled back and counted as a duplicate). Only that unique
 key (`uq_alert_events_rule_id`) counts as "already recorded"; any other database error while
-recording (a foreign key, a NOT NULL) is rolled back and raised, so the job fails and retries
-and the rule stays armed with no event. Each rule commits on its own.
+recording (a foreign key, a NOT NULL) fails only that rule: it is rolled back, stays armed
+with no event or notification, is logged at error level with its `rule_id`, and the run
+continues with the next rule. Each rule commits on its own. The run's counts include `failed`
+and `failed_rule_ids`. Other exceptions still abort the run.
 
-Editing a rule (its series, kind, threshold or window, on the page, in the API, or a managed
-rule through its app) re-arms it. Re-arming does not undo history: if an event is already
+When any rule failed, the `evaluate_alerts` job saves the full counts in its `result` and then
+fails (the job system has no partial status), so it is queued again with backoff until
+`max_attempts` and then marked `failed` (which raises the job failure alert). The job `error`
+names the failed rule ids. A retry is safe: rules that already fired are disarmed and deduped,
+so only the failed rules can still fire. `flask alerts evaluate` prints the failed count and
+exits 1.
+
+Editing a rule on the page or in the API (its series, kind, threshold or window) re-arms
+it. Re-arming does not undo history: if an event is already
 recorded for the latest observation date, the edited rule does not fire again for that date.
 It fires on the next evaluation that sees a newer observation meeting the condition, that is,
 when new data arrives.
 
-New managed rules start armed only when their condition does not already hold (see "Managed
-rules" below). Rules created on the pages or in the API start armed.
+Managed rules use the same check for create and edit: a new managed rule, and a managed rule
+whose series, kind or threshold changes through its app, starts armed only when its condition
+does not already hold, so an edit to a value that is already crossed does not fire (see
+"Managed rules" below). Rules created on the pages or in the API start armed.
 
 When it runs:
 
@@ -114,6 +125,9 @@ A new managed rule (a new commodity, a threshold added, or a series linked later
 armed only when the latest value has not already crossed its threshold
 (`core.alerts.managed.initial_armed`). A threshold that is already crossed starts disarmed:
 no alert on the first evaluation, and an alert once the price clears and crosses again.
+Editing a commodity's threshold (or its linked series) applies the same check to the edited
+rule, so edits and creates behave the same (P3.2). Changing only the name keeps `armed` as it
+is, and `enabled` always stays as the user set it.
 Migration `0025_p31_managed_rules_armed` (data only) applied the same rule to managed rules
 that 0024 backfilled and that have no events yet; rules with events keep their state.
 
@@ -147,5 +161,10 @@ P3.1: `tests/test_alert_managed_armed.py` and
 `platform_app/apps/commodities/tests/test_managed_rule_armed.py` (no first-evaluation burst),
 `tests/test_migration_0025.py` (armed recompute, up, down, up), and
 `tests/test_alert_fire_errors.py` (only the unique key is a duplicate; a forced foreign key
-failure propagates with the rule still armed; Postgres only: two threads racing on one rule
+failure is counted with the rule still armed; Postgres only: two threads racing on one rule
 record exactly one event, and an insert that loses to a committed event is a duplicate).
+P3.2: `tests/test_alert_managed_edit_armed.py` and the edit test in
+`platform_app/apps/commodities/tests/test_managed_rule_armed.py` (an edit to a crossed value
+does not fire), `tests/test_alert_run_continues.py` (a rule with a forced foreign key failure
+does not block a second rule in the same run; the job records the counts and retries; the CLI
+exits 1).
