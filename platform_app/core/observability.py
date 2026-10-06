@@ -1,4 +1,5 @@
-"""Observability: structured JSON logging, request IDs + access logs, /health, error alerts.
+"""Observability: structured JSON logging, request IDs + access logs, error hook + alerts.
+(/health lives in core/health.py.)
 
 Alerts are pluggable: `alert()` always logs; if ALERT_WEBHOOK_URL is set it also POSTs JSON
 (Slack/Discord/any webhook-compatible URL). Register extra sinks with `register_alert_handler`.
@@ -13,8 +14,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, g, has_request_context, jsonify, render_template, request
-from sqlalchemy import text
+from flask import current_app, g, has_request_context, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from platform_app.core.extensions import db
@@ -96,46 +96,11 @@ def alert(title: str, details: dict | None = None) -> None:
             log.exception("alert handler failed")
 
 
-# --- health ---------------------------------------------------------------------------
-bp = Blueprint("observability", __name__)
-
-
-@bp.get("/health")
-def health():
-    checks, status = {}, 200
-    t0 = time.perf_counter()
-    try:
-        db.session.execute(text("SELECT 1"))
-        checks["database"] = {"status": "ok", "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-                              "dialect": db.engine.dialect.name}
-    except Exception as exc:  # noqa: BLE001
-        db.session.rollback()
-        checks["database"] = {"status": "error", "error": str(exc).splitlines()[0]}
-        status = 503
-    if status == 200:
-        try:
-            from platform_app.core.models import Job
-            checks["jobs"] = {"queued": db.session.execute(
-                db.select(db.func.count(Job.id)).where(Job.status == "queued")).scalar(),
-                "failed": db.session.execute(
-                db.select(db.func.count(Job.id)).where(Job.status == "failed")).scalar()}
-        except Exception:  # noqa: BLE001
-            db.session.rollback()
-    sched = current_app.extensions.get("scheduler")
-    checks["scheduler"] = {"in_process": bool(sched and sched.running)}
-    return jsonify(status="ok" if status == 200 else "error", env=current_app.config["ENV_NAME"],
-                   checks=checks, time=datetime.now(timezone.utc).isoformat()), status
-
-
-@bp.get("/health/live")
-def live():
-    return jsonify(status="ok")
-
-
 # --- request hooks + error hook -------------------------------------------------------
 def init_observability(app):
     configure_logging(app)
-    app.register_blueprint(bp)
+    from platform_app.core.health import bp as health_bp
+    app.register_blueprint(health_bp)
     access = logging.getLogger("platform.access")
 
     @app.before_request
