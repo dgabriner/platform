@@ -44,10 +44,30 @@ class ClaimBriefSchema(Schema):
     sort_order = fields.Integer(allow_none=True)
 
 
+class SeriesLinkBriefSchema(Schema):
+    id = fields.Integer()
+    series_id = fields.Integer()
+    role = fields.String()
+    claim_id = fields.Integer(allow_none=True)
+    series_key = fields.String(allow_none=True)
+    series_title = fields.String(allow_none=True)
+
+
+class EvidenceBriefSchema(Schema):
+    id = fields.Integer()
+    title = fields.String()
+    stance = fields.String()
+    source_type = fields.String()
+    claim_id = fields.Integer(allow_none=True)
+    observed_at = fields.DateTime(allow_none=True)
+
+
 class ThesisDetailSchema(Schema):
     thesis = fields.Nested(ThesisSchema)
     claims = fields.List(fields.Nested(ClaimBriefSchema))
     falsifiers = fields.List(fields.Nested(ClaimBriefSchema))
+    series_links = fields.List(fields.Nested(SeriesLinkBriefSchema))
+    evidence = fields.List(fields.Nested(EvidenceBriefSchema))
 
 
 def _get_or_404(item_id) -> Thesis:
@@ -98,14 +118,34 @@ def get_thesis(item_id):
 @requires_scope("worlddata:read")
 def get_thesis_detail(item_id):
     from platform_app.apps.worlddata.models.claim import Claim
+    from platform_app.apps.worlddata.models.evidence import Evidence
+    from platform_app.apps.worlddata.models.series_link import SeriesLink
     obj = _get_or_404(item_id)
     rows = db.session.execute(
         Claim.scoped().where(Claim.thesis_id == obj.id)
         .order_by(Claim.sort_order.is_(None), Claim.sort_order, Claim.id)).scalars().all()
+    links = db.session.execute(
+        SeriesLink.scoped().where(SeriesLink.thesis_id == obj.id)
+        .order_by(SeriesLink.id)).scalars().all()
+    evidence = db.session.execute(
+        Evidence.scoped().where(Evidence.thesis_id == obj.id)
+        .order_by(Evidence.observed_at.is_(None), Evidence.observed_at.desc(), Evidence.id.desc())
+    ).scalars().all()
+    link_payload = []
+    for link in links:
+        series = link.series
+        link_payload.append({
+            "id": link.id, "series_id": link.series_id, "role": link.role,
+            "claim_id": link.claim_id,
+            "series_key": series.key if series else None,
+            "series_title": series.title if series else None,
+        })
     return {
         "thesis": obj,
         "claims": [c for c in rows if c.kind == "claim"],
         "falsifiers": [c for c in rows if c.kind == "falsifier"],
+        "series_links": link_payload,
+        "evidence": evidence,
     }
 
 

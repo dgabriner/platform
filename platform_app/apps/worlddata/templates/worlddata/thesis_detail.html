@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions %}
+{% from "macros/charts.html" import series_chart %}
 {% block title %}{{ thesis.title }} &middot; World Data{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+{% endblock %}
 {% block content %}
 <section class="hero" data-thesis-detail="{{ thesis.id }}">
   <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a> / {{ thesis.domain or "thesis" }}</p>
@@ -38,6 +42,72 @@
   </section>
 </div>
 
+<section class="card" style="margin-top:28px" data-detail-series-links>
+  <h2>Linked series <span class="small">{{ series_links|length }}</span></h2>
+  {% if series_links %}
+  <table class="data">
+    <thead><tr><th>Series</th><th>Role</th><th>Claim</th>{% if can_write %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for link in series_links %}
+      <tr data-row="series-link" data-id="{{ link.id }}" data-role="{{ link.role }}">
+        <td>{% if link.series %}{{ link.series.key }}
+          <span class="small">{{ link.series.title }}</span>{% else %}#{{ link.series_id }}{% endif %}</td>
+        <td><span class="role">{{ link.role }}</span></td>
+        <td class="small">{% if link.claim_id %}#{{ link.claim_id }}{% else %}thesis{% endif %}</td>
+        {% if can_write %}
+        <td>
+          <form method="post" action="{{ url_for('worlddata.delete_series_link', item_id=link.id) }}"
+                hx-post="{{ url_for('worlddata.delete_series_link', item_id=link.id) }}" hx-swap="none"
+                style="display:inline">{{ csrf_field() }}
+            <button type="submit" class="linkish">Remove</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% for link in series_links if link.series %}
+  <div style="margin-top:16px" data-series-chart="{{ link.series_id }}">
+    {{ series_chart(link.series_id, url_for('series_api.get_observations', series_id=link.series_id),
+         title=link.series.title or link.series.key) }}
+  </div>
+  {% endfor %}
+  {% else %}<p class="small">No series linked yet.</p>{% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px" data-create-form="series-link">
+  <h2>Link a series</h2>
+  <form method="post" action="{{ url_for('worlddata.create_series_link', thesis_id=thesis.id) }}" class="inline-form"
+        hx-post="{{ url_for('worlddata.create_series_link', thesis_id=thesis.id) }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('series_id', 'Series', type='select', choices=series_choices, required=true) }}
+    {{ field('role', 'Role', type='select', choices=role_choices) }}
+    {{ field('claim_id', 'Claim (optional)', type='select', choices=claim_choices) }}
+    {{ actions('Link series') }}
+  </form>
+</section>
+{% endif %}
+
+<section class="card" style="margin-top:28px" data-detail-evidence>
+  <h2>Evidence timeline <span class="small">{{ evidence|length }}</span></h2>
+  {% if evidence %}
+  <ul class="list">{% for e in evidence %}
+    <li data-row="evidence" data-id="{{ e.id }}" data-stance="{{ e.stance }}">
+      <strong>{{ e.title }}</strong>
+      <span class="small">{{ e.stance }} &middot; {{ e.source_type }}
+        {% if e.observed_at %} &middot; {{ e.observed_at.strftime('%Y-%m-%d') }}{% endif %}
+        {% if e.claim_id %} &middot; claim #{{ e.claim_id }}{% endif %}
+        {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_evidence_form', item_id=e.id) }}">Edit</a>{% endif %}
+      </span>
+      {% if e.body %}<p class="small">{{ e.body }}</p>{% endif %}
+      {% if e.url %}<p class="small"><a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a></p>{% endif %}
+    </li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No evidence notes yet.</p>{% endif %}
+</section>
+
 {% if can_write %}
 <section class="card" style="margin-top:24px" data-create-form="claim">
   <h2>Add claim or falsifier</h2>
@@ -49,6 +119,21 @@
     {{ field('expected_effect', 'Expected effect', type='select', choices=effect_choices) }}
     {{ field('sort_order', 'Sort order', type='number') }}
     {{ actions('Add') }}
+  </form>
+</section>
+<section class="card" style="margin-top:24px" data-create-form="evidence">
+  <h2>Add evidence note</h2>
+  <form method="post" action="{{ url_for('worlddata.create_evidence', thesis_id=thesis.id) }}" class="inline-form"
+        hx-post="{{ url_for('worlddata.create_evidence', thesis_id=thesis.id) }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('body', 'Body', type='textarea') }}
+    {{ field('stance', 'Stance', type='select', choices=stance_choices) }}
+    {{ field('source_type', 'Source type', value='manual') }}
+    {{ field('url', 'URL') }}
+    {{ field('observed_at', 'Observed on', type='date') }}
+    {{ field('claim_id', 'Claim (optional)', type='select', choices=claim_choices) }}
+    {{ actions('Add note') }}
   </form>
 </section>
 {% endif %}

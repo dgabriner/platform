@@ -18,9 +18,79 @@ APP = AppManifest(
 )
 
 
+def _claim_by_prefix(ws_id, thesis_id, prefix):
+    from platform_app.apps.worlddata.models.claim import Claim
+    from platform_app.core.extensions import db
+    if not prefix:
+        return None
+    rows = db.session.execute(
+        db.select(Claim).where(
+            Claim.workspace_id == ws_id, Claim.thesis_id == thesis_id)).scalars().all()
+    for c in rows:
+        if (c.text or "").startswith(prefix):
+            return c
+    return None
+
+
+def _ensure_oil_series_links(ws, thesis):
+    """Attach preferred demo series when the Series row exists; skip missing (idempotent)."""
+    from platform_app.apps.worlddata.models.series_link import SeriesLink
+    from platform_app.apps.worlddata.seed_data import OIL_SERIES_PREFS
+    from platform_app.core.extensions import db
+    from platform_app.core.models import Series
+
+    for source, external_id, role, claim_prefix in OIL_SERIES_PREFS:
+        series = db.session.execute(
+            db.select(Series).filter_by(source=source, external_id=external_id)).scalar()
+        if series is None:
+            continue
+        claim = _claim_by_prefix(ws.id, thesis.id, claim_prefix) if claim_prefix else None
+        if claim_prefix and claim is None:
+            continue
+        claim_id = claim.id if claim else None
+        q = db.select(SeriesLink.id).where(
+            SeriesLink.workspace_id == ws.id,
+            SeriesLink.thesis_id == thesis.id,
+            SeriesLink.series_id == series.id,
+            SeriesLink.role == role,
+        )
+        q = q.where(SeriesLink.claim_id.is_(None) if claim_id is None
+                    else SeriesLink.claim_id == claim_id)
+        if db.session.execute(q.limit(1)).first():
+            continue
+        db.session.add(SeriesLink(
+            workspace_id=ws.id, thesis_id=thesis.id, claim_id=claim_id,
+            series_id=series.id, role=role))
+
+
+def _ensure_oil_evidence(ws, thesis):
+    """Seed a couple of manual evidence notes when missing (idempotent by title)."""
+    from datetime import datetime, timezone
+
+    from platform_app.apps.worlddata.models.evidence import Evidence
+    from platform_app.apps.worlddata.seed_data import OIL_EVIDENCE
+    from platform_app.core.extensions import db
+
+    for title, body, stance, claim_prefix in OIL_EVIDENCE:
+        exists = db.session.execute(
+            db.select(Evidence.id).where(
+                Evidence.workspace_id == ws.id,
+                Evidence.thesis_id == thesis.id,
+                Evidence.title == title,
+            ).limit(1)).first()
+        if exists:
+            continue
+        claim = _claim_by_prefix(ws.id, thesis.id, claim_prefix)
+        db.session.add(Evidence(
+            workspace_id=ws.id, thesis_id=thesis.id,
+            claim_id=claim.id if claim else None,
+            source_type="manual", title=title, body=body, stance=stance,
+            observed_at=datetime.now(timezone.utc).replace(tzinfo=None)))
+
+
 def seed():
-    """Called by `flask seed` when the app is enabled: seed one oil scarcity thesis with claims
-    and falsifiers in the default workspace (idempotent)."""
+    """Called by `flask seed` when the app is enabled: oil scarcity thesis, claims,
+    falsifiers, series links (when series exist), and sample evidence (idempotent)."""
     from platform_app.apps.worlddata.models.claim import Claim
     from platform_app.apps.worlddata.models.thesis import Thesis
     from platform_app.apps.worlddata.seed_data import OIL_CLAIMS, OIL_THESIS
@@ -28,20 +98,22 @@ def seed():
     from platform_app.core.workspaces import ensure_default_workspace
 
     ws = ensure_default_workspace()
-    existing = db.session.execute(
-        db.select(Thesis.id).where(
+    thesis = db.session.execute(
+        db.select(Thesis).where(
             Thesis.workspace_id == ws.id,
             Thesis.title == OIL_THESIS["title"],
-        ).limit(1)).first()
-    if existing:
-        return
-    thesis = Thesis(workspace_id=ws.id, **OIL_THESIS)
-    db.session.add(thesis)
-    db.session.flush()
-    for text, kind, effect, order in OIL_CLAIMS:
-        db.session.add(Claim(
-            workspace_id=ws.id, thesis_id=thesis.id, text=text, kind=kind,
-            expected_effect=effect, sort_order=order))
+        ).limit(1)).scalar()
+    if thesis is None:
+        thesis = Thesis(workspace_id=ws.id, **OIL_THESIS)
+        db.session.add(thesis)
+        db.session.flush()
+        for text, kind, effect, order in OIL_CLAIMS:
+            db.session.add(Claim(
+                workspace_id=ws.id, thesis_id=thesis.id, text=text, kind=kind,
+                expected_effect=effect, sort_order=order))
+        db.session.flush()
+    _ensure_oil_series_links(ws, thesis)
+    _ensure_oil_evidence(ws, thesis)
 
 # Known before features land (W1.2+); endpoints will re-declare via @requires_scope.
 declare_scope("worlddata:read", __name__)
