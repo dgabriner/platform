@@ -19,7 +19,8 @@ def live_server(tmp_path):
 
     from platform_app import create_app
     from platform_app.core.extensions import db
-    from platform_app.core.models import Greeting, User
+    from platform_app.apps.demo.models import Greeting
+    from platform_app.core.models import User
 
     app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'e2e.db'}",
                                  "CSRF_ENABLED": True})

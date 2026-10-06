@@ -11,7 +11,8 @@ class Greeting(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
     author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    author = db.relationship("User", back_populates="greetings")
+    # backref adds User.greetings from the app side, so core.models.User stays app-agnostic
+    author = db.relationship("User", backref=db.backref("greetings", lazy="select"))
 
     def to_dict(self):
         return {

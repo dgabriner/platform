@@ -1,4 +1,5 @@
-from platform_app.core.models import Counter, Greeting
+from platform_app.apps.demo.models import Greeting
+from platform_app.core.models import Counter
 
 
 def test_home_shows_first_greeting_and_counts_visits(client, db):

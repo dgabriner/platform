@@ -7,7 +7,7 @@ from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import login_required, roles_required
 from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
-from platform_app.core.models import Greeting
+from platform_app.apps.demo.models import Greeting
 
 blp = Blueprint("greetings_api", __name__, url_prefix="/api/v1/greetings",
                 description="Greetings CRUD (read: public, create: any signed-in user, "

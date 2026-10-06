@@ -1,0 +1,7 @@
+<section class="card">
+  <h2>Your greetings</h2>
+  <ul class="list">
+    {% for gr in mine %}<li><div class="msg">{{ gr.message }}</div><div class="meta">{{ gr.created_at|localtime }}</div></li>
+    {% else %}<li class="small">None yet &mdash; add one on the <a href="{{ url_for('demo.home') }}">home page</a>.</li>{% endfor %}
+  </ul>
+</section>

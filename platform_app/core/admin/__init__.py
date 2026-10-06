@@ -1,7 +1,7 @@
 """Owner-only admin panel (Flask-Admin) at /admin.
 
-Model views live in app/admin/views/*.py; each module exposes `register(admin)` and is
-discovered automatically (the feature generator adds new modules here).
+Core views live in core/admin/views/*.py, app views in apps/<name>/admin/*.py; each module
+exposes `register(admin)` and is discovered automatically (the feature generator adds new modules here).
 """
 import importlib
 import os
@@ -68,4 +68,7 @@ def init_admin(app):
     for m in sorted(pkgutil.iter_modules([pkg_dir]), key=lambda m: m.name):
         if not m.name.startswith("_"):
             importlib.import_module(f"{__name__}.views.{m.name}").register(admin)
+    from platform_app.core import registry
+    for register in registry.collect("admin", "register"):
+        register(admin)
     return admin

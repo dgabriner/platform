@@ -26,6 +26,7 @@ from platform_app.core.utils import utcnow
 
 log = logging.getLogger("platform.jobs")
 TASKS: dict = {}
+NIGHTLY_CONTRIBUTORS: list = []  # fn() -> dict merged into the nightly_digest result
 
 
 def job(name: str):
@@ -33,6 +34,13 @@ def job(name: str):
         TASKS[name] = fn
         return fn
     return decorator
+
+
+def nightly_contributor(fn):
+    """Register fn() -> dict to be merged into the core nightly_digest job's result."""
+    if fn not in NIGHTLY_CONTRIBUTORS:
+        NIGHTLY_CONTRIBUTORS.append(fn)
+    return fn
 
 
 def enqueue(name: str, *, run_at: datetime | None = None, dedupe_key: str | None = None,
@@ -143,7 +151,10 @@ def build_scheduler(app, blocking: bool = False):
 
 
 def init_jobs(app):
-    from platform_app.core.jobs import tasks  # noqa: F401  (register task functions)
+    from platform_app.core import registry
+    from platform_app.core.jobs import tasks  # noqa: F401  (register core task functions)
+    for name in registry.app_names():
+        registry.import_submodules(name, "jobs")  # register each app's tasks
 
     if not app.config.get("SCHEDULER_ENABLED") or app.testing:
         return

@@ -1,12 +1,14 @@
 import logging
 from urllib.parse import urlparse
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from markupsafe import Markup
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_user, logout_user
 
 from platform_app.core.auth.decorators import login_required, roles_required
 from platform_app.core.extensions import db
-from platform_app.core.models import Greeting, User
+from platform_app.core import registry
+from platform_app.core.models import User
 from platform_app.core.utils import utcnow
 
 bp = Blueprint("auth", __name__)
@@ -72,7 +74,7 @@ def login():
 def logout():
     logout_user()
     flash("You have been signed out.", "success")
-    return redirect(url_for("web.home"))
+    return redirect(current_app.jinja_env.globals["home_url"]())
 
 
 @bp.route("/forgot", methods=["GET", "POST"])
@@ -116,9 +118,10 @@ def reset(token):
 @bp.get("/dashboard")
 @login_required
 def dashboard():
-    mine = db.session.execute(db.select(Greeting).filter_by(author_id=current_user.id)
-                              .order_by(Greeting.id.desc())).scalars().all()
-    return render_template("auth/dashboard.html", mine=mine)
+    # each app may contribute a card via apps/<name>/__init__.py: dashboard_panel(user) -> HTML
+    panels = [Markup(pkg.dashboard_panel(current_user)) for pkg in registry.app_packages()
+              if hasattr(pkg, "dashboard_panel")]
+    return render_template("auth/dashboard.html", panels=panels)
 
 
 @bp.post("/dashboard/token")

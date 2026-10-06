@@ -20,30 +20,20 @@ def welcome_email(user_id: int):
     return {"sent_to": user.email, "delivered": False, "mode": "log-only"}
 
 
-@job("greeting_posted")
-def greeting_posted(greeting_id: int):
-    """Example job triggered whenever a greeting is created."""
-    from platform_app.core.models import Greeting
-    g = db.session.get(Greeting, greeting_id)
-    if g is None:
-        return {"skipped": "greeting deleted"}
-    words = len(g.message.split())
-    log.info("greeting processed", extra={"greeting_id": g.id, "words": words})
-    return {"greeting_id": g.id, "words": words}
-
-
 @job("nightly_digest")
 def nightly_digest(prune_days: int = 30):
-    """Nightly scheduled task: count the last day's greetings and prune old finished jobs."""
-    from platform_app.core.models import Greeting, Job
-    since = utcnow() - timedelta(days=1)
-    new = db.session.execute(db.select(db.func.count(Greeting.id)).where(Greeting.created_at >= since)).scalar()
-    total = db.session.execute(db.select(db.func.count(Greeting.id))).scalar()
+    """Nightly scheduled task: collect each app's @nightly_contributor stats, prune old finished jobs."""
+    from platform_app.core.jobs import NIGHTLY_CONTRIBUTORS
+    from platform_app.core.models import Job
+    result = {}
+    for contribute in NIGHTLY_CONTRIBUTORS:
+        result.update(contribute() or {})
     cutoff = utcnow() - timedelta(days=prune_days)
     pruned = db.session.execute(db.delete(Job).where(Job.status == "done", Job.finished_at < cutoff)).rowcount
     db.session.commit()
-    log.info("nightly digest", extra={"new_greetings": new, "total_greetings": total, "pruned_jobs": pruned})
-    return {"new_greetings_24h": new, "total_greetings": total, "pruned_jobs": pruned}
+    result["pruned_jobs"] = pruned
+    log.info("nightly digest", extra={"digest": result})
+    return result
 
 
 @job("always_fails")

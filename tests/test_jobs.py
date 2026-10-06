@@ -1,7 +1,8 @@
 from datetime import timedelta
 
 from platform_app.core.jobs import TASKS, build_scheduler, enqueue, run_pending, schedule_nightly
-from platform_app.core.models import Greeting, Job
+from platform_app.apps.demo.models import Greeting
+from platform_app.core.models import Job
 from platform_app.core.utils import utcnow
 
 

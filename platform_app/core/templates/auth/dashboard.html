@@ -12,12 +12,6 @@
     </form>
     <p class="small">Use it as <code>Authorization: Bearer &lt;token&gt;</code> on <a href="/docs">/api/v1</a>. Generating a new one revokes the old.</p>
   </section>
-  <section class="card">
-    <h2>Your greetings</h2>
-    <ul class="list">
-      {% for gr in mine %}<li><div class="msg">{{ gr.message }}</div><div class="meta">{{ gr.created_at|localtime }}</div></li>
-      {% else %}<li class="small">None yet &mdash; add one on the <a href="{{ url_for('web.home') }}">home page</a>.</li>{% endfor %}
-    </ul>
-  </section>
+  {% for panel in panels %}{{ panel }}{% endfor %}
 </div>
 {% endblock %}

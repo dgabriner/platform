@@ -1,7 +1,7 @@
 import csv
 import io
 
-from platform_app.core.models import Greeting
+from platform_app.apps.demo.models import Greeting
 
 
 def test_admin_requires_login(client):

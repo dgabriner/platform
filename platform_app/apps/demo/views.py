@@ -3,16 +3,17 @@ from flask_login import current_user
 
 from platform_app.core.extensions import db
 from platform_app.core.jobs import enqueue
-from platform_app.core.models import Counter, Greeting
+from platform_app.apps.demo.models import Greeting
+from platform_app.core.models import Counter
 
-bp = Blueprint("web", __name__)
+bp = Blueprint("demo", __name__)
 
 
 def _home(error=None, status=200):
     visits = Counter.increment("visits")
     featured = db.session.execute(db.select(Greeting).order_by(Greeting.id.asc()).limit(1)).scalar()
     recent = db.session.execute(db.select(Greeting).order_by(Greeting.id.desc()).limit(10)).scalars().all()
-    return render_template("home.html", visits=visits, featured=featured, recent=recent, error=error), status
+    return render_template("demo/home.html", visits=visits, featured=featured, recent=recent, error=error), status
 
 
 @bp.get("/")
@@ -36,7 +37,7 @@ def add_greeting():
     enqueue("greeting_posted", greeting_id=g.id)
     if request.is_json:
         return jsonify(g.to_dict()), 201
-    return redirect(url_for("web.home"))
+    return redirect(url_for("demo.home"))
 
 
 @bp.get("/api/greetings")

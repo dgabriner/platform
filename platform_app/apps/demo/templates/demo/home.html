@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block nav %}{{ super() }}<span class="badge">Visits: <b>{{ visits }}</b></span>{% endblock %}
+{% block footer_links %} &middot; <a href="/api/greetings">/api/greetings</a>{% endblock %}
 {% block content %}
 <section class="hero">
   <h1>{{ featured.message if featured else "Hello, world!" }}</h1>
@@ -8,7 +9,7 @@
 <div class="grid">
   <section class="card">
     <h2>Add a greeting</h2>
-    <form method="post" action="{{ url_for('web.add_greeting') }}">
+    <form method="post" action="{{ url_for('demo.add_greeting') }}">
       {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
       <label for="name">Your name</label>
       <input id="name" name="name" maxlength="60" placeholder="e.g. Daniel" required>

@@ -1,6 +1,6 @@
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
-from platform_app.core.models import Greeting
+from platform_app.apps.demo.models import Greeting
 
 
 class GreetingAdmin(OwnerModelView):

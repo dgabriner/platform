@@ -26,8 +26,6 @@ class User(UserMixin, db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
 
-    greetings = db.relationship("Greeting", back_populates="author")
-
     # --- passwords -----------------------------------------------------------------------
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)

@@ -2,7 +2,7 @@
 import csv
 import io
 
-from platform_app.core.models.product import Product
+from platform_app.apps.demo.models.product import Product
 
 URL = "/api/v1/products"
 SAMPLE = {"name": 'Sample', "description": 'Some longer text', "price": 2.5, "in_stock": True}

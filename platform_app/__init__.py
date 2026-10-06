@@ -1,4 +1,4 @@
-"""Application factory."""
+"""Application factory: core modules + every app discovered under platform_app/apps/."""
 import os
 
 from dotenv import load_dotenv
@@ -41,14 +41,32 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     migrate.init_app(app, db, directory=os.path.join(BASE_DIR, "migrations"),
                      render_as_batch=True, compare_type=True)
 
-    from platform_app.core import models  # noqa: F401  (register all models)
+    from platform_app.core import models  # noqa: F401  (core models)
+    from platform_app.core import registry
+    registry.load_models()  # apps/<name>/models
     from platform_app.core.auth.security import setup_auth
     setup_auth(app)
 
-    from platform_app.core.web.routes import bp as web_bp
     from platform_app.core.auth.routes import bp as auth_bp
-    app.register_blueprint(web_bp)
     app.register_blueprint(auth_bp)
+    for bp in registry.collect("views", "bp"):  # apps/<name>/views.py pages
+        app.register_blueprint(bp)
+
+    # templates: core/templates first, then each app's templates/ folder
+    from jinja2 import ChoiceLoader, FileSystemLoader
+    app.jinja_loader = ChoiceLoader(
+        [FileSystemLoader(os.path.join(os.path.dirname(__file__), "core", "templates"))]
+        + [FileSystemLoader(p) for p in registry.template_folders()])
+
+    def home_url():
+        """Link target for the brand/home links: HOME_ENDPOINT if it exists, else '/'."""
+        from flask import url_for
+        from werkzeug.routing import BuildError
+        try:
+            return url_for(app.config.get("HOME_ENDPOINT") or "")
+        except BuildError:
+            return "/"
+    app.jinja_env.globals["home_url"] = home_url
 
     from platform_app.core.api import init_api
     init_api(app)

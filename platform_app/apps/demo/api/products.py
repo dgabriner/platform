@@ -5,7 +5,7 @@ from marshmallow import Schema, fields, validate  # noqa: F401
 from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import login_required, roles_required
 from platform_app.core.extensions import db
-from platform_app.core.models.product import Product
+from platform_app.apps.demo.models.product import Product
 
 blp = Blueprint("products_api", __name__, url_prefix="/api/v1/products",
                 description="Products CRUD (read: signed-in users, write: owner/staff, delete: owner)")

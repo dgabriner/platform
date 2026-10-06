@@ -1,5 +1,5 @@
-"""REST API (v1). Every module in this package that defines `blp` (a flask_smorest.Blueprint)
-is registered automatically under /api/v1 — the feature generator relies on this."""
+"""REST API base (v1). Every module in this package — and in each apps/<name>/api/ — that
+defines `blp` (a flask_smorest.Blueprint) is registered automatically (the generator relies on this)."""
 import importlib
 import os
 import pkgutil
@@ -27,3 +27,7 @@ def init_api(app):
         blp = getattr(mod, "blp", None)
         if blp is not None:
             api.register_blueprint(blp)
+
+    from platform_app.core import registry
+    for blp in registry.collect("api", "blp"):
+        api.register_blueprint(blp)

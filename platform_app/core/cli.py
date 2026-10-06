@@ -18,13 +18,13 @@ def register_cli(app):
 @click.command("seed")
 @with_appcontext
 def seed():
-    """Ensure the seed greeting exists and create the dev owner account (non-production only)."""
-    from platform_app.core.models import Counter, Greeting, User
+    """Run every app's seed() and create the dev owner account (non-production only)."""
+    from platform_app.core import registry
+    from platform_app.core.models import User
 
-    if not db.session.execute(db.select(Greeting).limit(1)).scalar():
-        db.session.add(Greeting(name="World", message="Hello, world!"))
-    if db.session.get(Counter, "visits") is None:
-        db.session.add(Counter(key="visits", value=0))
+    for pkg in registry.app_packages():  # each app may define seed() in its __init__.py
+        if hasattr(pkg, "seed"):
+            pkg.seed()
     email = current_app.config["DEV_OWNER_EMAIL"]
     pw = current_app.config.get("DEV_OWNER_PASSWORD")
     if current_app.config["ENV_NAME"] == "production" or not pw:

@@ -11,7 +11,7 @@ from sqlalchemy import text
 from platform_app import create_app
 from platform_app.core.config import normalize_db_url
 from platform_app.core.extensions import db
-from platform_app.core.models import Greeting
+from platform_app.apps.demo.models.greeting import Greeting
 
 
 def _base_postgres_url() -> str | None:
