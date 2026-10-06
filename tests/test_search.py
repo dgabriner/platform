@@ -27,6 +27,9 @@ SPECS = [
 ]
 by_app = pytest.mark.parametrize("spec", SPECS, ids=[s.app for s in SPECS])
 COMMODITY = SPECS[0]
+# search:read plus every table's own read scope (P3.5 review fix: tokens need both)
+ALL_READ = ["search:read", "commodities:read", "holdings:read", "properties:read", "recipes:read",
+            "projects:read", "greetings:read"]
 
 
 def _model(spec):
@@ -53,7 +56,7 @@ def test_finds_rows_case_insensitively_on_page_and_api(spec, client, login, view
     login(viewer)
     page = client.get("/search", query_string={"q": "zEPHYR"}).get_data(as_text=True)
     assert f'data-search-app="{spec.app}"' in page and "Zephyr Example" in page and "Unrelated" not in page
-    r = _api(client, "zephyr", scoped_token(["search:read"]))
+    r = _api(client, "zephyr", scoped_token(ALL_READ))
     assert r.status_code == 200
     group = next(g for g in r.json["results"] if g["app"] == spec.app)
     assert group["items"] == [{"id": obj.id, "title": "Zephyr Example", "subtitle": group["items"][0]["subtitle"],
@@ -69,9 +72,9 @@ def test_other_workspace_rows_never_appear(spec, client, login, make_user, make_
     login(make_user("outsider@test.local", "viewer", workspace=other))
     page = client.get("/search?q=zephyr").get_data(as_text=True)
     assert "Zephyr OtherOnly" in page and "Zephyr DefaultOnly" not in page
-    r = _api(client, "zephyr", scoped_token(["search:read"], ceiling="viewer", workspace=other))
+    r = _api(client, "zephyr", scoped_token(ALL_READ, ceiling="viewer", workspace=other))
     assert _titles(r) == ["Zephyr OtherOnly"]
-    r = _api(client, "zephyr", scoped_token(["search:read"]))  # token pinned to the default workspace
+    r = _api(client, "zephyr", scoped_token(ALL_READ))  # token pinned to the default workspace
     assert _titles(r) == ["Zephyr DefaultOnly"]
 
 

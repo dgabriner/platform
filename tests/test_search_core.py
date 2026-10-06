@@ -22,12 +22,15 @@ def test_normalize_query_trims_collapses_and_caps():
 def test_source_check_rejects_unknown_or_unscoped(app):
     from platform_app.apps.demo.models.greeting import Greeting
     from platform_app.core.models import Counter
-    ok = SearchSource(app="demo", label="G", model=Greeting, columns=("name",), title="name", endpoint="demo.home")
+    ok = SearchSource(app="demo", label="G", model=Greeting, columns=("name",), title="name", endpoint="demo.home",
+                       scope="greetings:read")
     assert ok.check() is ok
     with pytest.raises(ValueError):
-        SearchSource(app="demo", label="G", model=Greeting, columns=("nope",), title="name", endpoint="demo.home").check()
+        SearchSource(app="demo", label="G", model=Greeting, columns=("nope",), title="name", endpoint="demo.home",
+                       scope="greetings:read").check()
     with pytest.raises(ValueError):
-        SearchSource(app="demo", label="C", model=Counter, columns=("name",), title="name", endpoint="demo.home").check()
+        SearchSource(app="demo", label="C", model=Counter, columns=("name",), title="name", endpoint="demo.home",
+                       scope="greetings:read").check()
 
 
 def test_sources_cover_every_app_main_table(app):
