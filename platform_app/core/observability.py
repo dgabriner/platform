@@ -116,8 +116,11 @@ def init_observability(app):
             from platform_app.core.auth.tokens import current_token
             bot = bool(getattr(current_user, "is_service_account", False))
             tok = current_token()
+            path = request.path
+            if path.startswith("/invite/") and len(path) > len("/invite/"):
+                path = "/invite/<redacted>"
             extra = {
-                "method": request.method, "path": request.path, "status": resp.status_code,
+                "method": request.method, "path": path, "status": resp.status_code,
                 "duration_ms": round((time.perf_counter() - g.get("_t0", time.perf_counter())) * 1000, 2),
                 "user_id": getattr(current_user, "id", None) if current_user and not bot else None,
                 "ip": request.remote_addr}
