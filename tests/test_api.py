@@ -1,4 +1,4 @@
-from app.models import Greeting
+from platform_app.core.models import Greeting
 
 
 def test_token_endpoint(client, driver):

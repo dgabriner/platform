@@ -1,8 +1,8 @@
 """TestingConfig must refuse a Postgres URL that is not a *_test database."""
 import pytest
 
-from app import create_app
-from app.config import assert_safe_test_database_uri
+from platform_app import create_app
+from platform_app.core.config import assert_safe_test_database_uri
 
 
 def test_assert_allows_sqlite_and_test_db():

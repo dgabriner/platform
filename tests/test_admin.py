@@ -1,7 +1,7 @@
 import csv
 import io
 
-from app.models import Greeting
+from platform_app.core.models import Greeting
 
 
 def test_admin_requires_login(client):
@@ -44,7 +44,7 @@ def test_admin_csv_export(client, db, login, owner):
 
 def test_admin_create_user_with_csrf(client, db, login, owner):
     import re
-    from app.models import User
+    from platform_app.core.models import User
     login(owner)
     page = client.get("/admin/admin_users/new/").data.decode()
     token = re.search(r'id="csrf_token" name="csrf_token" type="hidden" value="([^"]+)"', page).group(1)

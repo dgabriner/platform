@@ -5,8 +5,8 @@ import flask_migrate
 import pytest
 from sqlalchemy import inspect
 
-from app import create_app
-from app.extensions import db
+from platform_app import create_app
+from platform_app.core.extensions import db
 
 
 @pytest.fixture()
@@ -22,7 +22,7 @@ def test_upgrade_fresh_db_seeds_and_matches_models(file_app):
         flask_migrate.upgrade()
         tables = set(inspect(db.engine).get_table_names())
         assert {"greetings", "counters", "users", "alembic_version"} <= tables
-        from app.models import Greeting
+        from platform_app.core.models import Greeting
         assert db.session.execute(db.select(Greeting)).scalar().message == "Hello, world!"
         # models and migrations agree (equivalent of `flask db check`)
         from alembic.autogenerate import compare_metadata
@@ -48,7 +48,7 @@ def test_upgrade_legacy_hello_db_preserves_data(file_app):
     con.close()
     with file_app.app_context():
         flask_migrate.upgrade()
-        from app.models import Counter, Greeting
+        from platform_app.core.models import Counter, Greeting
         rows = db.session.execute(db.select(Greeting).order_by(Greeting.id)).scalars().all()
         assert [r.message for r in rows] == ["Hello, world!", "Fresh bread"]
         assert rows[1].created_at.isoformat() == "2026-10-05T21:56:47"

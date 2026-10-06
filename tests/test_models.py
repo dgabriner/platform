@@ -1,6 +1,6 @@
 import time
 
-from app.models import Counter, Greeting, User
+from platform_app.core.models import Counter, Greeting, User
 
 
 def test_greeting_defaults(db):

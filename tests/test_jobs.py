@@ -1,8 +1,8 @@
 from datetime import timedelta
 
-from app.jobs import TASKS, build_scheduler, enqueue, run_pending, schedule_nightly
-from app.models import Greeting, Job
-from app.utils import utcnow
+from platform_app.core.jobs import TASKS, build_scheduler, enqueue, run_pending, schedule_nightly
+from platform_app.core.models import Greeting, Job
+from platform_app.core.utils import utcnow
 
 
 def test_tasks_registered():
@@ -38,7 +38,7 @@ def test_future_jobs_wait(db):
 
 def test_retry_then_fail(db, monkeypatch):
     alerts = []
-    monkeypatch.setattr("app.observability.alert", lambda *a, **k: alerts.append(a), raising=False)
+    monkeypatch.setattr("platform_app.core.observability.alert", lambda *a, **k: alerts.append(a), raising=False)
     j = enqueue("always_fails", max_attempts=2)
     run_pending()
     db.session.refresh(j)

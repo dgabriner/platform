@@ -1,6 +1,6 @@
 import re
 
-from app.models import User
+from platform_app.core.models import User
 
 
 def test_signup_creates_driver_and_logs_in(client, db):

@@ -4,9 +4,9 @@ import pytest
 from flask import g
 from flask.testing import FlaskClient
 
-from app import create_app
-from app.extensions import db as _db
-from app.models import User
+from platform_app import create_app
+from platform_app.core.extensions import db as _db
+from platform_app.core.models import User
 
 
 def pytest_sessionstart(session):
