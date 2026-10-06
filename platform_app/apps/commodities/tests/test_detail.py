@@ -1,10 +1,11 @@
-"""Commodity detail page and API (P4.0): latest price, 5 year range, recent observations, alert
-rules and watchlists, all from stored observations (no network), current workspace only."""
+"""Commodity detail page and API (P4.0 / P4.2): latest price, 5 year range, seasonality,
+recent observations, alert rules and watchlists, all from stored observations (no network),
+current workspace only."""
 from datetime import date, timedelta
 
 import pytest
 
-from platform_app.apps.commodities.detail import five_year_range, recent_observations
+from platform_app.apps.commodities.detail import five_year_range, recent_observations, seasonality
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.core.data.observations import upsert_observations
 from platform_app.core.extensions import db as _db
@@ -80,6 +81,32 @@ def test_five_year_range_known_min_max_avg_and_latest(app):
     assert r["since"] == (TODAY - timedelta(days=4)).isoformat()
     # latest is 15: (15-10)/(40-10)*100 = 16.7
     assert r["position_pct"] == 16.7
+
+
+def test_seasonality_empty_and_known_months(app):
+    assert seasonality(_series("NO-OBS").id, today=TODAY) is None
+    # Jan across two years averages to 15; current year March only
+    points = [(date(TODAY.year - 2, 1, 15), 10.0), (date(TODAY.year - 1, 1, 10), 20.0),
+              (date(TODAY.year, 3, 5), 7.0), (date(TODAY.year, 3, 20), 9.0)]
+    s = _series("SEAS-KNOWN", points)
+    r = seasonality(s.id, today=TODAY)
+    assert r["year"] == TODAY.year
+    assert len(r["months"]) == 12
+    jan = r["months"][0]
+    assert jan["label"] == "Jan" and jan["avg"] == pytest.approx(15.0) and jan["current"] is None
+    mar = r["months"][2]
+    assert mar["label"] == "Mar" and mar["avg"] == pytest.approx(8.0) and mar["current"] == pytest.approx(8.0)
+    assert r["months"][5]["avg"] is None and r["months"][5]["current"] is None
+
+
+def test_detail_page_shows_seasonality(client, login, viewer):
+    points = [(date(TODAY.year - 1, 6, 1), 4.0), (date(TODAY.year, 6, 15), 6.0)]
+    c = _commodity(_series("SEAS-PAGE", points))
+    login(viewer)
+    html = client.get(f"/commodities/{c.id}").get_data(as_text=True)
+    assert "data-detail-seasonality" in html and "data-seasonality-chart" in html
+    assert html.count('data-row="season-month"') == 12
+    assert "Month average" in html or "Seasonality" in html
 
 
 def test_recent_observations_newest_first_with_changes(app):
@@ -188,6 +215,8 @@ def test_api_detail_with_scoped_token(client, scoped_token):
     assert j["commodity"]["id"] == c.id and j["series_key"] == "fake:TEST-DETAIL"
     assert j["summary"]["latest"] == 22.0 and j["alert"] == "above" and j["alert_threshold"] == 20.0
     assert j["range_5y"]["low"] == 10.0 and j["range_5y"]["high"] == 22.0 and j["range_5y"]["position_pct"] == 100.0
+    assert j["seasonality"] is not None and len(j["seasonality"]["months"]) == 12
+    assert j["seasonality"]["year"] == TODAY.year
     assert len(j["recent"]) == 20 and j["recent"][0]["date"] == TODAY.isoformat()
     assert [(x["kind"], x["threshold"], x["managed"]) for x in j["rules"]] == [("above", 20.0, True), ("below", 5.0, True)]
     assert [w["name"] for w in j["watchlists"]] == ["Grains we follow"]
@@ -200,3 +229,4 @@ def test_api_detail_needs_commodities_read(client, scoped_token):
     assert client.get(url, headers=scoped_token(["series:read"])).status_code == 403
     r = client.get(url, headers=scoped_token(["commodities:read"]))
     assert r.status_code == 200 and r.json["series_key"] is None and r.json["recent"] == [] and r.json["range_5y"] is None
+    assert r.json["seasonality"] is None
