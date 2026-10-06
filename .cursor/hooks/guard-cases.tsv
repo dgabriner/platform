@@ -60,3 +60,20 @@ allow	git commit -m "fix: drop the force flag"
 allow	make check
 allow	pytest -q -m "not e2e"
 allow	psql -c "select 1"
+# P1.18: ~ and $HOME expand before normpath; cd/pushd moves the cwd for later segments (HOME is /home/box in tests)
+deny	cd /workspace && rm -rf hello-db
+deny	cd /workspace; rm -rf worktrees
+deny	cd .. && rm -rf hello-db	/workspace/worktrees
+deny	pushd /workspace && rm -rf -- hello-db
+deny	cd && rm -rf ..
+deny	bash -c "cd /workspace && rm -rf hello-db"
+deny	rm -rf ~/..
+deny	rm -rf $HOME/../box
+deny	rm -rf ${HOME}/../box/
+deny	rm -rf ~/agent-data
+ask	cd - && rm -rf hello-db
+ask	cd "$REPO" && rm -rf build
+allow	cd /workspace/hello-db && rm -rf build
+allow	cd /tmp && rm -rf hello-db
+allow	rm -rf ~/scratch/tmp
+allow	cd /workspace && ls
