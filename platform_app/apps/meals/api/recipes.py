@@ -104,6 +104,33 @@ def delete_recipe(item_id):
     db.session.commit()
 
 
+
+
+class PlanEntryBriefSchema(Schema):
+    id = fields.Integer()
+    day = fields.Date()
+    meal = fields.String()
+    servings = fields.Integer(allow_none=True)
+    notes = fields.String(allow_none=True)
+
+
+class RecipeDetailSchema(Schema):
+    recipe = fields.Nested(RecipeSchema)
+    ingredients = fields.List(fields.String())
+    plan_entries = fields.List(fields.Nested(PlanEntryBriefSchema))
+
+
+@blp.get("/<int:item_id>/detail")
+@blp.doc(security=BEARER)
+@blp.response(200, RecipeDetailSchema)
+@requires_role("viewer")
+@requires_scope("recipes:read")
+def get_recipe_detail(item_id):
+    """One recipe with parsed ingredient lines and plan entries that use it."""
+    from platform_app.apps.meals.detail import recipe_detail
+    return recipe_detail(_get_or_404(item_id))
+
+
 @blp.get("/export")
 @blp.doc(security=BEARER, responses={"200": {
     "description": "CSV file (meals-recipes-<YYYY-MM-DD>.csv), header row first",

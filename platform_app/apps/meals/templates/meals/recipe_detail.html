@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ d.recipe.name }} &middot; Meals{% endblock %}
+{% block content %}
+{% set r = d.recipe %}
+<section class="hero" data-recipe-detail="{{ r.id }}">
+  <p class="small"><a href="{{ url_for('meals.home') }}">Meal Planner</a> / recipes</p>
+  <h1>{{ r.name }}</h1>
+  <p>{% if r.servings %}{{ r.servings }} servings{% else %}servings unset{% endif %}
+    {% if r.prep_minutes %} &middot; {{ r.prep_minutes }} min{% endif %}
+    {% if r.tags %} &middot; {{ r.tags }}{% endif %}</p>
+  <p class="small">
+    <a href="{{ url_for('meals.home', week=week) }}">Week grid</a>
+    &middot; <a href="{{ url_for('meals.shopping_print', week=week) }}" data-shopping-link>Shopping list</a>
+  </p>
+</section>
+
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-detail-ingredients>
+    <h2>Ingredients <span class="small">{{ d.ingredients|length }}</span></h2>
+    {% if d.ingredients %}
+    <ul class="list">{% for item in d.ingredients %}
+      <li data-row="ingredient">{{ item }}</li>
+    {% endfor %}</ul>
+    {% else %}<p class="small">No ingredients listed yet.</p>{% endif %}
+  </section>
+  <section class="card" data-detail-fields>
+    <h2>Recipe</h2>
+    <table class="data"><tbody>
+      <tr><td>Name</td><td>{{ r.name }}</td></tr>
+      <tr><td>Servings</td><td>{{ r.servings if r.servings is not none else "-" }}</td></tr>
+      <tr><td>Prep minutes</td><td>{{ r.prep_minutes if r.prep_minutes is not none else "-" }}</td></tr>
+      <tr><td>Tags</td><td>{{ r.tags or "-" }}</td></tr>
+    </tbody></table>
+  </section>
+</div>
+
+<section class="card" style="margin-top:24px" data-detail-instructions>
+  <h2>Instructions</h2>
+  {% if r.instructions %}<pre class="small" style="white-space:pre-wrap">{{ r.instructions }}</pre>
+  {% else %}<p class="small">No instructions yet.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" data-detail-plan>
+  <h2>On the week grid <span class="small">{{ d.plan_entries|length }} slot{{ "s" if d.plan_entries|length != 1 }}</span></h2>
+  {% if d.plan_entries %}
+  <table class="data">
+    <thead><tr><th>Day</th><th>Meal</th><th>Servings</th><th>Notes</th></tr></thead>
+    <tbody>{% for e in d.plan_entries %}
+      <tr data-row="plan-entry" data-id="{{ e.id }}">
+        <td><a href="{{ url_for('meals.home', week=e.day.isoformat()) }}">{{ e.day.isoformat() }}</a></td>
+        <td>{{ e.meal }}</td>
+        <td>{{ e.servings if e.servings is not none else "-" }}</td>
+        <td>{{ e.notes or "" }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="small">Not planned on any day yet. Add it from the <a href="{{ url_for('meals.home', week=week) }}">week grid</a>.</p>{% endif %}
+</section>
+{% endblock %}

@@ -88,6 +88,17 @@ def create_recipe():
     return htmx_redirect(url_for("meals.home"))
 
 
+@bp.get("/recipes/<int:item_id>")
+@requires_role("viewer")
+def recipe_detail_page(item_id):
+    """One recipe: fields, ingredients, plan slots, links to week grid and shopping list."""
+    from platform_app.apps.meals.detail import recipe_detail
+    from platform_app.apps.meals import week_start
+    obj = Recipe.get_scoped_or_404(item_id, f"Recipe {item_id} not found")
+    d = recipe_detail(obj)
+    return render_template("meals/recipe_detail.html", d=d, week=week_start().isoformat())
+
+
 @bp.post("/recipes/<int:item_id>/delete")
 @requires_role("member")
 def delete_recipe(item_id):
