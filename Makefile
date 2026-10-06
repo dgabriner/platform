@@ -4,7 +4,7 @@ PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
-.PHONY: check test test-pg lint migrations-check secrets
+.PHONY: check test test-pg lint migrations-check secrets lessons
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
@@ -59,3 +59,7 @@ demo:
 
 demo-stop:
 	DEMO_DIR=$(DEMO_DIR) DEMO_DB=$(DEMO_DB) DEMO_PORT=$(DEMO_PORT) VENV=$(VENV) ./scripts/demo.sh stop
+
+# Index of open lessons in docs/lessons/inbox/ (one file per entry, P0.7). Printed, never committed.
+lessons:
+	@$(PY) scripts/lessons_index.py
