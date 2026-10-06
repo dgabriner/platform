@@ -22,6 +22,8 @@ test-pg:
 
 # Fresh throwaway SQLite (ENV_FILE unset so it can't override onto a real DB): upgrade to head, then fail if models drift from migrations.
 migrations-check:
+	@n=$$(env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db heads 2>/dev/null | grep -c '(head)'); \
+	  if [ "$$n" != 1 ]; then echo "FAIL migrations-check: $$n Alembic heads (expected 1). Renumber and re-point down_revision."; exit 1; fi
 	@rm -f $(CHECK_DB)
 	env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db upgrade
 	env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db check
