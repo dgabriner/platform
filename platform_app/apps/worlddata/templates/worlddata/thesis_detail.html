@@ -102,7 +102,7 @@
         {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_evidence_form', item_id=e.id) }}">Edit</a>{% endif %}
       </span>
       {% if e.body %}<p class="small">{{ e.body }}</p>{% endif %}
-      {% if e.url %}<p class="small"><a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a></p>{% endif %}
+      {% if e.url and e.url.startswith(("https://", "http://")) %}<p class="small"><a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a></p>{% endif %}
     </li>
   {% endfor %}</ul>
   {% else %}<p class="small">No evidence notes yet.</p>{% endif %}

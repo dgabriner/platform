@@ -101,3 +101,22 @@ def test_missing_eia_fred_not_required(app, db):
         db.select(Thesis).where(Thesis.title == OIL_THESIS["title"])).scalar_one()
     assert db.session.execute(
         db.select(SeriesLink).where(SeriesLink.thesis_id == thesis.id)).scalars().first()
+
+
+def test_detail_rejects_non_http_evidence_url(client, login, viewer):
+    """Evidence url becomes an href only for http(s), same guard as realestate listing_url."""
+    thesis = make_row(Thesis, title="URL guard thesis", status="active", domain="oil_energy")
+    make_row(Evidence, thesis_id=thesis.id, title="Bad js", source_type="manual", stance="neutral",
+             url="javascript:alert(1)")
+    make_row(Evidence, thesis_id=thesis.id, title="Bare host", source_type="manual", stance="neutral",
+             url="example.com")
+    make_row(Evidence, thesis_id=thesis.id, title="Safe link", source_type="manual", stance="support",
+             url="https://example.com/lot")
+    login(viewer)
+    html = client.get(f"/worlddata/theses/{thesis.id}").get_data(as_text=True)
+    assert 'href="javascript:alert(1)"' not in html
+    assert 'href="example.com"' not in html
+    assert 'href="https://example.com/lot"' in html
+    assert 'rel="noopener noreferrer"' in html
+    assert "javascript:alert(1)" not in html  # do not echo dangerous scheme as text link either via href
+
