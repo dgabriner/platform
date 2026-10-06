@@ -1,0 +1,8 @@
+{
+  "ticker": "AAPL",
+  "name": "Apple Inc",
+  "exchangeCode": "NASDAQ",
+  "startDate": "1980-12-12",
+  "endDate": "2026-10-03",
+  "description": "Apple Inc. designs, manufactures and markets smartphones."
+}

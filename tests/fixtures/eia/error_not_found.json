@@ -1,0 +1,5 @@
+{
+  "response": {"error": "Invalid series id. Series does not exist."},
+  "request": {"command": "/v2/seriesid/NOPE", "params": {}},
+  "apiVersion": "2.1.8"
+}

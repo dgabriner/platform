@@ -1,0 +1,50 @@
+{
+  "response": {
+    "total": 3,
+    "dateFormat": "YYYY-MM-DD",
+    "frequency": "weekly",
+    "data": [
+      {
+        "period": "2026-09-28",
+        "duoarea": "NUS",
+        "area-name": "U.S.",
+        "product": "EPM0",
+        "product-name": "Total Gasoline",
+        "process": "PTE",
+        "process-name": "Retail Sales",
+        "series": "EMM_EPM0_PTE_NUS_DPG",
+        "series-description": "U.S. Regular All Formulations Retail Gasoline Prices, Weekly",
+        "value": 3.221,
+        "units": "$/GAL"
+      },
+      {
+        "period": "2026-09-21",
+        "duoarea": "NUS",
+        "area-name": "U.S.",
+        "product": "EPM0",
+        "product-name": "Total Gasoline",
+        "process": "PTE",
+        "process-name": "Retail Sales",
+        "series": "EMM_EPM0_PTE_NUS_DPG",
+        "series-description": "U.S. Regular All Formulations Retail Gasoline Prices, Weekly",
+        "value": 3.198,
+        "units": "$/GAL"
+      },
+      {
+        "period": "2026-09-14",
+        "duoarea": "NUS",
+        "area-name": "U.S.",
+        "product": "EPM0",
+        "product-name": "Total Gasoline",
+        "process": "PTE",
+        "process-name": "Retail Sales",
+        "series": "EMM_EPM0_PTE_NUS_DPG",
+        "series-description": "U.S. Regular All Formulations Retail Gasoline Prices, Weekly",
+        "value": null,
+        "units": "$/GAL"
+      }
+    ]
+  },
+  "request": {"command": "/v2/seriesid/PET.EMM_EPM0_PTE_NUS_DPG.W", "params": {"api_key": "XXXX"}},
+  "apiVersion": "2.1.8"
+}

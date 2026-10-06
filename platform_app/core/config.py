@@ -96,6 +96,9 @@ class BaseConfig:
     # Data connectors (platform_app/core/connectors). Keys come only from the environment;
     # an unset key leaves that connector "not configured" and the app still starts.
     FRED_API_KEY = os.environ.get("FRED_API_KEY") or None
+    EIA_API_KEY = os.environ.get("EIA_API_KEY") or None
+    USDA_NASS_API_KEY = os.environ.get("USDA_NASS_API_KEY") or None
+    TIINGO_API_KEY = os.environ.get("TIINGO_API_KEY") or None
     CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", True)
     CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
     CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
@@ -136,6 +139,9 @@ class TestingConfig(BaseConfig):
     # Tests never call real APIs: no key from the environment, and the default HTTP transport
     # refuses to connect. Tests replay recorded responses through a fake transport.
     FRED_API_KEY = None
+    EIA_API_KEY = None
+    USDA_NASS_API_KEY = None
+    TIINGO_API_KEY = None
     CONNECTOR_ALLOW_NETWORK = False
 
     @classmethod
