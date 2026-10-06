@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Project Builder &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="projects">
+  <h1>Project Builder</h1>
+  <p>Plan things to build: projects, tasks, and later materials, budgets and timelines.</p>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Projects <span class="small">{{ projects|length }}</span></h2>
+  {% if projects %}
+  <table class="data">
+    <thead><tr><th>Project</th><th>Status</th><th>Target</th><th>Budget</th><th>Tasks done</th></tr></thead>
+    <tbody>
+    {% for p in projects %}
+      <tr data-row="project">
+        <td>{{ p.name }}</td><td><span class="role">{{ p.status }}</span></td>
+        <td>{{ p.target_date.strftime("%b %d, %Y") if p.target_date else "" }}</td>
+        <td>{{ "${:,.0f}".format(p.budget) if p.budget is not none else "" }}</td>
+        <td>{{ progress[p.id][0] }} / {{ progress[p.id][1] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No projects in this workspace yet. Add one with <code>POST /api/v1/projects</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_projects/">admin</a>{% endif %}.</p>
+  {% endif %}
+</section>
+<section class="card" style="margin-top:24px">
+  <h2>Task board</h2>
+  <table class="data">
+    <thead><tr>{% for status in board %}<th>{{ status|capitalize }} <span class="small">{{ board[status]|length }}</span></th>{% endfor %}</tr></thead>
+    <tbody><tr>
+      {% for status, items in board.items() %}
+      <td style="vertical-align:top">{% for t in items %}<div data-row="task" style="margin-bottom:10px"><div class="msg">{{ t.title }}</div>
+        <div class="meta">{{ t.project.name }}{% if t.due_date %} &middot; due {{ t.due_date.strftime("%b %d") }}{% endif %}{% if t.estimate_hours %} &middot; {{ "%g"|format(t.estimate_hours) }} h{% endif %}</div></div>
+      {% else %}<span class="small">none</span>{% endfor %}</td>
+      {% endfor %}
+    </tr></tbody>
+  </table>
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>API</h2>
+    <ul class="list">
+      <li><code>/api/v1/projects</code><div class="meta">scopes <b>projects:read</b>, <b>projects:write</b></div></li>
+      <li><code>/api/v1/tasks</code><div class="meta">scopes <b>tasks:read</b>, <b>tasks:write</b>; filter with <code>?project_id=</code></div></li>
+    </ul>
+    <p class="small">See <a href="/docs">API docs</a>.</p>
+  </section>
+  <section class="card">
+    <h2>Coming next</h2>
+    <ul class="list">
+      <li>Milestones, task dependencies and a timeline; materials with unit costs and budget lines.</li>
+      <li>Phase 2: optional GitHub issues for software projects; material cost estimates from price series.</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}
