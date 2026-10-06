@@ -54,6 +54,9 @@ class Observation(db.Model):
     date = db.Column(db.Date, nullable=False)  # (series_id, date) unique index serves range reads
     value = db.Column(db.Float, nullable=False)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # When a connector last fetched this value from its source (UTC). None: written by hand
+    # (API, seed) or stored before P2.7.
+    fetched_at = db.Column(db.DateTime, nullable=True)
 
     series = db.relationship("Series", back_populates="observations")
 

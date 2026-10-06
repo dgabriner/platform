@@ -20,3 +20,4 @@ from platform_app.core.models.api_token import ApiToken, ServiceAccount  # noqa:
 from platform_app.core.models.series import (  # noqa: E402,F401
     INGEST_STATUSES, IngestRun, Observation, Series, SeriesSchedule,
 )
+from platform_app.core.models.connector_budget import ConnectorBudget  # noqa: E402,F401
