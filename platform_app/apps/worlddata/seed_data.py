@@ -56,3 +56,11 @@ OIL_EVIDENCE = [
      "the scarcity edge weakens. Manual seed only.",
      "weaken", "Global inventories rebuild"),
 ]
+
+# Demo RSS feeds (enabled). Bodies come from fixtures/rss offline; URLs are the canonical ones.
+# (name, kind, url, poll_minutes)
+DEMO_FEEDS = [
+    ("Techmeme (demo fixture)", "rss", "https://www.techmeme.com/feed.xml", 60),
+    ("EIA Today in Energy (demo fixture)", "rss", "https://www.eia.gov/rss/todayinenergy.xml", 180),
+]
+
