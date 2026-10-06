@@ -110,7 +110,9 @@ def test_env_var_is_read():
 # --- default: everything on ------------------------------------------------------------
 def test_default_enables_all_discovered(build):
     c = build(None)
-    assert c.app.extensions["platform_apps"]["enabled"] == registry.app_names()
+    enabled = c.app.extensions["platform_apps"]["enabled"]
+    assert sorted(enabled) == registry.app_names()                  # every discovered app ...
+    assert enabled == [m.name for m in registry.manifests()]         # ... in manifest (nav) order
     assert "demo" in c.app.blueprints and "core" not in c.app.blueprints
     assert "greeting_posted" in enabled_tasks()
 
