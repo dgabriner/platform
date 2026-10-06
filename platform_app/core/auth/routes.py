@@ -71,13 +71,18 @@ _INVITE_PROBLEMS = {
     "used": ("This invite has already been used.", 410),
     "revoked": ("This invite was withdrawn.", 410),
     "expired": ("This invite has expired. Ask the workspace owner for a new one.", 410),
+    "owner_role": (
+        "This invite would grant owner, which is not allowed. "
+        "Ask the workspace owner for a new invite with admin, member or viewer.",
+        403,
+    ),
 }
 
 
 @bp.route("/invite/<token>", methods=["GET", "POST"])
 def accept_invite(token):
     """Single-use invite: signed out, it creates the account; signed in, it adds the workspace."""
-    from platform_app.core.invites import consume_invite, usable_invite
+    from platform_app.core.invites import InviteError, consume_invite, usable_invite
     inv, problem = usable_invite(token)
     if problem:
         message, status = _INVITE_PROBLEMS[problem]
@@ -107,7 +112,13 @@ def accept_invite(token):
         user.set_password(pw)
         db.session.add(user)
         db.session.flush()
-    if not consume_invite(inv, user):
+    try:
+        ok = consume_invite(inv, user)
+    except InviteError as exc:
+        db.session.rollback()
+        ctx["error"] = str(exc)
+        return render_template("auth/invite.html", **ctx), 403
+    if not ok:
         db.session.rollback()
         message, status = _INVITE_PROBLEMS["used"]
         return render_template("auth/invite.html", invite=None, problem=message), status
@@ -124,22 +135,32 @@ def accept_invite(token):
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
+    from platform_app.core.auth import rate_limit as pw_limit
     if current_user.is_authenticated:
         return redirect(url_for("auth.dashboard"))
     error = None
+    status = 200
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
+        ip = request.remote_addr
+        if pw_limit.is_password_rate_limited(email, ip):
+            log.warning("login rate limited", extra={"email": email})
+            error = "Too many failed login attempts; try again later."
+            return render_template("auth/login.html", error=error), 429
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar()
         if user and user.is_active and user.check_password(request.form.get("password", "")):
+            pw_limit.clear_password_failures(email, ip)
             session.pop("workspace_id", None)  # start in the user's first workspace
             login_user(user, remember=bool(request.form.get("remember")))
             user.last_login_at = utcnow()
             db.session.commit()
             log.info("login ok", extra={"user_id": user.id})
             return redirect(_safe_next(request.args.get("next")) or url_for("auth.dashboard"))
+        pw_limit.record_password_failure(email, ip)
         log.warning("login failed", extra={"email": email})
         error = "Invalid email or password."
-    return render_template("auth/login.html", error=error), (401 if error else 200)
+        status = 401
+    return render_template("auth/login.html", error=error), status
 
 
 @bp.post("/logout")
@@ -200,9 +221,25 @@ def dashboard():
 @bp.post("/dashboard/token")
 @login_required
 def new_token():
-    token = current_user.issue_api_token()
-    db.session.commit()
-    flash(f"New API token (shown once): {token}", "success")
+    """Issue a scoped hdbt_ token pinned to the current workspace (not a legacy hdb_ token)."""
+    from platform_app.core.auth.tokens import TokenError, issue_token
+    from platform_app.core.workspaces import current_workspace, current_role, role_at_least
+    ws = current_workspace()
+    if ws is None:
+        flash("Join a workspace before creating an API token.", "error")
+        return redirect(url_for("auth.dashboard"))
+    role = current_role() or "viewer"
+    scopes = ["*:*"] if role_at_least(role, "member") else ["*:read"]
+    try:
+        _tok, plaintext = issue_token(
+            scopes=scopes, expires="30d", user=current_user._get_current_object(),
+            workspace=ws, name="dashboard", created_by=current_user._get_current_object())
+        db.session.commit()
+    except TokenError as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+        return redirect(url_for("auth.dashboard"))
+    flash(f"New API token (shown once): {plaintext}", "success")
     return redirect(url_for("auth.dashboard"))
 
 

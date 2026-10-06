@@ -318,7 +318,7 @@ def tokens_cli():
 @click.option("--workspace", "workspace_slug", default=None,
               help="Workspace slug (user tokens; service accounts use their own)")
 @click.option("--scopes", required=True, help="Comma list, e.g. greetings:read,products:write or *:read")
-@click.option("--expires", default="90d", show_default=True, help="90d, 12h, 30m, YYYY-MM-DD or never")
+@click.option("--expires", default="90d", show_default=True, help="90d, 12h, 30m, YYYY-MM-DD (at most 90d); never only for --service-account")
 @click.option("--name", default="", help="Label shown in lists")
 @with_appcontext
 def tokens_create(sa_ref, user_email, workspace_slug, scopes, expires, name):

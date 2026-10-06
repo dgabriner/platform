@@ -7,8 +7,8 @@ Runs before every request that carries `Authorization: Bearer ...`:
   request, the request is pinned to the token's workspace, and it may only reach endpoints that
   declare a scope (@requires_scope) or are explicitly marked @token_allowed; others answer 403.
 * `hdb_...` legacy personal token (users.api_token_hash): still accepted until LEGACY_TOKEN_REMOVAL
-  (2026-12-31); each use logs a deprecation warning. Prefer scoped `hdbt_` tokens from
-  POST /api/v1/auth/token, `flask tokens create`, or /admin.
+  (2026-12-31); each use logs a deprecation warning. Prefer scoped `hdbt_` tokens from the
+  dashboard, POST /api/v1/auth/token, `flask tokens create`, or /admin.
 * Anything else presented as a Bearer token: 401 (no silent fallback to anonymous).
 
 The plaintext token is never logged; log lines carry token_id / prefix only.
@@ -27,6 +27,7 @@ LEGACY_TOKEN_REMOVAL = "2026-12-31"  # last day legacy hdb_ personal tokens are 
 TOKEN_ENV = "platform_app.api_token"
 PRINCIPAL_ENV = "platform_app.bearer_principal"
 TOUCH_EVERY = timedelta(seconds=60)   # last_used_at is written at most once a minute per token
+MAX_TOKEN_AGE = timedelta(days=90)    # hard cap for every token expiry (CLI, /auth/token, admin, service)
 
 
 def bearer_token() -> str | None:
@@ -105,26 +106,39 @@ class TokenError(ValueError):
     pass
 
 
-def parse_expires(value: str | None, now=None):
-    """'90d' / '12h' / '30m' / 'YYYY-MM-DD' -> naive UTC datetime; 'never' -> None."""
+def parse_expires(value: str | None, now=None, *, allow_never: bool = False):
+    """'90d' / '12h' / '30m' / 'YYYY-MM-DD' -> naive UTC datetime at most 90 days out.
+
+    'never' returns None only when allow_never is True (service-account tokens via CLI/admin).
+    Password tokens (/auth/token) and user tokens always refuse 'never' and any expiry past 90 days.
+    """
     import re
     from datetime import datetime
     now = now or utcnow()
     v = (value or "").strip().lower()
     if v == "never":
+        if not allow_never:
+            raise TokenError(
+                "Expiry is required (at most 90 days); 'never' is only allowed for "
+                "service-account tokens")
         return None
     m = re.fullmatch(r"(\d+)\s*([dhm])", v)
     if m:
         n, unit = int(m.group(1)), m.group(2)
         if n <= 0:
             raise TokenError("Expiry must be in the future")
-        return now + {"d": timedelta(days=n), "h": timedelta(hours=n), "m": timedelta(minutes=n)}[unit]
-    try:
-        when = datetime.fromisoformat(v)
-    except ValueError:
-        raise TokenError(f"Cannot read expiry {value!r}; use 90d, 12h, 30m, YYYY-MM-DD or never") from None
-    if when <= now:
-        raise TokenError("Expiry must be in the future")
+        when = now + {"d": timedelta(days=n), "h": timedelta(hours=n), "m": timedelta(minutes=n)}[unit]
+    else:
+        try:
+            when = datetime.fromisoformat(v)
+        except ValueError:
+            raise TokenError(
+                f"Cannot read expiry {value!r}; use 90d, 12h, 30m, YYYY-MM-DD"
+                + (" or never" if allow_never else "")) from None
+        if when <= now:
+            raise TokenError("Expiry must be in the future")
+    if when > now + MAX_TOKEN_AGE:
+        raise TokenError("Token expiry is at most 90 days")
     return when
 
 
@@ -156,7 +170,8 @@ def issue_token(*, scopes, expires="90d", service_account=None, user=None, works
         scopes = validate_scopes(scopes)
     except ValueError as exc:
         raise TokenError(str(exc)) from None
-    expires_at = parse_expires(expires)
+    # 'never' only for service-account tokens; user / password tokens must expire within 90 days.
+    expires_at = parse_expires(expires, allow_never=service_account is not None)
     if service_account is not None:
         if service_account.disabled:
             raise TokenError("Service account is disabled")

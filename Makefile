@@ -1,7 +1,6 @@
 # Local quality gate. Run `make check` before asking for review.
 VENV   ?= /workspace/hello-db/.venv/bin
 PY     := $(VENV)/python
-CHECK_DB := /tmp/hello-db-check-$(shell id -u).db
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
@@ -29,14 +28,15 @@ test-pg:
 	  echo "pytest on Postgres (.env.postgres)"; ENV_FILE=.env.postgres REQUIRE_DB_ENGINE=postgresql $(VENV)/pytest -q; \
 	else echo "SKIP test-pg: no .env.postgres (copy .env.postgres.example and fill it in)"; echo test-pg >> $(SKIPS); fi
 
-# Fresh throwaway SQLite (ENV_FILE unset so it can't override onto a real DB): upgrade to head, then fail if models drift from migrations.
+# Fresh throwaway SQLite via mktemp (ENV_FILE unset so it can't override onto a real DB):
+# upgrade to head, then fail if models drift from migrations. File is removed afterward.
 migrations-check:
-	@n=$$(env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db heads 2>/dev/null | grep -c '(head)'); \
-	  if [ "$$n" != 1 ]; then echo "FAIL migrations-check: $$n Alembic heads (expected 1). Renumber and re-point down_revision."; exit 1; fi
-	@rm -f $(CHECK_DB)
-	env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db upgrade
-	env -u ENV_FILE DATABASE_URL=sqlite:///$(CHECK_DB) $(VENV)/flask --app wsgi db check
-	@rm -f $(CHECK_DB)
+	@db=$$(mktemp /tmp/hello-db-migrate.XXXXXX.db); \
+	  trap 'rm -f "$$db"' EXIT; \
+	  n=$$(env -u ENV_FILE DATABASE_URL=sqlite:///$$db $(VENV)/flask --app wsgi db heads 2>/dev/null | grep -c '(head)'); \
+	  if [ "$$n" != 1 ]; then echo "FAIL migrations-check: $$n Alembic heads (expected 1). Renumber and re-point down_revision."; exit 1; fi; \
+	  env -u ENV_FILE DATABASE_URL=sqlite:///$$db $(VENV)/flask --app wsgi db upgrade; \
+	  env -u ENV_FILE DATABASE_URL=sqlite:///$$db $(VENV)/flask --app wsgi db check
 
 secrets:
 	@if command -v gitleaks >/dev/null; then gitleaks detect --no-banner --redact; \

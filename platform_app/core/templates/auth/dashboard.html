@@ -14,7 +14,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit">Generate API token</button>
     </form>
-    <p class="small">Use it as <code>Authorization: Bearer &lt;token&gt;</code> on <a href="/docs">/api/v1</a>. Generating a new one revokes the old.</p>
+    <p class="small">Issues a scoped <code>hdbt_</code> token for this workspace (30-day expiry). Use it as <code>Authorization: Bearer &lt;token&gt;</code> on <a href="/docs">/api/v1</a>.</p>
   </section>
   {% for panel in panels %}{{ panel }}{% endfor %}
 </div>

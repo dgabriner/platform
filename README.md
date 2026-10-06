@@ -234,15 +234,22 @@ in; it only acts through **API tokens**.
   longer treated as anonymous, even on public endpoints.
 * **Generated features** declare `<plural>:read` (list, get) and `<plural>:write` (create, update,
   delete) automatically.
+* **Expiry cap.** Every token expiry is at most 90 days (CLI, `POST /api/v1/auth/token`,
+  admin, and service). `never` is refused for password and user tokens; CLI/admin may pass
+  `never` only for service-account tokens.
 * **Password tokens** (`POST /api/v1/auth/token`): exchange email + password for a scoped
   `hdbt_...` token pinned to one workspace (body field `workspace`, or the user's first
-  membership) with an expiry (default `30d`; `never` is refused). Optional `scopes` (default
-  `*:*` for member+, `*:read` for viewer; write scopes requested by a viewer are capped to
-  read). Failed password attempts are rate-limited in-process (5 failures per IP+email within
-  5 minutes); this is not shared across workers.
-* **Legacy personal tokens** (`hdb_...` from the dashboard "New API token" button) still work
-  unscoped as the user, but each use logs a deprecation warning. **Removal date: 2026-12-31.**
-  Prefer `POST /api/v1/auth/token` or `flask tokens create`.
+  membership) with an expiry (default `30d`; `never` is refused; at most 90 days). Optional
+  `scopes` (default `*:*` for member+, `*:read` for viewer; write scopes requested by a viewer
+  are capped to read). Failed password attempts are rate-limited in-process (5 failures per
+  IP+email within 5 minutes, plus a per-IP cap across emails); this is not shared across
+  workers. The same limiter applies to the web `/login` form.
+* **Dashboard tokens.** The dashboard "Generate API token" button issues a scoped `hdbt_...`
+  token pinned to the current workspace (default scopes by role, expiry 30d), not a legacy
+  `hdb_` token.
+* **Legacy personal tokens** (`hdb_...` issued before the dashboard switched to `hdbt_`) still
+  work unscoped as the user, but each use logs a deprecation warning. **Removal date:
+  2026-12-31.** Prefer the dashboard button, `POST /api/v1/auth/token`, or `flask tokens create`.
 * **Revoked membership.** A user-owned scoped token whose owner is no longer a member of the
   token's workspace answers 401 (`membership revoked`) on every request, including
   `/api/v1/auth/me`.
@@ -318,16 +325,19 @@ Postgres 17 + PostGIS on localhost. Copy the example profile (never commit the r
 cp .env.postgres.example .env.postgres   # then set USER/PASSWORD
 # After a box restart, start the cluster (apt install does not auto-start here):
 sudo pg_ctlcluster 17 main start
-# one-time: user/db `hello`, extension postgis, plus `hello_test` (name must end in _test)
+# one-time: user/db `hello` (role needs CREATEDB so pytest can make hello_test_<pid>_*_test),
+# extension postgis, plus a seed `hello_test` (name must end in _test)
 ENV_FILE=.env.postgres flask --app wsgi db upgrade
 ENV_FILE=.env.postgres flask --app wsgi seed
-ENV_FILE=.env.postgres pytest -q          # 64 tests against hello_test
+ENV_FILE=.env.postgres pytest -q          # per-run DB hello_test_<pid>_<id>_test
 pytest -q                                 # still the default: in-memory SQLite
 make check                                # runs Postgres tests only when .env.postgres exists
 ```
 
 `.env.postgres` (gitignored) sets `DATABASE_URL` (app) and `TEST_DATABASE_URL` (pytest).
 TestingConfig refuses any Postgres URL whose database name does not end in `_test`.
+Each pytest process creates `hello_test_<pid>_<id>_test` (the `hello` role needs `CREATEDB`)
+and drops it on exit; leftover DBs whose pid is gone are pruned on the next run.
 
 ## Every command
 
@@ -351,7 +361,7 @@ flask invites revoke ID
 flask service-accounts create NAME [--workspace SLUG] [--role viewer|member|admin] [--created-by EMAIL]
 flask service-accounts list
 flask service-accounts disable NAME [--workspace SLUG] [--enable]
-flask tokens create --service-account NAME --scopes greetings:read,products:write [--expires 90d|12h|YYYY-MM-DD|never] [--name LABEL]
+flask tokens create --service-account NAME --scopes greetings:read,products:write [--expires 90d|12h|YYYY-MM-DD|never] [--name LABEL]   # never only for service accounts; max 90d otherwise
 flask tokens create --user EMAIL [--workspace SLUG] --scopes ...    # personal scoped token
 flask tokens list [--all]           # prefixes only, never the plaintext
 flask tokens revoke ID|PREFIX
@@ -491,5 +501,5 @@ server and drives it with Playwright (home → add greeting → login → admin 
 ## Known limitations / stubs
 * No email provider: password-reset and welcome emails are logged, not sent.
 * CSRF is enforced for HTML forms; JSON API calls rely on Bearer tokens / SameSite=Lax cookies.
-* No rate limiting on login (add Flask-Limiter + Redis for production).
+* Login and `/auth/token` share an in-process failed-attempt limiter (per IP+email and per IP across emails; not shared across workers). Add Flask-Limiter + Redis for production multi-process use.
 * Docker files are written and lint-checked but not built on this box (no Docker available); Postgres path is exercised in CI, not locally.
