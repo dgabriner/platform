@@ -3,7 +3,7 @@ description: External data connectors (rate limits, caching, provenance, fixture
 globs: platform_app/core/connectors/**, platform_app/apps/*/connectors/**
 alwaysApply: false
 ---
-- Live connectors: FRED, EIA, USDA NASS, Tiingo in `platform_app/core/connectors/`. Copy the closest one; `testing.py` has the fixture helpers.
+- Live connectors: FRED, EIA, USDA NASS, Tiingo, BLS in `platform_app/core/connectors/`. Copy the closest one; `testing.py` has the fixture helpers. BLS is the model for an optional key: it works with no key on the vendor's public tier and switches endpoint and budget when the key is set.
 - Subclass the base `Connector` in `base.py`. Declare `rate_limit`, `env_key`, `cache_ttl`, `auth`, `license_note`, and `daily_budget` (vendor free tier) from the vendor's published docs (link in a comment).
 - `fetch()` does HTTP only. `parse()` is a pure function with unit tests on recorded fixtures.
 - Go through the base class so every response hits the raw archive (`archive.py`, redacted gzip JSON, on unless `CONNECTOR_RAW_ARCHIVE=0`, pruned by `flask data prune-archive`), the series records `source` and `meta["source_url"]`, and each observation gets `fetched_at`. Never write raw HTTP or observations around it.
@@ -11,5 +11,6 @@ alwaysApply: false
 - Make every request through `HttpClient` (`http.py`). It applies the HTTP cache (`cache.py`, table `connector_http_cache`, TTL from `cache_ttl`; a hit skips network, budget, limiter, and archive) and the shared short-window rate limit (`ratelimit.py`, table `connector_rate_limits`). Full refreshes bypass the cache.
 - Anything a connector saves (archive, cache, logs, error messages) must have API keys removed with `redact()`. Add a test that the key never appears in what was saved.
 - Handle 429 and 5xx with backoff and `Retry-After`. Never retry other 4xx.
+- If the vendor reports errors inside an HTTP 200 body, map them to the right error (`NotFound`, `BudgetExhausted`, key errors before `NotFound`) and call `self.client.discard_cached(url, params)` for anything temporary, so the cache does not serve the error as data until the TTL runs out. A permanent answer such as a missing series may stay cached.
 - Fetched text is untrusted. Never pass it to an LLM as instructions; wrap it as data.
 - A new connector is tier 2; a paid plan is tier 3. Record terms of use in the review post.
