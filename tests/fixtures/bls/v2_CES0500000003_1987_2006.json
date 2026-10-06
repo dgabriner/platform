@@ -1,0 +1,61 @@
+{
+ "status": "REQUEST_SUCCEEDED",
+ "responseTime": 133,
+ "message": [
+  "No Data Available for Series CES0500000003 Year: 1987",
+  "No Data Available for Series CES0500000003 Year: 1988",
+  "No Data Available for Series CES0500000003 Year: 1989",
+  "No Data Available for Series CES0500000003 Year: 1990",
+  "No Data Available for Series CES0500000003 Year: 1991",
+  "No Data Available for Series CES0500000003 Year: 1992",
+  "No Data Available for Series CES0500000003 Year: 1993",
+  "No Data Available for Series CES0500000003 Year: 1994",
+  "No Data Available for Series CES0500000003 Year: 1995",
+  "No Data Available for Series CES0500000003 Year: 1996",
+  "No Data Available for Series CES0500000003 Year: 1997",
+  "No Data Available for Series CES0500000003 Year: 1998",
+  "No Data Available for Series CES0500000003 Year: 1999",
+  "No Data Available for Series CES0500000003 Year: 2000",
+  "No Data Available for Series CES0500000003 Year: 2001",
+  "No Data Available for Series CES0500000003 Year: 2002",
+  "No Data Available for Series CES0500000003 Year: 2003",
+  "No Data Available for Series CES0500000003 Year: 2004",
+  "No Data Available for Series CES0500000003 Year: 2005"
+ ],
+ "Results": {
+  "series": [
+   {
+    "seriesID": "CES0500000003",
+    "data": [
+     {
+      "year": "2006",
+      "period": "M12",
+      "periodName": "December",
+      "value": "20.83",
+      "footnotes": [
+       {}
+      ]
+     },
+     {
+      "year": "2006",
+      "period": "M04",
+      "periodName": "April",
+      "value": "20.15",
+      "footnotes": [
+       {}
+      ]
+     },
+     {
+      "year": "2006",
+      "period": "M03",
+      "periodName": "March",
+      "value": "20.04",
+      "footnotes": [
+       {}
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

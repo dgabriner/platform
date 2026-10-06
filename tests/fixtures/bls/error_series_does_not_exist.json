@@ -1,0 +1,15 @@
+{
+ "status": "REQUEST_SUCCEEDED",
+ "responseTime": 104,
+ "message": [
+  "Series does not exist for Series CUUR0000XXXX"
+ ],
+ "Results": {
+  "series": [
+   {
+    "seriesID": "CUUR0000XXXX",
+    "data": []
+   }
+  ]
+ }
+}

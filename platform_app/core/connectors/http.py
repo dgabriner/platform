@@ -168,6 +168,11 @@ class HttpClient:
                                    "attempt": attempt, "retry_in_s": delay})
                 sleep(delay)
 
+    def discard_cached(self, url: str, params: dict | None = None) -> bool:
+        """Forget the cached response for this request, if any (see HttpCache.delete)."""
+        cache = HttpCache.for_connector(self.connector)
+        return bool(cache is not None and cache.delete(cache_key(self.connector.name, "GET", url, params)))
+
     def get_json(self, url: str, params: dict | None = None):
         resp = self.get(url, params)
         try:

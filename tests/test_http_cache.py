@@ -15,7 +15,7 @@ from tests.data_helpers import FRED_KEY, offline_fred
 TIINGO_FIX = os.path.join(os.path.dirname(__file__), "fixtures", "tiingo")
 TIINGO_KEY = "fake-tiingo-token"
 # HTTP cache TTL per core connector: short, so a scheduled refresh never reads an old response
-CORE_CACHE_TTLS = {"fred": 600, "eia": 600, "usda": 3600, "tiingo": 900}
+CORE_CACHE_TTLS = {"fred": 600, "eia": 600, "usda": 3600, "tiingo": 900, "bls": 3600}
 
 
 class Cached(Connector):
@@ -74,6 +74,20 @@ def test_different_request_or_key_is_a_miss(db, fake):
     c.get("https://example.invalid/x", {"q": "1", "api_key": "other"})
     assert len(fake.calls) == 3 and len(_entries(db)) == 3
     assert cache_key("cached_test", "GET", "u", {"a": 1, "b": 2}) == cache_key("cached_test", "get", "u", {"b": 2, "a": 1})
+
+
+def test_discard_cached_drops_only_that_entry(db, fake):
+    """For vendors that send errors as HTTP 200 (BLS): the connector forgets the bad answer."""
+    c = HttpClient(Cached({}))
+    c.get("https://example.invalid/x", {"q": "1"})
+    c.get("https://example.invalid/x", {"q": "2"})
+    assert c.discard_cached("https://example.invalid/x", {"q": "1"}) is True
+    assert c.discard_cached("https://example.invalid/x", {"q": "1"}) is False      # already gone
+    assert len(_entries(db)) == 1
+    c.get("https://example.invalid/x", {"q": "1"})                                # asks the source again
+    c.get("https://example.invalid/x", {"q": "2"})                                # still a hit
+    assert len(fake.calls) == 3 and c.cache_hits == 1
+    assert HttpClient(Uncached({})).discard_cached("https://example.invalid/x") is False   # no cache: no-op
 
 
 def test_expired_entry_goes_back_to_the_network(db, fake):

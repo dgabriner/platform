@@ -1,0 +1,25 @@
+# BLS fixtures
+
+Offline responses for `tests/test_bls.py`. They follow the JSON shapes in the BLS Public Data
+API docs (https://www.bls.gov/developers/api_signature_v2.htm and
+https://www.bls.gov/developers/api_faqs.htm) and were written by hand, because no
+BLS_API_KEY existed and the box's public v1 daily threshold was already spent when they were
+made. `error_daily_threshold.json` is the message the live v1 API returned then. Values are
+illustrative, close to published CPI-U and average hourly earnings, not exact.
+
+- `v1_CUUR0000SA0.json`: v1 single series, no parameters (last three years). October 2025 is
+  `-` (not collected), as BLS publishes it.
+- `v1_CUUR0000SA0_2025_2026.json`: v1 with startyear/endyear, including the M13 annual average.
+- `v2_catalog_CUUR0000SA0.json`: v2 with `catalog=true`; `Results` as a list, as the docs show.
+- `v2_CES0500000003_*.json`: three 20-year v2 windows of a series that starts in March 2006
+  (the oldest window is empty with "No Data Available" messages).
+- `error_*.json`: series does not exist (REQUEST_SUCCEEDED with a message), invalid series
+  (REQUEST_NOT_PROCESSED with "Invalid Series"), daily threshold reached, invalid key.
+
+To replace them with real recordings (never commit a key; `registrationkey` is not part of
+the saved body):
+
+    curl -s "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0" > v1_CUUR0000SA0.json
+    curl -s "https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0?catalog=true&registrationkey=$BLS_API_KEY" > v2_catalog_CUUR0000SA0.json
+
+then update the expected values in the tests.

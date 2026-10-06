@@ -119,6 +119,7 @@ class BaseConfig:
     EIA_API_KEY = os.environ.get("EIA_API_KEY") or None
     USDA_NASS_API_KEY = os.environ.get("USDA_NASS_API_KEY") or None
     TIINGO_API_KEY = os.environ.get("TIINGO_API_KEY") or None
+    BLS_API_KEY = os.environ.get("BLS_API_KEY") or None   # optional: bls works without it (v1)
     CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", True)
     CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
     CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
@@ -192,6 +193,7 @@ class TestingConfig(BaseConfig):
     EIA_API_KEY = None
     USDA_NASS_API_KEY = None
     TIINGO_API_KEY = None
+    BLS_API_KEY = None
     CONNECTOR_ALLOW_NETWORK = False
     CONNECTOR_DAILY_BUDGETS = {}   # vendor defaults; tests override per app
     CONNECTOR_RAW_ARCHIVE = False  # tests turn it on with a tmp_path dir

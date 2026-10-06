@@ -1,0 +1,66 @@
+{
+ "status": "REQUEST_SUCCEEDED",
+ "responseTime": 120,
+ "message": [],
+ "Results": {
+  "series": [
+   {
+    "seriesID": "CES0500000003",
+    "data": [
+     {
+      "year": "2026",
+      "period": "M08",
+      "periodName": "August",
+      "latest": "true",
+      "value": "37.10",
+      "footnotes": [
+       {
+        "code": "P",
+        "text": "preliminary"
+       }
+      ]
+     },
+     {
+      "year": "2026",
+      "period": "M07",
+      "periodName": "July",
+      "value": "37.01",
+      "footnotes": [
+       {
+        "code": "P",
+        "text": "preliminary"
+       }
+      ]
+     },
+     {
+      "year": "2026",
+      "period": "M06",
+      "periodName": "June",
+      "value": "36.92",
+      "footnotes": [
+       {}
+      ]
+     },
+     {
+      "year": "2007",
+      "period": "M02",
+      "periodName": "February",
+      "value": "20.98",
+      "footnotes": [
+       {}
+      ]
+     },
+     {
+      "year": "2007",
+      "period": "M01",
+      "periodName": "January",
+      "value": "20.92",
+      "footnotes": [
+       {}
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
