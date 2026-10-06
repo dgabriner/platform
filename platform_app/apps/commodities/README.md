@@ -12,7 +12,7 @@ no network calls in tests).
 | Home page (signed in, viewer and up) | `/commodities/`, nav entry "Commodities" |
 | Table | `cmd_commodities` (name, category, unit, series_*, watching, alert_above, alert_below, notes) |
 | Price change summary | Latest value, 1w/1m/1y change, min/max from the linked series; above/below alert flags |
-| Detail page (P4.0) | `/commodities/<id>` (viewer and up): latest price, 5 year range, price history chart, 20 newest observations, alert rules and watchlists on its series |
+| Detail page (P4.0 / P4.2) | `/commodities/<id>` (viewer and up): latest price, 5 year range, seasonality overlay, price history chart, 20 newest observations, alert rules and watchlists on its series |
 | API | `/api/v1/commodities`, `/api/v1/commodities/<id>/detail`; token scopes `commodities:read`, `commodities:write` |
 | Admin | `/admin/admin_commodities/` (menu "Commodities Tracker") |
 | Seed | four rows named `Example ... (fake)`; wheat and crude linked to fake series with alert thresholds |
@@ -33,8 +33,9 @@ commodity's linked core series:
 - the latest value with 1 week, 1 month and 1 year change, and the above or below alert flag;
 - the 5 year range: low, high, average, number of points, and where the latest value sits
   (0 percent at the low, 100 percent at the high; blank when the series is flat);
-- the price history chart (the shared `series_chart()` macro) and the 20 newest observations,
-  each with its change from the point before;
+- the price history chart (the shared `series_chart()` macro) and the seasonality overlay
+  (month-of-year average vs the current year);
+- the 20 newest observations, each with its change from the point before;
 - the alert rules on that series in this workspace (the commodity's own thresholds first) and
   this workspace's watchlists that follow the series.
 
@@ -44,8 +45,17 @@ so another workspace's rules or lists on the same series never show. A commodity
 workspace is 404, and with the app switched off the routes do not exist. Members also get an
 Edit link; there is no new write path and no migration.
 
+## Seasonality (P4.2)
+
+The detail page and `/api/v1/commodities/<id>/detail` include a seasonality panel: for each
+calendar month, the average of every stored observation in that month, overlaid with the
+current calendar year's monthly averages. Values come from SQL `GROUP BY` month aggregates on
+the linked series (no connector calls, no migration, no change under `platform_app/core/`).
+The chart is drawn in the commodities template with the shared ECharts bundle already on the
+page; the core `series_chart` macro is unchanged.
+
 ## Next steps
 
 1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.
-2. Unit normalization and seasonality overlays on the detail chart.
+2. Unit normalization on the detail page.
 3. Baskets (for example "bakery inputs") with a basket index (needs one additive migration).
