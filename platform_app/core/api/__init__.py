@@ -42,10 +42,11 @@ def _document_auth(app):
     api.spec.components.security_scheme("bearerAuth", {
         "type": "http", "scheme": "bearer",
         "description": (
-            "Personal token (`hdb_...`, from POST /api/v1/auth/token or the dashboard): acts as the "
-            "user. Scoped API token (`hdbt_...`, from `flask tokens create` or /admin): pinned to one "
-            "workspace, reaches only operations whose `x-required-scopes` it holds, and never more "
-            "than its owner's role (a service account's role ceiling). Wildcards: `*:read`, "
+            "Scoped API token (`hdbt_...`, from POST /api/v1/auth/token, `flask tokens create`, or "
+            "/admin): pinned to one workspace with an expiry and scopes, reaches only operations "
+            "whose `x-required-scopes` it holds, and never more than its owner's role (a service "
+            "account's role ceiling). Legacy personal token (`hdb_...`, dashboard only; deprecated, "
+            "removal 2026-12-31): acts as the user with no scopes. Wildcards: `*:read`, "
             "`greetings:*`. Declared scopes: " + ", ".join(f"`{s}`" for s in scopes) + "."),
     })
     api.spec.components.parameter("XWorkspace", "header", {
