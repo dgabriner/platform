@@ -356,7 +356,8 @@ flask worker                        # foreground worker: queue poller + nightly 
 # --- apps ---
 flask apps                          # discovered apps, enabled or disabled (ENABLED_APPS)
 
-# --- generator ---
+# --- generators ---
+flask new-app SLUG [--title T] [--description D] [--prefix xx_] [--order 200] [--nav-label L]
 flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime,parent:ref" [--prefix xx_] [--upgrade] [--no-migration] [--force]
 
 # --- run ---
@@ -439,7 +440,19 @@ Run the scheduler in-process (`SCHEDULER_ENABLED=true`, starts on first request)
 * `GET /health` → `200 {"status":"ok","checks":{"database":{…},"jobs":{…},"scheduler":{…}}}` or `503` if the DB is down. `GET /health/live` is a trivial liveness probe.
 * Unhandled exceptions → logged with traceback, `alert()` called, and a friendly 500 (JSON for `/api`). Alerts dedupe for 60 s. Add sinks with `observability.register_alert_handler(fn)`.
 
-### 10. Generator
+### 10. Generators
+
+**New app.**
+```bash
+flask new-app commodities --title "Commodities Tracker" --description "..." --prefix cmd_ --order 110
+```
+writes `platform_app/apps/<slug>/`: `__init__.py` (manifest with a signed-in nav entry, home
+endpoint, `table_prefix`, and an empty `seed()`), `views.py` (`GET /<slug>/` for viewers and up),
+`templates/<slug>/home.html` (extends `base.html`), `README.md`, empty `models/ api/ admin/`
+packages and `tests/test_pages.py` (sign-in redirect, shared layout and nav entry, and the app
+alone with `ENABLED_APPS=<slug>` via the `app_with` fixture). It refuses existing or reserved
+names and is all-or-nothing. Then add resources with `new-feature`:
+
 ```bash
 flask new-feature product --app demo --fields "name:str,description:text?,price:float,in_stock:bool" --upgrade
 ```

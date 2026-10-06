@@ -257,3 +257,35 @@ def test_make_row_fills_required_columns_and_parents(app, db, make_workspace):
     assert p.id and p.name == "Sample" and p.price == 1.0 and p.workspace.slug == "default"
     other = make_workspace("other-ws")
     assert make_row(Product, workspace_id=other.id, name="Rye").workspace_id == other.id
+
+
+def test_new_app_scaffolds_a_package_new_feature_can_extend(app, tmp_path, monkeypatch):
+    import platform_app.core.app_generator as appgen
+    _fake_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(appgen, "ROOT", str(tmp_path))
+    runner = app.test_cli_runner()
+    r = runner.invoke(args=["new-app", "tmp_pantry", "--title", "Pantry", "--description", "Shelves and jars",
+                            "--prefix", "pan_", "--order", "150"])
+    assert r.exit_code == 0, r.output
+    base = tmp_path / "platform_app/apps/tmp_pantry"
+    for rel in ("__init__.py", "views.py", "templates/tmp_pantry/home.html", "README.md", "tests/test_pages.py",
+                "models/__init__.py", "api/__init__.py", "admin/__init__.py", "tests/__init__.py"):
+        assert (base / rel).exists(), rel
+    for rel in ("__init__.py", "views.py", "tests/test_pages.py"):
+        ast.parse((base / rel).read_text())
+    init = (base / "__init__.py").read_text()
+    assert 'NavItem("Pantry", "tmp_pantry.home", login_required=True)' in init and "order=150" in init
+    assert 'url_prefix="/tmp-pantry"' in (base / "views.py").read_text()
+    assert '{% extends "base.html" %}' in (base / "templates/tmp_pantry/home.html").read_text()
+    # new-feature picks up the manifest's prefix and title
+    r = runner.invoke(args=["new-feature", "tmp_jar", "--app", "tmp_pantry", "--fields", "label:str",
+                            "--no-migration"])
+    assert r.exit_code == 0, r.output
+    assert '__tablename__ = "pan_tmp_jars"' in (base / "models/tmp_jar.py").read_text()
+    assert 'category="Pantry"' in (base / "admin/tmp_jars.py").read_text()
+    # refuses an existing app, bad names and unsafe text
+    assert runner.invoke(args=["new-app", "tmp_pantry"]).exit_code != 0
+    for bad in (["new-app", "Bad-Name"], ["new-app", "core"], ["new-app", "class"],
+                ["new-app", "tmp_x", "--title", 'say "hi"'], ["new-app", "tmp_x", "--prefix", "x"]):
+        assert runner.invoke(args=bad).exit_code != 0, bad
+    assert not (tmp_path / "platform_app/apps/tmp_x").exists()
