@@ -1,6 +1,6 @@
 """P3.1: the evaluator treats only the alert_events (rule_id, observation_date) unique key as
-"already recorded". Any other IntegrityError is raised and leaves the rule armed with no event
-(forced foreign key failure). Two workers racing on the same rule on Postgres record exactly
+"already recorded". Any other IntegrityError leaves the rule armed with no event (forced
+foreign key failure); since P3.2 the run counts it as failed and continues. Two workers racing on the same rule on Postgres record exactly
 one event."""
 import threading
 import time
@@ -41,15 +41,13 @@ def test_is_dedupe_violation_matches_only_the_rule_date_key(app, db):
     assert not is_dedupe_violation(_integrity_error(db, _event(rule, value=None)))       # NOT NULL
 
 
-def test_other_integrity_error_propagates_and_rule_stays_armed(app, db, member, monkeypatch):
+def test_other_integrity_error_is_counted_and_rule_stays_armed(app, db, member, monkeypatch):
     s = make_series(points=[(0, 11.0)])
     rule = make_rule(s, "above", 10)
     # Fault injection: a notification for a user id that does not exist fails its foreign key.
     monkeypatch.setattr(evaluator, "_member_user_ids", lambda workspace_id: [member.id, 999999])
-    with pytest.raises(IntegrityError) as info:
-        evaluate_alerts()
-    assert not is_dedupe_violation(info.value)
-    db.session.rollback()
+    out = evaluate_alerts()     # P3.2: counted as failed, the run is not aborted
+    assert (out["failed"], out["failed_rule_ids"], out["fired"]) == (1, [rule.id], 0)
     db.session.expire_all()
     rule = db.session.get(AlertRule, rule.id)
     assert rule.armed is True and rule.last_fired_at is None
