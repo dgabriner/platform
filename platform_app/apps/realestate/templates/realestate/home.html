@@ -19,6 +19,33 @@
   <p>Watch and plan land and property: a shortlist with price, acreage and location.</p>
 </section>
 
+<section class="card" style="margin-top:28px" data-deal-calculator>
+  <h2>Deal calculator <span class="small">shortlist sorted by best value (lowest $/acre)
+    {% if deals.median_ppa is not none %}&middot; median {{ "${:,.0f}".format(deals.median_ppa) }}/acre{% endif %}</span></h2>
+  {% if deals.rows %}
+  <table class="data" id="deals-table">
+    <thead><tr><th>Name</th><th>$/acre</th><th>vs median</th><th>Down %</th><th>Rate</th><th>Term</th><th>Est. payment</th></tr></thead>
+    <tbody>
+    {% for r in deals.rows %}
+      {% set p = r.property %}
+      <tr data-row="deal" data-id="{{ p.id }}">
+        <td>{{ p.name }}</td>
+        <td>{% if r.price_per_acre is not none %}{{ "${:,.0f}".format(r.price_per_acre) }}{% else %}-{% endif %}</td>
+        <td>{% if r.vs_median_pct is not none %}{{ "%+.1f"|format(r.vs_median_pct) }}%{% else %}-{% endif %}</td>
+        <td>{{ r.down_payment_pct }}</td>
+        <td>{{ r.loan_rate_pct }}%</td>
+        <td>{{ r.loan_term_years }}y</td>
+        <td>{% if r.monthly_payment is not none %}{{ "${:,.0f}".format(r.monthly_payment) }}/mo{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">Add active shortlist properties (not passed) with price and acreage.</p>
+  {% endif %}
+</section>
+
+
 {% if can_write %}
 <section class="card" style="margin-top:28px" data-create-form="property">
   <h2>Add property</h2>
