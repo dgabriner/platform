@@ -6,7 +6,9 @@ Runs before every request that carries `Authorization: Bearer ...`:
   owner enabled), else 401. Its owner (user or service account) becomes current_user for this
   request, the request is pinned to the token's workspace, and it may only reach endpoints that
   declare a scope (@requires_scope) or are explicitly marked @token_allowed; others answer 403.
-* `hdb_...` legacy personal token (users.api_token_hash): unchanged, full access of the user.
+* `hdb_...` legacy personal token (users.api_token_hash): still accepted until LEGACY_TOKEN_REMOVAL
+  (2026-12-31); each use logs a deprecation warning. Prefer scoped `hdbt_` tokens from
+  POST /api/v1/auth/token, `flask tokens create`, or /admin.
 * Anything else presented as a Bearer token: 401 (no silent fallback to anonymous).
 
 The plaintext token is never logged; log lines carry token_id / prefix only.
@@ -21,6 +23,7 @@ from platform_app.core.extensions import db, login_manager
 from platform_app.core.utils import utcnow
 
 log = logging.getLogger("platform.auth.tokens")
+LEGACY_TOKEN_REMOVAL = "2026-12-31"  # last day legacy hdb_ personal tokens are supported
 TOKEN_ENV = "platform_app.api_token"
 PRINCIPAL_ENV = "platform_app.bearer_principal"
 TOUCH_EVERY = timedelta(seconds=60)   # last_used_at is written at most once a minute per token
@@ -70,6 +73,11 @@ def authenticate_bearer():
         return None
     user = User.from_api_token(raw)
     if user is not None and user.is_active:
+        log.warning(
+            "deprecated legacy hdb_ token used; remove by %s",
+            LEGACY_TOKEN_REMOVAL,
+            extra={"user_id": user.id, "removal_date": LEGACY_TOKEN_REMOVAL},
+        )
         request.environ[PRINCIPAL_ENV] = user
         return None
     return _unauthorized("Invalid or expired token")

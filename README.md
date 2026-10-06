@@ -194,7 +194,7 @@ created only with `flask create-user` or by accepting an owner's invite:
 * In invite mode `GET` and `POST /signup` answer 404 and create nothing, and the nav and the login
   page hide the sign-up link. `SIGNUP_MODE=open` restores public sign-up (new accounts join the
   `default` workspace as `viewer`). Any other value stops the app at start-up.
-* An **invite** is created by an owner of a workspace for one role there (`viewer` to `owner`),
+* An **invite** is created by an owner of a workspace for one role there (`viewer`, `member` or `admin`; never `owner`),
   optionally for one email address, and expires (default 7 days, at most 30). Only a SHA-256 hash
   of its token is stored; the link `/invite/<token>` is shown once.
 * Opening the link signed out creates the account (email fixed if the invite names one) with that
@@ -203,7 +203,8 @@ created only with `flask create-user` or by accepting an owner's invite:
   unknown ones 404.
 * Create them with `flask invites create` or in `/admin` -> Invites -> "New invite" (the page shows
   the link once, `Cache-Control: no-store`); list and revoke with `flask invites list|revoke` or
-  the admin "Revoke" action.
+  the admin "Revoke" action. `/invite/*` responses set `Referrer-Policy: no-referrer`, and access
+  logs redact the invite token in the path.
 
 **Migration `0008_invites`** adds the `invites` table only.
 
@@ -233,8 +234,18 @@ in; it only acts through **API tokens**.
   longer treated as anonymous, even on public endpoints.
 * **Generated features** declare `<plural>:read` (list, get) and `<plural>:write` (create, update,
   delete) automatically.
-* **Legacy personal tokens** (`hdb_...` from `POST /api/v1/auth/token` or the dashboard) keep
-  working exactly as before: unscoped, acting as the user with their normal role.
+* **Password tokens** (`POST /api/v1/auth/token`): exchange email + password for a scoped
+  `hdbt_...` token pinned to one workspace (body field `workspace`, or the user's first
+  membership) with an expiry (default `30d`; `never` is refused). Optional `scopes` (default
+  `*:*` for member+, `*:read` for viewer; write scopes requested by a viewer are capped to
+  read). Failed password attempts are rate-limited in-process (5 failures per IP+email within
+  5 minutes); this is not shared across workers.
+* **Legacy personal tokens** (`hdb_...` from the dashboard "New API token" button) still work
+  unscoped as the user, but each use logs a deprecation warning. **Removal date: 2026-12-31.**
+  Prefer `POST /api/v1/auth/token` or `flask tokens create`.
+* **Revoked membership.** A user-owned scoped token whose owner is no longer a member of the
+  token's workspace answers 401 (`membership revoked`) on every request, including
+  `/api/v1/auth/me`.
 
 ```bash
 flask service-accounts create inventory-bot --workspace default --role member
@@ -334,7 +345,7 @@ flask create-user EMAIL --role owner|admin|member|viewer [--workspace SLUG] [--n
 flask workspaces list
 flask workspaces create SLUG --owner EMAIL [--name NAME]
 flask workspaces add-member SLUG EMAIL --role owner|admin|member|viewer
-flask invites create [--workspace SLUG] [--role viewer|member|admin|owner] [--email EMAIL] [--expires 7d] [--created-by OWNER_EMAIL] [--base-url URL]   # prints the link once
+flask invites create [--workspace SLUG] [--role viewer|member|admin] [--email EMAIL] [--expires 7d] [--created-by OWNER_EMAIL] [--base-url URL]   # prints the link once (never owner)
 flask invites list [--all]          # prefixes only
 flask invites revoke ID
 flask service-accounts create NAME [--workspace SLUG] [--role viewer|member|admin] [--created-by EMAIL]

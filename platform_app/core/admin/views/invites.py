@@ -10,7 +10,7 @@ from flask_login import current_user
 
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
-from platform_app.core.models import WORKSPACE_ROLES, Workspace
+from platform_app.core.models import Workspace
 from platform_app.core.models.invite import Invite
 
 
@@ -43,11 +43,11 @@ class InviteAdmin(OwnerModelView):
     def issue_view(self):
         from flask_admin.form import SecureForm
 
-        from platform_app.core.invites import InviteError, create_invite
+        from platform_app.core.invites import INVITE_ROLES, InviteError, create_invite
         owner = current_user._get_current_object()
         owned = [m.workspace for m in owner.memberships if m.role == "owner"]
         csrf_form = SecureForm(request.form if request.method == "POST" else None)
-        ctx = {"workspaces": owned, "roles": list(reversed(WORKSPACE_ROLES)), "error": None, "invite": None,
+        ctx = {"workspaces": owned, "roles": list(reversed(INVITE_ROLES)), "error": None, "invite": None,
                "link": None, "form": request.form, "csrf_form": csrf_form}
         if request.method == "POST":
             if not csrf_form.validate():

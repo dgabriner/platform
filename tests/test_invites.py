@@ -193,3 +193,38 @@ def test_admin_invites_are_owner_only(client, login, member):
     login(member)
     assert client.get("/admin/admin_invites/").status_code == 403
     assert client.get("/admin/admin_invites/new-invite/").status_code == 403
+
+
+def test_invites_cannot_grant_owner(db, owner, client, login):
+    with pytest.raises(InviteError, match="cannot grant the owner role"):
+        create_invite(_ws(db), "owner", owner)
+    run = client.application.test_cli_runner().invoke
+    bad = run(args=["invites", "create", "--workspace", "default", "--role", "owner",
+                    "--created-by", owner.email])
+    assert bad.exit_code != 0
+    assert "Invalid value" in bad.output or "owner" in bad.output.lower()
+    login(owner)
+    url = "/admin/admin_invites/new-invite/"
+    page = client.get(url).data.decode()
+    assert 'value="owner"' not in page
+    assert 'value="admin"' in page and 'value="viewer"' in page
+    csrf = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', page).group(1)
+    r = client.post(url, data={"csrf_token": csrf, "workspace": str(_ws(db).id), "role": "owner",
+                               "expires": "3d"})
+    assert r.status_code == 400
+    assert b"cannot grant the owner role" in r.data
+    assert db.session.execute(db.select(db.func.count(Invite.id))).scalar() == 0
+
+
+def test_accepting_invite_never_lowers_an_existing_role(client, db, login, owner, make_user, make_workspace):
+    field = make_workspace("promo")
+    set_membership(owner, field, "owner")
+    db.session.commit()
+    lead = make_user("lead@test.local", "admin", workspace=field)
+    _, token = create_invite(field, "viewer", owner)
+    db.session.commit()
+    login(lead)
+    assert client.post(f"/invite/{token}").status_code == 302
+    roles = {m.workspace.slug: m.role for m in db.session.execute(
+        db.select(Membership).filter_by(user_id=lead.id)).scalars()}
+    assert roles["promo"] == "admin"  # viewer invite must not demote admin

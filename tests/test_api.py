@@ -4,10 +4,12 @@ from platform_app.apps.demo.models import Greeting
 def test_token_endpoint(client, driver):
     assert client.post("/api/v1/auth/token", json={"email": driver.email, "password": "bad"}).status_code == 401
     r = client.post("/api/v1/auth/token", json={"email": driver.email, "password": "password123"})
-    assert r.status_code == 201 and r.json["token"].startswith("hdb_")
+    assert r.status_code == 201 and r.json["token"].startswith("hdbt_")
+    assert r.json["workspace"] == "default" and r.json["scopes"] == ["*:read"] and r.json["expires_at"]
     me = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer " + r.json["token"]})
     assert me.json["role"] == "viewer"  # driver is now the viewer role in the default workspace
     assert me.json["workspace"] == "default" and [w["role"] for w in me.json["workspaces"]] == ["viewer"]
+    assert me.json["token"]["scopes"] == ["*:read"]
 
 
 def test_me_requires_auth(client):

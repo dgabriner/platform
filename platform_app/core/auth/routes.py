@@ -57,6 +57,15 @@ def signup():
     return render_template("auth/signup.html", error=error), (400 if error else 200)
 
 
+
+@bp.after_request
+def _invite_referrer_policy(resp):
+    """Invite links carry a secret token; never leak it via Referer on outbound clicks."""
+    if request.path.startswith("/invite/"):
+        resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
 _INVITE_PROBLEMS = {
     "unknown": ("This invite link is not valid.", 404),
     "used": ("This invite has already been used.", 410),
