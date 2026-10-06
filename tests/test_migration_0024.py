@@ -120,5 +120,6 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0025_p31_managed_rules_armed"]   # P3.1 added 0025 on top
+    assert script.get_heads() == ["0026_wd_worlddata"]   # W1.2 worlddata models on top of 0025
     assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD
+    assert script.get_revision("0026_wd_worlddata").down_revision == "0025_p31_managed_rules_armed"
