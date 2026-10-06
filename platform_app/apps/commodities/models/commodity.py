@@ -27,3 +27,39 @@ class Commodity(WorkspaceScoped, db.Model):
 
     def __repr__(self):
         return f"<Commodity {self.id}>"
+
+
+# --- core alert rules (P3.0) ---------------------------------------------------------------
+# alert_above / alert_below are kept in sync with core alert rules (platform_app.core.alerts),
+# one rule per threshold, in the same transaction as the commodity row. These mapper events
+# cover every write path (pages, API, /admin). The columns stay readable (expand, migrate,
+# contract): dropping them is a later task once nothing reads them.
+MANAGED_BY = "commodities"
+RULE_KINDS = ("above", "below")
+
+
+def rule_ref(commodity_id: int, kind: str) -> str:
+    return f"{Commodity.__tablename__}:{commodity_id}:{kind}"
+
+
+def _sync_rules(mapper, connection, target):
+    from platform_app.core.alerts.managed import sync_managed_rule
+    t = Commodity.__table__
+    row = connection.execute(db.select(t.c.workspace_id, t.c.name, t.c.series_id, t.c.alert_above,
+                                       t.c.alert_below).where(t.c.id == target.id)).first()
+    if row is None:
+        return
+    for kind, threshold in (("above", row.alert_above), ("below", row.alert_below)):
+        sync_managed_rule(connection, managed_by=MANAGED_BY, managed_ref=rule_ref(target.id, kind),
+                          workspace_id=row.workspace_id, series_id=row.series_id, kind=kind,
+                          threshold=threshold, name=row.name)
+
+
+def _delete_rules(mapper, connection, target):
+    from platform_app.core.alerts.managed import delete_managed_rules
+    delete_managed_rules(connection, [rule_ref(target.id, k) for k in RULE_KINDS])
+
+
+db.event.listen(Commodity, "after_insert", _sync_rules)
+db.event.listen(Commodity, "after_update", _sync_rules)
+db.event.listen(Commodity, "before_delete", _delete_rules)

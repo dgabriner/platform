@@ -55,8 +55,8 @@
         {% else %}
         <td colspan="6"><span class="small">no series linked</span></td>
         {% endif %}
-        <td>{% if row.alert == 'above' %}<b>above {{ c.alert_above }}</b>
-            {% elif row.alert == 'below' %}<b>below {{ c.alert_below }}</b>
+        <td>{% if row.alert == 'above' %}<b>above {{ row.alert_threshold }}</b>
+            {% elif row.alert == 'below' %}<b>below {{ row.alert_threshold }}</b>
             {% else %}<span class="small">ok</span>{% endif %}</td>
       </tr>
     {% endfor %}
@@ -116,7 +116,8 @@
     <h2>Coming next</h2>
     <ul class="list">
       <li>Live price series from FRED, EIA, USDA NASS and the World Bank Pink Sheet.</li>
-      <li>Seasonality views, bakery input baskets, core alert rules.</li>
+      <li>Seasonality views, bakery input baskets.</li>
+      <li>Alert thresholds are core alert rules now: see <a href="{{ url_for('alerts.rules') }}">Alerts</a> and your inbox.</li>
     </ul>
   </section>
 </div>
