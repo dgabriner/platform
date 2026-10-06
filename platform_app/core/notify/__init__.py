@@ -65,8 +65,8 @@ def init_notify(app):
     """Jinja global for the nav badge: unread notifications of the signed-in user here."""
     def nav_unread_count() -> int:
         from platform_app.core.auth.decorators import current_user_id
-        from platform_app.core.workspaces import current_workspace_id
+        from platform_app.core.workspaces import safe_current_workspace_id
         uid = current_user_id()
-        return unread_count(uid, current_workspace_id()) if uid else 0
+        return unread_count(uid, safe_current_workspace_id()) if uid else 0
 
     app.jinja_env.globals.update(nav_unread_count=nav_unread_count)

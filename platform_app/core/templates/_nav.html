@@ -18,7 +18,7 @@
   <a href="{{ url_for('notify.inbox') }}" data-core-nav="inbox">Inbox{% if unread %} <span class="role" id="nav-unread" data-unread="{{ unread }}">{{ unread }}</span>{% endif %}</a>
   {% endif %}
   <a href="{{ url_for('auth.dashboard') }}">{{ current_user.name or current_user.email }} <span class="role">{{ current_role() or "no workspace" }}</span></a>
-  {% if current_user.has_role('member') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}
+  {% if role_at_least('member') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}
   {% if current_user.is_platform_owner %}<a href="/admin/">Admin</a>{% endif %}
   <a href="/docs">API docs</a>
   <form method="post" action="{{ url_for('auth.logout') }}" style="display:inline;margin:0">
