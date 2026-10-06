@@ -4,6 +4,7 @@ globs: platform_app/**/templates/**, platform_app/**/static/**, **/*.html
 alwaysApply: false
 ---
 - Pages extend the core base template. Partial updates return HTML fragments for HTMX (`hx-get`, `hx-target`), not JSON.
-- Charts use a shared `chart()` macro (ECharts) and maps a shared `map()` macro (MapLibre) once they exist in core. Vendor assets locally; no CDNs.
-- Every form includes the CSRF token. Every view is guarded by a role check (membership check once workspaces land).
+- Use the shared macros in `platform_app/core/templates/macros/`: `forms.html` (`csrf_field()`, `field()`, `actions()`, `write_only()`), `tables.html` (`empty_state()`, `row_actions()`), `charts.html` (`series_chart()`, ECharts) and `maps.html` (`property_map()`, MapLibre, with a table fallback). Do not write one-off chart, map, or form markup in an app.
+- Vendor assets live in `platform_app/core/static/vendor/` (HTMX, ECharts, MapLibre); no CDNs. Shared page JS is `static/js/ui.js`.
+- Every form includes `csrf_field()`. HTMX requests get the `X-CSRFToken` header from `ui.js`, so do not add it per request. Every view is guarded by a role check (membership check once workspaces land).
 - Escape all user and fetched content (Jinja autoescape on). Never mark fetched text `|safe`.
