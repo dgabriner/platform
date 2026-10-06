@@ -1,0 +1,5 @@
+# Start narrow (real errors only); widen once the core/ + apps/ split lands.
+target-version = "py311"
+extend-exclude = ["migrations", ".venv", "backups"]
+[lint]
+select = ["E9", "F"]
