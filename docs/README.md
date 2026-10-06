@@ -10,6 +10,7 @@
 | `retros/RETRO_TEMPLATE.md` | Blameless retro for a task, incident, or week |
 | `digests/WEEKLY_DIGEST_TEMPLATE.md` | Weekly digest for Danny (via Prime) |
 | `export.md` | CSV export of each app's main table: routes, roles, columns, formula escaping (P3.3) |
+| `search.md` | Nav search across each enabled app's main table: page, API, scope, LIKE escaping (P3.5) | (P3.5: docs/search.md, docs index pointer and lessons inbox entry)
 | `lessons/INBOX.md` | How the lessons inbox works. Entries are one file each in `lessons/inbox/<task-id>.md`; `make lessons` prints the index |
 | `lessons/LESSONS.md` | Curated lessons, each with where it is enforced |
 
