@@ -37,7 +37,8 @@ hello-db/
 │   │   ├── boundaries.py          # static check: apps never import each other, core never imports an app
 │   │   ├── web.py                 # core landing page at / (only when no enabled app serves /)
 │   │   ├── utils.py               # utcnow(), to_local()
-│   │   ├── models/                # core models: user (+roles, API tokens), counter, job
+│   │   ├── workspaces.py          # current workspace (X-Workspace / session / first), role ladder, scoped queries
+│   │   ├── models/                # core models: user (API tokens), workspace + membership, counter, job
 │   │   ├── auth/                  # decorators (roles_required), security (session/Bearer, CSRF, errors), routes (/signup /login /logout /forgot /reset /dashboard /team)
 │   │   ├── api/                   # API base (BEARER, Swagger assets, blueprint discovery) + auth.py (/api/v1/auth/*, /api/v1/users)
 │   │   ├── admin/                 # OwnerModelView base, owner-only index, views/ (users, jobs)
@@ -58,7 +59,7 @@ hello-db/
 │           ├── jobs.py            # greeting_posted job + nightly digest contributor
 │           ├── templates/demo/    # home.html, _dashboard_panel.html
 │           └── tests/             # test_products.py (generated)
-├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0005 products
+├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0007 workspaces
 ├── tests/                         # core + demo tests (+ Playwright e2e)
 ├── Dockerfile, docker-compose.yml, gunicorn.conf.py, deploy/entrypoint.sh
 └── .github/workflows/ci.yml
@@ -138,10 +139,50 @@ the app (`from ..x import`), and `importlib.import_module("platform_app.apps.x..
 string. It cannot see dynamic module names or attribute access such as
 `from platform_app import apps; apps.x`. Share code by moving it into core.
 
-### Roles & permissions
+### Workspaces & roles
 
-| | anonymous | driver | staff | owner |
-|---|---|---|---|---|
+Every user belongs to one or more **workspaces** through a membership with one role. Roles form
+a ladder, `viewer < member < admin < owner`: a check for `member` also admits admins and owners.
+
+* **Current workspace.** API: the `X-Workspace` header (workspace id or slug), else the user's
+  first workspace (oldest membership). Pages: the workspace picked in the nav switcher (stored in
+  the session), else the first one. Naming a workspace you do not belong to answers 403.
+  Anonymous visitors see the `default` workspace, so the public home page keeps working.
+* **Scoping.** Feature rows carry `workspace_id` (`WorkspaceScoped` mixin in
+  `core/models/workspace.py`). Read through `Model.scoped()` and `Model.get_scoped_or_404(id)`:
+  rows of other workspaces are invisible and answer 404, never 403, so their existence does not
+  leak. New rows get the current workspace.
+* **Checks.** `@requires_role("member")` (in `core/auth/decorators.py`): anonymous 401/redirect,
+  no membership or too low a role 403. `@roles_required(...)` still works as a shim; the old names
+  map `owner -> owner`, `staff -> member`, `driver -> viewer` and the lowest listed role is needed.
+  `user.has_role(...)` follows the same rules for the current workspace.
+* **Platform admin.** `/admin` spans all workspaces, so it is limited to owners of the `default`
+  workspace. Owners of other workspaces manage their own team only.
+
+| | anonymous | viewer | member | admin | owner |
+|---|---|---|---|---|---|
+| Home page, add greeting via form, `GET /api/v1/greetings` (default workspace for anonymous) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `POST /api/v1/greetings`, edit **own** greeting, dashboard, API token | | ✓ | ✓ | ✓ | ✓ |
+| Edit any / delete greetings, `/team` page | | | ✓ | ✓ | ✓ |
+| `GET /api/v1/users` (members of the current workspace) | | | | ✓ | ✓ |
+| Generated resources (e.g. products): read / write / delete | | read | read, write | all | all |
+| `/admin` (all workspaces) | | | | | owner of `default` |
+
+New sign-ups join the `default` workspace as `viewer`. Owners change roles in `/admin` (Users has
+"Role in the default workspace"; Memberships covers every workspace) or with
+`flask workspaces add-member`. A workspace always keeps at least one owner, the `default`
+workspace cannot be deleted, and a workspace that still owns rows cannot be deleted either.
+
+**Migration `0007_workspaces` (stage 1 of 2).** Creates `workspaces` and `memberships`, adds the
+`default` workspace, gives every existing user a membership there (`owner -> owner`,
+`staff -> member`, `driver -> viewer`, anything else `viewer`), then adds `workspace_id` to
+`greetings` and `products` as NULLable, backfills it with the default workspace and only then makes
+it NOT NULL with an index and a foreign key. `users.role` is kept but no longer read, so a
+downgrade to 0006 restores the old behaviour with the old roles. Stage 2 (a later revision) drops
+`users.role`. `tests/test_migrations.py` upgrades a 0006 database with all three legacy roles and
+checks the mapping, the backfill and the downgrade.
+
+---|---|---|---|---|
 | Home page, add greeting via form, `GET /api/v1/greetings` | ✓ | ✓ | ✓ | ✓ |
 | `POST /api/v1/greetings`, edit **own** greeting, dashboard, API token | | ✓ | ✓ | ✓ |
 | Edit any / delete greetings, `/team` page | | | ✓ | ✓ |
@@ -161,7 +202,7 @@ python3 -m venv .venv
 cp .env.example .env                                 # then set SECRET_KEY etc.
 export FLASK_APP=wsgi                                # or pass --app wsgi each time
 .venv/bin/flask db upgrade                           # create / migrate the database
-.venv/bin/flask seed                                 # seed greeting + DEV owner account (not in production)
+.venv/bin/flask seed                                 # default workspace, greeting, DEV owner (owner of default; not in production)
 .venv/bin/flask run --port 5055                      # dev server, http://127.0.0.1:5055
 ```
 
@@ -228,8 +269,11 @@ flask db check                      # fail if models and migrations disagree
 flask db history | current | heads
 
 # --- accounts ---
-flask seed                          # seed greeting/visit counter + dev owner (skipped in production)
-flask create-user EMAIL --role owner|staff|driver [--name NAME]   # prompts for password
+flask seed                          # default workspace, greeting/visit counter, dev owner as its owner (dev owner skipped in production)
+flask create-user EMAIL --role owner|admin|member|viewer [--workspace SLUG] [--name NAME]   # prompts for password
+flask workspaces list
+flask workspaces create SLUG --owner EMAIL [--name NAME]
+flask workspaces add-member SLUG EMAIL --role owner|admin|member|viewer
 
 # --- background jobs ---
 flask jobs tasks                    # list registered tasks
@@ -272,7 +316,8 @@ docker compose logs -f web
 * `0001_baseline` matches the original pre-Alembic `hello.db` and is idempotent, so the old
   database was upgraded **in place with its rows preserved** (backup in `backups/`).
   `0002` converts `created_at` TEXT → DATETIME without a lossy cast; `0003` users;
-  `0004` jobs; `0005` products (generated).
+  `0004` jobs; `0005` products (generated); `0006` fixes the Postgres greetings id sequence;
+  `0007` workspaces.
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
@@ -300,7 +345,7 @@ Tokens are stored as SHA-256 hashes; issuing a new one revokes the old. Users ca
 token from their dashboard. The legacy `GET /api/greetings` endpoint is kept for compatibility.
 
 ### 6. Admin (`/admin`)
-Owner-only (others get 403; anonymous → login). Views: Users (role/active filters, set password,
+Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Users (active filter, role in the default workspace, set password,
 hashes never shown or exported), Greetings, Jobs (re-queue action), plus generated resources.
 Every list has search, filters, and **Export → CSV**.
 
@@ -331,6 +376,12 @@ writes into `platform_app/apps/<app>/` (`--app` defaults to `demo`; the app pack
 history. Missing `models/ api/ admin/ tests/` packages in the target app are created. Unknown apps
 and table names that already exist are rejected. The demo `product` resource is exactly this
 command's output (`tests/test_generator.py` checks the committed files match).
+
+Generated resources are workspace-scoped by default: the model uses `WorkspaceScoped`, the API
+reads through `Model.scoped()` / `get_scoped_or_404()`, stamps `workspace_id` on create, and guards
+read / write / delete with `requires_role("viewer" / "member" / "admin")`. The generated tests
+include `test_workspace_isolation` (another workspace's rows are 404 and `X-Workspace` for a
+foreign workspace is 403).
 
 The command is all-or-nothing. Before it writes anything it checks that the database is at the
 latest migration (otherwise autogenerate would produce a wrong revision) and stops with
