@@ -1,0 +1,125 @@
+"""HTTP for connectors: stdlib urllib (no extra dependency), a pluggable transport so tests
+replay recorded responses, rate limiting, and retries with exponential backoff on 429, 5xx
+and network errors (honouring Retry-After).
+
+Network is off in TestingConfig (CONNECTOR_ALLOW_NETWORK=False): the default transport
+refuses to connect, so a test that forgot its fake transport fails instead of calling an API.
+Tests set `app.extensions["connector_transport"] = FakeTransport(...)` (and
+`app.extensions["connector_sleep"]` to skip real backoff waits).
+"""
+import json
+import logging
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+
+from platform_app.core.connectors.base import ConnectorError, RetryableError
+from platform_app.core.connectors.ratelimit import limiter_for
+
+log = logging.getLogger("platform.connectors")
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
+@dataclass
+class Response:
+    status: int
+    body: bytes = b""
+    headers: dict = field(default_factory=dict)
+
+    def json(self):
+        return json.loads(self.body.decode("utf-8") or "null")
+
+
+class NetworkDisabled(ConnectorError):
+    pass
+
+
+class UrllibTransport:
+    def __init__(self, allow_network: bool = True):
+        self.allow_network = allow_network
+
+    def __call__(self, method: str, url: str, headers: dict, timeout: float) -> Response:
+        if not self.allow_network:
+            raise NetworkDisabled(f"Network access is disabled here (CONNECTOR_ALLOW_NETWORK=false): {method} "
+                                  f"{url.split('?')[0]}")
+        req = urllib.request.Request(url, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (https URLs only)
+                return Response(resp.status, resp.read(), {k.lower(): v for k, v in resp.headers.items()})
+        except urllib.error.HTTPError as exc:
+            return Response(exc.code, exc.read() or b"", {k.lower(): v for k, v in (exc.headers or {}).items()})
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise RetryableError(f"network error: {getattr(exc, 'reason', exc)}") from None
+
+
+def _app_settings():
+    from flask import current_app, has_app_context
+    if not has_app_context():
+        return None, None, True, 30.0, 3
+    cfg, ext = current_app.config, current_app.extensions
+    return (ext.get("connector_transport"), ext.get("connector_sleep"), cfg.get("CONNECTOR_ALLOW_NETWORK", True),
+            float(cfg.get("CONNECTOR_HTTP_TIMEOUT", 30)), int(cfg.get("CONNECTOR_MAX_RETRIES", 3)))
+
+
+class HttpClient:
+    """client.get_json(url, params) with rate limit + retries. Counts requests in .requests."""
+
+    backoff_base = 1.0
+    backoff_cap = 60.0
+
+    def __init__(self, connector, transport=None, sleep=None, max_retries: int | None = None,
+                 timeout: float | None = None):
+        self.connector = connector
+        self._transport = transport
+        self.sleep = sleep
+        self._max_retries = max_retries
+        self._timeout = timeout
+        self.requests = 0
+
+    def _settings(self):
+        app_transport, app_sleep, allow, timeout, retries = _app_settings()
+        transport = self._transport or app_transport or UrllibTransport(allow_network=allow)
+        return (transport, self.sleep or app_sleep or time.sleep,
+                self._timeout if self._timeout is not None else timeout,
+                self._max_retries if self._max_retries is not None else retries)
+
+    def backoff(self, attempt: int, retry_after: float | None) -> float:
+        if retry_after is not None:
+            return min(max(retry_after, 0.0), self.backoff_cap)
+        return min(self.backoff_base * 2 ** (attempt - 1), self.backoff_cap)
+
+    def get(self, url: str, params: dict | None = None) -> Response:
+        transport, sleep, timeout, max_retries = self._settings()
+        full = url + ("?" + urllib.parse.urlencode(params) if params else "")
+        safe = self.connector.redact(full)
+        attempt = 0
+        while True:
+            attempt += 1
+            if self.connector.rate_limit:
+                limiter_for(self.connector.name, self.connector.rate_limit).acquire()
+            self.requests += 1
+            try:
+                resp = transport("GET", full, {"Accept": "application/json",
+                                               "User-Agent": "hello-db-platform/1"}, timeout)
+                if resp.status in RETRY_STATUSES:
+                    ra = resp.headers.get("retry-after")
+                    raise RetryableError(f"HTTP {resp.status}", retry_after=float(ra) if ra and ra.isdigit() else None)
+                return resp
+            except RetryableError as exc:
+                if attempt > max_retries:
+                    raise RetryableError(f"{exc} after {attempt} attempt(s): GET {safe}") from None
+                delay = self.backoff(attempt, exc.retry_after)
+                log.warning("connector request failed; retrying",
+                            extra={"connector": self.connector.name, "url": safe, "error": str(exc),
+                                   "attempt": attempt, "retry_in_s": delay})
+                sleep(delay)
+
+    def get_json(self, url: str, params: dict | None = None):
+        resp = self.get(url, params)
+        try:
+            data = resp.json()
+        except ValueError:
+            raise ConnectorError(f"HTTP {resp.status}: response is not JSON") from None
+        return resp.status, data

@@ -94,6 +94,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     from platform_app.core.admin import init_admin
     init_admin(app)
 
+    from platform_app.core.connectors import load_connectors
+    load_connectors(app)  # core connectors + enabled apps' connectors modules
+
     from platform_app.core.jobs import init_jobs
     init_jobs(app)
 

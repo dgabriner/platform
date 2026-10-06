@@ -93,6 +93,15 @@ class BaseConfig:
     JOB_POLL_SECONDS = int(os.environ.get("JOB_POLL_SECONDS", 5))
     NIGHTLY_HOUR = int(os.environ.get("NIGHTLY_HOUR", 2))  # in DISPLAY_TZ
 
+    # Data connectors (platform_app/core/connectors). Keys come only from the environment;
+    # an unset key leaves that connector "not configured" and the app still starts.
+    FRED_API_KEY = os.environ.get("FRED_API_KEY") or None
+    CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", True)
+    CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
+    CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
+    # How often the scheduler looks for due series_schedules rows (seconds)
+    DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
+
     # Dev-only seed account (used by `flask seed` outside production)
     DEV_OWNER_EMAIL = os.environ.get("DEV_OWNER_EMAIL", "owner@hello-db.local")
     DEV_OWNER_PASSWORD = os.environ.get("DEV_OWNER_PASSWORD")
@@ -124,6 +133,10 @@ class TestingConfig(BaseConfig):
     LOG_JSON = True
     ALERT_WEBHOOK_URL = None
     DEV_OWNER_PASSWORD = "test-owner-pass"
+    # Tests never call real APIs: no key from the environment, and the default HTTP transport
+    # refuses to connect. Tests replay recorded responses through a fake transport.
+    FRED_API_KEY = None
+    CONNECTOR_ALLOW_NETWORK = False
 
     @classmethod
     def validate(cls):
