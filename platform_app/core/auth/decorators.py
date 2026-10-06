@@ -14,6 +14,8 @@ A scoped API token (core.auth.tokens) reaches only endpoints marked with one of 
 effective access is its scopes intersected with the role its owner has in its workspace (for a
 service account: the role ceiling), so put @requires_role and @requires_scope on the same view.
 
+    @requires_platform_owner   # owner of the default workspace (platform-wide data, e.g. series)
+
 @roles_required(...) is the pre-workspace API, kept as a shim: legacy names map to workspace
 roles (owner -> owner, staff -> member, driver -> viewer) and the lowest listed role is required.
 """
@@ -43,6 +45,22 @@ def requires_role(minimum: str):
             return fn(*args, **kwargs)
         return wrapper
     return decorator
+
+
+def requires_platform_owner(fn):
+    """Signed in as the platform owner (owner of the default workspace), in any workspace.
+
+    For writes to data shared by every workspace (series). Service accounts are never the
+    platform owner, so a bot token gets 403 here whatever its scopes or role ceiling."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not current_user.is_authenticated:
+            return login_manager.unauthorized()
+        if not getattr(current_user, "is_platform_owner", False):
+            abort(403, description="Series are shared by every workspace; only the platform owner "
+                                   "(owner of the default workspace) may change them")
+        return fn(*args, **kwargs)
+    return wrapper
 
 
 def roles_required(*roles: str):

@@ -6,11 +6,16 @@ also how a scope becomes known (KNOWN_SCOPES), so generated features register th
 A granted scope matches a required one when it is equal, or uses a wildcard on one side:
 "*:read" (read on every resource), "greetings:*" (every action on greetings), "*:*".
 Actions do not imply each other: "write" does not include "read".
+
+PLATFORM_OWNER_SCOPES are writes to platform-wide data (today: series:write). Only tokens owned
+by the platform owner (a user who owns the default workspace) carry them: issuing one explicitly
+to anyone else fails, and a wildcard such as "*:*" or "*:write" never grants them to anyone else.
 """
 import re
 
 SCOPE_RE = re.compile(r"^(\*|[a-z][a-z0-9_-]*):(\*|[a-z][a-z0-9_]*)$")
 KNOWN_SCOPES: dict[str, set] = {}   # scope -> modules declaring it (process-global, like TASKS)
+PLATFORM_OWNER_SCOPES = frozenset({"series:write"})   # shared, cross-workspace data writes
 
 
 def parse_scope(scope: str) -> tuple[str, str]:
@@ -64,3 +69,18 @@ def validate_scopes(scopes) -> list[str]:
     if not out:
         raise ValueError("At least one scope is required")
     return sorted(out)
+
+
+def platform_owner_scopes_in(scopes) -> list[str]:
+    """Granted scopes that explicitly name a platform-owner scope ("series:write" or
+    "series:*"). Resource wildcards ("*:write", "*:*") are not listed: they stay allowed for
+    other scopes but never grant a platform-owner scope to a non-owner (see ApiToken.allows)."""
+    out = []
+    for s in scopes:
+        try:
+            res, _act = parse_scope(s)
+        except ValueError:
+            continue
+        if res != "*" and any(scope_matches(s, o) for o in PLATFORM_OWNER_SCOPES):
+            out.append(s)
+    return out

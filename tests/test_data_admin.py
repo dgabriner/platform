@@ -84,3 +84,18 @@ def test_schedule_admin_creates_schedule(client, login, owner, db):
     db.session.expire_all()
     assert db.session.get(Series, s.id).schedule.interval_seconds == 21600
     assert "6h" in client.get("/admin/admin_series_schedules/").get_data(as_text=True)
+
+
+def test_non_owner_admin_cannot_write_series_through_admin(client, login, admin_user, db):
+    """Series are shared by every workspace: an admin of the default workspace is not the platform owner."""
+    s, _, _ = add_series("fred", "DGS10", fetch_metadata=False)
+    login(admin_user)
+    posts = [("/admin/admin_series/new/", {"source": "fred", "external_id": "UNRATE"}),
+             ("/admin/admin_series/action/", {"action": "refresh", "rowid": str(s.id)}),
+             ("/admin/admin_series/delete/", {"id": str(s.id)}),
+             ("/admin/admin_series_schedules/new/", {"series": str(s.id), "interval_seconds": "3600",
+                                                     "enabled": "y"})]
+    for url, data in posts:
+        assert client.post(url, data=data).status_code == 403, url
+    assert db.session.execute(db.select(db.func.count(Series.id))).scalar() == 1
+    assert db.session.execute(db.select(db.func.count(Job.id))).scalar() == 0

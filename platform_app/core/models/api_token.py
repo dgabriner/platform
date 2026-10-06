@@ -142,7 +142,11 @@ class ApiToken(db.Model):
         return self.problem() or "active"
 
     def allows(self, scope: str) -> bool:
-        from platform_app.core.scopes import scope_matches
+        from platform_app.core.scopes import PLATFORM_OWNER_SCOPES, scope_matches
+        if scope in PLATFORM_OWNER_SCOPES:
+            p = self.principal
+            if p is None or not getattr(p, "is_platform_owner", False):
+                return False   # shared-data writes: only the platform owner's own tokens
         return any(scope_matches(granted, scope) for granted in (self.scopes or []))
 
     def __repr__(self):

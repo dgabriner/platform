@@ -1,8 +1,9 @@
 """/api/v1/series, /api/v1/connectors, /api/v1/ingest-runs: the shared time-series data.
 
 Series are platform-wide (not workspace-scoped). Reading needs the viewer role (token scope
-series:read); adding series, changing schedules and starting refreshes need admin (token
-scope series:write). Writes never call the source inside the request: they enqueue a
+series:read); adding series, changing schedules and starting refreshes are platform-owner only
+(owner of the default workspace; token scope series:write, which only the platform owner's own
+tokens can hold). Writes never call the source inside the request: they enqueue a
 refresh_series job and the worker fetches metadata and observations.
 """
 from datetime import date
@@ -11,12 +12,12 @@ from flask_smorest import Blueprint, abort
 from marshmallow import Schema, ValidationError, fields, validate, validates
 
 from platform_app.core.api import BEARER
-from platform_app.core.auth.decorators import requires_role, requires_scope
+from platform_app.core.auth.decorators import requires_platform_owner, requires_role, requires_scope
 from platform_app.core.extensions import db
 
 blp = Blueprint("series_api", __name__, url_prefix="/api/v1",
                 description="Time series shared by all apps (read: viewer + series:read; "
-                            "write: admin + series:write)")
+                            "write: platform owner + series:write)")
 
 
 def _interval_text(sched):
@@ -194,10 +195,10 @@ def list_series(args):
 @blp.doc(security=BEARER)
 @blp.arguments(SeriesCreateSchema)
 @blp.response(201, SeriesCreatedSchema)
-@requires_role("admin")
+@requires_platform_owner
 @requires_scope("series:write")
 def create_series(data):
-    """Add a series, set its schedule and enqueue its first refresh (admin)."""
+    """Add a series, set its schedule and enqueue its first refresh (platform owner)."""
     from platform_app.core.data.refresh import DataError, add_series
     from platform_app.core.data.schedules import set_schedule
     from platform_app.core.models import Series
@@ -259,10 +260,10 @@ def get_observations(args, series_id):
 @blp.doc(security=BEARER)
 @blp.arguments(RefreshRequestSchema, required=False)
 @blp.response(202, JobQueuedSchema)
-@requires_role("admin")
+@requires_platform_owner
 @requires_scope("series:write")
 def refresh(data, series_id):
-    """Enqueue a refresh_series job now (admin)."""
+    """Enqueue a refresh_series job now (platform owner)."""
     s = _series_or_404(series_id)
     j = _enqueue_refresh(s, full=bool((data or {}).get("full")))
     return {"job_id": j.id, "status": j.status}
@@ -272,10 +273,10 @@ def refresh(data, series_id):
 @blp.doc(security=BEARER)
 @blp.arguments(ScheduleUpdateSchema)
 @blp.response(200, ScheduleSchema)
-@requires_role("admin")
+@requires_platform_owner
 @requires_scope("series:write")
 def update_schedule(data, series_id):
-    """Create or change the refresh schedule (admin)."""
+    """Create or change the refresh schedule (platform owner)."""
     from platform_app.core.data.schedules import set_schedule
     s = _series_or_404(series_id)
     every = data.get("every") or (s.schedule.interval_seconds if s.schedule else None)
@@ -290,10 +291,10 @@ def update_schedule(data, series_id):
 @blp.delete("/series/<int:series_id>/schedule")
 @blp.doc(security=BEARER)
 @blp.response(204)
-@requires_role("admin")
+@requires_platform_owner
 @requires_scope("series:write")
 def delete_schedule(series_id):
-    """Remove the schedule (manual refresh only) (admin)."""
+    """Remove the schedule (manual refresh only) (platform owner)."""
     s = _series_or_404(series_id)
     if s.schedule is not None:
         db.session.delete(s.schedule)

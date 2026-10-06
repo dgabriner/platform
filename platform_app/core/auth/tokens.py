@@ -170,6 +170,12 @@ def issue_token(*, scopes, expires="90d", service_account=None, user=None, works
         scopes = validate_scopes(scopes)
     except ValueError as exc:
         raise TokenError(str(exc)) from None
+    from platform_app.core.scopes import platform_owner_scopes_in
+    owner_only = platform_owner_scopes_in(scopes)
+    if owner_only and (service_account is not None or user is None or not user.is_platform_owner):
+        raise TokenError(
+            f"{', '.join(owner_only)}: writes to shared series are limited to tokens of the platform "
+            "owner (owner of the default workspace); service accounts cannot hold it")
     # 'never' only for service-account tokens; user / password tokens must expire within 90 days.
     expires_at = parse_expires(expires, allow_never=service_account is not None)
     if service_account is not None:
