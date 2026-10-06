@@ -62,6 +62,26 @@ def test_five_year_range_flat_and_empty(app):
     assert five_year_range(_series("EMPTY").id, today=TODAY) is None
 
 
+def test_five_year_range_empty_window_ignores_old_points(app):
+    """Points older than the 5 year window alone still yield None (no rows in the window)."""
+    s = _series("OLD-ONLY", [(TODAY - timedelta(days=365 * 6), 42.0)])
+    assert five_year_range(s.id, today=TODAY) is None
+
+
+def test_five_year_range_known_min_max_avg_and_latest(app):
+    """Known values: SQL aggregates and the single latest row must match hand-computed numbers."""
+    points = [(TODAY - timedelta(days=4), 10.0), (TODAY - timedelta(days=3), 20.0),
+              (TODAY - timedelta(days=2), 30.0), (TODAY - timedelta(days=1), 40.0),
+              (TODAY, 15.0)]
+    s = _series("KNOWN-AGG", points)
+    r = five_year_range(s.id, today=TODAY)
+    assert (r["low"], r["high"], r["points"]) == (10.0, 40.0, 5)
+    assert r["average"] == pytest.approx(23.0, abs=1e-4)
+    assert r["since"] == (TODAY - timedelta(days=4)).isoformat()
+    # latest is 15: (15-10)/(40-10)*100 = 16.7
+    assert r["position_pct"] == 16.7
+
+
 def test_recent_observations_newest_first_with_changes(app):
     s = _series(points=_daily(25))
     rows = recent_observations(s.id)

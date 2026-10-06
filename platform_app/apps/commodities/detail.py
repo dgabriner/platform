@@ -20,21 +20,27 @@ RANGE_YEARS = 5
 
 def five_year_range(series_id: int, *, today: date | None = None) -> dict | None:
     """Low, high and average of the last RANGE_YEARS years, and where the latest value sits in
-    that range (0 = at the low, 100 = at the high). None without observations in the window."""
+    that range (0 = at the low, 100 = at the high). None without observations in the window.
+
+    Aggregates run in SQL (one query); only the latest value in the window is loaded for
+    position_pct (second query, one row)."""
     from platform_app.core.models import Observation
     today = today or date.today()
     since = today - timedelta(days=365 * RANGE_YEARS + RANGE_YEARS // 4)
-    rows = db.session.execute(
-        db.select(Observation.date, Observation.value)
-        .where(Observation.series_id == series_id, Observation.date >= since)
-        .order_by(Observation.date)).all()
-    if not rows:
+    window = (Observation.series_id == series_id, Observation.date >= since)
+    low, high, average, points, earliest = db.session.execute(
+        db.select(db.func.min(Observation.value), db.func.max(Observation.value),
+                  db.func.avg(Observation.value), db.func.count(),
+                  db.func.min(Observation.date)).where(*window)).one()
+    if not points:
         return None
-    values = [float(v) for _d, v in rows]
-    low, high, latest = min(values), max(values), values[-1]
+    latest = db.session.execute(
+        db.select(Observation.value).where(*window)
+        .order_by(Observation.date.desc()).limit(1)).scalar_one()
+    low, high, latest = float(low), float(high), float(latest)
     position = round((latest - low) / (high - low) * 100.0, 1) if high > low else None
-    return {"low": low, "high": high, "average": round(sum(values) / len(values), 4),
-            "points": len(values), "since": rows[0][0].isoformat(), "position_pct": position}
+    return {"low": low, "high": high, "average": round(float(average), 4),
+            "points": int(points), "since": earliest.isoformat(), "position_pct": position}
 
 
 def recent_observations(series_id: int, limit: int = RECENT_LIMIT) -> list[dict]:
