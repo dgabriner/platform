@@ -114,6 +114,25 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 
 ---
 
+### Postgres profile (shared box)
+
+Postgres 17 + PostGIS on localhost. Copy the example profile (never commit the real one):
+
+```bash
+cp .env.postgres.example .env.postgres   # then set USER/PASSWORD
+# After a box restart, start the cluster (apt install does not auto-start here):
+sudo pg_ctlcluster 17 main start
+# one-time: user/db `hello`, extension postgis, plus `hello_test` (name must end in _test)
+ENV_FILE=.env.postgres flask --app wsgi db upgrade
+ENV_FILE=.env.postgres flask --app wsgi seed
+ENV_FILE=.env.postgres pytest -q          # 64 tests against hello_test
+pytest -q                                 # still the default: in-memory SQLite
+make check                                # runs Postgres tests only when .env.postgres exists
+```
+
+`.env.postgres` (gitignored) sets `DATABASE_URL` (app) and `TEST_DATABASE_URL` (pytest).
+TestingConfig refuses any Postgres URL whose database name does not end in `_test`.
+
 ## Every command
 
 ```bash
