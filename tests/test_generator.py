@@ -289,3 +289,24 @@ def test_new_app_scaffolds_a_package_new_feature_can_extend(app, tmp_path, monke
                 ["new-app", "tmp_x", "--title", 'say "hi"'], ["new-app", "tmp_x", "--prefix", "x"]):
         assert runner.invoke(args=bad).exit_code != 0, bad
     assert not (tmp_path / "platform_app/apps/tmp_x").exists()
+
+
+def test_choice_fields():
+    f = parse_fields("status:new|watching|passed,size:s|m?")
+    assert [(x["type"], x["choices"], x["optional"]) for x in f] == [
+        ("choice", ["new", "watching", "passed"], False), ("choice", ["s", "m"], True)]
+    for bad in ("status:new", "status:a|a", "status:New|old", "status:a||b"):
+        with pytest.raises(click.BadParameter):
+            parse_fields(bad)
+    files = render(names("listing"), parse_fields("title:str,status:new|watching|passed,size:s|m?"), "pantry")
+    for src in files.values():
+        ast.parse(src)
+    model, api = files["platform_app/apps/pantry/models/listing.py"], files["platform_app/apps/pantry/api/listings.py"]
+    admin, tests = files["platform_app/apps/pantry/admin/listings.py"], files["platform_app/apps/pantry/tests/test_listings.py"]
+    assert 'status = db.Column(db.String(40), nullable=False, default="new")' in model
+    assert 'size = db.Column(db.String(40), nullable=True)' in model
+    assert 'status = fields.String(load_default="new", validate=validate.OneOf(["new", "watching", "passed"]))' in api
+    assert 'size = fields.String(allow_none=True, validate=validate.OneOf(["s", "m"]))' in api
+    assert '"status": [("new", "new"), ("watching", "watching"), ("passed", "passed")]' in admin
+    assert "def test_choices_are_validated(" in tests and 'r.json["status"] == "new"' in tests
+    assert "SAMPLE = {\"title\": 'Sample', \"status\": 'new', \"size\": 's'}" in tests

@@ -358,7 +358,7 @@ flask apps                          # discovered apps, enabled or disabled (ENAB
 
 # --- generators ---
 flask new-app SLUG [--title T] [--description D] [--prefix xx_] [--order 200] [--nav-label L]
-flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime,parent:ref" [--prefix xx_] [--upgrade] [--no-migration] [--force]
+flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime,parent:ref,status:a|b|c" [--prefix xx_] [--upgrade] [--no-migration] [--force]
 
 # --- run ---
 flask run --port 5055                               # dev server
@@ -473,6 +473,10 @@ foreign workspace is 403).
 the app manifest (`AppManifest(table_prefix="cmd_")`, read statically) or `--prefix`; the demo app
 has none, so its tables stay `greetings` and `products`. Admin views are grouped in a menu named
 after the manifest title (demo: "Demo").
+
+**Choices.** `--fields "status:new|watching|passed"` makes a short string column limited to those
+values (422 otherwise, admin form shows a select). A required choice defaults to its first value;
+`status:a|b?` is nullable.
 
 **References.** `--fields "recipe:ref,day:date"` adds `recipe_id`, a foreign key to the `recipe`
 resource of the same app (generate that one first), plus a `recipe` relationship. A required ref
