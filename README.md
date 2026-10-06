@@ -21,12 +21,15 @@ The original "Hello, world!" greetings feature is kept as the worked example res
 
 ## Click-around demo (`make demo`)
 
-One command starts a seeded demo on port **5056** (or higher) with its own database under
-`/workspace/demo-data/`. It never opens `hello.db` and refuses any port below 5056.
+One command starts a seeded demo on port **5056** (or **5061+**) with its own database under
+`/workspace/demo-data/`. It never opens `hello.db`, refuses ports below 5056, and refuses the
+reserved shared-box ports 5055 and 5057 to 5060. `make demo-stop` only kills the demo pidfile
+process (it never sweeps whatever is listening on the port). The seed fills all five apps via
+the P2.5 fake series plus each app's `seed()` hook.
 
 ```bash
 make demo          # prints URL + login email; password is in demo.password (mode 600)
-make demo-stop     # stop only listeners on the demo port (exact match)
+make demo-stop     # stop only the demo pidfile process
 ```
 
 Open the printed URL. Read the password from `/workspace/demo-data/demo.password` (not printed).

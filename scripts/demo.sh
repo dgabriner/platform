@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Start (or restart) a click-around demo on a throwaway DB.
 # Never touches hello.db or ports below 5056.
+# Stop only kills the pid in the demo pidfile (never a teammate's listener).
+# Reserved shared-box ports (5055, 5057-5060) are refused; 5056 is the demo default.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,10 +16,17 @@ ACTION="${1:-start}"
 
 refuse() { echo "demo: $*" >&2; exit 1; }
 
-# Port must be an integer >= 5056 (never 5055 or a prefix that could match it).
+# Port must be an integer >= 5056 (never 5055). Reserved teammate ports are refused.
+# 5056 is the make-demo default; 5055/5057-5060 are shared long-running servers.
+RESERVED_PORTS="5055 5057 5058 5059 5060"
 if ! [[ "$DEMO_PORT" =~ ^[0-9]+$ ]] || [ "$DEMO_PORT" -lt 5056 ]; then
   refuse "refusing DEMO_PORT=$DEMO_PORT (use an integer port >= 5056)"
 fi
+for reserved in $RESERVED_PORTS; do
+  if [ "$DEMO_PORT" = "$reserved" ]; then
+    refuse "refusing DEMO_PORT=$DEMO_PORT (reserved on this box; use 5056 or 5061+)"
+  fi
+done
 
 # Resolve and validate DEMO_DB is under DEMO_DIR.
 _paths="$(
@@ -46,11 +55,16 @@ DEMO_PID="${DEMO_PID:-$DEMO_DIR/demo.pid}"
 DEMO_LOG="${DEMO_LOG:-$DEMO_DIR/demo.log}"
 DEMO_BIND="127.0.0.1:${DEMO_PORT}"
 
-pids_on_exact_port() {
-  # Match only listeners whose local port equals DEMO_PORT exactly (not a substring).
-  ss -ltnp 2>/dev/null | DEMO_PORT="$DEMO_PORT" python3 -c '
+port_in_use_by_other() {
+  # True if something listens on DEMO_PORT and it is not our pidfile process.
+  our=""
+  if [ -f "$DEMO_PID" ]; then
+    our="$(cat "$DEMO_PID" 2>/dev/null || true)"
+  fi
+  ss -ltnp 2>/dev/null | DEMO_PORT="$DEMO_PORT" OUR_PID="$our" python3 -c '
 import os, re, sys
 port = os.environ["DEMO_PORT"]
+our = (os.environ.get("OUR_PID") or "").strip()
 for line in sys.stdin:
     if "users:" not in line:
         continue
@@ -64,11 +78,16 @@ for line in sys.stdin:
         local_port = local.rsplit(":", 1)[-1]
     if local_port != port:
         continue
-    print(" ".join(re.findall(r"pid=(\d+)", line)))
-' || true
+    pids = re.findall(r"pid=(\d+)", line)
+    for pid in pids:
+        if not our or pid != our:
+            sys.exit(0)
+sys.exit(1)
+'
 }
 
 stop_demo() {
+  # Only kill the process we started (pidfile). Never sweep the port.
   if [ -f "$DEMO_PID" ]; then
     pid="$(cat "$DEMO_PID" || true)"
     if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
@@ -81,9 +100,6 @@ stop_demo() {
     fi
     rm -f "$DEMO_PID"
   fi
-  for p in $(pids_on_exact_port); do
-    kill "$p" 2>/dev/null || true
-  done
 }
 
 if [ "$ACTION" = "stop" ]; then
@@ -93,6 +109,9 @@ if [ "$ACTION" = "stop" ]; then
 fi
 
 mkdir -p "$DEMO_DIR"
+if port_in_use_by_other; then
+  refuse "DEMO_PORT=$DEMO_PORT is already in use by another process (refusing to kill it)"
+fi
 stop_demo
 
 # Fresh throwaway DB under DEMO_DIR only (path already validated).
@@ -120,9 +139,11 @@ cd "$ROOT"
 # Seed without echoing the password (flask seed prints email/password).
 "$VENV/flask" --app wsgi seed >/dev/null
 
-# Extra sample rows so the home and admin pages look alive.
+# Ensure P2.5 fake series + every enabled app's seed rows (idempotent), then demo extras.
 DATABASE_URL="$DATABASE_URL" "$VENV/python" - <<'PY'
 from platform_app import create_app
+from platform_app.core import registry
+from platform_app.core.data.fake_seed import ensure_fake_series
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import ensure_default_workspace
 from platform_app.apps.demo.models.greeting import Greeting
@@ -130,6 +151,11 @@ from platform_app.apps.demo.models.product import Product
 
 app = create_app("development")
 with app.app_context():
+    # Same path as `flask seed` for non-production charts and the five app shells.
+    ensure_fake_series(commit=False)
+    for pkg in registry.app_packages(registry.enabled_names()):
+        if hasattr(pkg, "seed"):
+            pkg.seed()
     ws = ensure_default_workspace()
     if db.session.execute(db.select(Greeting).filter_by(name="Danny")).scalar() is None:
         db.session.add(Greeting(
@@ -146,6 +172,24 @@ with app.app_context():
             workspace_id=ws.id,
         ))
     db.session.commit()
+
+    # Sanity counts so an empty demo fails loudly before gunicorn starts.
+    from platform_app.apps.commodities.models.commodity import Commodity
+    from platform_app.apps.portfolio.models.holding import Holding
+    from platform_app.apps.realestate.models.property import Property
+    from platform_app.apps.meals.models.recipe import Recipe
+    from platform_app.apps.projects.models.project import Project
+    counts = {
+        "commodities": db.session.execute(db.select(db.func.count()).select_from(Commodity)).scalar(),
+        "holdings": db.session.execute(db.select(db.func.count()).select_from(Holding)).scalar(),
+        "properties": db.session.execute(db.select(db.func.count()).select_from(Property)).scalar(),
+        "recipes": db.session.execute(db.select(db.func.count()).select_from(Recipe)).scalar(),
+        "projects": db.session.execute(db.select(db.func.count()).select_from(Project)).scalar(),
+    }
+    missing = [k for k, n in counts.items() if not n]
+    if missing:
+        raise SystemExit(f"demo seed left empty apps: {missing} (counts={counts})")
+    print("demo seed ok:", counts)
 PY
 
 export GUNICORN_BIND="$DEMO_BIND"
@@ -170,7 +214,7 @@ if [ "$ready" != 1 ]; then
   refuse "timed out waiting for http://${DEMO_BIND}/health; see $DEMO_LOG"
 fi
 
-echo "Demo ready (throwaway DB under ${DEMO_DIR}; ports below 5056 refused)."
+echo "Demo ready (throwaway DB under ${DEMO_DIR}; reserved ports refused; stop is pidfile-only)."
 echo "  URL:      http://${DEMO_BIND}/"
 echo "  Login:    ${DEMO_EMAIL}"
 echo "  Password: see ${DEMO_PASS_FILE} (mode 600; not printed)"
