@@ -74,6 +74,14 @@ class UsdaNassConnector(Connector):
     env_key = "USDA_NASS_API_KEY"
     base_url = "https://quickstats.nass.usda.gov/api"
     rate_limit = RateLimit(15, 60)   # stay polite; NASS has no crisp published limit
+    # https://quickstats.nass.usda.gov/api — free key; no crisp published rate, stay polite
+    cache_ttl = 86400 * 7
+    auth = "query:key"
+    # Federal statistical data; see https://www.nass.usda.gov/Data_and_Statistics/
+    license_note = (
+        "Free API key (https://quickstats.nass.usda.gov/api). "
+        "USDA NASS public data; cite NASS Quick Stats."
+    )
     lookback_days = 365
     default_refresh_seconds = 86400 * 7
 

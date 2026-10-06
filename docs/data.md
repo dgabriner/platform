@@ -33,6 +33,9 @@ class EiaConnector(Connector):
     env_key = "EIA_API_KEY"            # read from app config / env; None if no key is needed
     base_url = "https://api.eia.gov/v2"
     rate_limit = RateLimit(4, 1)       # per process; keep under the vendor's limit
+    cache_ttl = 86400                  # seconds parsed results may be reused
+    auth = "query:api_key"             # how the key is sent
+    license_note = "..."               # short terms note + vendor URL (see 20-connectors.mdc)
     lookback_days = 30                 # re-read recent history to catch revisions
 
     def fetch_series(self, external_id) -> SeriesMeta: ...

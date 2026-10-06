@@ -22,6 +22,14 @@ class EiaConnector(Connector):
     env_key = "EIA_API_KEY"
     base_url = "https://api.eia.gov/v2"
     rate_limit = RateLimit(4, 1)   # keep under EIA's published per-second budget
+    # https://www.eia.gov/opendata/ — register for free key; stay under published rate
+    cache_ttl = 86400
+    auth = "query:api_key"
+    # https://www.eia.gov/about/copyrights_reuse.php
+    license_note = (
+        "Free API key (https://www.eia.gov/opendata/register.php). "
+        "US gov data; reuse per https://www.eia.gov/about/copyrights_reuse.php"
+    )
     lookback_days = 30
     page_size = 5000
 

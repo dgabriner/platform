@@ -21,6 +21,14 @@ class FredConnector(Connector):
     env_key = "FRED_API_KEY"
     base_url = "https://api.stlouisfed.org/fred"
     rate_limit = RateLimit(100, 60)   # FRED allows 120 requests per minute per key
+    # https://fred.stlouisfed.org/docs/api/fred/ — 120 req/min; daily series rarely need sub-day refresh
+    cache_ttl = 86400
+    auth = "query:api_key"
+    # https://fredaccount.stlouisfed.org/apikeys and https://fred.stlouisfed.org/legal/
+    license_note = (
+        "Free API key required. Cite FRED / St. Louis Fed. "
+        "Terms: https://fred.stlouisfed.org/legal/"
+    )
     lookback_days = 90                # re-read recent history so revisions are picked up
     page_size = 100000                # FRED's maximum `limit`
 
