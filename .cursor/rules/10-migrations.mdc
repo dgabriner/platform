@@ -8,5 +8,7 @@ alwaysApply: false
 - Use expand, migrate, contract: add new columns or tables first (nullable or with a default), backfill in a separate step, remove old columns in a later change.
 - On Postgres, create indexes on large tables with `postgresql_concurrently=True` inside an autocommit block, and set `lock_timeout` for DDL on existing tables. Avoid table rewrites.
 - Every migration must have a working `downgrade()`.
+- SQLite: migrations run with `PRAGMA foreign_keys=OFF`. `sqlite_foreign_keys()` in `migrations/env.py` sets it outside any transaction (SQLite ignores the PRAGMA inside one), checks it took, and turns it back ON in a `finally` with a `foreign_key_check` warning. Never remove or bypass that. Alembic batch mode rebuilds a table by copy, `DROP TABLE`, rename, and with foreign keys on the `DROP` cascades and deletes every child row.
+- Any migration (upgrade or downgrade) that batch-rebuilds a table other tables point at needs a test that seeds parent and child rows, runs the migration down and up through the real `env.py`, and checks the children survive with the same links. Copy `tests/test_migration_sqlite_fk.py` or `tests/test_migration_0020.py`.
 - App tables use the app prefix. Once workspaces land, they include `workspace_id` with an index.
 - Any drop, rename, or type change is tier 3. Any additive migration is tier 2.
