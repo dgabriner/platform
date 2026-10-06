@@ -1,18 +1,89 @@
 import os
+import uuid
+from urllib.parse import urlparse, urlunparse
 
 import pytest
 from flask import g
 from flask.testing import FlaskClient
 
-from platform_app import create_app
+from platform_app import create_app, BASE_DIR
+from platform_app.core.config import normalize_db_url
 from platform_app.core.extensions import db as _db
 from platform_app.core.models import User, Workspace
 from platform_app.core.workspaces import ensure_default_workspace, set_membership
 
+# Populated by pytest_sessionstart when isolating Postgres; cleaned in sessionfinish.
+_ISOLATED_PG = {"db_name": None, "maint_conninfo": None}
+
+
+def _load_env_files():
+    """Match create_app dotenv order so we see the same TEST_DATABASE_URL."""
+    from dotenv import load_dotenv
+
+    load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
+    env_file = os.environ.get("ENV_FILE")
+    if env_file:
+        path = env_file if os.path.isabs(env_file) else os.path.join(BASE_DIR, env_file)
+        load_dotenv(path, override=True)
+
+
+def _swap_db_name(url: str, name: str) -> str:
+    parsed = urlparse(url.replace("postgresql+psycopg://", "postgresql://", 1))
+    return urlunparse(parsed._replace(path=f"/{name}"))
+
+
+def _conninfo(url: str, dbname: str) -> str:
+    parsed = urlparse(url.replace("postgresql+psycopg://", "postgresql://", 1))
+    return (
+        f"host={parsed.hostname} port={parsed.port or 5432} "
+        f"user={parsed.username} password={parsed.password or ''} dbname={dbname}"
+    )
+
+
+def _provision_isolated_postgres():
+    """Give this pytest process its own Postgres database ending in `_test`.
+
+    Stops parallel agents from sharing hello_test and breaking each other's drop_all.
+    """
+    _load_env_files()
+    base = os.environ.get("TEST_DATABASE_URL", "")
+    if not base.startswith("postgres"):
+        return
+    import psycopg
+
+    owner = urlparse(base.replace("postgresql+psycopg://", "postgresql://", 1)).username or "hello"
+    db_name = f"hello_test_{os.getpid()}_{uuid.uuid4().hex[:8]}_test"
+    isolated_url = normalize_db_url(_swap_db_name(base, db_name))
+    maint = _conninfo(base, "postgres")
+    with psycopg.connect(maint, autocommit=True) as conn:
+        conn.execute(f'CREATE DATABASE "{db_name}" OWNER {owner}')
+    os.environ["TEST_DATABASE_URL_ISOLATED"] = isolated_url
+    # Keep TEST_DATABASE_URL pointing at the isolated DB too, for anything that
+    # reads it after dotenv without going through create_app.
+    os.environ["TEST_DATABASE_URL"] = isolated_url
+    _ISOLATED_PG["db_name"] = db_name
+    _ISOLATED_PG["maint_conninfo"] = maint
+    print(f"Isolated Postgres test database: {db_name}")
+
+
+def _drop_isolated_postgres():
+    db_name = _ISOLATED_PG.get("db_name")
+    maint = _ISOLATED_PG.get("maint_conninfo")
+    if not db_name or not maint:
+        return
+    import psycopg
+
+    try:
+        with psycopg.connect(maint, autocommit=True) as conn:
+            conn.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+    finally:
+        _ISOLATED_PG["db_name"] = None
+        os.environ.pop("TEST_DATABASE_URL_ISOLATED", None)
+
 
 def pytest_sessionstart(session):
-    """When REQUIRE_DB_ENGINE is set (make test-pg sets it to postgresql), refuse to run
-    unless the test database really uses that engine. Stops a SQLite run passing as Postgres."""
+    """Isolate Postgres, then verify REQUIRE_DB_ENGINE against the real dialect."""
+    _provision_isolated_postgres()
     want = os.environ.get("REQUIRE_DB_ENGINE")
     if not want:
         return
@@ -20,9 +91,14 @@ def pytest_sessionstart(session):
     with app.app_context():
         got = _db.engine.dialect.name
     if got != want:
+        _drop_isolated_postgres()
         pytest.exit(f"REQUIRE_DB_ENGINE={want} but the test database engine is {got}. "
                     "Check ENV_FILE / TEST_DATABASE_URL.", returncode=3)
     print(f"Test database engine verified: {got}")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _drop_isolated_postgres()
 
 
 class FreshUserClient(FlaskClient):

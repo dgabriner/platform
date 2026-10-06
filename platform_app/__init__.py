@@ -29,6 +29,14 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     cfg.validate()
     app = Flask(__name__, template_folder="core/templates", static_folder="core/static")
     app.config.from_object(cfg)
+    if app.config.get("TESTING"):
+        from platform_app.core.config import normalize_db_url
+        # Per-run Postgres DB from conftest (before overrides so a deliberate
+        # bad override still trips the safety guard). Skip when ENV_FILE (or
+        # similar) already pointed TestingConfig at SQLite.
+        isolated = os.environ.get("TEST_DATABASE_URL_ISOLATED")
+        if isolated and str(app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("postgres"):
+            app.config["SQLALCHEMY_DATABASE_URI"] = normalize_db_url(isolated)
     if overrides:
         app.config.update(overrides)
     if app.config.get("TESTING"):
