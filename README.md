@@ -8,7 +8,7 @@ The original "Hello, world!" greetings feature is kept as the worked example res
 |---|---|
 | Data | SQLAlchemy 2 models, Alembic migrations (Flask-Migrate), `DATABASE_URL` for SQLite or Postgres |
 | Config | `development` / `staging` / `production` / `testing` classes; secrets from env / `.env` |
-| Accounts | Sign up, log in/out, password reset (signed token; link is **logged**, not emailed), roles `owner` / `staff` / `driver`, `@roles_required` for pages + API, CSRF on forms |
+| Accounts | Invite-only sign-up by default (`SIGNUP_MODE`), log in/out, password reset (signed token; link is **logged**, not emailed), roles `owner` / `staff` / `driver`, `@roles_required` for pages + API, CSRF on forms |
 | API | `/api/v1` CRUD with marshmallow validation, session **or** Bearer-token auth, OpenAPI 3 + Swagger UI at **`/docs`** (assets served locally) |
 | Admin | Flask-Admin at **`/admin`** — owner-only, search, filters, CSV export, CSRF-protected forms |
 | Jobs | DB-backed job queue + APScheduler (no Redis), retries/backoff, dedupe keys, nightly digest |
@@ -39,7 +39,7 @@ hello-db/
 │   │   ├── utils.py               # utcnow(), to_local()
 │   │   ├── workspaces.py          # current workspace (X-Workspace / session / first), role ladder, scoped queries
 │   │   ├── models/                # core models: user (API tokens), workspace + membership, counter, job
-│   │   ├── auth/                  # decorators (roles_required), security (session/Bearer, CSRF, errors), routes (/signup /login /logout /forgot /reset /dashboard /team)
+│   │   ├── auth/                  # decorators (roles_required), security (session/Bearer, CSRF, errors), routes (/signup /invite /login /logout /forgot /reset /dashboard /team)
 │   │   ├── api/                   # API base (BEARER, Swagger assets, blueprint discovery) + auth.py (/api/v1/auth/*, /api/v1/users)
 │   │   ├── admin/                 # OwnerModelView base, owner-only index, views/ (users, jobs)
 │   │   ├── jobs/                  # queue.py (@job, enqueue, claim, retries), scheduler.py (APScheduler, nightly), tasks.py (welcome_email, nightly_digest, always_fails)
@@ -59,7 +59,7 @@ hello-db/
 │           ├── jobs.py            # greeting_posted job + nightly digest contributor
 │           ├── templates/demo/    # home.html, _dashboard_panel.html
 │           └── tests/             # test_products.py (generated)
-├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0007 workspaces
+├── migrations/versions/           # ONE Alembic history for core + all apps: 0001 baseline … 0008 invites
 ├── tests/                         # core + demo tests (+ Playwright e2e)
 ├── Dockerfile, docker-compose.yml, gunicorn.conf.py, deploy/entrypoint.sh
 └── .github/workflows/ci.yml
@@ -172,7 +172,7 @@ a ladder, `viewer < member < admin < owner`: a check for `member` also admits ad
 | Generated resources (e.g. products): read / write / delete | | read | read, write | all | all |
 | `/admin` (all workspaces) | | | | | owner of `default` |
 
-New sign-ups join the `default` workspace as `viewer`. Owners change roles in `/admin` (Users has
+New accounts come from invites (see below) or `flask create-user`. Owners change roles in `/admin` (Users has
 "Role in the default workspace"; Memberships covers every workspace) or with
 `flask workspaces add-member`. A workspace always keeps at least one owner, the `default`
 workspace cannot be deleted, and a workspace that still owns rows cannot be deleted either.
@@ -186,14 +186,26 @@ downgrade to 0006 restores the old behaviour with the old roles. Stage 2 (a late
 `users.role`. `tests/test_migrations.py` upgrades a 0006 database with all three legacy roles and
 checks the mapping, the backfill and the downgrade.
 
----|---|---|---|---|
-| Home page, add greeting via form, `GET /api/v1/greetings` | ✓ | ✓ | ✓ | ✓ |
-| `POST /api/v1/greetings`, edit **own** greeting, dashboard, API token | | ✓ | ✓ | ✓ |
-| Edit any / delete greetings, `/team` page | | | ✓ | ✓ |
-| `/admin`, `GET /api/v1/users` | | | | ✓ |
-| Generated resources (e.g. products): read / write / delete | | read | read, write | all |
+### Sign-up and invites (`SIGNUP_MODE`)
 
-New sign-ups get `driver`; an owner promotes users in `/admin` → Users.
+Sign-up is **invite-only by default** in every environment (`SIGNUP_MODE=invite`). Accounts are
+created only with `flask create-user` or by accepting an owner's invite:
+
+* In invite mode `GET` and `POST /signup` answer 404 and create nothing, and the nav and the login
+  page hide the sign-up link. `SIGNUP_MODE=open` restores public sign-up (new accounts join the
+  `default` workspace as `viewer`). Any other value stops the app at start-up.
+* An **invite** is created by an owner of a workspace for one role there (`viewer` to `owner`),
+  optionally for one email address, and expires (default 7 days, at most 30). Only a SHA-256 hash
+  of its token is stored; the link `/invite/<token>` is shown once.
+* Opening the link signed out creates the account (email fixed if the invite names one) with that
+  membership and signs it in. Signed in, it adds the workspace to the current account (never
+  lowers an existing role). An invite works **once**: used, revoked or expired links answer 410,
+  unknown ones 404.
+* Create them with `flask invites create` or in `/admin` -> Invites -> "New invite" (the page shows
+  the link once, `Cache-Control: no-store`); list and revoke with `flask invites list|revoke` or
+  the admin "Revoke" action.
+
+**Migration `0008_invites`** adds the `invites` table only.
 
 ---
 
@@ -236,6 +248,7 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 | `SCHEDULER_ENABLED` | `false` (`true` in `.env.example`) | run the job poller + nightly task inside the web process |
 | `JOB_POLL_SECONDS` / `NIGHTLY_HOUR` | `5` / `2` | nightly task runs at `NIGHTLY_HOUR:00` in `DISPLAY_TZ` |
 | `PASSWORD_RESET_MAX_AGE` | `3600` | seconds |
+| `SIGNUP_MODE` | `invite` | `invite`: accounts only via `flask create-user` or an owner's invite, `/signup` is 404; `open`: public sign-up |
 | `DEV_OWNER_EMAIL` / `DEV_OWNER_PASSWORD` | see above | dev seeding only |
 | `GUNICORN_BIND` / `GUNICORN_WORKERS` / `GUNICORN_THREADS` | `127.0.0.1:5055` / `2` / `4` | |
 | `ENABLED_APPS` | unset (all apps) | comma list of apps under `platform_app/apps/`, `all`, or `none` (core only) |
@@ -278,6 +291,9 @@ flask create-user EMAIL --role owner|admin|member|viewer [--workspace SLUG] [--n
 flask workspaces list
 flask workspaces create SLUG --owner EMAIL [--name NAME]
 flask workspaces add-member SLUG EMAIL --role owner|admin|member|viewer
+flask invites create [--workspace SLUG] [--role viewer|member|admin|owner] [--email EMAIL] [--expires 7d] [--created-by OWNER_EMAIL] [--base-url URL]   # prints the link once
+flask invites list [--all]          # prefixes only
+flask invites revoke ID
 
 # --- background jobs ---
 flask jobs tasks                    # list registered tasks
@@ -321,7 +337,7 @@ docker compose logs -f web
   database was upgraded **in place with its rows preserved** (backup in `backups/`).
   `0002` converts `created_at` TEXT → DATETIME without a lossy cast; `0003` users;
   `0004` jobs; `0005` products (generated); `0006` fixes the Postgres greetings id sequence;
-  `0007` workspaces.
+  `0007` workspaces; `0008` invites.
 * `render_as_batch=True` so ALTERs work on SQLite; same migrations run on Postgres (CI matrix).
 
 ### 2. Config
@@ -349,7 +365,7 @@ Tokens are stored as SHA-256 hashes; issuing a new one revokes the old. Users ca
 token from their dashboard. The legacy `GET /api/greetings` endpoint is kept for compatibility.
 
 ### 6. Admin (`/admin`)
-Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Users (active filter, role in the default workspace, set password,
+Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Invites, Users (active filter, role in the default workspace, set password,
 hashes never shown or exported), Greetings, Jobs (re-queue action), plus generated resources.
 Every list has search, filters, and **Export → CSV**.
 
@@ -357,7 +373,7 @@ Every list has search, filters, and **Export → CSV**.
 `platform_app/core/jobs`: `enqueue(name, run_at=None, dedupe_key=None, **payload)` writes a row to `jobs`;
 a poller (APScheduler, every `JOB_POLL_SECONDS`) claims rows atomically and runs the `@job`
 function, retrying with exponential backoff (alert on final failure). Example jobs:
-`welcome_email` (on sign-up, log-only), `greeting_posted` (on every new greeting),
+`welcome_email` (on sign-up or invite acceptance, log-only), `greeting_posted` (on every new greeting),
 `nightly_digest` (core task, scheduled nightly at 02:00 PT; merges every app's
 `@nightly_contributor` stats (demo adds the day's greeting counts), prunes finished jobs older than
 30 days; deduped per date so multiple schedulers are safe). App tasks live in `apps/<app>/jobs.py`.

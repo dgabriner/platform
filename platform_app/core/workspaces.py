@@ -229,5 +229,6 @@ def init_workspaces(app):
         from flask_login import current_user
         return memberships_of(current_user) if current_user.is_authenticated else []
 
+    from platform_app.core.invites import signup_open
     app.jinja_env.globals.update(current_workspace=current_workspace, current_role=current_role,
-                                 user_workspaces=user_workspaces)
+                                 user_workspaces=user_workspaces, signup_open=signup_open)

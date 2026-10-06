@@ -3,7 +3,8 @@ import re
 from platform_app.core.models import User
 
 
-def test_signup_creates_driver_and_logs_in(client, db):
+def test_signup_creates_driver_and_logs_in(app, client, db):
+    app.config["SIGNUP_MODE"] = "open"
     r = client.post("/signup", data={"email": "New@Test.local", "password": "longenough", "name": "New"})
     assert r.status_code == 302 and r.location.endswith("/dashboard")
     u = db.session.execute(db.select(User).filter_by(email="new@test.local")).scalar()
@@ -12,7 +13,8 @@ def test_signup_creates_driver_and_logs_in(client, db):
     assert client.get("/dashboard").status_code == 200
 
 
-def test_signup_validation(client, driver):
+def test_signup_validation(app, client, driver):
+    app.config["SIGNUP_MODE"] = "open"
     assert client.post("/signup", data={"email": "x@y.z", "password": "short"}).status_code == 400
     assert client.post("/signup", data={"email": driver.email, "password": "longenough"}).status_code == 400
 

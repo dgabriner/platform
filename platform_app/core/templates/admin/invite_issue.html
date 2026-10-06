@@ -1,0 +1,44 @@
+{% extends "admin/master.html" %}
+{% block body %}
+<h4 class="mb-3">New invite</h4>
+{% if link %}
+<div class="alert alert-warning" role="alert">
+  <p><b>Copy this link now.</b> It is not stored, works once and will not be shown again.</p>
+  <pre class="mb-2" id="invite-link" style="white-space:pre-wrap;user-select:all">{{ link }}</pre>
+  <p class="mb-0 small">#{{ invite.id }} &middot; workspace {{ invite.workspace.slug }} &middot; role {{ invite.role }}
+    {% if invite.email %}&middot; for {{ invite.email }} {% endif %}&middot;
+    expires {{ invite.expires_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+</div>
+<p><a href="{{ get_url('.index_view') }}">Back to invites</a></p>
+{% else %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if not workspaces %}
+<p>You are not an owner of any workspace.</p>
+{% else %}
+<form method="post">
+  {{ csrf_form.csrf_token }}
+  <div class="form-group">
+    <label for="workspace">Workspace</label>
+    <select class="form-control" id="workspace" name="workspace" required>
+      {% for w in workspaces %}<option value="{{ w.id }}"{% if form.get('workspace') == w.id|string %} selected{% endif %}>{{ w.name }} ({{ w.slug }})</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="role">Role</label>
+    <select class="form-control" id="role" name="role">
+      {% for r in roles %}<option value="{{ r }}"{% if form.get('role', 'viewer') == r %} selected{% endif %}>{{ r.title() }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="email">Email (optional: only this address may accept)</label>
+    <input class="form-control" id="email" name="email" type="email" value="{{ form.get('email', '') }}">
+  </div>
+  <div class="form-group">
+    <label for="expires">Expires after</label>
+    <input class="form-control" id="expires" name="expires" value="{{ form.get('expires', '7d') }}" placeholder="7d, 48h or 30m (at most 30d)">
+  </div>
+  <button class="btn btn-primary" type="submit">Create invite</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

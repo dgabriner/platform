@@ -27,7 +27,8 @@ def test_creating_greeting_enqueues_job(client, db, driver, token_for):
     assert j.result["words"] == 3
 
 
-def test_signup_enqueues_welcome(client, db):
+def test_signup_enqueues_welcome(app, client, db):
+    app.config["SIGNUP_MODE"] = "open"
     client.post("/signup", data={"email": "w@test.local", "password": "longenough"})
     assert db.session.execute(db.select(Job).filter_by(name="welcome_email")).scalar()
 

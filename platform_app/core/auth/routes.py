@@ -24,6 +24,9 @@ def _safe_next(target):
 
 @bp.route("/signup", methods=["GET", "POST"])
 def signup():
+    from platform_app.core.invites import signup_open
+    if not signup_open():  # SIGNUP_MODE=invite: accounts come from invites or `flask create-user`
+        abort(404)
     if current_user.is_authenticated:
         return redirect(url_for("auth.dashboard"))
     error = None
@@ -52,6 +55,62 @@ def signup():
             flash("Welcome! Your account is ready.", "success")
             return redirect(url_for("auth.dashboard"))
     return render_template("auth/signup.html", error=error), (400 if error else 200)
+
+
+_INVITE_PROBLEMS = {
+    "unknown": ("This invite link is not valid.", 404),
+    "used": ("This invite has already been used.", 410),
+    "revoked": ("This invite was withdrawn.", 410),
+    "expired": ("This invite has expired. Ask the workspace owner for a new one.", 410),
+}
+
+
+@bp.route("/invite/<token>", methods=["GET", "POST"])
+def accept_invite(token):
+    """Single-use invite: signed out, it creates the account; signed in, it adds the workspace."""
+    from platform_app.core.invites import consume_invite, usable_invite
+    inv, problem = usable_invite(token)
+    if problem:
+        message, status = _INVITE_PROBLEMS[problem]
+        return render_template("auth/invite.html", invite=None, problem=message), status
+    ctx = {"invite": inv, "problem": None, "error": None}
+    signed_in = current_user.is_authenticated and not getattr(current_user, "is_service_account", False)
+    if signed_in and inv.email and inv.email != current_user.email:
+        ctx["problem"] = f"This invite is for {inv.email}. Sign out and open the link again."
+        return render_template("auth/invite.html", **ctx), 403
+    if request.method != "POST":
+        return render_template("auth/invite.html", **ctx)
+    if signed_in:
+        user = current_user._get_current_object()
+    else:
+        email = (inv.email or request.form.get("email", "")).strip().lower()
+        name = request.form.get("name", "").strip()[:120]
+        pw = request.form.get("password", "")
+        if "@" not in email or len(email) > 255:
+            ctx["error"] = "Please enter a valid email."
+        elif len(pw) < 8:
+            ctx["error"] = "Password must be at least 8 characters."
+        elif db.session.execute(db.select(User).filter_by(email=email)).scalar():
+            ctx["error"] = "An account with that email already exists. Sign in, then open the link again."
+        if ctx["error"]:
+            return render_template("auth/invite.html", **ctx), 400
+        user = User(email=email, name=name or email.split("@")[0])
+        user.set_password(pw)
+        db.session.add(user)
+        db.session.flush()
+    if not consume_invite(inv, user):
+        db.session.rollback()
+        message, status = _INVITE_PROBLEMS["used"]
+        return render_template("auth/invite.html", invite=None, problem=message), status
+    db.session.commit()
+    session["workspace_id"] = inv.workspace_id
+    if not signed_in:
+        log.info("user joined by invite", extra={"user_id": user.id, "invite_id": inv.id})
+        from platform_app.core.jobs import enqueue
+        enqueue("welcome_email", user_id=user.id)
+        login_user(user)
+    flash(f"You joined {inv.workspace.name} as {inv.role}.", "success")
+    return redirect(url_for("auth.dashboard"))
 
 
 @bp.route("/login", methods=["GET", "POST"])

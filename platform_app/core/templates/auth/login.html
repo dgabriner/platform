@@ -11,6 +11,6 @@
     {% if error %}<div class="err">{{ error }}</div>{% endif %}
     <button type="submit">Sign in</button>
   </form>
-  <p class="small"><a href="{{ url_for('auth.forgot') }}">Forgot password?</a> &middot; New here? <a href="{{ url_for('auth.signup') }}">Create an account</a></p>
+  <p class="small"><a href="{{ url_for('auth.forgot') }}">Forgot password?</a>{% if signup_open() %} &middot; New here? <a href="{{ url_for('auth.signup') }}">Create an account</a>{% else %} &middot; New here? Ask a workspace owner for an invite.{% endif %}</p>
 </section>
 {% endblock %}

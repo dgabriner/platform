@@ -22,5 +22,5 @@
 {% else %}
   <a href="/docs">API docs</a>
   <a href="{{ url_for('auth.login') }}">Sign in</a>
-  <a href="{{ url_for('auth.signup') }}">Sign up</a>
+  {% if signup_open() %}<a href="{{ url_for('auth.signup') }}">Sign up</a>{% endif %}
 {% endif %}

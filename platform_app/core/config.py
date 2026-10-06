@@ -63,6 +63,9 @@ class BaseConfig:
     REMEMBER_COOKIE_HTTPONLY = True
     CSRF_ENABLED = True
     PASSWORD_RESET_MAX_AGE = int(os.environ.get("PASSWORD_RESET_MAX_AGE", 3600))
+    # "invite" (default, every environment): accounts come only from `flask create-user` or an
+    # owner's invite (/invite/<token>); /signup answers 404. "open": anyone may sign up.
+    SIGNUP_MODE = os.environ.get("SIGNUP_MODE", "invite").strip().lower() or "invite"
 
     # REST API / OpenAPI (flask-smorest). Swagger UI assets are served locally (no CDN).
     API_TITLE = "Hello, DB API"
@@ -95,7 +98,10 @@ class BaseConfig:
 
     @classmethod
     def validate(cls):
-        """Hook for configs that must refuse to start with unsafe settings."""
+        """Hook for configs that must refuse to start with unsafe settings. Subclasses that
+        override it call super().validate()."""
+        if cls.SIGNUP_MODE not in ("invite", "open"):
+            raise RuntimeError(f"SIGNUP_MODE must be 'invite' or 'open', not {cls.SIGNUP_MODE!r}")
 
 
 class DevelopmentConfig(BaseConfig):
@@ -120,6 +126,7 @@ class TestingConfig(BaseConfig):
 
     @classmethod
     def validate(cls):
+        super().validate()
         assert_safe_test_database_uri(cls.SQLALCHEMY_DATABASE_URI)
 
 
@@ -129,6 +136,7 @@ class StagingConfig(BaseConfig):
 
     @classmethod
     def validate(cls):
+        super().validate()
         if not cls.SECRET_KEY:
             raise RuntimeError("SECRET_KEY must be set in staging/production")
 

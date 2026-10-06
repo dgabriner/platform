@@ -13,6 +13,7 @@ def register_cli(app):
     app.cli.add_command(worker)
     app.cli.add_command(apps_cmd)
     app.cli.add_command(workspaces_cli)
+    app.cli.add_command(invites_cli)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
 
@@ -154,6 +155,74 @@ def workspaces_add_member(slug, email, role):
     set_membership(user, ws, role)
     db.session.commit()
     click.echo(f"{user.email} is now {role} of {slug!r}")
+
+
+@click.group("invites")
+def invites_cli():
+    """Single-use workspace invites (how accounts are created when SIGNUP_MODE=invite)."""
+
+
+@invites_cli.command("create")
+@click.option("--workspace", "workspace_slug", default="default", show_default=True)
+@click.option("--role", type=click.Choice(["owner", "admin", "member", "viewer"]), default="viewer",
+              show_default=True)
+@click.option("--email", default=None, help="Only this address may accept")
+@click.option("--expires", default="7d", show_default=True, help="7d, 48h or 30m (at most 30d)")
+@click.option("--created-by", "owner_email", default=None, help="Owner of the workspace issuing it")
+@click.option("--base-url", default="", help="Prefix for the printed link, e.g. https://example.com")
+@with_appcontext
+def invites_create(workspace_slug, role, email, expires, owner_email, base_url):
+    """Create an invite and print its link once (only a hash is stored)."""
+    from platform_app.core.invites import InviteError, create_invite
+    from platform_app.core.models import User, Workspace
+    ws = db.session.execute(db.select(Workspace).filter_by(slug=workspace_slug)).scalar()
+    if ws is None:
+        raise click.ClickException(f"No workspace {workspace_slug!r}")
+    owner = None
+    if owner_email:
+        owner = db.session.execute(db.select(User).filter_by(email=owner_email.strip().lower())).scalar()
+        if owner is None:
+            raise click.ClickException(f"No user {owner_email}")
+    try:
+        inv, token = create_invite(ws, role, owner, expires=expires, email=email)
+    except InviteError as exc:
+        db.session.rollback()
+        raise click.ClickException(str(exc)) from None
+    db.session.commit()
+    click.echo(f"Invite #{inv.id} to {ws.slug!r} as {inv.role}, expires {inv.expires_at:%Y-%m-%d %H:%M} UTC"
+               + (f", for {inv.email}" if inv.email else ""))
+    click.echo("Link (shown once, single use):")
+    click.echo(f"{base_url.rstrip('/')}/invite/{token}")
+
+
+@invites_cli.command("list")
+@click.option("--all", "show_all", is_flag=True, help="Include used, revoked and expired invites")
+@with_appcontext
+def invites_list(show_all):
+    """List invites (prefixes only)."""
+    from platform_app.core.models.invite import Invite
+    rows = db.session.execute(db.select(Invite).order_by(Invite.id)).scalars().all()
+    for inv in rows:
+        if show_all or inv.status == "open":
+            click.echo(f"{inv.id:<4} {inv.prefix}...  {inv.workspace.slug:<16} {inv.role:<7} {inv.status:<8} "
+                       f"expires {inv.expires_at:%Y-%m-%d %H:%M}  {inv.email or ''}".rstrip())
+
+
+@invites_cli.command("revoke")
+@click.argument("invite_id", type=int)
+@with_appcontext
+def invites_revoke(invite_id):
+    """Withdraw an unused invite."""
+    from platform_app.core.invites import revoke_invite
+    from platform_app.core.models.invite import Invite
+    inv = db.session.get(Invite, invite_id)
+    if inv is None:
+        raise click.ClickException(f"No invite {invite_id}")
+    if inv.status in ("used", "revoked"):
+        raise click.ClickException(f"Invite {invite_id} is already {inv.status}")
+    revoke_invite(inv)
+    db.session.commit()
+    click.echo(f"Revoked invite {invite_id}")
 
 
 @click.group("jobs")
