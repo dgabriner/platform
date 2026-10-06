@@ -99,8 +99,13 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         # Fetch everything first, then write: nothing is pending in the session while requests
         # (and their budget claims, which commit on their own connection) are in flight.
         meta = connector.fetch_series(series.external_id) if need_meta else None
+        times = getattr(connector.client, "fetched_times", None)
+        mark = len(times) if times is not None else 0
         points = connector.fetch_observations(series.external_id, since=since)
-        fetched_at = utcnow()
+        # When the source answered: a cache hit carries its entry's own fetched_at, so values
+        # served from the cache are not stamped as fresher than they are. Oldest response wins.
+        oldest = connector.client.oldest_fetched_since(mark) if times is not None else None
+        fetched_at = oldest or utcnow()
         if meta is not None:
             apply_meta(series, meta)
         run.since = since

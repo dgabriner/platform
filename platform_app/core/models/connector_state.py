@@ -25,7 +25,9 @@ class ConnectorRateLimit(db.Model):
 class HttpCacheEntry(db.Model):
     """One cached 200 response of a connector request, valid until `expires_at` (from the
     connector's `cache_ttl`). `cache_key` is a SHA-256 of connector, method, URL and sorted
-    query (key included, so different keys never share entries); `url` is stored redacted."""
+    query (key included, so different keys never share entries). `url`, `headers` and `body` are
+    stored redacted, and an entry still holding the key is never written (P2.8). `fetched_at` is
+    when the source answered; a hit hands it on, so provenance stays true."""
     __tablename__ = "connector_http_cache"
 
     id = db.Column(db.Integer, primary_key=True)
