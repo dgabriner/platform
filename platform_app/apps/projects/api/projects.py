@@ -21,6 +21,7 @@ class ProjectSchema(Schema):
     description = fields.String(allow_none=True)
     target_date = fields.Date(allow_none=True)
     budget = fields.Float(allow_none=True, validate=validate.Range(min=0))
+    budget_spent = fields.Float(allow_none=True, validate=validate.Range(min=0))
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 

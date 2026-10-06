@@ -5,7 +5,7 @@ from platform_app.apps.projects.models.project import Project
 
 
 class ProjectAdmin(OwnerModelView):
-    column_list = ("id", "name", "status", "description", "target_date", "budget", "workspace", "created_at", "updated_at")
+    column_list = ("id", "name", "status", "description", "target_date", "budget", "budget_spent", "workspace", "created_at", "updated_at")
     column_searchable_list = ("name", "description")
     column_filters = ("name", "status", "target_date", "budget", "workspace_id", "created_at")
     column_default_sort = ("id", True)

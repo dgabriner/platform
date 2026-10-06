@@ -22,6 +22,7 @@ class TaskSchema(Schema):
     status = fields.String(load_default="todo", validate=validate.OneOf(["todo", "doing", "done"]))
     due_date = fields.Date(allow_none=True)
     estimate_hours = fields.Float(allow_none=True, validate=validate.Range(min=0))
+    hours_spent = fields.Float(allow_none=True, validate=validate.Range(min=0))
     notes = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
