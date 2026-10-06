@@ -98,8 +98,17 @@ class Connector:
                 "base_url": self.base_url}
 
     def redact(self, text: str) -> str:
+        """Hide the API key in a URL, log line or error: the raw key and its URL-encoded forms
+        (urllib.parse.quote with and without "/" safe, and quote_plus), which is how it appears
+        in a query string built by urlencode."""
         key = self.api_key
-        return text.replace(key, "***") if key and text else text
+        if not key or not text:
+            return text
+        from urllib.parse import quote, quote_plus
+        forms = {key, quote(key), quote(key, safe=""), quote_plus(key), quote_plus(key, safe="/")}
+        for form in sorted(forms, key=len, reverse=True):  # longest first, so no partial leftovers
+            text = text.replace(form, "***")
+        return text
 
     # --- the interface ---------------------------------------------------------------
     def fetch_series(self, external_id: str) -> SeriesMeta:

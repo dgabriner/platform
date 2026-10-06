@@ -107,3 +107,34 @@ def test_unrecorded_request_fails_loudly(app, dummy):
     app.extensions["connector_transport"] = FakeTransport()
     with pytest.raises(AssertionError, match="no recorded response"):
         HttpClient(Dummy({})).get("https://example.invalid/x")
+
+
+ODD_KEY = "k+y/1 2&x=%z"   # characters that urllib.parse.quote / quote_plus rewrite
+
+
+@pytest.mark.parametrize("encode", [
+    lambda k: k,
+    lambda k: __import__("urllib.parse").parse.quote(k),
+    lambda k: __import__("urllib.parse").parse.quote(k, safe=""),
+    lambda k: __import__("urllib.parse").parse.quote_plus(k),
+], ids=["raw", "quote", "quote_safe_empty", "quote_plus"])
+def test_redact_hides_url_encoded_forms_of_the_key(dummy, encode):
+    c = Dummy({"DUMMY_TEST_KEY": ODD_KEY})
+    text = f"GET https://x/?api_key={encode(ODD_KEY)}&id=DGS10 failed"
+    out = c.redact(text)
+    assert out == "GET https://x/?api_key=***&id=DGS10 failed"
+
+
+def test_client_logs_and_errors_never_carry_the_encoded_key(app, dummy, caplog):
+    import logging
+    import urllib.parse
+    fake = FakeTransport().add("/x", status=503)
+    client = HttpClient(Dummy({"DUMMY_TEST_KEY": ODD_KEY}), transport=fake, sleep=fake.sleep, max_retries=1)
+    with caplog.at_level(logging.WARNING), pytest.raises(RetryableError) as exc:
+        client.get("https://example.invalid/x", {"api_key": ODD_KEY, "id": "DGS10"})
+    sent = urllib.parse.quote_plus(ODD_KEY)
+    assert sent != ODD_KEY   # the request really carried the encoded form
+    logged = " ".join(f"{r.getMessage()} {getattr(r, 'url', '')}" for r in caplog.records)
+    assert "api_key=***" in str(exc.value) and "api_key=***" in logged
+    for form in (ODD_KEY, sent, urllib.parse.quote(ODD_KEY), urllib.parse.quote(ODD_KEY, safe="")):
+        assert form not in str(exc.value) and form not in logged
