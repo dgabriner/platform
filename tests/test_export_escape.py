@@ -7,6 +7,7 @@ from platform_app.core.export import escape_cell
 
 @pytest.mark.parametrize("text", [
     ' =HYPERLINK("http://x","y")',
+    " =1",           # moved here from the P3.3 safe list (test-change)
     "\t=1",
     "\r=1",
     "|cmd",
