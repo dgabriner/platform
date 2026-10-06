@@ -151,11 +151,12 @@ by all processes (under the free Starter cap). Attribution is required by Tiingo
   dedupe key, so several schedulers never double-enqueue. The next run is counted from now, so a
   stopped worker does not cause a burst of catch-up runs. `flask data refresh --due` or the
   `enqueue_due_refreshes` job do the same by hand.
-* **Run a single `flask worker`.** The daily request budget is shared through the database, but
-  the short-window rate limits (`rate_limit`, per second or per hour) are still per process, so
-  two workers (or a worker plus a web process with `SCHEDULER_ENABLED=true`) can together exceed
-  a vendor's per-hour limit. Keep one worker until the shared rate limiter (P2.7 job scale-up)
-  lands.
+* **Several workers are fine on Postgres.** Job claims use `FOR UPDATE SKIP LOCKED`
+  (`docs/jobs.md`), and both connector limits, the daily budget and the short-window rate limit,
+  are shared through the database (next section), so two workers (or a worker plus a web
+  process with `SCHEDULER_ENABLED=true`) together stay within a vendor's limits. Tested with two
+  real processes in `tests/test_two_process_workers.py`. On SQLite keep a single `flask worker`:
+  claims and limits are safe there too, but every write waits on the one database lock.
 
 ## Shared rate limits (`core/connectors/ratelimit.py`, table `connector_rate_limits`)
 
@@ -178,7 +179,8 @@ limiter itself.
   SQLite), then reads the recent call times, drops those older than the window, and either
   records the call or sleeps until the oldest call ages out and tries again. Concurrent callers
   are serialized by that lock, so the window is never overspent (tested with 4 engines on a
-  SQLite file and on Postgres: exactly 7 of 20 attempts pass a limit of 7).
+  SQLite file and on Postgres, and with two `python` processes on each: exactly 7 attempts pass a
+  limit of 7).
 * Call times are wall-clock Unix seconds, so hosts that share one database need synced clocks.
 * On SQLite, "database is locked" answers under contention are retried for up to 5 s. If the
   table cannot be used at all (database down, migration not applied), the request falls back
