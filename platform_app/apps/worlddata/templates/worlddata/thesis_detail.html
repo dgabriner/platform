@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}{{ thesis.title }} &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-thesis-detail="{{ thesis.id }}">
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a> / {{ thesis.domain or "thesis" }}</p>
+  <h1>{{ thesis.title }}</h1>
+  <p><span class="role" data-thesis-status="{{ thesis.status }}">{{ thesis.status }}</span>
+    {% if thesis.domain %} &middot; {{ thesis.domain }}{% endif %}
+    {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_thesis_form', item_id=thesis.id) }}">Edit</a>{% endif %}</p>
+  {% if thesis.summary %}<p data-thesis-summary>{{ thesis.summary }}</p>{% endif %}
+</section>
+
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-detail-claims>
+    <h2>Claims <span class="small">{{ claims|length }}</span></h2>
+    {% if claims %}
+    <ul class="list">{% for c in claims %}
+      <li data-row="claim" data-id="{{ c.id }}" data-kind="claim">
+        {{ c.text }}
+        <span class="small">{{ c.expected_effect }}
+          {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_claim_form', item_id=c.id) }}">Edit</a>{% endif %}</span>
+      </li>
+    {% endfor %}</ul>
+    {% else %}<p class="small">No claims yet.</p>{% endif %}
+  </section>
+  <section class="card" data-detail-falsifiers>
+    <h2>Falsifiers <span class="small">{{ falsifiers|length }}</span></h2>
+    {% if falsifiers %}
+    <ul class="list">{% for c in falsifiers %}
+      <li data-row="claim" data-id="{{ c.id }}" data-kind="falsifier">
+        {{ c.text }}
+        <span class="small">{{ c.expected_effect }}
+          {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_claim_form', item_id=c.id) }}">Edit</a>{% endif %}</span>
+      </li>
+    {% endfor %}</ul>
+    {% else %}<p class="small">No falsifiers yet.</p>{% endif %}
+  </section>
+</div>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px" data-create-form="claim">
+  <h2>Add claim or falsifier</h2>
+  <form method="post" action="{{ url_for('worlddata.create_claim', thesis_id=thesis.id) }}" class="inline-form"
+        hx-post="{{ url_for('worlddata.create_claim', thesis_id=thesis.id) }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('text', 'Text', type='textarea', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=kind_choices) }}
+    {{ field('expected_effect', 'Expected effect', type='select', choices=effect_choices) }}
+    {{ field('sort_order', 'Sort order', type='number') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

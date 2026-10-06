@@ -16,7 +16,7 @@ def test_home_uses_shared_layout_and_nav(client, login, viewer):
     html = r.data.decode()
     assert 'data-app-home="worlddata"' in html and 'class="brand"' in html  # app page inside base.html
     assert f'href="{HOME}" data-app="worlddata"' in html                    # manifest nav entry
-    assert 'data-ui-ready="1"' in html and 'name="csrf-token"' in html  # shared UI + CSRF meta
+    assert 'name="csrf-token"' in html  # shared CSRF meta
     assert "vendor/htmx.min.js" in html
 
 

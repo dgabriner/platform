@@ -1,0 +1,97 @@
+"""Thesis list, detail, API and oil seed (W1.3)."""
+from platform_app.apps.worlddata.models.claim import Claim
+from platform_app.apps.worlddata.models.thesis import Thesis
+from platform_app.apps.worlddata.seed_data import OIL_CLAIMS, OIL_THESIS
+from platform_app.core.extensions import db
+from platform_app.core.testing import make_row
+
+
+def test_seed_oil_thesis_once(app, db):
+    from platform_app.apps.worlddata import seed
+    seed()
+    db.session.commit()
+    seed()
+    db.session.commit()
+    theses = db.session.execute(db.select(Thesis)).scalars().all()
+    assert len(theses) == 1 and theses[0].title == OIL_THESIS["title"]
+    assert theses[0].domain == "oil_energy" and theses[0].status == "active"
+    claims = db.session.execute(db.select(Claim).where(Claim.thesis_id == theses[0].id)).scalars().all()
+    assert len(claims) == len(OIL_CLAIMS)
+    assert sum(1 for c in claims if c.kind == "claim") == 4
+    assert sum(1 for c in claims if c.kind == "falsifier") == 6
+
+
+def test_list_and_detail_pages(client, login, viewer, db):
+    from platform_app.apps.worlddata import seed
+    seed()
+    db.session.commit()
+    login(viewer)
+    home = client.get("/worlddata/").get_data(as_text=True)
+    assert 'data-app-home="worlddata"' in home and 'data-thesis-list' in home
+    assert OIL_THESIS["title"] in home
+    thesis = db.session.execute(db.select(Thesis)).scalar_one()
+    html = client.get(f"/worlddata/theses/{thesis.id}").get_data(as_text=True)
+    assert f'data-thesis-detail="{thesis.id}"' in html
+    assert "data-detail-claims" in html and "data-detail-falsifiers" in html
+    assert html.count('data-kind="claim"') == 4
+    assert html.count('data-kind="falsifier"') == 6
+    assert "/edit" not in html  # viewer
+
+
+def test_filter_by_status_and_domain(client, login, viewer):
+    make_row(Thesis, title="Other domain", status="watching", domain="metals")
+    oil = make_row(Thesis, title="Oil filter", status="active", domain="oil_energy")
+    login(viewer)
+    html = client.get("/worlddata/?status=active&domain=oil_energy").get_data(as_text=True)
+    assert "Oil filter" in html and "Other domain" not in html
+    assert f'href="/worlddata/theses/{oil.id}"' in html
+
+
+def test_member_sees_write_controls(client, login, member):
+    login(member)
+    t = make_row(Thesis, title="Member thesis", status="active", domain="oil_energy")
+    html = client.get(f"/worlddata/theses/{t.id}").get_data(as_text=True)
+    assert f'href="/worlddata/theses/{t.id}/edit"' in html
+    assert 'data-create-form="claim"' in html
+
+
+def test_other_workspace_thesis_404(client, login, viewer, make_workspace, scoped_token):
+    other = make_workspace("other-wd")
+    t = make_row(Thesis, title="Theirs", workspace_id=other.id)
+    login(viewer)
+    assert client.get(f"/worlddata/theses/{t.id}").status_code == 404
+    assert client.get(f"/api/v1/theses/{t.id}/detail",
+                      headers=scoped_token(["worlddata:read"])).status_code == 404
+
+
+def test_api_list_detail_and_scopes(client, scoped_token, db):
+    from platform_app.apps.worlddata import seed
+    seed()
+    db.session.commit()
+    hr = scoped_token(["worlddata:read"], ceiling="viewer")
+    r = client.get("/api/v1/theses", headers=hr)
+    assert r.status_code == 200 and any(t["title"] == OIL_THESIS["title"] for t in r.json)
+    thesis_id = next(t["id"] for t in r.json if t["title"] == OIL_THESIS["title"])
+    d = client.get(f"/api/v1/theses/{thesis_id}/detail", headers=hr)
+    assert d.status_code == 200
+    assert len(d.json["claims"]) == 4 and len(d.json["falsifiers"]) == 6
+    assert client.get("/api/v1/theses", headers=scoped_token(["commodities:read"])).status_code == 403
+    hw = scoped_token(["worlddata:write"], ceiling="member")
+    created = client.post("/api/v1/theses", json={
+        "title": "API thesis", "status": "watching", "domain": "oil_energy"}, headers=hw)
+    assert created.status_code == 201, created.json
+    claim = client.post("/api/v1/claims", json={
+        "thesis_id": created.json["id"], "text": "A claim", "kind": "claim",
+        "expected_effect": "support"}, headers=hw)
+    assert claim.status_code == 201, claim.json
+
+
+def test_disabled_app_routes_404(app_with):
+    on = app_with("worlddata")
+    t = make_row(Thesis, title="On")
+    on.login(on.user("v@test.local", "viewer"))
+    assert on.client.get(f"/worlddata/theses/{t.id}").status_code == 200
+    off = app_with("demo")
+    t2 = make_row(Thesis, title="Off")
+    off.login(off.user("o@test.local", "owner"))
+    assert off.client.get(f"/worlddata/theses/{t2.id}").status_code == 404
