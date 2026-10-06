@@ -23,4 +23,8 @@ def alerts_evaluate(series_ids, enqueue):
     from platform_app.core.alerts.evaluator import evaluate_alerts
     out = evaluate_alerts(list(series_ids) or None)
     click.echo(f"Checked {out['rules']} rules: {out['fired']} fired, {out['duplicates']} already recorded, "
-               f"{out['rearmed']} re-armed, {out['held']} still firing, {out['no_data']} without data")
+               f"{out['rearmed']} re-armed, {out['held']} still firing, {out['no_data']} without data, "
+               f"{out['failed']} failed")
+    if out["failed"]:
+        raise click.ClickException(f"{out['failed']} rules failed (ids {out['failed_rule_ids']}); "
+                                   "they stay armed, see the error log")
