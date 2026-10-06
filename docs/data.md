@@ -10,7 +10,7 @@ a **schedule** through the existing job queue. Branch `p2.1-data-core`, migratio
 | Table | Columns | Notes |
 |---|---|---|
 | `series` | `source`, `external_id`, `title`, `units`, `frequency`, `metadata` (JSON; model attribute `meta`), `last_fetched`, `created_at`, `updated_at` | unique (`source`, `external_id`); `source` is the connector name. Platform-wide, not workspace-scoped |
-| `observations` | `series_id`, `date`, `value`, `updated_at`, `fetched_at` | unique (`series_id`, `date`); missing values are not stored. `fetched_at` (UTC, from P2.7): when a connector last fetched the value; NULL for hand-written values and rows stored before P2.7 |
+| `observations` | `series_id`, `date`, `value`, `updated_at`, `fetched_at` | unique (`series_id`, `date`); missing values are not stored. `fetched_at` (UTC, from P2.7): when the source last answered with the value (a cache hit keeps the cached response's own time, P2.8); NULL for hand-written values and rows stored before P2.7 |
 | `series_schedules` | `series_id` (unique), `interval_seconds`, `enabled`, `next_run_at`, `last_enqueued_at` | one schedule per series |
 | `ingest_runs` | `connector`, `series_id`, `series_key`, `trigger`, `job_id`, `status`, `since`, `rows_fetched`, `rows_upserted`, `http_requests`, `error`, `started_at`, `finished_at` | one row per refresh attempt; `status` is `running`, `ok`, `error`, `not_configured` or `budget_exhausted` |
 | `connector_budgets` | `connector`, `day` (UTC), `requests`, `updated_at` | unique (`connector`, `day`); the shared daily request budget (P2.7) |
@@ -71,7 +71,10 @@ class EiaConnector(Connector):
   JSON to `CONNECTOR_RAW_ARCHIVE_DIR` (default `instance/raw_archive/`, not committed) at
   `<connector>/<UTC day>/<time>-<ingest run id or adhoc>-<id>.json.gz`, with the URL and body
   passed through `redact()` first. A failed write is logged and the ingest goes on. HTTP cache
-  hits are not archived (no response was received).
+  hits are not archived (no response was received), so a run's archive can have gaps: a run
+  answered partly or wholly from `connector_http_cache` has fewer files than requests it made,
+  or none. The response it reused is the one archived by the earlier run that fetched it
+  (within `cache_ttl`); use `flask data refresh --full` when a run must archive every response.
 * **Raw archive retention** (`prune_archive()` in the same module). Files older than
   `CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS` (default 30) are deleted, then the oldest files until the
   archive fits in `CONNECTOR_RAW_ARCHIVE_MAX_MB` (default 1024); `0` turns either limit off.
@@ -199,13 +202,22 @@ connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900. All of them get the c
 connector, URL and query, in any parameter order, and the same API key) made within the TTL is
 answered from `connector_http_cache` by any process: no network call, no rate-limit slot, and
 not counted in `http_requests` or the daily budget (the `ingest run finished` log line has
-`cache_hits`). A hit is not written to the raw archive either: only real responses are.
+`cache_hits`). A hit is not written to the raw archive either: only real responses are, so
+the archive of a run served from the cache has gaps (see Raw response archive above).
 
 * Only `200` responses are stored, at most `CONNECTOR_HTTP_CACHE_MAX_BYTES` (default 5 MB) each.
   Retries, 4xx and 5xx answers always go to the network.
-* The key is a SHA-256 of the request, so the API key is never stored; the `url` column is
-  redacted with `Connector.redact()`. Expired rows of a connector are deleted when it stores a
-  new response.
+* The key is a SHA-256 of the request, so the API key is never stored. Before a write the
+  `url`, every header name and value and the body go through the connector's `redact()`
+  (binary bodies round-trip byte for byte), and an entry that still holds the key afterwards
+  in any form (raw, `quote()`, `quote_plus()`, or JSON-escaped, as a key with a quote or
+  backslash can be) is not cached at all (`http cache write skipped` in the log). A hit
+  returns the redacted entry. Expired rows of a connector are deleted when it stores a new
+  response.
+* Provenance: every response carries `fetched_at`, when the source answered. A hit returns the
+  entry's own `fetched_at`, and `refresh_series` stamps `observations.fetched_at` and
+  `series.last_fetched` with the oldest `fetched_at` of the observation responses it used, so
+  values served from the cache are never stamped as fresher than they are.
 * `refresh_series(full=True)` (`flask data refresh --full`) skips cache reads, so a full refresh
   always asks the source (and refreshes the cache). A normal refresh within the TTL may reuse a
   response, so a value revised at the source shows up after at most `cache_ttl` seconds.
