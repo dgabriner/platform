@@ -42,12 +42,13 @@ def _document_auth(app):
     api.spec.components.security_scheme("bearerAuth", {
         "type": "http", "scheme": "bearer",
         "description": (
-            "Scoped API token (`hdbt_...`, from POST /api/v1/auth/token, `flask tokens create`, or "
-            "/admin): pinned to one workspace with an expiry and scopes, reaches only operations "
-            "whose `x-required-scopes` it holds, and never more than its owner's role (a service "
-            "account's role ceiling). Legacy personal token (`hdb_...`, dashboard only; deprecated, "
-            "removal 2026-12-31): acts as the user with no scopes. Wildcards: `*:read`, "
-            "`greetings:*`. Declared scopes: " + ", ".join(f"`{s}`" for s in scopes) + "."),
+            "Scoped API token (`hdbt_...`, from POST /api/v1/auth/token, the dashboard, "
+            "`flask tokens create`, or /admin): pinned to one workspace with an expiry (at most "
+            "90 days) and scopes, reaches only operations whose `x-required-scopes` it holds, and "
+            "never more than its owner's role (a service account's role ceiling). Legacy personal "
+            "token (`hdb_...`; deprecated, removal 2026-12-31): acts as the user with no scopes. "
+            "Wildcards: `*:read`, `greetings:*`. Declared scopes: "
+            + ", ".join(f"`{s}`" for s in scopes) + "."),
     })
     api.spec.components.parameter("XWorkspace", "header", {
         "name": "X-Workspace", "required": False, "schema": {"type": "string"},

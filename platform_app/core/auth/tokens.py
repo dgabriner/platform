@@ -7,8 +7,8 @@ Runs before every request that carries `Authorization: Bearer ...`:
   request, the request is pinned to the token's workspace, and it may only reach endpoints that
   declare a scope (@requires_scope) or are explicitly marked @token_allowed; others answer 403.
 * `hdb_...` legacy personal token (users.api_token_hash): still accepted until LEGACY_TOKEN_REMOVAL
-  (2026-12-31); each use logs a deprecation warning. Prefer scoped `hdbt_` tokens from
-  POST /api/v1/auth/token, `flask tokens create`, or /admin.
+  (2026-12-31); each use logs a deprecation warning. Prefer scoped `hdbt_` tokens from the
+  dashboard, POST /api/v1/auth/token, `flask tokens create`, or /admin.
 * Anything else presented as a Bearer token: 401 (no silent fallback to anonymous).
 
 The plaintext token is never logged; log lines carry token_id / prefix only.
