@@ -54,6 +54,8 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     app.extensions["platform_apps"] = {"enabled": enabled}
     from platform_app.core.auth.security import setup_auth
     setup_auth(app)
+    from platform_app.core.workspaces import init_workspaces
+    init_workspaces(app)  # current workspace per request (header, session, first membership)
 
     from platform_app.core.auth.routes import bp as auth_bp
     app.register_blueprint(auth_bp)

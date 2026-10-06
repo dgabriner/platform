@@ -1,8 +1,9 @@
 from platform_app.core.extensions import db
+from platform_app.core.models.workspace import WorkspaceScoped
 from platform_app.core.utils import utcnow
 
 
-class Greeting(db.Model):
+class Greeting(WorkspaceScoped, db.Model):
     __tablename__ = "greetings"
 
     id = db.Column(db.Integer, primary_key=True)
@@ -22,6 +23,7 @@ class Greeting(db.Model):
             "created_at": self.created_at.isoformat() + "Z" if self.created_at else None,
             "updated_at": self.updated_at.isoformat() + "Z" if self.updated_at else None,
             "author_id": self.author_id,
+            "workspace_id": self.workspace_id,
         }
 
     def __repr__(self):

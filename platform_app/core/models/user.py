@@ -9,7 +9,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
 
-ROLES = ("owner", "staff", "driver")  # highest -> lowest privilege
+# Legacy, pre-workspace roles. Access control now uses workspace memberships
+# (platform_app.core.models.workspace); users.role is kept, unread, until a later migration
+# drops it, so older code and a downgrade still find a valid value.
+ROLES = ("owner", "staff", "driver")  # highest -> lowest privilege (legacy)
 DEFAULT_ROLE = "driver"
 
 
@@ -20,7 +23,7 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(255), nullable=False, unique=True, index=True)
     name = db.Column(db.String(120), nullable=False, default="")
     password_hash = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(20), nullable=False, default=DEFAULT_ROLE, index=True)
+    role = db.Column(db.String(20), nullable=False, default=DEFAULT_ROLE, index=True)  # legacy, unread
     active = db.Column(db.Boolean, nullable=False, default=True)
     api_token_hash = db.Column(db.String(64), nullable=True, unique=True, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
@@ -39,11 +42,27 @@ class User(UserMixin, db.Model):
         return bool(self.active)
 
     def has_role(self, *roles: str) -> bool:
-        return self.role in roles
+        """At least the lowest of `roles` in the current workspace (legacy names accepted)."""
+        from platform_app.core.workspaces import role_at_least, role_of
+        mine = role_of(self)
+        return bool(roles) and any(role_at_least(mine, r) for r in roles)
+
+    @property
+    def workspace_role(self) -> str | None:
+        """Role in the current workspace (or the first workspace outside a request)."""
+        from platform_app.core.workspaces import role_of
+        return role_of(self)
 
     @property
     def is_owner(self) -> bool:
-        return self.role == "owner"
+        return self.has_role("owner")
+
+    @property
+    def is_platform_owner(self) -> bool:
+        """Owner of the default workspace: may use /admin across all workspaces."""
+        from platform_app.core.workspaces import default_workspace, role_of
+        ws = default_workspace()
+        return ws is not None and role_of(self, ws) == "owner"
 
     # --- API tokens (only the SHA-256 hash is stored) -------------------------------------
     @staticmethod
@@ -83,5 +102,8 @@ class User(UserMixin, db.Model):
             return None
         return user
 
+    def __str__(self):
+        return self.email or ""
+
     def __repr__(self):
-        return f"<User {self.email} ({self.role})>"
+        return f"<User {self.email}>"

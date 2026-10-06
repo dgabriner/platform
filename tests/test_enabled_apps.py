@@ -38,9 +38,11 @@ class _Ctx:
         return self.client.post(*a, **kw)
 
     def user(self, email, role):
-        u = User(email=email, name=email.split("@")[0], role=role)
+        from platform_app.core.workspaces import ensure_default_workspace, set_membership
+        u = User(email=email, name=email.split("@")[0])
         u.set_password("password123")
         _db.session.add(u)
+        set_membership(u, ensure_default_workspace(), role)
         _db.session.commit()
         return u
 
