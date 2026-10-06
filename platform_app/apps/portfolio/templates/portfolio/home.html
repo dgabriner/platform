@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Macro Portfolio Planner &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="portfolio">
+  <h1>Macro Portfolio Planner</h1>
+  <p>Plan a stock portfolio against macro scenarios: holdings, allocation and what-ifs.</p>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Holdings <span class="small">{{ holdings|length }} positions, cost basis {{ "{:,.2f}".format(total_cost) }}</span></h2>
+  {% if holdings %}
+  <table class="data">
+    <thead><tr><th>Symbol</th><th>Name</th><th>Account</th><th>Quantity</th><th>Cost basis</th></tr></thead>
+    <tbody>
+    {% for h in holdings %}
+      <tr data-row="holding">
+        <td><b>{{ h.symbol }}</b></td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
+        <td>{{ "{:,.4g}".format(h.quantity) }}</td>
+        <td>{{ "{:,.2f}".format(h.cost_basis) if h.cost_basis is not none else "" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No holdings in this workspace yet. Add one with <code>POST /api/v1/holdings</code>{% if current_user.is_platform_owner %} or in <a href="/admin/admin_holdings/">admin</a>{% endif %}.</p>
+  {% endif %}
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>Macro scenarios</h2>
+    <ul class="list">
+      {% for s in scenarios %}
+      <li data-row="scenario"><div class="msg">{{ s.name }}</div>
+        <div class="meta">{% if s.horizon_months %}{{ s.horizon_months }} months{% endif %}
+          {% if s.rate_change_pct is not none %} &middot; rates {{ "%+.2f"|format(s.rate_change_pct) }} pts{% endif %}
+          {% if s.inflation_pct is not none %} &middot; inflation {{ "%.1f"|format(s.inflation_pct) }}%{% endif %}</div></li>
+      {% else %}
+      <li class="small">No scenarios yet. Add one with <code>POST /api/v1/scenarios</code>.</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <h2>API and next steps</h2>
+    <ul class="list">
+      <li><code>/api/v1/holdings</code><div class="meta">scopes <b>holdings:read</b>, <b>holdings:write</b></div></li>
+      <li><code>/api/v1/scenarios</code><div class="meta">scopes <b>scenarios:read</b>, <b>scenarios:write</b></div></li>
+      <li>Phase 2: daily prices from Tiingo and macro series (rates, CPI, yield curve) from FRED.</li>
+    </ul>
+    <p class="small">Analysis only, not advice. See <a href="/docs">API docs</a>.</p>
+  </section>
+</div>
+{% endblock %}
