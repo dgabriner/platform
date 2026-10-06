@@ -135,22 +135,32 @@ def accept_invite(token):
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
+    from platform_app.core.auth import rate_limit as pw_limit
     if current_user.is_authenticated:
         return redirect(url_for("auth.dashboard"))
     error = None
+    status = 200
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
+        ip = request.remote_addr
+        if pw_limit.is_password_rate_limited(email, ip):
+            log.warning("login rate limited", extra={"email": email})
+            error = "Too many failed login attempts; try again later."
+            return render_template("auth/login.html", error=error), 429
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar()
         if user and user.is_active and user.check_password(request.form.get("password", "")):
+            pw_limit.clear_password_failures(email, ip)
             session.pop("workspace_id", None)  # start in the user's first workspace
             login_user(user, remember=bool(request.form.get("remember")))
             user.last_login_at = utcnow()
             db.session.commit()
             log.info("login ok", extra={"user_id": user.id})
             return redirect(_safe_next(request.args.get("next")) or url_for("auth.dashboard"))
+        pw_limit.record_password_failure(email, ip)
         log.warning("login failed", extra={"email": email})
         error = "Invalid email or password."
-    return render_template("auth/login.html", error=error), (401 if error else 200)
+        status = 401
+    return render_template("auth/login.html", error=error), status
 
 
 @bp.post("/logout")

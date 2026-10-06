@@ -4,7 +4,6 @@ from datetime import timedelta
 
 import pytest
 
-from platform_app.core.api import auth as auth_api
 from platform_app.core.auth.tokens import LEGACY_TOKEN_REMOVAL, issue_token
 from platform_app.core.models import ApiToken, Membership, Workspace
 from platform_app.core.observability import JsonFormatter
@@ -61,9 +60,10 @@ def test_password_token_viewer_default_and_scope_cap(client, viewer, make_worksp
 
 
 def test_password_token_rate_limits_failed_attempts(client, member, monkeypatch):
-    auth_api._FAIL_ATTEMPTS.clear()
-    monkeypatch.setattr(auth_api, "FAIL_LIMIT", 3)
-    monkeypatch.setattr(auth_api, "FAIL_WINDOW_SECONDS", 60.0)
+    from platform_app.core.auth import rate_limit as pw_limit
+    pw_limit.reset_password_failures()
+    monkeypatch.setattr(pw_limit, "FAIL_LIMIT", 3)
+    monkeypatch.setattr(pw_limit, "FAIL_WINDOW_SECONDS", 60.0)
     for _ in range(3):
         r = client.post("/api/v1/auth/token", json={"email": member.email, "password": "wrong"})
         assert r.status_code == 401
@@ -72,9 +72,54 @@ def test_password_token_rate_limits_failed_attempts(client, member, monkeypatch)
     r = client.post("/api/v1/auth/token", json={"email": member.email, "password": "password123"})
     assert r.status_code == 429  # still locked
     # unlock by clearing (simulates window expiry)
-    auth_api._FAIL_ATTEMPTS.clear()
+    pw_limit.reset_password_failures()
     r = client.post("/api/v1/auth/token", json={"email": member.email, "password": "password123"})
     assert r.status_code == 201
+
+
+def test_password_rate_limit_per_ip_across_emails(client, member, make_user, monkeypatch):
+    from platform_app.core.auth import rate_limit as pw_limit
+    pw_limit.reset_password_failures()
+    monkeypatch.setattr(pw_limit, "FAIL_LIMIT", 100)  # email bucket will not trip first
+    monkeypatch.setattr(pw_limit, "FAIL_IP_LIMIT", 4)
+    monkeypatch.setattr(pw_limit, "FAIL_WINDOW_SECONDS", 60.0)
+    other = make_user("other-fail@test.local", "member")
+    # spray across emails from the same IP
+    for email in (member.email, other.email, "ghost1@test.local", "ghost2@test.local"):
+        r = client.post("/api/v1/auth/token", json={"email": email, "password": "wrong"})
+        assert r.status_code == 401, email
+    r = client.post("/api/v1/auth/token", json={"email": member.email, "password": "wrong"})
+    assert r.status_code == 429
+    # login form shares the same limiter
+    r = client.post("/login", data={"email": member.email, "password": "wrong"})
+    assert r.status_code == 429
+    assert b"Too many failed" in r.data
+
+
+def test_login_form_rate_limits_failed_attempts(client, member, monkeypatch):
+    from platform_app.core.auth import rate_limit as pw_limit
+    pw_limit.reset_password_failures()
+    monkeypatch.setattr(pw_limit, "FAIL_LIMIT", 3)
+    monkeypatch.setattr(pw_limit, "FAIL_WINDOW_SECONDS", 60.0)
+    for _ in range(3):
+        assert client.post("/login", data={"email": member.email, "password": "wrong"}).status_code == 401
+    assert client.post("/login", data={"email": member.email, "password": "wrong"}).status_code == 429
+    assert client.post("/login", data={"email": member.email, "password": "password123"}).status_code == 429
+    pw_limit.reset_password_failures()
+    assert client.post("/login", data={"email": member.email, "password": "password123"}).status_code == 302
+
+
+def test_password_rate_limit_prunes_old_entries(monkeypatch):
+    from platform_app.core.auth import rate_limit as pw_limit
+    import time
+    pw_limit.reset_password_failures()
+    monkeypatch.setattr(pw_limit, "FAIL_WINDOW_SECONDS", 0.05)
+    pw_limit.record_password_failure("a@test.local", "1.2.3.4")
+    assert pw_limit._FAIL_ATTEMPTS  # noqa: SLF001
+    time.sleep(0.06)
+    assert not pw_limit.is_password_rate_limited("a@test.local", "1.2.3.4")
+    # prune removed the stale keys
+    assert pw_limit._FAIL_ATTEMPTS == {}  # noqa: SLF001
 
 
 def test_legacy_hdb_token_logs_deprecation_warning(client, member, token_for, caplog):

@@ -1,6 +1,4 @@
 import logging
-import threading
-import time
 
 from flask import request
 from flask_login import current_user
@@ -9,18 +7,13 @@ from marshmallow import Schema, fields, validate
 
 from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import login_required, requires_role, requires_scope, token_allowed
+from platform_app.core.auth import rate_limit as pw_limit
 from platform_app.core.extensions import db
 from platform_app.core.models import Membership, User
 from platform_app.core import workspaces as ws
 
 blp = Blueprint("auth_api", __name__, url_prefix="/api/v1", description="Authentication & users")
 log = logging.getLogger("platform.auth.token_endpoint")
-
-# In-process failed-password limiter for POST /auth/token (per IP + email). See docs.
-_FAIL_LOCK = threading.Lock()
-_FAIL_ATTEMPTS: dict[str, list[float]] = {}
-FAIL_LIMIT = 5
-FAIL_WINDOW_SECONDS = 300.0
 
 
 class TokenRequestSchema(Schema):
@@ -60,28 +53,6 @@ class UserSchema(Schema):
     last_login_at = fields.DateTime(allow_none=True)
 
 
-def _fail_key(email: str) -> str:
-    return f"{request.remote_addr or '?'}|{(email or '').lower()}"
-
-
-def _password_rate_limited(email: str) -> bool:
-    now = time.monotonic()
-    with _FAIL_LOCK:
-        stamps = [t for t in _FAIL_ATTEMPTS.get(_fail_key(email), []) if now - t < FAIL_WINDOW_SECONDS]
-        _FAIL_ATTEMPTS[_fail_key(email)] = stamps
-        return len(stamps) >= FAIL_LIMIT
-
-
-def _record_password_failure(email: str) -> None:
-    with _FAIL_LOCK:
-        _FAIL_ATTEMPTS.setdefault(_fail_key(email), []).append(time.monotonic())
-
-
-def _clear_password_failures(email: str) -> None:
-    with _FAIL_LOCK:
-        _FAIL_ATTEMPTS.pop(_fail_key(email), None)
-
-
 def _pick_membership(user, workspace_key: str | None):
     mems = ws.memberships_of(user)
     if not mems:
@@ -119,20 +90,21 @@ def _scopes_for_role(role: str, requested) -> list[str]:
 def issue_password_token(data):
     """Exchange email + password for a scoped, workspace-pinned Bearer token with an expiry.
 
-    Default expiry is 30 days. Legacy unscoped `hdb_` tokens (dashboard) still work until
-    2026-12-31; this endpoint issues `hdbt_` tokens only. Failed password attempts are
-    rate-limited in-process (5 failures per IP+email within 5 minutes).
+    Default expiry is 30 days (at most 90). This endpoint issues `hdbt_` tokens only.
+    Failed password attempts are rate-limited in-process (per IP+email and per IP across
+    emails; same limiter as /login; not shared across workers).
     """
     from platform_app.core.auth.tokens import TokenError, issue_token as mint_scoped_token
 
     email = data["email"].lower()
-    if _password_rate_limited(email):
+    ip = request.remote_addr
+    if pw_limit.is_password_rate_limited(email, ip):
         abort(429, message="Too many failed password attempts; try again later")
     user = db.session.execute(db.select(User).filter_by(email=email)).scalar()
     if not user or not user.is_active or not user.check_password(data["password"]):
-        _record_password_failure(email)
+        pw_limit.record_password_failure(email, ip)
         abort(401, message="Invalid email or password")
-    _clear_password_failures(email)
+    pw_limit.clear_password_failures(email, ip)
     membership = _pick_membership(user, data.get("workspace"))
     expires = (data.get("expires") or "30d").strip().lower()
     if expires == "never":
