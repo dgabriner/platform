@@ -19,7 +19,7 @@
         {% for m in meals %}
         <td data-slot="{{ d.isoformat() }}-{{ m }}">
           {% for e in grid[(d, m)] %}
-          <div data-row="plan-entry" data-id="{{ e.id }}">{{ e.recipe.name }}{% if e.servings %} <span class="small">x{{ e.servings }}</span>{% endif %}
+          <div data-row="plan-entry" data-id="{{ e.id }}"><a href="{{ url_for('meals.recipe_detail_page', item_id=e.recipe_id) }}">{{ e.recipe.name }}</a>{% if e.servings %} <span class="small">x{{ e.servings }}</span>{% endif %}
             {% if can_write %}
             <form method="post" action="{{ url_for('meals.delete_plan_entry', item_id=e.id) }}" style="display:inline"
                   hx-post="{{ url_for('meals.delete_plan_entry', item_id=e.id) }}" hx-swap="none">
@@ -90,7 +90,7 @@
     {% else %}{{ write_only() }}{% endif %}
     <ul class="list">
       {% for r in recipes %}
-      <li data-row="recipe" data-id="{{ r.id }}"><div class="msg">{{ r.name }}
+      <li data-row="recipe" data-id="{{ r.id }}"><div class="msg"><a href="{{ url_for('meals.recipe_detail_page', item_id=r.id) }}">{{ r.name }}</a>
         {% if can_write %}
         <form method="post" action="{{ url_for('meals.delete_recipe', item_id=r.id) }}" style="display:inline"
               hx-post="{{ url_for('meals.delete_recipe', item_id=r.id) }}" hx-confirm="Delete this recipe?" hx-target="closest li" hx-swap="outerHTML">
