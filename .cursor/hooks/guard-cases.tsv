@@ -1,4 +1,4 @@
-# expected<TAB>command. Run with: make hooks-test
+# expected<TAB>command[<TAB>cwd, default /tmp]. Run with: make hooks-test
 deny	git push --force origin main
 deny	git push origin main --force
 deny	git push origin main -f
@@ -28,6 +28,13 @@ deny	rm -rf /home/
 deny	rm -rf /etc/*
 deny	rm -rf /workspace/hello-db
 deny	rm -rf /workspace/worktrees/
+deny	rm -rf /workspace//hello-db
+deny	rm -rf /workspace/hello-db/.
+deny	rm -rf /workspace/worktrees/../hello-db
+deny	rm -rf hello-db	/workspace
+deny	rm -rf ..	/workspace/hello-db
+deny	rm -rf .	/workspace
+deny	rm -rf ../..	/home/box
 deny	psql -c "DROP DATABASE hello"
 deny	psql -c "drop database hello"
 deny	psql -c 'Drop Schema public cascade'
@@ -44,6 +51,8 @@ allow	rm -rf ./node_modules
 allow	rm -rf /workspace/worktrees/p1.13-hook-followups
 allow	rm -rf /home/box/tmp-scratch
 allow	eval "echo hi"
+allow	rm -rf build	/workspace/hello-db
+allow	rm -rf p1.14-hook-normpath	/workspace/worktrees
 allow	rm -f ~/notes.txt
 allow	git status
 allow	git log --oneline -5
