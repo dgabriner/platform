@@ -12,6 +12,7 @@ from platform_app.core.ui import (
     flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
+from platform_app.apps.portfolio import export as csv_export
 
 bp = Blueprint("portfolio", __name__, url_prefix="/portfolio")
 
@@ -101,3 +102,10 @@ def delete_holding(item_id):
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200
     return redirect(url_for("portfolio.home"))
+
+
+@bp.get("/holdings/export")
+@requires_role("viewer")
+def export_csv():
+    """Download the holdings of the current workspace as CSV (any member role)."""
+    return csv_export.csv_response()

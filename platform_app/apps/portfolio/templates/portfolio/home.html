@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% from "macros/charts.html" import series_chart %}
 {% block title %}Macro Portfolio Planner &middot; Hello, DB{% endblock %}
 {% block scripts %}
@@ -85,7 +85,7 @@
 </section>
 
 <section class="card" style="margin-top:28px">
-  <h2>Holdings <span class="small">{{ holdings|length }} &middot; cost {{ "${:,.0f}".format(total_cost) }}</span></h2>
+  <h2>Holdings <span class="small">{{ holdings|length }} &middot; cost {{ "${:,.0f}".format(total_cost) }}</span> {{ export_link(url_for('portfolio.export_csv')) }}</h2>
   {% if holdings %}
   <table class="data">
     <thead><tr><th>Symbol</th><th>Name</th><th>Account</th><th>Qty</th><th>Cost</th><th>Target %</th><th>Series</th><th></th></tr></thead>
