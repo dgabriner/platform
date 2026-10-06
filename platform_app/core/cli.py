@@ -11,6 +11,7 @@ def register_cli(app):
     app.cli.add_command(create_user)
     app.cli.add_command(jobs_cli)
     app.cli.add_command(worker)
+    app.cli.add_command(apps_cmd)
     from platform_app.core.generator import new_feature
     app.cli.add_command(new_feature)
 
@@ -22,7 +23,7 @@ def seed():
     from platform_app.core import registry
     from platform_app.core.models import User
 
-    for pkg in registry.app_packages():  # each app may define seed() in its __init__.py
+    for pkg in registry.app_packages(registry.enabled_names()):  # enabled apps' seed() hooks
         if hasattr(pkg, "seed"):
             pkg.seed()
     email = current_app.config["DEV_OWNER_EMAIL"]
@@ -38,6 +39,17 @@ def seed():
     else:
         click.echo(f"Dev owner {email} already exists")
     db.session.commit()
+
+
+@click.command("apps")
+@with_appcontext
+def apps_cmd():
+    """List discovered apps and whether ENABLED_APPS turns them on."""
+    from platform_app.core import registry
+    enabled = set(registry.enabled_names())
+    for m in registry.manifests():
+        state = "enabled" if m.name in enabled else "disabled"
+        click.echo(f"{m.name:<16} {state:<9} {m.title}: {m.description}".rstrip(": "))
 
 
 @click.command("create-user")
@@ -86,9 +98,10 @@ def jobs_list(status, limit):
 def jobs_enqueue(name, payload):
     """Enqueue a job by name, e.g. `flask jobs enqueue nightly_digest`."""
     import json
-    from platform_app.core.jobs import TASKS, enqueue
-    if name not in TASKS:
-        raise click.ClickException(f"Unknown job. Registered: {', '.join(sorted(TASKS))}")
+    from platform_app.core.jobs import enabled_tasks, enqueue
+    tasks = enabled_tasks()
+    if name not in tasks:
+        raise click.ClickException(f"Unknown job (or its app is disabled). Available: {', '.join(sorted(tasks))}")
     j = enqueue(name, **json.loads(payload))
     click.echo(f"Enqueued #{j.id} {name}")
 
@@ -104,8 +117,8 @@ def jobs_run():
 @jobs_cli.command("tasks")
 def jobs_tasks():
     """List registered task names."""
-    from platform_app.core.jobs import TASKS
-    for name, fn in sorted(TASKS.items()):
+    from platform_app.core.jobs import enabled_tasks
+    for name, fn in sorted(enabled_tasks().items()):
         click.echo(f"{name:<18} {(fn.__doc__ or '').strip().splitlines()[0] if fn.__doc__ else ''}")
 
 

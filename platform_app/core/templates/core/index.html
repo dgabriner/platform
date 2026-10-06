@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>Welcome</h1>
+  <p>{% if apps %}{{ apps|length }} app{{ "s" if apps|length != 1 }} enabled{% else %}No apps are enabled (ENABLED_APPS){% endif %}</p>
+</section>
+<div class="grid">
+  {% for m in apps %}
+  <section class="card" data-app="{{ m.name }}">
+    <h2>{{ m.title }}</h2>
+    <p class="small">{{ m.description }}</p>
+    <ul class="list">{% for item in nav if item.app == m.name %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

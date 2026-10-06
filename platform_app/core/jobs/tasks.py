@@ -23,10 +23,10 @@ def welcome_email(user_id: int):
 @job("nightly_digest")
 def nightly_digest(prune_days: int = 30):
     """Nightly scheduled task: collect each app's @nightly_contributor stats, prune old finished jobs."""
-    from platform_app.core.jobs import NIGHTLY_CONTRIBUTORS
+    from platform_app.core.jobs import enabled_nightly_contributors
     from platform_app.core.models import Job
     result = {}
-    for contribute in NIGHTLY_CONTRIBUTORS:
+    for contribute in enabled_nightly_contributors():  # core + enabled apps only
         result.update(contribute() or {})
     cutoff = utcnow() - timedelta(days=prune_days)
     pruned = db.session.execute(db.delete(Job).where(Job.status == "done", Job.finished_at < cutoff)).rowcount

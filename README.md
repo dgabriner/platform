@@ -32,7 +32,10 @@ hello-db/
 │   ├── core/                      # shared platform code; never imports a specific app
 │   │   ├── config.py              # Base/Development/Testing/Staging/Production config classes (APP_ENV)
 │   │   ├── extensions.py          # db, migrate, login_manager, api (flask-smorest)
-│   │   ├── registry.py            # discovers apps/<name>/ and their models/api/admin/views/jobs/templates
+│   │   ├── registry.py            # discovers apps/<name>/, applies ENABLED_APPS, builds nav from manifests
+│   │   ├── manifest.py            # AppManifest / NavItem (each app's APP = AppManifest(...))
+│   │   ├── boundaries.py          # static check: apps never import each other, core never imports an app
+│   │   ├── web.py                 # core landing page at / (only when no enabled app serves /)
 │   │   ├── utils.py               # utcnow(), to_local()
 │   │   ├── models/                # core models: user (+roles, API tokens), counter, job
 │   │   ├── auth/                  # decorators (roles_required), security (session/Bearer, CSRF, errors), routes (/signup /login /logout /forgot /reset /dashboard /team)
@@ -42,12 +45,12 @@ hello-db/
 │   │   ├── observability.py       # JsonFormatter, request IDs/access log, error hook, alert()
 │   │   ├── health.py              # /health (DB, jobs, scheduler) and /health/live
 │   │   ├── generator.py           # `flask new-feature NAME --app APP`
-│   │   ├── cli.py                 # seed, create-user, jobs …, worker
+│   │   ├── cli.py                 # seed, create-user, jobs ..., worker, apps
 │   │   ├── templates/             # base, _nav, error, auth/*, admin overrides
 │   │   └── static/css/            # app.css (warm palette) + admin.css, no CDNs
 │   └── apps/
 │       └── demo/                  # the reference app: greetings + generated products
-│           ├── __init__.py        # LABEL, seed(), dashboard_panel(user)
+│           ├── __init__.py        # APP manifest, seed(), dashboard_panel(user)
 │           ├── models/            # greeting.py, product.py (all modules auto-imported)
 │           ├── api/               # greetings.py (/api/v1/greetings), products.py (/api/v1/products)
 │           ├── admin/             # greetings.py, products.py (register(admin))
@@ -77,12 +80,63 @@ Every package in `platform_app/apps/` is an app. Nothing is registered by hand; 
 | `views.py` defining `bp` | registers the page blueprint |
 | `jobs.py` | imports it, so its `@job` tasks and `@nightly_contributor` hooks register |
 | `templates/` | adds it to the Jinja search path (namespace files as `templates/<name>/…`) |
+| `__init__.py`: `APP = AppManifest(...)` | title, description, nav entries, home endpoint, nav order |
 | `__init__.py`: `seed()` / `dashboard_panel(user)` | called by `flask seed` / rendered on `/dashboard` |
 | `tests/` | collected by pytest (`testpaths = tests platform_app/apps`) |
 
-Rules: core never imports `platform_app.apps.*` (enforced by `tests/test_registry.py`); an app may
-import `platform_app.core.*`. The brand/home links go to `HOME_ENDPOINT` (default `demo.home`,
-falls back to `/`). Table names are unchanged (`greetings`, `products`); per-app prefixes are a later phase.
+Only **enabled** apps take part (see `ENABLED_APPS` below), except for models: models of every
+discovered app are always imported, so the schema and the single Alembic history never depend on
+which apps are enabled. Table names are unchanged (`greetings`, `products`); per-app prefixes are a later phase.
+
+#### Manifests and navigation
+
+Each app declares itself in `apps/<name>/__init__.py`:
+
+```python
+from platform_app.core.manifest import AppManifest, NavItem
+
+APP = AppManifest(
+    name="demo",                        # must equal the package name (checked at startup)
+    title="Demo",
+    description="Greetings + products reference app",
+    nav=[NavItem("Greetings", "demo.home")],   # NavItem(label, endpoint, roles=(), login_required=False)
+    home_endpoint="demo.home",
+    order=100,                          # lower comes first in the nav
+)
+```
+
+The nav bar lists the `NavItem`s of enabled apps in manifest order. A `NavItem` can be public
+(default), `login_required=True`, or limited to `roles=(...)`; entries whose endpoint does not exist
+are skipped. An app without `APP` gets a default manifest (title from the name, no nav).
+
+The brand/home link goes to `HOME_ENDPOINT` if set, else the first enabled app's `home_endpoint`,
+else `/`. When no enabled app serves `/`, core registers a small landing page there that lists the
+enabled apps and their nav entries.
+
+#### Enabling apps: `ENABLED_APPS`
+
+| `ENABLED_APPS` | Result |
+|---|---|
+| unset, empty, `all` or `*` | every discovered app |
+| `none` | core only (auth, dashboard, admin, jobs, API auth) |
+| `demo,inventory` | just those apps; an unknown name stops startup with an error |
+
+A disabled app contributes no pages, API routes (or OpenAPI paths), admin views, nav entries,
+templates, `seed()`, dashboard panel, jobs or nightly digest stats. Its tables stay (models are
+always loaded) and the admin overview hides them. `@job` tasks are registered process-wide, so the
+queue filters them: `enqueue()` of a disabled app's task raises `KeyError`, and rows already queued
+for it stay `queued` until the app is enabled again (they are not failed). `flask apps` lists every
+discovered app and whether it is enabled.
+
+#### Import boundaries
+
+An app may import `platform_app.core.*` and itself, never another app; core never imports an app.
+`platform_app/core/boundaries.py` checks this statically (AST) and `tests/test_boundaries.py` runs it
+on the real tree, so `make check` fails on a violation. It catches `import platform_app.apps.x`,
+`from platform_app.apps.x... import`, `from platform_app.apps import x`, relative imports that leave
+the app (`from ..x import`), and `importlib.import_module("platform_app.apps.x...")` with a literal
+string. It cannot see dynamic module names or attribute access such as
+`from platform_app import apps; apps.x`. Share code by moving it into core.
 
 ### Roles & permissions
 
@@ -139,6 +193,8 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 | `PASSWORD_RESET_MAX_AGE` | `3600` | seconds |
 | `DEV_OWNER_EMAIL` / `DEV_OWNER_PASSWORD` | see above | dev seeding only |
 | `GUNICORN_BIND` / `GUNICORN_WORKERS` / `GUNICORN_THREADS` | `127.0.0.1:5055` / `2` / `4` | |
+| `ENABLED_APPS` | unset (all apps) | comma list of apps under `platform_app/apps/`, `all`, or `none` (core only) |
+| `HOME_ENDPOINT` | unset | Flask endpoint for the brand/home link; unset uses the first enabled app's manifest |
 
 ---
 
@@ -182,6 +238,9 @@ flask jobs run                      # run all due jobs once and exit
 flask jobs list [--status failed] [--limit 20]
 flask worker                        # foreground worker: queue poller + nightly scheduler
 
+# --- apps ---
+flask apps                          # discovered apps, enabled or disabled (ENABLED_APPS)
+
 # --- generator ---
 flask new-feature NAME [--app demo] --fields "title:str,body:text?,price:float,qty:int,active:bool,due:date,at:datetime" [--upgrade] [--no-migration] [--force]
 
@@ -190,6 +249,7 @@ flask run --port 5055                               # dev server
 gunicorn -c gunicorn.conf.py wsgi:app               # production server
 
 # --- tests ---
+make check                           # the merge gate: ruff, pytest, migrations check (see docs/branching.md)
 pytest                               # everything (e2e auto-skips if no browser)
 pytest -m "not e2e"                  # fast unit/API suite
 pytest platform_app/apps/demo        # one app's own tests
@@ -271,6 +331,14 @@ writes into `platform_app/apps/<app>/` (`--app` defaults to `demo`; the app pack
 history. Missing `models/ api/ admin/ tests/` packages in the target app are created. Unknown apps
 and table names that already exist are rejected. The demo `product` resource is exactly this
 command's output (`tests/test_generator.py` checks the committed files match).
+
+The command is all-or-nothing. Before it writes anything it checks that the database is at the
+latest migration (otherwise autogenerate would produce a wrong revision) and stops with
+"Run `flask db upgrade` first" if not; `--no-migration` skips that check. If a later step fails
+(importing the model, `flask db migrate`, or `--upgrade`), every file it created is deleted again,
+including new package `__init__.py` files and the Alembic revision, and files it replaced with
+`--force` get their previous content back. A failed `--upgrade` leaves the database where Alembic
+left it (the revision runs in a transaction on SQLite and Postgres).
 
 ---
 
