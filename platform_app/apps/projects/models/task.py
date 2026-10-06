@@ -15,6 +15,7 @@ class Task(WorkspaceScoped, db.Model):
     status = db.Column(db.String(40), nullable=False, default="todo")
     due_date = db.Column(db.Date, nullable=True)
     estimate_hours = db.Column(db.Float, nullable=True)
+    hours_spent = db.Column(db.Float, nullable=True)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)

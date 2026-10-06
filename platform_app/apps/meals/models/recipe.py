@@ -13,6 +13,7 @@ class Recipe(WorkspaceScoped, db.Model):
     prep_minutes = db.Column(db.Integer, nullable=True)
     tags = db.Column(db.String(200), nullable=True)
     instructions = db.Column(db.Text, nullable=True)
+    ingredients = db.Column(db.Text, nullable=True)  # one ingredient per line
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

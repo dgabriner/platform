@@ -21,6 +21,9 @@ class Property(WorkspaceScoped, db.Model):
     latitude = db.Column(db.Float, nullable=True)
     longitude = db.Column(db.Float, nullable=True)
     listing_url = db.Column(db.String(1000), nullable=True)
+    down_payment_pct = db.Column(db.Float, nullable=True)  # e.g. 20 for 20%
+    loan_rate_pct = db.Column(db.Float, nullable=True)     # annual rate, e.g. 6.5
+    loan_term_years = db.Column(db.Integer, nullable=True)  # e.g. 30
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
