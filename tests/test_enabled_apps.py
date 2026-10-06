@@ -333,7 +333,7 @@ def test_flask_apps_command(build):
 
 
 # --- every real app, alone ---------------------------------------------------------------
-CORE_API = ("/api/v1/auth", "/api/v1/users")
+CORE_API = ("/api/v1/auth", "/api/v1/users", "/api/v1/series", "/api/v1/connectors", "/api/v1/ingest-runs")
 
 
 @pytest.mark.parametrize("name", registry.app_names())
