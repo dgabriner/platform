@@ -236,10 +236,28 @@ def test_parse_expires():
     now = utcnow()
     assert parse_expires("90d", now) == now + timedelta(days=90)
     assert parse_expires("12h", now) == now + timedelta(hours=12)
-    assert parse_expires("never", now) is None
+    assert parse_expires("never", now, allow_never=True) is None
+    with pytest.raises(TokenError, match="never"):
+        parse_expires("never", now)
+    with pytest.raises(TokenError, match="90 days"):
+        parse_expires("91d", now)
+    with pytest.raises(TokenError, match="90 days"):
+        parse_expires((now + timedelta(days=91)).date().isoformat(), now)
     for bad in ("0d", "soon", "2000-01-01"):
         with pytest.raises(TokenError):
             parse_expires(bad, now)
+
+
+def test_issue_token_caps_expiry_and_never_for_users(db, member, default_ws):
+    with pytest.raises(TokenError, match="90 days"):
+        issue_token(scopes=["*:read"], user=member, workspace=default_ws, expires="120d")
+    with pytest.raises(TokenError, match="never"):
+        issue_token(scopes=["*:read"], user=member, workspace=default_ws, expires="never")
+    sa = ServiceAccount(name="never-bot", workspace=default_ws, role_ceiling="viewer")
+    db.session.add(sa)
+    tok, _ = issue_token(scopes=["*:read"], service_account=sa, expires="never")
+    db.session.commit()
+    assert tok.expires_at is None
 
 
 # --- admin -------------------------------------------------------------------------------

@@ -117,3 +117,10 @@ def test_invite_referrer_policy_and_access_log_redacts_token(client, db, owner, 
     assert "/invite/<redacted>" in logged
     assert token not in logged
     assert f"/invite/{token}" not in logged
+
+
+def test_password_token_refuses_expiry_over_90_days(client, member):
+    r = client.post("/api/v1/auth/token", json={
+        "email": member.email, "password": "password123", "expires": "120d"})
+    assert r.status_code == 400
+    assert "90 days" in r.json["message"]

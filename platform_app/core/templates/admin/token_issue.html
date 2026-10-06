@@ -33,7 +33,7 @@
   </div>
   <div class="form-group">
     <label for="expires">Expires</label>
-    <input class="form-control" id="expires" name="expires" value="{{ form.get('expires', '90d') }}" placeholder="90d, 12h, 2027-01-31 or never">
+    <input class="form-control" id="expires" name="expires" value="{{ form.get('expires', '90d') }}" placeholder="90d, 12h, 2027-01-31 or never (at most 90d; never = service account only)">
   </div>
   <div class="form-group">
     <label for="name">Label (optional)</label>
