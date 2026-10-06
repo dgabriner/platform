@@ -17,7 +17,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Seed | oil scarcity thesis: 4 claims, 6 falsifiers, series links when present, 2 evidence notes |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
-| RSS job | `poll_worlddata_feeds` (nightly enqueue); fixtures under `fixtures/rss/` |
+| RSS job | `poll_worlddata_feeds` (enqueue or API poll); fixtures under `fixtures/rss/` |
 
 Feeds and news tables are W1.5. No new migration in W1.3/W1.4.
 
@@ -57,7 +57,7 @@ Not present in the offline demo seed (left out on purpose; add later if you inge
 ## Feeds and news (W1.5)
 
 Workspace-scoped `wd_feeds` and `wd_news_items` with fingerprint dedupe. RSS ingest parses
-fixtures offline in tests and `flask seed`. Job `poll_worlddata_feeds` fetches due enabled
+fixtures offline in tests and `flask seed`. Job `poll_worlddata_feeds` (or POST `/api/v1/feeds/<id>/poll`) fetches due enabled
 RSS feeds (FakeTransport in tests; no network). Browser-page kind is reserved for W1.6.
 
 ### Seeded demo feeds
