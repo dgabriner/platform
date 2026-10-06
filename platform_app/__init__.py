@@ -65,14 +65,21 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
         + [FileSystemLoader(p) for p in registry.template_folders()])
 
     def home_url():
-        """Link target for the brand/home links: HOME_ENDPOINT if it exists, else '/'."""
+        """Brand/home link: HOME_ENDPOINT, else the first enabled app's manifest home, else '/'."""
         from flask import url_for
         from werkzeug.routing import BuildError
+        endpoint = registry.home_endpoint(app)
         try:
-            return url_for(app.config.get("HOME_ENDPOINT") or "")
+            return url_for(endpoint) if endpoint else "/"
         except BuildError:
             return "/"
-    app.jinja_env.globals["home_url"] = home_url
+
+    def app_nav():
+        """Nav entries from enabled app manifests, filtered by the current user's role."""
+        from flask_login import current_user
+        return registry.nav_items(current_user)
+
+    app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav)
 
     from platform_app.core.api import init_api
     init_api(app)

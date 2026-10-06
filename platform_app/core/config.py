@@ -51,7 +51,8 @@ class BaseConfig:
         os.environ.get("DATABASE_URL", f"sqlite:///{os.path.join(BASE_DIR, 'hello.db')}"))
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
     DISPLAY_TZ = os.environ.get("DISPLAY_TZ", "America/Los_Angeles")
-    HOME_ENDPOINT = os.environ.get("HOME_ENDPOINT", "demo.home")  # falls back to "/" if missing
+    # Brand/home link target. Unset => first enabled app manifest's home_endpoint, else "/".
+    HOME_ENDPOINT = os.environ.get("HOME_ENDPOINT") or None
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

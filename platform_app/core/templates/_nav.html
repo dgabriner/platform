@@ -1,3 +1,4 @@
+{% for item in app_nav() %}<a href="{{ item.url }}" data-app="{{ item.app }}">{{ item.label }}</a>{% endfor %}
 {% if current_user.is_authenticated %}
   <a href="{{ url_for('auth.dashboard') }}">{{ current_user.name or current_user.email }} <span class="role">{{ current_user.role }}</span></a>
   {% if current_user.has_role('owner', 'staff') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}

@@ -2,7 +2,16 @@
 generated `products` resource. Use it as the reference for building new apps."""
 from flask import render_template
 
-LABEL = "Demo"
+from platform_app.core.manifest import AppManifest, NavItem
+
+APP = AppManifest(
+    name="demo",
+    title="Demo",
+    description="The original greetings feature (home page, visit counter, API) + generated products.",
+    nav=[NavItem("Greetings", "demo.home")],
+    home_endpoint="demo.home",
+    order=100,
+)
 
 
 def seed():
