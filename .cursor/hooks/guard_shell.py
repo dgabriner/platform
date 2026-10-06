@@ -10,6 +10,8 @@ The command is split into words with shlex, one shell segment at a time
 `cd <dir>` (or `pushd <dir>`) in an earlier segment moves the cwd used for later
 relative rm targets. After a `cd` the hook cannot follow (`cd -`, `cd $VAR`), a
 relative `rm -rf` asks instead of allowing.
+`pkill`, `killall`, `xargs kill` and `kill` on anything but a PID are denied (P1.20):
+the box is shared, so a name pattern can stop another agent's `make check`.
 """
 import json
 import os
@@ -160,6 +162,36 @@ def check_rm(args, cwd=None):
     return None
 
 
+KILL_BY_NAME = ("deny", "{} matches by name and can stop other agents' runs on the shared box; "
+                         "kill only the PID your own run printed")
+PID_VAR = re.compile(r"^\$(\{?[A-Za-z_][A-Za-z0-9_]*\}?|!|\$)$")
+
+
+def check_kill(args):
+    """`kill` may only target numeric PIDs (negative for a process group), %jobs or a $VAR."""
+    if args[:1] in (["-l"], ["-L"]):
+        return None
+    after_dd = skip = False
+    for i, w in enumerate(args):
+        if skip:
+            skip = False
+            continue
+        if not after_dd and w == "--":
+            after_dd = True
+            continue
+        if not after_dd and w in ("-s", "-n"):
+            skip = True
+            continue
+        if not after_dd and i == 0 and w.startswith("-"):
+            continue  # signal such as -9 or -TERM
+        if w == "-1":
+            return ("deny", "kill -1 signals every process you own, including other agents' runs")
+        if re.fullmatch(r"-?\d+", w) or w.startswith("%") or PID_VAR.match(w):
+            continue
+        return (KILL_BY_NAME[0], KILL_BY_NAME[1].format(f"kill {w}"))
+    return None
+
+
 def check_words(words, depth=0, cwd=None):
     words = strip_wrappers(words)
     if not words:
@@ -178,6 +210,12 @@ def check_words(words, depth=0, cwd=None):
         return check_git(args)
     if prog == "rm":
         return check_rm(args, cwd)
+    if prog in ("pkill", "killall"):
+        return (KILL_BY_NAME[0], KILL_BY_NAME[1].format(prog))
+    if prog == "kill":
+        return check_kill(args)
+    if prog == "xargs" and any(os.path.basename(w) in ("kill", "pkill", "killall") for w in args):
+        return (KILL_BY_NAME[0], KILL_BY_NAME[1].format("xargs kill"))
     if prog in ("pip", "pip3", "uv") and "install" in args:
         return ("ask", "new dependency")
     if prog == "python" or prog.startswith("python3"):

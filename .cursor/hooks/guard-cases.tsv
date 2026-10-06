@@ -77,3 +77,33 @@ allow	cd /workspace/hello-db && rm -rf build
 allow	cd /tmp && rm -rf hello-db
 allow	rm -rf ~/scratch/tmp
 allow	cd /workspace && ls
+# P1.20: kill only your own PID; name patterns can stop other agents' runs on the shared box
+deny	pkill -f "make check"
+deny	pkill -f pytest
+deny	pkill make
+deny	/usr/bin/pkill -9 -f hello-db
+deny	sudo pkill -f "make check"
+deny	killall pytest
+deny	killall -9 make
+deny	kill $(pgrep -f "make check")
+deny	kill -9 `pgrep -f pytest`
+deny	pgrep -f "make check" | xargs kill
+deny	pgrep -f pytest | xargs -r kill -9
+deny	kill -9 -1
+deny	kill -- -1
+deny	kill -TERM pytest
+deny	bash -c "pkill -f 'make check'"
+deny	cd /workspace/worktrees/p1.20-guard-pkill && pkill -f make
+allow	kill 12345
+allow	kill -9 12345
+allow	kill -TERM 12345 12346
+allow	kill -s TERM 12345
+allow	kill -- -12345
+allow	kill %1
+allow	kill $PID
+allow	kill "$pid"
+allow	kill ${CHECK_PID}
+allow	kill $!
+allow	kill -l
+allow	pgrep -af "make check"
+allow	ps -o pid,cmd -p 12345
