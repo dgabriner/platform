@@ -19,6 +19,8 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
 | RSS job | `poll_worlddata_feeds` (enqueue or API poll); fixtures under `fixtures/rss/` |
 | Browser (W1.6) | `browser_page` kind; allowlist + `fixtures/browser/`; live flag off by default |
+| News inbox (W1.7) | `/worlddata/news/`: tag stance, attach to thesis/claim as evidence |
+| Feeds UI (W1.7) | `/worlddata/feeds/`: list/add/enable/poll (member+) |
 
 Feeds and news tables are W1.5. No new migration in W1.3/W1.4.
 
@@ -80,7 +82,14 @@ Live GET is off unless `WORLDDATA_BROWSER_LIVE_FETCH=1` (and network is allowed)
 archive helper when archiving is on. Tests never hit the network unless marked
 `@pytest.mark.network` (this suite still refuses without FakeTransport).
 
+## News inbox and feeds UI (W1.7)
+
+`/worlddata/news/` lists seeded and polled items. Members pick stance (support / weaken /
+neutral) and a thesis (optional claim) to create `wd_evidence` with `source_type=news`.
+`/worlddata/feeds/` lists feeds; members can add RSS or allowlisted browser_page rows,
+toggle enabled, and poll. Nav adds News and Feeds. No new migration.
+
 ## Next steps
 
-1. W1.7: news inbox UI (tag stance, attach to thesis).
-2. Later: handbook screenshots (W1.8).
+1. W1.8: docs / handbook screenshots.
+2. W1.9: Reviewer pass and eval note.

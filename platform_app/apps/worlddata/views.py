@@ -5,6 +5,8 @@ from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.worlddata.models.claim import CLAIM_EFFECTS, CLAIM_KINDS, Claim
 from platform_app.apps.worlddata.models.evidence import EVIDENCE_SOURCE_TYPES, EVIDENCE_STANCES, Evidence
+from platform_app.apps.worlddata.models.feed import Feed
+from platform_app.apps.worlddata.models.news_item import NewsItem
 from platform_app.apps.worlddata.models.series_link import SERIES_LINK_ROLES, SeriesLink
 from platform_app.apps.worlddata.models.thesis import THESIS_STATUSES, Thesis
 from platform_app.core.auth.decorators import current_user_id, requires_role
@@ -305,3 +307,168 @@ def edit_evidence(item_id):
     db.session.commit()
     flash_ok("Updated evidence.")
     return htmx_redirect(url_for("worlddata.thesis_detail", item_id=obj.thesis_id))
+
+
+def _thesis_choices():
+    rows = db.session.execute(Thesis.scoped().order_by(Thesis.id.desc()).limit(200)).scalars().all()
+    return [("", "pick a thesis")] + [(str(t.id), (t.title or "")[:60]) for t in rows]
+
+
+def _kind_feed_choices():
+    from platform_app.apps.worlddata.models.feed import FEED_KINDS
+    return [(k, k) for k in FEED_KINDS]
+
+
+def _attached_evidence_ids_by_url():
+    """Map news url -> list of evidence ids already attached in this workspace."""
+    rows = db.session.execute(
+        Evidence.scoped().where(Evidence.source_type == "news", Evidence.url.isnot(None))
+        .limit(2000)).scalars().all()
+    out = {}
+    for e in rows:
+        out.setdefault(e.url, []).append(e.id)
+    return out
+
+
+@bp.get("/news/")
+@requires_role("viewer")
+def news_inbox():
+    """News inbox: list items, attach to thesis/claim with stance (creates evidence)."""
+    raw_feed = (request.args.get("feed_id") or "").strip()
+    feed_id = int(raw_feed) if raw_feed.isdigit() else None
+    stmt = NewsItem.scoped().order_by(
+        NewsItem.published_at.is_(None), NewsItem.published_at.desc(), NewsItem.id.desc()
+    ).limit(200)
+    if feed_id is not None:
+        stmt = stmt.where(NewsItem.feed_id == feed_id)
+    items = db.session.execute(stmt).scalars().all()
+    feeds = db.session.execute(Feed.scoped().order_by(Feed.name)).scalars().all()
+    feed_opts = [("", "any feed")] + [(str(f.id), f.name) for f in feeds]
+    return render_template(
+        "worlddata/news_inbox.html", items=items, can_write=require_write(),
+        stance_choices=_stance_choices(), thesis_choices=_thesis_choices(),
+        feed_opts=feed_opts, filter_feed_id=str(feed_id) if feed_id else "",
+        attached_by_url=_attached_evidence_ids_by_url())
+
+
+@bp.post("/news/<int:item_id>/attach")
+@requires_role("member")
+def attach_news(item_id):
+    """Tag stance and attach a news item to a thesis (optional claim) as evidence."""
+    item = NewsItem.get_scoped_or_404(item_id, f"News item {item_id} not found")
+    thesis_id = optional_int("thesis_id")
+    if not thesis_id:
+        flash_error("thesis is required")
+        return redirect(url_for("worlddata.news_inbox"))
+    thesis = Thesis.get_scoped_or_404(thesis_id, f"Thesis {thesis_id} not found")
+    stance = form_str("stance") or "neutral"
+    if stance not in EVIDENCE_STANCES:
+        flash_error("invalid stance")
+        return redirect(url_for("worlddata.news_inbox"))
+    claim_id = optional_int("claim_id")
+    if claim_id is not None:
+        claim = Claim.get_scoped_or_404(claim_id, f"Claim {claim_id} not found")
+        if claim.thesis_id != thesis.id:
+            flash_error("claim does not belong to this thesis")
+            return redirect(url_for("worlddata.news_inbox"))
+    title = (item.title or "News")[:300]
+    body = item.summary
+    url = item.url
+    observed = item.published_at or item.fetched_at
+    obj = Evidence(
+        workspace_id=current_workspace_id(), thesis_id=thesis.id, claim_id=claim_id,
+        source_type="news", title=title, body=body, url=url, stance=stance,
+        observed_at=observed, created_by=current_user_id())
+    db.session.add(obj)
+    db.session.commit()
+    flash_ok(f"Attached as {stance} evidence on {thesis.title}.")
+    return htmx_redirect(url_for("worlddata.thesis_detail", item_id=thesis.id))
+
+
+@bp.get("/news/<int:item_id>/claims")
+@requires_role("viewer")
+def news_claim_options(item_id):
+    """HTMX fragment: claim select options for a chosen thesis (attach form)."""
+    NewsItem.get_scoped_or_404(item_id, f"News item {item_id} not found")
+    raw = (request.args.get("thesis_id") or "").strip()
+    thesis_id = int(raw) if raw.isdigit() else None
+    choices = [("", "thesis only (no claim)")]
+    if thesis_id is not None:
+        Thesis.get_scoped_or_404(thesis_id, f"Thesis {thesis_id} not found")
+        choices = _claim_choices(thesis_id)
+    return render_template("worlddata/_claim_options.html", claim_choices=choices)
+
+
+@bp.get("/feeds/")
+@requires_role("viewer")
+def feeds_list():
+    feeds = db.session.execute(Feed.scoped().order_by(Feed.id.desc()).limit(200)).scalars().all()
+    return render_template(
+        "worlddata/feeds.html", feeds=feeds, can_write=require_write(),
+        kind_choices=_kind_feed_choices())
+
+
+@bp.post("/feeds/")
+@requires_role("member")
+def create_feed():
+    from platform_app.apps.worlddata.models.feed import FEED_KINDS
+    from platform_app.core.ui import bool_field
+    try:
+        name = form_str("name", required=True)
+        kind = form_str("kind") or "rss"
+        if kind not in FEED_KINDS:
+            raise ValueError("invalid kind")
+        url = form_str("url", required=True, max_len=1000)
+        poll_minutes = optional_int("poll_minutes") or 60
+        if poll_minutes < 1:
+            raise ValueError("poll_minutes must be >= 1")
+        enabled = bool_field("enabled", default=True)
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("worlddata.feeds_list"))
+    if kind == "browser_page":
+        from platform_app.apps.worlddata.browser import is_allowlisted
+        if not is_allowlisted(url):
+            flash_error("browser_page URL is not on the allowlist")
+            return redirect(url_for("worlddata.feeds_list"))
+    obj = Feed(workspace_id=current_workspace_id(), name=name, kind=kind, url=url,
+               poll_minutes=poll_minutes, enabled=enabled)
+    db.session.add(obj)
+    db.session.commit()
+    flash_ok(f"Added feed {obj.name}.")
+    return htmx_redirect(url_for("worlddata.feeds_list"))
+
+
+@bp.post("/feeds/<int:item_id>/edit")
+@requires_role("member")
+def edit_feed(item_id):
+    from platform_app.core.ui import bool_field
+    obj = Feed.get_scoped_or_404(item_id, f"Feed {item_id} not found")
+    try:
+        name = form_str("name", required=True)
+        poll_minutes = optional_int("poll_minutes") or obj.poll_minutes
+        if poll_minutes < 1:
+            raise ValueError("poll_minutes must be >= 1")
+        enabled = bool_field("enabled", default=False)
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("worlddata.feeds_list"))
+    obj.name = name
+    obj.poll_minutes = poll_minutes
+    obj.enabled = enabled
+    db.session.commit()
+    flash_ok(f"Updated {obj.name}.")
+    return htmx_redirect(url_for("worlddata.feeds_list"))
+
+
+@bp.post("/feeds/<int:item_id>/poll")
+@requires_role("member")
+def poll_feed_ui(item_id):
+    from platform_app.apps.worlddata.rss import ingest_feed
+    obj = Feed.get_scoped_or_404(item_id, f"Feed {item_id} not found")
+    out = ingest_feed(obj, commit=True)
+    if out.get("error"):
+        flash_error(out["error"])
+    else:
+        flash_ok(f"Polled {obj.name}: added {out.get('added', 0)}.")
+    return htmx_redirect(url_for("worlddata.feeds_list"))

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}News &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-news-inbox>
+  <h1>News inbox</h1>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a>
+    &middot; <a href="{{ url_for('worlddata.feeds_list') }}">Feeds</a></p>
+  <p>Tag stance and attach items to a thesis (creates news evidence).</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-news-filters>
+  <h2>Filter</h2>
+  <form method="get" action="{{ url_for('worlddata.news_inbox') }}" class="inline-form">
+    <label>Feed
+      <select name="feed_id">
+        {% for v, label in feed_opts %}
+        <option value="{{ v }}" {% if filter_feed_id == v %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Apply</button>
+  </form>
+</section>
+
+<section class="card" style="margin-top:28px" data-news-list>
+  <h2>Items <span class="small">{{ items|length }}</span></h2>
+  {% if items %}
+  <ul class="list">
+  {% for item in items %}
+    <li data-row="news-item" data-id="{{ item.id }}">
+      <strong>{{ item.title }}</strong>
+      <span class="small">feed #{{ item.feed_id }}
+        {% if item.published_at %} &middot; {{ item.published_at.strftime('%Y-%m-%d') }}{% endif %}
+        {% if item.url and item.url.startswith(("https://", "http://")) %}
+          &middot; <a href="{{ item.url }}" rel="noopener noreferrer">link</a>
+        {% endif %}
+        {% set attached = attached_by_url.get(item.url, []) if item.url else [] %}
+        {% if attached %} &middot; attached ({{ attached|length }}){% endif %}
+      </span>
+      {% if item.summary %}<p class="small">{{ item.summary[:400] }}{% if item.summary|length > 400 %}...{% endif %}</p>{% endif %}
+      {% if can_write %}
+      <form method="post" action="{{ url_for('worlddata.attach_news', item_id=item.id) }}" class="inline-form"
+            hx-post="{{ url_for('worlddata.attach_news', item_id=item.id) }}" hx-swap="none"
+            data-attach-form="{{ item.id }}" style="margin-top:8px">
+        {{ csrf_field() }}
+        {{ field('stance', 'Stance', type='select', choices=stance_choices) }}
+        <label>Thesis
+          <select name="thesis_id" required
+                  hx-get="{{ url_for('worlddata.news_claim_options', item_id=item.id) }}"
+                  hx-target="#claims-for-{{ item.id }}"
+                  hx-include="this"
+                  hx-trigger="change">
+            {% for v, label in thesis_choices %}
+            <option value="{{ v }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Claim <span id="claims-for-{{ item.id }}">
+          <select name="claim_id"><option value="">thesis only (no claim)</option></select>
+        </span></label>
+        {{ actions('Attach') }}
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p class="small">No news items yet. Poll feeds or run <code>flask seed</code>.</p>
+  {% endif %}
+  {% if not can_write %}
+  <section style="margin-top:16px">{{ write_only() }}</section>
+  {% endif %}
+</section>
+{% endblock %}

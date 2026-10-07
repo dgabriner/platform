@@ -11,7 +11,11 @@ APP = AppManifest(
     name="worlddata",
     title="World Data",
     description="Thesis-first world data: oil and energy first, linked series and news around claims.",
-    nav=[NavItem("World Data", "worlddata.home", login_required=True)],
+    nav=[
+        NavItem("World Data", "worlddata.home", login_required=True),
+        NavItem("News", "worlddata.news_inbox", login_required=True),
+        NavItem("Feeds", "worlddata.feeds_list", login_required=True),
+    ],
     home_endpoint="worlddata.home",
     order=160,
     table_prefix="wd_",
