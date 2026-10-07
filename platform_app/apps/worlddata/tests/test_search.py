@@ -28,9 +28,10 @@ def test_token_with_worlddata_read_finds_seeded_oil_thesis(client, db, scoped_to
     hit = next(it for it in theses["items"] if it["title"] == OIL_THESIS["title"])
     assert hit["url"] == f"/worlddata/theses/{thesis.id}"
     # Seeded claims and evidence are searchable under the same scope.
-    r = _api(client, "volatility", hr)
+    # Oil-specific phrase (multi-macro seeds also use "volatility" on shipping).
+    r = _api(client, "middle distillates", hr)
     claims = _group(r, "Claims")
-    assert claims is not None and any("Volatility" in it["title"] for it in claims["items"])
+    assert claims is not None and any("Diesel and refining" in it["title"] for it in claims["items"])
     assert all(it["url"] == f"/worlddata/theses/{thesis.id}" for it in claims["items"])
     r = _api(client, "curve still tight", hr)
     evidence = _group(r, "Evidence")

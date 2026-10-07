@@ -14,7 +14,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, linked series, evidence timeline (stance mix + claim jump links) |
 | API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
 | Scopes | `worlddata:read` / `worlddata:write` |
-| Seed | oil scarcity thesis: 4 claims, 6 falsifiers, series links when present, 2 evidence notes |
+| Seed | four theses (oil, rates, BTC, shipping): claims/falsifiers, series links when present, evidence notes |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
 | RSS job | `poll_worlddata_feeds` (enqueue or API poll); fixtures under `fixtures/rss/` |
@@ -30,10 +30,12 @@ Workspace-scoped rows. Child tables also carry `workspace_id` and FK to `wd_thes
 `wd_series_links.series_id` points at core `series`. `wd_evidence.created_by` is an
 optional FK to `users`.
 
-## Thesis UI and seed (W1.3)
+## Thesis UI and seed (W1.3 / W2.2)
 
-List and detail pages plus thesis/claim API. Seed inserts one active `oil_energy` thesis
-with four claims and six falsifiers from the scarcity map.
+List and detail pages plus thesis/claim API. Seed inserts four active theses filterable by
+domain: `oil_energy`, `rates`, `crypto`, and `shipping`. Oil keeps four claims and six
+falsifiers from the scarcity map; rates, BTC, and shipping follow the multi-macro plan and
+shipping containers map. Series links attach only when the Series row already exists.
 
 ## Series links and evidence (W1.4)
 
@@ -103,7 +105,20 @@ Oil thesis detail is easier to browse without new models or live fetches:
 
 Still fixture and seed only. Live browser fetch stays off.
 
+## Multi-macro seeds (W2.2)
+
+Demo seed shows four theses. Domain filter on home already works; related-thesis links are
+W2.3 (not in this slice). Live browser fetch stays off.
+
+| Domain | Theme | Series prefs (skip if missing) |
+|---|---|---|
+| `oil_energy` | Scarcity / volatility (existing) | fake crude/energy, BLS CPI, optional EIA/FRED |
+| `rates` | Higher for longer vs cut cycle | FRED FEDFUNDS/DGS10/T10YIE/UNRATE, BLS CPI, fake bond |
+| `crypto` | BTC as leveraged liquidity/risk asset | fake SPY/bond, FRED DGS10/T10YIE if present; no exchange APIs |
+| `shipping` | Route-constrained containers | fake crude/diesel/energy, BLS CPI; share oil-linked bunker proxies |
+
 ## Next steps
 
-1. W1.9: Reviewer pass and eval note for "seeded thesis loads".
-2. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default.
+1. W2.3: related-thesis links (oil ↔ shipping ↔ rates ↔ BTC).
+2. W2.4: macro board grouped by domain.
+3. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default.

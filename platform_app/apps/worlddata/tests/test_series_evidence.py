@@ -120,3 +120,17 @@ def test_detail_rejects_non_http_evidence_url(client, login, viewer):
     assert 'rel="noopener noreferrer"' in html
     assert "javascript:alert(1)" not in html  # do not echo dangerous scheme as text link either via href
 
+def test_seed_shipping_links_crude_when_present(app, db):
+    """W2.2: shipping thesis shares oil-linked fake crude when series exist."""
+    ensure_fake_series(commit=True)
+    from platform_app.apps.worlddata import seed
+    from platform_app.apps.worlddata.seed_data import SHIPPING_THESIS
+    seed()
+    db.session.commit()
+    thesis = db.session.execute(
+        db.select(Thesis).where(Thesis.title == SHIPPING_THESIS["title"])).scalar_one()
+    links = db.session.execute(
+        db.select(SeriesLink).where(SeriesLink.thesis_id == thesis.id)).scalars().all()
+    crude_id = fake_series_by_key()["FAKE-CRUDE-DEMO"].id
+    assert any(ln.series_id == crude_id for ln in links)
+
