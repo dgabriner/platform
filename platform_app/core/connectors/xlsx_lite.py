@@ -3,22 +3,50 @@
 Stdlib only (zipfile + ElementTree). Supports inlineStr and shared-string cells, and
 plain numeric values. Enough for a single sheet of monthly commodity columns; not a
 general spreadsheet library. Prefer this over adding openpyxl.
+
+Untrusted input: the body is capped (MAX_BODY_BYTES), every zip member and the total
+uncompressed size are checked from the zip directory (ZipInfo.file_size) before anything
+is inflated, so a zip bomb is refused without decompressing it, and column letters past
+XFD (Excel's last column) are refused. Any malformed workbook raises ValueError.
 """
 from __future__ import annotations
 
+import io
 import re
 import zipfile
 from xml.etree import ElementTree as ET
+
+MAX_BODY_BYTES = 20 * 1024 * 1024          # downloaded workbook (compressed)
+MAX_MEMBER_BYTES = 64 * 1024 * 1024        # one uncompressed zip member
+MAX_TOTAL_UNCOMPRESSED = 128 * 1024 * 1024  # all members together
+MAX_COLUMNS = 16384                        # XFD, Excel's last column
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 _CELL_REF = re.compile(r"^([A-Z]+)(\d+)$")
 
 
 def _col_index(letters: str) -> int:
+    if len(letters) > 3:
+        raise ValueError(f"column {letters!r} is past XFD")
     n = 0
     for ch in letters:
         n = n * 26 + (ord(ch) - 64)
+    if n > MAX_COLUMNS:
+        raise ValueError(f"column {letters!r} is past XFD")
     return n - 1
+
+
+def _check_sizes(zf: zipfile.ZipFile) -> None:
+    """Refuse oversized members or totals using the zip directory only (nothing inflated).
+    zipfile never returns more than ZipInfo.file_size bytes for a member, so a lying header
+    cannot slip a bigger payload past this check."""
+    total = 0
+    for info in zf.infolist():
+        if info.file_size > MAX_MEMBER_BYTES:
+            raise ValueError(f"xlsx member {info.filename!r} too large when uncompressed")
+        total += info.file_size
+        if total > MAX_TOTAL_UNCOMPRESSED:
+            raise ValueError("xlsx too large when uncompressed")
 
 
 def _shared_strings(zf: zipfile.ZipFile) -> list[str]:
@@ -90,38 +118,50 @@ def read_sheet_rows(body: bytes, *, sheet_name: str | None = None) -> list[list]
 
     Empty trailing cells may be omitted. Raises ValueError on a bad or empty workbook.
     """
+    if body is None or len(body) > MAX_BODY_BYTES:
+        raise ValueError(f"xlsx body missing or larger than {MAX_BODY_BYTES} bytes")
     try:
-        zf = zipfile.ZipFile(__import__("io").BytesIO(body))
+        zf = zipfile.ZipFile(io.BytesIO(body))
     except zipfile.BadZipFile as exc:
         raise ValueError("not a valid xlsx workbook") from exc
-    with zf:
-        shared = _shared_strings(zf)
-        sheets = _sheet_paths(zf)
-        if not sheets:
-            raise ValueError("xlsx has no worksheets")
-        path = sheets[0][1]
-        if sheet_name:
-            for name, p in sheets:
-                if name == sheet_name:
-                    path = p
-                    break
-            else:
-                raise ValueError(f"sheet {sheet_name!r} not found")
-        root = ET.fromstring(zf.read(path))
-        rows_out: list[list] = []
-        for row in root.findall("m:sheetData/m:row", NS):
-            cells = {}
-            max_idx = -1
-            for cell in row.findall("m:c", NS):
-                ref = cell.attrib.get("r", "")
-                m = _CELL_REF.match(ref)
-                if not m:
-                    continue
-                idx = _col_index(m.group(1))
-                cells[idx] = _cell_value(cell, shared)
-                max_idx = max(max_idx, idx)
-            if max_idx < 0:
-                rows_out.append([])
+    try:
+        with zf:
+            _check_sizes(zf)
+            return _read_rows(zf, sheet_name)
+    except ValueError:
+        raise
+    except (ET.ParseError, KeyError, zipfile.BadZipFile, EOFError, RuntimeError) as exc:
+        raise ValueError(f"malformed xlsx workbook ({type(exc).__name__})") from None
+
+
+def _read_rows(zf: zipfile.ZipFile, sheet_name: str | None) -> list[list]:
+    shared = _shared_strings(zf)
+    sheets = _sheet_paths(zf)
+    if not sheets:
+        raise ValueError("xlsx has no worksheets")
+    path = sheets[0][1]
+    if sheet_name:
+        for name, p in sheets:
+            if name == sheet_name:
+                path = p
+                break
+        else:
+            raise ValueError(f"sheet {sheet_name!r} not found")
+    root = ET.fromstring(zf.read(path))
+    rows_out: list[list] = []
+    for row in root.findall("m:sheetData/m:row", NS):
+        cells = {}
+        max_idx = -1
+        for cell in row.findall("m:c", NS):
+            ref = cell.attrib.get("r", "")
+            m = _CELL_REF.match(ref)
+            if not m:
                 continue
-            rows_out.append([cells.get(i) for i in range(max_idx + 1)])
-        return rows_out
+            idx = _col_index(m.group(1))
+            cells[idx] = _cell_value(cell, shared)
+            max_idx = max(max_idx, idx)
+        if max_idx < 0:
+            rows_out.append([])
+            continue
+        rows_out.append([cells.get(i) for i in range(max_idx + 1)])
+    return rows_out

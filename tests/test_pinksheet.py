@@ -108,3 +108,15 @@ def test_parse_rows_without_known_header_raises():
     from platform_app.core.connectors.pinksheet import parse_rows
     with pytest.raises(ConnectorError, match="no header row"):
         parse_rows([["Date", "Mystery"], ["2024-01-01", 1.0]])
+
+
+def test_malformed_download_is_a_permanent_connector_error(app, pink):
+    """A broken workbook is ConnectorError (not RetryableError), so the HTTP client never retries."""
+    from platform_app.core.connectors import ConnectorError, RetryableError
+    t = FakeTransport()
+    app.extensions["connector_transport"] = t
+    app.extensions["connector_sleep"] = t.sleep
+    t.add(PATH, body=b"PK\x03\x04 definitely not a workbook")
+    with pytest.raises(ConnectorError, match="unreadable workbook") as exc:
+        pink.fetch_series("CRUDE_BRENT")
+    assert not isinstance(exc.value, RetryableError) and len(t.calls) == 1
