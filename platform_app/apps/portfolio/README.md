@@ -55,6 +55,10 @@ The portfolio home has a Quick links card to Import holdings from CSV (`#import-
 
 Members can import holdings from a UTF-8 CSV using the same column names as export (`symbol` and `quantity` required). A sample fixture lives under `platform_app/apps/portfolio/fixtures/holdings_sample.csv`. POST `/portfolio/holdings/import`.
 
+Caps (hard reject with flash and HTTP 400): max upload **256 KiB** (`MAX_UPLOAD_BYTES`) and max **500** data rows (`MAX_IMPORT_ROWS`). Both are shown on the import form.
+
+Re-import is idempotent: holdings are matched by exact **symbol** within the current workspace. New symbols are inserted; existing symbols are updated in place (quantity, name, account, cost basis, target weight, notes, series_id). Within one file, the last row for a symbol wins. Account is not part of the match key.
+
 Each scenario name (and Run stress) on the home page links to `/portfolio/scenarios/<id>`, which shows a heuristic stressed allocation on the current workspace holdings (bond-like names use `rate_change_pct`; others use `inflation_pct`). Offline only; not advice.
 
 ## Next steps

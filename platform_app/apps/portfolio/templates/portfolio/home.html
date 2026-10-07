@@ -104,10 +104,13 @@
     <label class="small">Import holdings from CSV
       <input type="file" name="file" accept=".csv,text/csv" required></label>
     <button type="submit">Import holdings</button>
-    <span class="small">UTF-8; columns symbol, quantity required (same names as export). Fixture sample under fixtures/holdings_sample.csv.</span>
+    <span class="small" data-import-caps>UTF-8; columns symbol, quantity required (same names as export).
+      Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-import updates matching symbols in this workspace.
+      Fixture sample under fixtures/holdings_sample.csv.</span>
   </form>
   {% else %}
-  <p class="small" data-import-viewer-hint>Members can import holdings from a UTF-8 CSV (same column names as export).</p>
+  <p class="small" data-import-viewer-hint>Members can import holdings from a UTF-8 CSV (same column names as export;
+    max {{ import_max_kib }} KiB / {{ import_max_rows }} rows; re-import updates by symbol).</p>
   {% endif %}
   {% if holdings %}
   <table class="data">
