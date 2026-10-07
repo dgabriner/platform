@@ -1,0 +1,3 @@
+symbol,name,account,quantity,cost_basis,target_weight,notes
+FAKE-CSV-A,Imported Equity (fake),Example brokerage (fake),8,100,50,Imported from sample fixture
+FAKE-CSV-B,Imported Bond (fake),Example brokerage (fake),20,40,50,Imported from sample fixture

@@ -86,6 +86,15 @@
 
 <section class="card" style="margin-top:28px">
   <h2>Holdings <span class="small">{{ holdings|length }} &middot; cost {{ "${:,.0f}".format(total_cost) }}</span> {{ export_link(url_for('portfolio.export_csv')) }}</h2>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('portfolio.import_holdings') }}" enctype="multipart/form-data"
+        class="inline-form" data-import-form="holdings" style="margin:12px 0">
+    {{ csrf_field() }}
+    <label class="small">Import CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <button type="submit">Import holdings</button>
+    <span class="small">UTF-8; columns symbol, quantity required (same names as export)</span>
+  </form>
+  {% endif %}
   {% if holdings %}
   <table class="data">
     <thead><tr><th>Symbol</th><th>Name</th><th>Account</th><th>Qty</th><th>Cost</th><th>Target %</th><th>Series</th><th></th></tr></thead>
@@ -125,7 +134,7 @@
     <thead><tr><th>Name</th><th>Horizon</th><th>Rate change</th><th>Inflation</th></tr></thead>
     <tbody>
     {% for s in scenarios %}
-      <tr data-row="scenario"><td>{{ s.name }}</td><td>{{ s.horizon_months }} mo</td>
+      <tr data-row="scenario" data-id="{{ s.id }}"><td><a href="{{ url_for('portfolio.scenario_detail', item_id=s.id) }}">{{ s.name }}</a></td><td>{{ s.horizon_months }} mo</td>
         <td>{{ s.rate_change_pct }}%</td><td>{{ s.inflation_pct }}%</td></tr>
     {% endfor %}
     </tbody>

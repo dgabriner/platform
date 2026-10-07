@@ -13,6 +13,8 @@ from platform_app.core.ui import (
 )
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.portfolio import export as csv_export
+from platform_app.apps.portfolio.import_csv import import_holdings_csv
+from platform_app.apps.portfolio.scenario_stress import stress_allocation
 
 bp = Blueprint("portfolio", __name__, url_prefix="/portfolio")
 
@@ -118,3 +120,39 @@ def delete_holding(item_id):
 def export_csv():
     """Download the holdings of the current workspace as CSV (any member role)."""
     return csv_export.csv_response()
+
+
+@bp.post("/holdings/import")
+@requires_role("member")
+def import_holdings():
+    """Upload a UTF-8 CSV of holdings (symbol, quantity required; matches export columns)."""
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        flash_error("Choose a CSV file to import")
+        return redirect(url_for("portfolio.home"))
+    raw = f.read()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        flash_error("CSV must be UTF-8")
+        return redirect(url_for("portfolio.home"))
+    result = import_holdings_csv(text, commit=True)
+    if result["added"]:
+        flash_ok(f"Imported {result['added']} holding(s).")
+    if result["errors"]:
+        flash_error("; ".join(result["errors"][:5]))
+    if not result["added"] and not result["errors"]:
+        flash_error("No holdings imported")
+    return htmx_redirect(url_for("portfolio.home"))
+
+
+@bp.get("/scenarios/<int:item_id>")
+@requires_role("viewer")
+def scenario_detail(item_id):
+    """Scenario what-if on the current seeded allocation (offline heuristic)."""
+    scenario = Scenario.get_scoped_or_404(item_id, f"Scenario {item_id} not found")
+    holdings = db.session.execute(Holding.scoped().order_by(Holding.account, Holding.symbol)
+                                  .limit(500)).scalars().all()
+    stress = stress_allocation(holdings, scenario)
+    return render_template("portfolio/scenario_detail.html", d=stress)
+
