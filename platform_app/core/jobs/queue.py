@@ -128,13 +128,15 @@ def run_job(j):
     except Exception as exc:  # noqa: BLE001
         db.session.rollback()
         j.error = "".join(traceback.format_exception_only(type(exc), exc)).strip()
-        if j.attempts < j.max_attempts:
+        retryable = getattr(exc, "retryable", True)   # e.g. a PermanentError from a connector
+        if retryable and j.attempts < j.max_attempts:
             j.status = "queued"
             j.run_at = utcnow() + timedelta(seconds=10 * 2 ** (j.attempts - 1))
             log.warning("job failed; will retry", extra={"job": j.name, "job_id": j.id, "error": j.error})
         else:
             j.status = "failed"
-            log.error("job failed permanently", extra={"job": j.name, "job_id": j.id, "error": j.error})
+            log.error("job failed permanently", extra={"job": j.name, "job_id": j.id, "error": j.error,
+                                                       "retryable": retryable})
             from platform_app.core.observability import alert
             alert(f"Job {j.name} #{j.id} failed", {"error": j.error, "attempts": j.attempts})
     finally:

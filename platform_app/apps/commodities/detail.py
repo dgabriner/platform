@@ -121,6 +121,7 @@ def following_watchlists(commodity) -> list:
 
 def commodity_detail(commodity, *, today: date | None = None) -> dict:
     from platform_app.apps.commodities.pricing import commodity_row_summary
+    from platform_app.apps.commodities.sources import placeholder_note
     from platform_app.core.models import Series
     row = commodity_row_summary(commodity)
     sid = commodity.series_id
@@ -135,4 +136,5 @@ def commodity_detail(commodity, *, today: date | None = None) -> dict:
         "recent": recent_observations(sid) if sid else [],
         "rules": series_rules(commodity),
         "watchlists": following_watchlists(commodity),
+        "placeholder_source": placeholder_note(commodity.name),
     }

@@ -13,6 +13,7 @@ APP = AppManifest(
     nav=[
         NavItem("Commodities", "commodities.home", login_required=True),
         NavItem("Bakery basket", "commodities.basket", login_required=True),
+        NavItem("Weekly movers", "commodities.weekly", login_required=True),
     ],
     home_endpoint="commodities.home",
     order=110,
@@ -47,6 +48,7 @@ EXAMPLES = [
     ("Example Canola (fake)", "oils", "ton", None, None, False, None, None, None),
     ("Example Yeast (fake)", "bakery", "lb", None, None, True, None, None, None),
     ("Example Salt (fake)", "bakery", "lb", None, None, False, None, None, None),
+    ("Example Rice (fake)", "grains", "cwt", None, None, True, None, None, None),
 ]
 
 
@@ -74,3 +76,7 @@ def seed():
             series_source=source, series_key=key, series_id=series_id, watching=watching,
             alert_above=above, alert_below=below,
             notes="Fake example row from flask seed. Replace with real data."))
+
+    from platform_app.apps.commodities.sources import ensure_catalog_series, link_commodity_source_keys
+    ensure_catalog_series(with_schedules=True, enabled=False, commit=False)   # paused: no live fetch
+    link_commodity_source_keys(commit=False)

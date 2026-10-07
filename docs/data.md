@@ -53,6 +53,15 @@ class EiaConnector(Connector):
   `NotFound` or `ConnectorError`. The API key is redacted from logged URLs and stored errors
   (`Connector.redact()`), both as typed and in its URL-encoded forms (`urllib.parse.quote()`
   and `quote_plus()`), which is how it appears in a query string.
+* **Response size cap.** The HTTP client reads bodies in 64 KB chunks and stops as soon as a body
+  passes the connector's `max_body_bytes` (default 50 MB; Pink Sheet 20 MB; `None` turns it off).
+  A `Content-Length` over the cap fails before any body is read. The error is `BodyTooLarge`, a
+  `PermanentError`, so neither the client nor the job queue retries it.
+* **Redirects.** The real transport follows redirects as urllib does, with two refusals
+  (`RedirectRefused`, a `PermanentError`): a redirect from https to http is always refused, for
+  every connector; and a connector with `allowed_hosts` set (Pink Sheet:
+  `thedocs.worldbank.org`) refuses a redirect to any other host. Connectors without an
+  allowlist keep following cross-host redirects.
 * **Daily request budget** (`core/connectors/budget.py`). Every request, retries included,
   first claims one unit of the connector's budget for the current UTC day with one atomic
   `INSERT ... ON CONFLICT (connector, day) DO UPDATE SET requests = requests + 1 WHERE requests
@@ -168,6 +177,18 @@ series the same day can run out of the 25, which ends that run as `budget_exhaus
 backfilling several long series.
 
 
+
+### World Bank Pink Sheet (`core/connectors/pinksheet.py`)
+
+`pinksheet`, public monthly Excel workbook from the World Bank Commodity Markets
+Pink Sheet (https://www.worldbank.org/en/research/commodity-markets). **No API key.**
+`external_id` is a short column code such as `CRUDE_BRENT`, `WHEAT_US_HRW`, or `NGAS_US`
+(see `SERIES` in the connector). One HTTP GET downloads the workbook; every series is
+parsed from that file (stdlib OOXML reader in `xlsx_lite.py`, no extra dependency).
+The parser reads the `Monthly Prices` sheet (else the first sheet), finds the header as the first of the top 15 rows naming two or more known commodities by code or long title (for example `Crude oil, Brent`), accepts `1960M01`, ISO or Excel-serial periods, and skips `..` style markers. The default URL is the October 2026 edition (doc id `74e8be41ceb20fa0da750cda2f6b9e4e-0050012026`). **The World Bank doc id changes with each edition**, so update `WORKBOOK_DOC_ID` in the connector (or set `PINKSHEET_WORKBOOK_URL`) when a new edition moves the file; an old id answers 404 (`NotFound`). The URL must be https on `thedocs.worldbank.org`; anything else is refused. Rate limit
+2 requests per second, daily budget 48 (one download covers a whole refresh pass). Cache
+TTL 1 hour. Lookback 400 days. Offline fixtures live in `tests/fixtures/pinksheet/`. `flask seed` (Commodities) creates the catalog's Pink Sheet schedules paused; resume one with `flask data schedule pinksheet:COCOA --resume` (see `platform_app/apps/commodities/README.md`). **Thresholds are parked:** the Commodities catalog's `alert_above` / `alert_below` values were set against the synthetic fixture; against the real October 2026 workbook 16 of 21 mapped series sit above `alert_above`. Recalibrate them when live refresh is turned on.
+
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
 
 * `refresh_series(series, trigger=...)` fetches metadata (when missing, or with `full=True`) and
@@ -177,7 +198,9 @@ backfilling several long series.
 * Job `refresh_series(series_id, trigger, full)` runs that in the worker. A failure is stored on
   its run and re-raised, so the queue retries with backoff and alerts after the last attempt.
   `NotFound` (the source does not know the id), `not_configured` and `budget_exhausted` are
-  stored but not retried.
+  stored but not retried. A connector `PermanentError` (oversized body, unreadable workbook,
+  refused URL or redirect) is re-raised as not retryable, so the job ends `failed` on its first
+  attempt and alerts once.
 * Schedules: the scheduler (in-process with `SCHEDULER_ENABLED=true`, or `flask worker`) checks
   `series_schedules` every `DATA_SCHEDULE_SECONDS` (default 60). Each due row is claimed with an
   atomic `UPDATE ... WHERE next_run_at = <old>` and becomes one `refresh_series` job with a
@@ -227,7 +250,7 @@ limiter itself.
 ## HTTP response cache (`core/connectors/cache.py`, table `connector_http_cache`)
 
 A connector opts in with `cache_ttl = <seconds>` (the base default is None: off). Core
-connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900. All of them get the cache through
+connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900, BLS 3600, Pink Sheet 3600. All of them get the cache through
 `self.client`, the same path as the rate limiter. An identical request (same
 connector, URL and query, in any parameter order, and the same API key) made within the TTL is
 answered from `connector_http_cache` by any process: no network call, no rate-limit slot, and

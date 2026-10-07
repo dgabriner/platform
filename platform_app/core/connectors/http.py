@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from platform_app.core.connectors.archive import archive_response
-from platform_app.core.connectors.base import ConnectorError, RetryableError
+from platform_app.core.connectors.base import ConnectorError, PermanentError, RetryableError
 from platform_app.core.connectors.cache import HttpCache, cache_key
 from platform_app.core.connectors.ratelimit import shared_limiter_for
 from platform_app.core.utils import utcnow
@@ -45,20 +45,86 @@ class NetworkDisabled(ConnectorError):
     pass
 
 
+DEFAULT_MAX_BODY_BYTES = 50 * 1024 * 1024   # per response; a connector can set max_body_bytes
+_READ_CHUNK = 64 * 1024
+
+
+class BodyTooLarge(PermanentError):
+    """The response body passed the byte cap. Permanent (not RetryableError): never retried."""
+
+
+def _read_capped(stream, max_bytes: int | None, url: str) -> bytes:
+    """Read a response in chunks and stop as soon as it passes max_bytes (None: no cap), so a
+    huge download never sits in memory whole. A Content-Length over the cap fails before any
+    body is read."""
+    if max_bytes is None:
+        return stream.read()
+    headers = getattr(stream, "headers", None)
+    length = headers.get("Content-Length") if headers is not None else None
+    if length and str(length).isdigit() and int(length) > max_bytes:
+        raise BodyTooLarge(f"response body {length} bytes is over the {max_bytes} byte cap: {url}")
+    parts, total = [], 0
+    while True:
+        chunk = stream.read(_READ_CHUNK)
+        if not chunk:
+            return b"".join(parts)
+        total += len(chunk)
+        if total > max_bytes:
+            raise BodyTooLarge(f"response body is over the {max_bytes} byte cap: {url}")
+        parts.append(chunk)
+
+
+class RedirectRefused(PermanentError):
+    """A redirect that would downgrade https to http, or leave the connector's host allowlist."""
+
+
+class RedirectGuard(urllib.request.HTTPRedirectHandler):
+    """Follows redirects like urllib does, except: an https to http downgrade is always refused,
+    and when `allowed_hosts` is set (Pink Sheet) a redirect to any other host is refused too."""
+
+    def __init__(self, allowed_hosts=None):
+        super().__init__()
+        self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts) if allowed_hosts else None
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        reason = None
+        if old.scheme == "https" and new.scheme != "https":
+            reason = "downgrades https to " + (new.scheme or "a relative scheme")
+        elif self.allowed_hosts is not None and (new.hostname or "").lower() not in self.allowed_hosts:
+            reason = f"leaves the allowed hosts ({', '.join(sorted(self.allowed_hosts))})"
+        if reason:
+            if fp is not None:
+                fp.close()
+            raise RedirectRefused(f"refused HTTP {code} redirect from {req.full_url.split('?')[0]} to "
+                                  f"{newurl.split('?')[0]}: it {reason}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class UrllibTransport:
-    def __init__(self, allow_network: bool = True):
+    """The real network transport. Redirects go through RedirectGuard (see its docstring)."""
+
+    def __init__(self, allow_network: bool = True, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES,
+                 allowed_hosts=None):
         self.allow_network = allow_network
+        self.max_bytes = max_bytes
+        self.allowed_hosts = allowed_hosts
 
     def __call__(self, method: str, url: str, headers: dict, timeout: float) -> Response:
         if not self.allow_network:
             raise NetworkDisabled(f"Network access is disabled here (CONNECTOR_ALLOW_NETWORK=false): {method} "
                                   f"{url.split('?')[0]}")
         req = urllib.request.Request(url, method=method, headers=headers)
+        safe_url = url.split("?")[0]
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (https URLs only)
-                return Response(resp.status, resp.read(), {k.lower(): v for k, v in resp.headers.items()})
+            opener = urllib.request.build_opener(RedirectGuard(self.allowed_hosts))
+            with opener.open(req, timeout=timeout) as resp:  # noqa: S310 (https URLs only)
+                body = _read_capped(resp, self.max_bytes, safe_url)
+                return Response(resp.status, body, {k.lower(): v for k, v in resp.headers.items()})
         except urllib.error.HTTPError as exc:
-            return Response(exc.code, exc.read() or b"", {k.lower(): v for k, v in (exc.headers or {}).items()})
+            body = _read_capped(exc, self.max_bytes, safe_url) or b""
+            return Response(exc.code, body, {k.lower(): v for k, v in (exc.headers or {}).items()})
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise RetryableError(f"network error: {getattr(exc, 'reason', exc)}") from None
 
@@ -107,6 +173,10 @@ class HttpClient:
         self.archived = []
         self.fetched_times = []
 
+    @property
+    def max_body_bytes(self) -> int | None:
+        return getattr(self.connector, "max_body_bytes", DEFAULT_MAX_BODY_BYTES)
+
     def oldest_fetched_since(self, mark: int) -> datetime | None:
         """Oldest fetched_at among responses returned after len(self.fetched_times) was `mark`."""
         times = [t for t in self.fetched_times[mark:] if t is not None]
@@ -114,7 +184,9 @@ class HttpClient:
 
     def _settings(self):
         app_transport, app_sleep, allow, timeout, retries = _app_settings()
-        transport = self._transport or app_transport or UrllibTransport(allow_network=allow)
+        transport = self._transport or app_transport or UrllibTransport(
+            allow_network=allow, max_bytes=self.max_body_bytes,
+            allowed_hosts=getattr(self.connector, "allowed_hosts", None))
         return (transport, self.sleep or app_sleep or time.sleep,
                 self._timeout if self._timeout is not None else timeout,
                 self._max_retries if self._max_retries is not None else retries)
@@ -147,6 +219,9 @@ class HttpClient:
             try:
                 resp = transport("GET", full, {"Accept": "application/json",
                                                "User-Agent": "hello-db-platform/1"}, timeout)
+                cap = self.max_body_bytes
+                if cap is not None and len(resp.body or b"") > cap:   # injected transports too
+                    raise BodyTooLarge(f"response body is over the {cap} byte cap: {safe.split('?')[0]}")
                 if resp.fetched_at is None:
                     resp.fetched_at = utcnow()
                 path = archive_response(self.connector, safe, resp, ingest_run_id=self.ingest_run_id)

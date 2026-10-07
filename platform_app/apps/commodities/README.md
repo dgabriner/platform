@@ -55,6 +55,32 @@ the linked series (no connector calls, no migration, no change under `platform_a
 The chart is drawn in the commodities template with the shared ECharts bundle already on the
 page; the core `series_chart` macro is unchanged.
 
+## Real sources and refresh schedules (C4)
+
+`sources.py` maps the 22 seeded commodities to World Bank Pink Sheet series
+(`series_source` / `series_key`, for example `pinksheet` / `COCOA`). `flask seed` creates
+those series and a daily `series_schedules` row for each, **paused** (`enabled=False`), so a
+seed never starts live downloads. Demo charts stay on the fake series.
+
+Turn on live refresh for one series, or all of them:
+
+```
+flask data schedule pinksheet:COCOA --resume
+flask data series --source pinksheet          # shows "(paused)" next to paused schedules
+for s in $(flask data series --source pinksheet | awk '{print $2}'); do flask data schedule "$s" --resume; done
+```
+
+**Placeholder mappings.** Flour, butter, milk, eggs, diesel, lumber, yeast and salt have no Pink Sheet series, so they point at a stand-in (for example Lumber -> IRON_ORE, Butter -> PALM_OIL, Eggs -> SOYBEANS) only to exercise refresh and alerts. They are listed in `PLACEHOLDER_PROXIES` in `sources.py` and the detail page says so. Replace them with USDA, BLS or EIA series when those are wired up.
+
+`flask data refresh pinksheet:COCOA` runs one refresh by hand. Live calls need
+`CONNECTOR_ALLOW_NETWORK` on (the default outside tests). Units and thresholds in the catalog
+are on the Pink Sheet's own scale (cocoa $/kg, copper $/mt, iron ore $/dmtu).
+
+**Thresholds are parked.** The catalog thresholds were set against the synthetic fixture.
+Against the real October 2026 workbook, 16 of 21 mapped series sit above `alert_above`, so
+with the levels as they are most managed rules would start out already crossed (and so
+disarmed) and tell you nothing. Recalibrate the thresholds when live refresh is turned on.
+
 ## Next steps
 
 1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.

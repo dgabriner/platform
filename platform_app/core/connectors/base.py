@@ -28,6 +28,15 @@ class ConnectorError(Exception):
     """A fetch failed for good (bad id, bad response). Not retried by the HTTP client."""
 
 
+class PermanentError(ConnectorError):
+    """A failure that retrying cannot fix (refused URL or redirect, oversized or unreadable body).
+
+    The HTTP client never retries it, and a refresh_series job that hits it ends as failed on the
+    first attempt instead of going back to the queue."""
+
+    retryable = False
+
+
 class NotConfigured(ConnectorError):
     """The connector needs a key (or other setting) that is not set."""
 
@@ -83,6 +92,11 @@ class Connector:
     license_note: str = ""
     # re-fetch this many days before the newest stored observation, to pick up revisions
     lookback_days: int = 0
+    # Largest response body read, in bytes (None: no cap). Read in chunks by the HTTP
+    # client; a bigger body raises BodyTooLarge (not retried). Default 50 MB.
+    max_body_bytes: int | None = 50 * 1024 * 1024
+    # Hosts a redirect may lead to. None: any host (but never https to http). See RedirectGuard.
+    allowed_hosts: frozenset | None = None
     default_refresh_seconds: int = 86400
 
     def __init__(self, config: dict | None = None, client=None):
