@@ -4,7 +4,7 @@
 {% block content %}
 <section class="hero" data-app-home="worlddata">
   <h1>World Data</h1>
-  <p>Thesis-first world data: oil and energy first, linked series and news around claims.</p>
+  <p>Multi-macro board: oil, rates, crypto, and shipping theses grouped by domain, with related-thesis counts.</p>
   <p class="small" data-search-hint>Tip: use the nav Search box for &ldquo;oil&rdquo; or &ldquo;scarce&rdquo; to find the seeded oil thesis (fixture demo).</p>
 </section>
 
@@ -48,23 +48,26 @@
 <section class="card" style="margin-top:28px">{{ write_only() }}</section>
 {% endif %}
 
-<section class="card" style="margin-top:28px" data-thesis-list>
-  <h2>Theses <span class="small">{{ theses|length }}</span></h2>
-  {% if theses %}
+<section class="card" style="margin-top:28px" data-macro-board data-thesis-list>
+  <h2>Macro board <span class="small">{{ theses|length }}</span></h2>
+  {% if thesis_groups %}
+  {% for domain, rows in thesis_groups %}
+  <h3 data-domain-group="{{ domain }}">{{ domain }} <span class="small">{{ rows|length }}</span></h3>
   <table class="data">
-    <thead><tr><th>Title</th><th>Status</th><th>Domain</th></tr></thead>
+    <thead><tr><th>Title</th><th>Status</th><th>Related</th></tr></thead>
     <tbody>
-    {% for t in theses %}
-      <tr data-row="thesis" data-id="{{ t.id }}">
+    {% for t in rows %}
+      <tr data-row="thesis" data-id="{{ t.id }}" data-domain="{{ t.domain or '' }}">
         <td><a href="{{ url_for('worlddata.thesis_detail', item_id=t.id) }}">{{ t.title }}</a></td>
         <td><span class="role">{{ t.status }}</span></td>
-        <td>{{ t.domain or "-" }}</td>
+        <td data-related-count="{{ related_counts.get(t.id, 0) }}">{{ related_counts.get(t.id, 0) }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
+  {% endfor %}
   {% else %}
-  <p class="small">No theses yet.{% if can_write %} Add one above, or run <code>flask seed</code>.{% endif %}</p>
+  <p class="small" data-macro-empty>No theses yet.{% if can_write %} Add one above, or run <code>flask seed</code>.{% endif %}</p>
   {% endif %}
 </section>
 {% endblock %}

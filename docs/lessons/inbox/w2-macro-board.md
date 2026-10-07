@@ -1,0 +1,5 @@
+- **Date:** 2026-10-07
+- **Source:** branch w2-macro-board / Danny W2.4 macro board task
+- **Observation:** Listing pages that need per-row edge counts stay fast when one grouped COUNT query feeds a dict into the template instead of per-row related lookups.
+- **Proposed lesson:** For board/list pages that show related or child counts, aggregate once with group_by (or one workspace scrape) and pass a dict; never N+1 from the template or a per-row query.
+- **Seen before:** first time

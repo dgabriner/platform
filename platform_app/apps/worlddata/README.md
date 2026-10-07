@@ -10,7 +10,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 
 | Piece | Where |
 |---|---|
-| Home page | `/worlddata/` thesis list (filter status/domain); nav "World Data" (order 160) |
+| Home page | `/worlddata/` macro board: theses grouped by domain + outgoing related count (filter status/domain); nav "World Data" (order 160) |
 | Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, related theses, linked series, evidence timeline (stance mix + claim jump links) |
 | API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
 | Scopes | `worlddata:read` / `worlddata:write` |
@@ -125,7 +125,13 @@ shipping using the shipping map roles (shipping driven_by oil, shipping drives r
 correlates among rates/crypto/oil). Members can add or remove links on detail. No graph UI.
 Live browser fetch stays off.
 
+## Macro board (W2.4)
+
+Home is the multi-macro board: theses grouped by domain (A-Z; empty domain last as
+`(none)`), each row showing the outgoing related-thesis count (same semantics as detail/API).
+Status and domain filters still apply. Create-thesis form unchanged. Live browser fetch stays off.
+No graph UI.
+
 ## Next steps
 
-1. W2.4: macro board grouped by domain + related count.
-2. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default; search tests still oil-only asserts.
+1. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default; search tests still oil-only asserts; W2.3 Lows (DB self-link check, bidirectional related lists).
