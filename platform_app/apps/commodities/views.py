@@ -50,6 +50,33 @@ def home():
                            chart_row=chart_row, summaries=summaries)
 
 
+
+
+@bp.get("/basket")
+@requires_role("viewer")
+def basket():
+    """Bakery-input basket: wheat, butter, natural gas style inputs with price summaries."""
+    from platform_app.apps.commodities import BAKERY_BASKET_CATEGORIES
+    rows = db.session.execute(
+        Commodity.scoped().where(Commodity.category.in_(sorted(BAKERY_BASKET_CATEGORIES)))
+        .order_by(Commodity.category, Commodity.name).limit(200)).scalars().all()
+    # Also include explicit bakery category rows
+    extra = db.session.execute(
+        Commodity.scoped().where(Commodity.category == "bakery")
+        .order_by(Commodity.name).limit(50)).scalars().all()
+    seen = {r.id for r in rows}
+    for r in extra:
+        if r.id not in seen:
+            rows.append(r)
+    summaries = watched_summaries(rows)
+    by_cat = {}
+    for r in rows:
+        by_cat.setdefault(r.category, []).append(r)
+    return render_template(
+        "commodities/basket.html", commodities=rows, by_category=by_cat,
+        summaries=summaries, watching=sum(1 for r in rows if r.watching),
+        can_write=require_write())
+
 @bp.get("/<int:item_id>")
 @requires_role("viewer")
 def detail(item_id):

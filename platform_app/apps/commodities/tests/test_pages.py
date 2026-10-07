@@ -33,7 +33,8 @@ def test_works_alone_with_seed(app_with):
     assert r.exit_code == 0, r.output
     a.login(a.user("viewer@test.local", "viewer"))
     html = a.client.get(HOME).data.decode()
-    assert html.count('data-row="commodity"') == 4 and "Example Wheat (fake)" in html
+    from platform_app.apps.commodities import EXAMPLES
+    assert html.count('data-row="commodity"') == len(EXAMPLES) and "Example Wheat (fake)" in html
 
 
 def test_seed_adds_fake_rows_once(app, db):
@@ -44,7 +45,8 @@ def test_seed_adds_fake_rows_once(app, db):
     seed()
     db.session.commit()
     rows = db.session.execute(db.select(Commodity)).scalars().all()
-    assert len(rows) == 4 and all(r.name.startswith("Example ") and r.name.endswith("(fake)") for r in rows)
+    from platform_app.apps.commodities import EXAMPLES
+    assert len(rows) == len(EXAMPLES) and all(r.name.startswith("Example ") and r.name.endswith("(fake)") for r in rows)
     assert {r.workspace.slug for r in rows} == {"default"}
 
 

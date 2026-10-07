@@ -1,0 +1,5 @@
+- **Date:** 2026-10-06
+- **Source:** m2-commodities-basket (Month 2 overnight)
+- **Observation:** Seed used to return early when any commodity existed, so expanding EXAMPLES never filled an already-seeded demo workspace.
+- **Proposed lesson:** demo seed that grows over time keys off missing names (or keys), not "any row exists".
+- **Seen before:** worlddata seed patterns that check by title.
