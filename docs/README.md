@@ -4,6 +4,7 @@
 |---|---|
 | `guides/how-to-add-an-app.md` | Step by step: new app shell, first resource, checks, handoff |
 | `branching.md` | Branch, worktree, commit, merge, and eight-field rules (from P1.6) |
+| `search.md` | Nav search across each enabled app's main table: page, API, scope, LIKE escaping (P3.5) |
 | `governance/RISK_TIERS.md` | Risk tiers T0 to T4 and who may do what |
 | `specs/TASK_SPEC_TEMPLATE.md` | Copy to `specs/NNNN-<slug>.md` before building |
 | `adr/0000-template.md` | Copy to `adr/NNNN-<slug>.md` for an architecture decision |

@@ -12,6 +12,10 @@
   </form>
   {% elif ws %}<span class="small" data-workspace="{{ ws.slug }}">{{ ws.name }}</span>{% endif %}
   {% if ws %}
+  <form method="get" action="{{ url_for('search.results') }}" class="nav-search" role="search" style="display:inline;margin:0" data-core-nav="search">
+    <input type="search" name="q" aria-label="Search this workspace" placeholder="Search" minlength="2" maxlength="100"
+           value="{{ request.args.get('q', '') if request.endpoint == 'search.results' else '' }}" style="width:9em;margin:0;padding:6px">
+  </form>
   <a href="{{ url_for('alerts.watchlists') }}" data-core-nav="watchlists">Watchlists</a>
   <a href="{{ url_for('alerts.rules') }}" data-core-nav="alerts">Alerts</a>
   {% set unread = nav_unread_count() %}

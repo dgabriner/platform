@@ -13,6 +13,7 @@ Conventions inside apps/<name>/ (all optional):
     ui/          modules defining `bp` for generated create/edit/delete page forms
     jobs.py       (or jobs/)      @job tasks / @nightly_contributor hooks
     connectors.py (or connectors/) data connectors (@register from core.connectors)
+    search.py     SOURCES = [core.search.SearchSource(...)]: main table rows for /search
     templates/    templates (namespace them: templates/<name>/...)
     tests/        the app's tests (collected by pytest)
 
