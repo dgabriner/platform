@@ -1,5 +1,5 @@
 """Connector framework: base interface, registry, HTTP client with rate limit and retries.
-Core connectors: fred, eia, usda, tiingo, bls. See docs/data.md."""
+Core connectors: fred, eia, usda, tiingo, bls, pinksheet. See docs/data.md."""
 from platform_app.core.connectors.base import (  # noqa: F401
     BudgetExhausted, Connector, ConnectorError, NotConfigured, NotFound, Point, RetryableError, SeriesMeta,
 )

@@ -1,0 +1,202 @@
+"""World Bank Pink Sheet: monthly commodity prices from a public Excel workbook.
+
+No API key. Downloads one monthly workbook and parses commodity columns. Offline tests
+use tests/fixtures/pinksheet/monthly_sample.xlsx via FakeTransport (never the network).
+
+external_id is a Pink Sheet column code such as CRUDE_BRENT or WHEAT_US_HRW (see SERIES).
+Live URL defaults to the World Bank CMO historical monthly file; override with
+PINKSHEET_WORKBOOK_URL when the vendor moves the file.
+
+Terms: World Bank open data; cite the Pink Sheet and retrieval date
+(https://www.worldbank.org/en/research/commodity-markets).
+"""
+from __future__ import annotations
+
+from datetime import date
+
+from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
+from platform_app.core.connectors.ratelimit import RateLimit
+from platform_app.core.connectors.registry import register
+from platform_app.core.connectors.xlsx_lite import read_sheet_rows
+
+# Stable short ids used as series.external_id. Titles/units match common Pink Sheet labels.
+SERIES: dict[str, dict] = {
+    "CRUDE_BRENT": {"title": "Crude oil, Brent", "units": "USD/bbl", "category": "energy"},
+    "CRUDE_WTI": {"title": "Crude oil, WTI", "units": "USD/bbl", "category": "energy"},
+    "NGAS_US": {"title": "Natural gas, US", "units": "USD/mmbtu", "category": "energy"},
+    "WHEAT_US_HRW": {"title": "Wheat, US HRW", "units": "USD/mt", "category": "grains"},
+    "MAIZE": {"title": "Maize", "units": "USD/mt", "category": "grains"},
+    "SOYBEANS": {"title": "Soybeans", "units": "USD/mt", "category": "oils"},
+    "SUGAR_WLD": {"title": "Sugar, world", "units": "USD/kg", "category": "sweeteners"},
+    "COCOA": {"title": "Cocoa", "units": "USD/mt", "category": "sweeteners"},
+    "COFFEE_ARABICA": {"title": "Coffee, Arabica", "units": "USD/kg", "category": "softs"},
+    "COTTON_A_INDEX": {"title": "Cotton, A Index", "units": "USD/kg", "category": "softs"},
+    "COPPER": {"title": "Copper", "units": "USD/mt", "category": "metals"},
+    "ALUMINUM": {"title": "Aluminum", "units": "USD/mt", "category": "metals"},
+    "PALM_OIL": {"title": "Palm oil", "units": "USD/mt", "category": "oils"},
+    "RAPESEED_OIL": {"title": "Rapeseed oil", "units": "USD/mt", "category": "oils"},
+    "DAP": {"title": "DAP fertilizer", "units": "USD/mt", "category": "fertilizer"},
+    "UREA_EE_BULK": {"title": "Urea, E. Europe bulk", "units": "USD/mt", "category": "fertilizer"},
+}
+
+DEFAULT_WORKBOOK_URL = (
+    "https://thedocs.worldbank.org/en/doc/"
+    "5d55347127277ffe93ecd3895692c30a-0350012023/related/CMO-Historical-Data-Monthly.xlsx"
+)
+
+
+def _parse_period(raw) -> date | None:
+    if raw is None:
+        return None
+    if isinstance(raw, date):
+        return date(raw.year, raw.month, 1)
+    text = str(raw).strip()
+    if not text:
+        return None
+    # ISO YYYY-MM-DD or YYYY-MM
+    if len(text) >= 7 and text[4] == "-":
+        try:
+            y, m = int(text[:4]), int(text[5:7])
+            return date(y, m, 1)
+        except ValueError:
+            return None
+    # Excel serial (days since 1899-12-30); Pink Sheet sometimes stores dates as numbers
+    if isinstance(raw, (int, float)) or text.replace(".", "", 1).isdigit():
+        try:
+            serial = float(raw)
+        except (TypeError, ValueError):
+            return None
+        # 1899-12-30 epoch used by Excel
+        from datetime import datetime, timedelta
+        base = datetime(1899, 12, 30)
+        d = (base + timedelta(days=int(serial))).date()
+        return date(d.year, d.month, 1)
+    return None
+
+
+def parse_monthly_workbook(body: bytes) -> dict[str, list[Point]]:
+    """Parse a Pink Sheet-style monthly sheet: row 1 = Date + codes, later rows = values.
+
+    Returns {external_id: [Point, ...]} oldest first. Unknown columns are skipped.
+    """
+    rows = read_sheet_rows(body, sheet_name=None)
+    if not rows:
+        raise ConnectorError("Pink Sheet: empty workbook")
+    header = [str(c).strip() if c is not None else "" for c in rows[0]]
+    if not header or header[0].lower() not in ("date", "period", "month"):
+        # Try first sheet as-is; still require a date-like first column name or values
+        if not header:
+            raise ConnectorError("Pink Sheet: missing header row")
+    col_map: dict[int, str] = {}
+    for i, name in enumerate(header):
+        key = name.strip().upper().replace(" ", "_")
+        if i == 0:
+            continue
+        if key in SERIES:
+            col_map[i] = key
+        elif name.strip() in SERIES:
+            col_map[i] = name.strip()
+    if not col_map:
+        raise ConnectorError("Pink Sheet: no known commodity columns in header")
+    by_id: dict[str, list[Point]] = {k: [] for k in col_map.values()}
+    for row in rows[1:]:
+        if not row:
+            continue
+        d = _parse_period(row[0] if row else None)
+        if d is None:
+            continue
+        for idx, ext_id in col_map.items():
+            if idx >= len(row) or row[idx] is None or row[idx] == "":
+                continue
+            try:
+                val = float(row[idx])
+            except (TypeError, ValueError):
+                continue
+            by_id[ext_id].append(Point(d, val))
+    for ext_id, pts in by_id.items():
+        pts.sort(key=lambda p: p.date)
+    return {k: v for k, v in by_id.items() if v}
+
+
+@register
+class PinkSheetConnector(Connector):
+    name = "pinksheet"
+    title = "World Bank Pink Sheet"
+    description = "Monthly commodity prices (energy, metals, grains, fertilizer) from the World Bank"
+    env_key = None   # public workbook; no key
+    base_url = "https://thedocs.worldbank.org"
+    rate_limit = RateLimit(2, 1)   # one workbook covers every series; stay polite
+    # One download serves all series; a small daily cap is enough for schedules.
+    daily_budget = 48
+    # Workbook changes monthly; cache identical GETs for an hour.
+    cache_ttl = 3600
+    auth = "none"
+    license_note = (
+        "World Bank Pink Sheet (https://www.worldbank.org/en/research/commodity-markets). "
+        "Open data; cite source and retrieval date."
+    )
+    lookback_days = 400   # re-read about 13 months of monthly points for revisions
+    default_refresh_seconds = 86400
+
+    def __init__(self, config=None, client=None):
+        super().__init__(config=config, client=client)
+        self._catalog: dict[str, list[Point]] | None = None
+
+    def workbook_url(self) -> str:
+        url = (self.config.get("PINKSHEET_WORKBOOK_URL") or "").strip()
+        return url or DEFAULT_WORKBOOK_URL
+
+    def estimate_requests(self, with_metadata: bool) -> int:
+        # One workbook download covers metadata and observations for every series.
+        return 1
+
+    def _load_catalog(self) -> dict[str, list[Point]]:
+        if self._catalog is not None:
+            return self._catalog
+        url = self.workbook_url()
+        resp = self.client.get(url)
+        if resp.status == 404:
+            raise NotFound("Pink Sheet: workbook not found at configured URL")
+        if resp.status != 200 or not resp.body:
+            msg = self.redact(f"HTTP {resp.status}")
+            raise ConnectorError(f"Pink Sheet download failed: {msg}")
+        try:
+            self._catalog = parse_monthly_workbook(resp.body)
+        except ValueError as exc:
+            raise ConnectorError(f"Pink Sheet: unreadable workbook ({exc})") from None
+        if not self._catalog:
+            raise ConnectorError("Pink Sheet: workbook parsed but had no series")
+        return self._catalog
+
+    def fetch_series(self, external_id: str) -> SeriesMeta:
+        ext = (external_id or "").strip().upper()
+        info = SERIES.get(ext)
+        if info is None:
+            raise NotFound(f"Pink Sheet: unknown series id {external_id!r}")
+        catalog = self._load_catalog()
+        if ext not in catalog:
+            raise NotFound(f"Pink Sheet: series {ext!r} missing from workbook")
+        pts = catalog[ext]
+        meta = {
+            "frequency": "Monthly",
+            "units": info["units"],
+            "category": info["category"],
+            "source_url": "https://www.worldbank.org/en/research/commodity-markets",
+            "first_date": pts[0].date.isoformat() if pts else None,
+            "last_date": pts[-1].date.isoformat() if pts else None,
+            "point_count": len(pts),
+        }
+        return SeriesMeta(external_id=ext, title=info["title"], units=info["units"],
+                          frequency="Monthly", metadata=meta)
+
+    def fetch_observations(self, external_id: str, since: date | None = None) -> list[Point]:
+        ext = (external_id or "").strip().upper()
+        if ext not in SERIES:
+            raise NotFound(f"Pink Sheet: unknown series id {external_id!r}")
+        catalog = self._load_catalog()
+        if ext not in catalog:
+            raise NotFound(f"Pink Sheet: series {ext!r} missing from workbook")
+        pts = catalog[ext]
+        if since is not None:
+            pts = [p for p in pts if p.date >= since]
+        return list(pts)

@@ -168,6 +168,18 @@ series the same day can run out of the 25, which ends that run as `budget_exhaus
 backfilling several long series.
 
 
+
+### World Bank Pink Sheet (`core/connectors/pinksheet.py`)
+
+`pinksheet`, public monthly Excel workbook from the World Bank Commodity Markets
+Pink Sheet (https://www.worldbank.org/en/research/commodity-markets). **No API key.**
+`external_id` is a short column code such as `CRUDE_BRENT`, `WHEAT_US_HRW`, or `NGAS_US`
+(see `SERIES` in the connector). One HTTP GET downloads the workbook; every series is
+parsed from that file (stdlib OOXML reader in `xlsx_lite.py`, no extra dependency).
+Override the file URL with `PINKSHEET_WORKBOOK_URL` when the vendor moves it. Rate limit
+2 requests per second, daily budget 48 (one download covers a whole refresh pass). Cache
+TTL 1 hour. Lookback 400 days. Offline fixtures live in `tests/fixtures/pinksheet/`.
+
 ## Refreshing (`core/data/refresh.py`, `schedules.py`, `tasks.py`)
 
 * `refresh_series(series, trigger=...)` fetches metadata (when missing, or with `full=True`) and

@@ -120,6 +120,8 @@ class BaseConfig:
     USDA_NASS_API_KEY = os.environ.get("USDA_NASS_API_KEY") or None
     TIINGO_API_KEY = os.environ.get("TIINGO_API_KEY") or None
     BLS_API_KEY = os.environ.get("BLS_API_KEY") or None   # optional: bls works without it (v1)
+    # Optional override for the World Bank Pink Sheet monthly workbook URL (no key).
+    PINKSHEET_WORKBOOK_URL = os.environ.get("PINKSHEET_WORKBOOK_URL") or None
     CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", True)
     CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
     CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
