@@ -10,12 +10,13 @@ no network calls in tests).
 | Piece | Where |
 |---|---|
 | Home page (signed in, viewer and up) | `/commodities/`, nav entry "Commodities" |
+| Bakery basket (Month 2) | `/commodities/basket`, nav "Bakery basket"; wheat/butter/natgas style inputs |
 | Table | `cmd_commodities` (name, category, unit, series_*, watching, alert_above, alert_below, notes) |
 | Price change summary | Latest value, 1w/1m/1y change, min/max from the linked series; above/below alert flags |
 | Detail page (P4.0 / P4.2) | `/commodities/<id>` (viewer and up): latest price, 5 year range, seasonality overlay, price history chart, 20 newest observations, alert rules and watchlists on its series |
 | API | `/api/v1/commodities`, `/api/v1/commodities/<id>/detail`; token scopes `commodities:read`, `commodities:write` |
 | Admin | `/admin/admin_commodities/` (menu "Commodities Tracker") |
-| Seed | four rows named `Example ... (fake)`; wheat and crude linked to fake series with alert thresholds |
+| Seed | 20+ `Example ... (fake)` rows; bakery inputs linked to expanded fake series; seed adds any missing names |
 | Migration | `0010_cmd_commodities`, `0019_app_ui_series`, `0020_p25_first_feat` |
 
 ## First feature (P2.5)

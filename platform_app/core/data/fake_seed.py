@@ -18,6 +18,17 @@ FAKE_SERIES = (
     ("FAKE-SPY-DEMO", "Example Equity Index (fake demo series)", "index", "daily", 100.0, 8.0, 400),
     ("FAKE-BOND-DEMO", "Example Bond Fund (fake demo series)", "USD", "daily", 40.0, 1.5, 400),
     ("FAKE-ENERGY-DEMO", "Example Energy Stock (fake demo series)", "USD", "daily", 80.0, 6.0, 400),
+    # Month-2 bakery-input and related demo series (offline fixtures / fake source)
+    ("FAKE-BUTTER-DEMO", "Example Butter (fake demo series)", "USD/lb", "daily", 2.8, 0.25, 400),
+    ("FAKE-NATGAS-DEMO", "Example Natural Gas (fake demo series)", "USD/MMBtu", "daily", 3.2, 0.4, 400),
+    ("FAKE-SUGAR-DEMO", "Example Sugar (fake demo series)", "USD/lb", "daily", 0.22, 0.03, 400),
+    ("FAKE-CORN-DEMO", "Example Corn (fake demo series)", "USD/bushel", "daily", 4.5, 0.5, 400),
+    ("FAKE-SOY-DEMO", "Example Soybeans (fake demo series)", "USD/bushel", "daily", 12.0, 1.0, 400),
+    ("FAKE-FLOUR-DEMO", "Example Flour (fake demo series)", "USD/cwt", "daily", 18.0, 1.2, 400),
+    ("FAKE-EGGS-DEMO", "Example Eggs (fake demo series)", "USD/dozen", "daily", 2.1, 0.3, 400),
+    ("FAKE-MILK-DEMO", "Example Milk (fake demo series)", "USD/cwt", "daily", 18.5, 1.0, 400),
+    ("FAKE-DIESEL-DEMO", "Example Diesel (fake demo series)", "USD/gal", "daily", 3.8, 0.35, 400),
+    ("FAKE-COCOA-DEMO", "Example Cocoa (fake demo series)", "USD/ton", "daily", 3200.0, 200.0, 400),
 )
 
 

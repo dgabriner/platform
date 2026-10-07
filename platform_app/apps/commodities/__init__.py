@@ -10,34 +10,64 @@ APP = AppManifest(
     name="commodities",
     title="Commodities Tracker",
     description="Watch commodity prices that matter: grains, energy, metals and bakery inputs.",
-    nav=[NavItem("Commodities", "commodities.home", login_required=True)],
+    nav=[
+        NavItem("Commodities", "commodities.home", login_required=True),
+        NavItem("Bakery basket", "commodities.basket", login_required=True),
+    ],
     home_endpoint="commodities.home",
     order=110,
     table_prefix="cmd_",
 )
 
+# Categories that make up the bakery-input basket page (wheat, butter, natgas style).
+BAKERY_BASKET_CATEGORIES = frozenset({
+    "grains", "dairy", "energy", "sweeteners", "oils", "proteins",
+})
+
 # (name, category, unit, series_source, series_key, watching, fake_external_id, alert_above, alert_below)
 EXAMPLES = [
     ("Example Wheat (fake)", "grains", "bushel", "fake", "FAKE-WHEAT-DEMO", True, "FAKE-WHEAT-DEMO", 8.0, 5.0),
+    ("Example Corn (fake)", "grains", "bushel", "fake", "FAKE-CORN-DEMO", True, "FAKE-CORN-DEMO", 6.0, 3.5),
+    ("Example Soybeans (fake)", "oils", "bushel", "fake", "FAKE-SOY-DEMO", True, "FAKE-SOY-DEMO", 15.0, 10.0),
+    ("Example Flour (fake)", "grains", "cwt", "fake", "FAKE-FLOUR-DEMO", True, "FAKE-FLOUR-DEMO", 22.0, 14.0),
+    ("Example Butter (fake)", "dairy", "lb", "fake", "FAKE-BUTTER-DEMO", True, "FAKE-BUTTER-DEMO", 3.5, 2.0),
+    ("Example Milk (fake)", "dairy", "cwt", "fake", "FAKE-MILK-DEMO", True, "FAKE-MILK-DEMO", 22.0, 15.0),
+    ("Example Eggs (fake)", "proteins", "dozen", "fake", "FAKE-EGGS-DEMO", True, "FAKE-EGGS-DEMO", 3.0, 1.5),
+    ("Example Sugar (fake)", "sweeteners", "lb", "fake", "FAKE-SUGAR-DEMO", True, "FAKE-SUGAR-DEMO", 0.30, 0.15),
+    ("Example Cocoa (fake)", "sweeteners", "ton", "fake", "FAKE-COCOA-DEMO", True, "FAKE-COCOA-DEMO", 4000.0, 2500.0),
+    ("Example Natural Gas (fake)", "energy", "MMBtu", "fake", "FAKE-NATGAS-DEMO", True, "FAKE-NATGAS-DEMO", 5.0, 2.0),
+    ("Example Diesel (fake)", "energy", "gal", "fake", "FAKE-DIESEL-DEMO", True, "FAKE-DIESEL-DEMO", 5.0, 2.5),
     ("Example Crude Oil (fake)", "energy", "barrel", "fake", "FAKE-CRUDE-DEMO", True, "FAKE-CRUDE-DEMO", 90.0, 60.0),
-    ("Example Butter (fake)", "dairy", "lb", None, None, True, None, None, None),
     ("Example Copper (fake)", "metals", "lb", "FRED", "FAKE-COPPER", False, None, None, None),
+    ("Example Aluminum (fake)", "metals", "lb", None, None, False, None, None, None),
+    ("Example Coffee (fake)", "softs", "lb", None, None, False, None, None, None),
+    ("Example Cotton (fake)", "softs", "lb", None, None, False, None, None, None),
+    ("Example Lumber (fake)", "softs", "mbf", None, None, False, None, None, None),
+    ("Example Palm Oil (fake)", "oils", "ton", None, None, False, None, None, None),
+    ("Example Canola (fake)", "oils", "ton", None, None, False, None, None, None),
+    ("Example Yeast (fake)", "bakery", "lb", None, None, True, None, None, None),
+    ("Example Salt (fake)", "bakery", "lb", None, None, False, None, None, None),
 ]
 
 
 def seed():
     """Called by `flask seed` when the app is enabled: example watchlist rows in the default
-    workspace, only if it has none yet (idempotent). Links wheat/crude to fake demo series."""
+    workspace. Adds any missing EXAMPLE names (idempotent by name). Links known fake series."""
     from platform_app.apps.commodities.models.commodity import Commodity
-    from platform_app.core.data.fake_seed import fake_series_by_key
+    from platform_app.core.data.fake_seed import ensure_fake_series, fake_series_by_key
     from platform_app.core.extensions import db
     from platform_app.core.workspaces import ensure_default_workspace
 
+    ensure_fake_series(commit=False)
     ws = ensure_default_workspace()
-    if db.session.execute(db.select(Commodity.id).filter_by(workspace_id=ws.id).limit(1)).first():
-        return
     fake = fake_series_by_key()
+    existing = {
+        n for (n,) in db.session.execute(
+            db.select(Commodity.name).filter_by(workspace_id=ws.id)).all()
+    }
     for name, category, unit, source, key, watching, fake_id, above, below in EXAMPLES:
+        if name in existing:
+            continue
         series_id = fake[fake_id].id if fake_id and fake_id in fake else None
         db.session.add(Commodity(
             workspace_id=ws.id, name=name, category=category, unit=unit,

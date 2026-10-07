@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "macros/tables.html" import empty_state %}
+{% block title %}Bakery basket &middot; Commodities &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-commodities-basket>
+  <h1>Bakery-input basket</h1>
+  <p>Wheat, butter, natural gas and related bakery inputs from the workspace watchlist
+     (fixture / fake series only; no live connector calls).</p>
+  <p class="small"><a href="{{ url_for('commodities.home') }}">All commodities</a>
+     &middot; {{ commodities|length }} in basket &middot; {{ watching }} watching</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-basket-summary>
+  <h2>Price changes <span class="small">watched with linked series</span></h2>
+  {% if summaries %}
+  <table class="data" id="basket-summary">
+    <thead><tr><th>Name</th><th>Category</th><th>Latest</th><th>1w</th><th>1m</th><th>Alert</th></tr></thead>
+    <tbody>
+    {% for row in summaries %}
+      {% set c = row.commodity %}
+      {% set s = row.summary %}
+      <tr data-row="basket-summary" data-id="{{ c.id }}" data-category="{{ c.category }}">
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td>
+        <td>{{ c.category }}</td>
+        <td>{% if s %}{{ s.latest }}{% else %}<span class="small">no series</span>{% endif %}</td>
+        <td>{% if s and s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}&mdash;{% endif %}</td>
+        <td>{% if s and s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}&mdash;{% endif %}</td>
+        <td>{% if row.alert %}{{ row.alert }} {{ row.alert_threshold }}{% else %}&mdash;{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('No watched basket rows with linked series yet. Run flask seed.') }}
+  {% endif %}
+</section>
+
+{% for cat, rows in by_category|dictsort %}
+<section class="card" style="margin-top:28px" data-basket-category="{{ cat }}">
+  <h2>{{ cat }} <span class="small">{{ rows|length }}</span></h2>
+  <table class="data">
+    <thead><tr><th>Name</th><th>Unit</th><th>Watching</th><th>Series</th></tr></thead>
+    <tbody>
+    {% for c in rows %}
+      <tr data-row="basket-commodity" data-id="{{ c.id }}" data-category="{{ c.category }}">
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td>
+        <td>{{ c.unit }}</td>
+        <td>{{ "yes" if c.watching else "no" }}</td>
+        <td class="small">{{ c.series_key or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">
+  {{ empty_state('No bakery-basket commodities yet. Run flask seed.') }}
+</section>
+{% endfor %}
+{% endblock %}
