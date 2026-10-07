@@ -2,7 +2,6 @@
 from platform_app.apps.commodities import BAKERY_BASKET_CATEGORIES, EXAMPLES
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.core.data.fake_seed import FAKE_SERIES
-from platform_app.core.extensions import db
 
 
 def test_bakery_basket_page_lists_seeded_inputs(client, login, viewer, db):
