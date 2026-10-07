@@ -42,7 +42,7 @@ def test_pinksheet_registered_and_configured_without_key(app):
 def test_parse_fixture_has_known_series():
     with open(FIX, "rb") as fh:
         catalog = parse_monthly_workbook(fh.read())
-    assert set(SERIES).issubset(catalog.keys()) or set(catalog) <= set(SERIES)
+    assert set(catalog) == set(SERIES)          # the fixture carries every known column
     assert "CRUDE_BRENT" in catalog
     assert len(catalog["CRUDE_BRENT"]) == 30
     assert catalog["CRUDE_BRENT"][0].date == date(2023, 1, 1)

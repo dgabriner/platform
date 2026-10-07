@@ -20,7 +20,9 @@ from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
 from platform_app.core.connectors.xlsx_lite import MAX_BODY_BYTES, read_sheet_rows
 
-# Stable short ids used as series.external_id. Titles/units match common Pink Sheet labels.
+# Stable short ids used as series.external_id. Titles and units follow the Pink Sheet's own
+# labels ($/kg for cocoa, coffee, sugar, cotton; $/dmtu for iron ore; $/mt for metals, grains).
+# DIESEL_US is not a Pink Sheet column (fixture only); real diesel belongs to EIA.
 SERIES: dict[str, dict] = {
     "CRUDE_BRENT": {"title": "Crude oil, Brent", "units": "USD/bbl", "category": "energy"},
     "CRUDE_WTI": {"title": "Crude oil, WTI", "units": "USD/bbl", "category": "energy"},
@@ -31,12 +33,12 @@ SERIES: dict[str, dict] = {
     "SOYBEANS": {"title": "Soybeans", "units": "USD/mt", "category": "oils"},
     "RICE_05": {"title": "Rice, Thai 5%", "units": "USD/mt", "category": "grains"},
     "SUGAR_WLD": {"title": "Sugar, world", "units": "USD/kg", "category": "sweeteners"},
-    "COCOA": {"title": "Cocoa", "units": "USD/mt", "category": "sweeteners"},
+    "COCOA": {"title": "Cocoa", "units": "USD/kg", "category": "sweeteners"},
     "COFFEE_ARABICA": {"title": "Coffee, Arabica", "units": "USD/kg", "category": "softs"},
     "COTTON_A_INDEX": {"title": "Cotton, A Index", "units": "USD/kg", "category": "softs"},
     "COPPER": {"title": "Copper", "units": "USD/mt", "category": "metals"},
     "ALUMINUM": {"title": "Aluminum", "units": "USD/mt", "category": "metals"},
-    "IRON_ORE": {"title": "Iron ore", "units": "USD/dmt", "category": "metals",
+    "IRON_ORE": {"title": "Iron ore", "units": "USD/dmtu", "category": "metals",
                  "aliases": ("Iron ore, cfr spot",)},
     "PALM_OIL": {"title": "Palm oil", "units": "USD/mt", "category": "oils"},
     "RAPESEED_OIL": {"title": "Rapeseed oil", "units": "USD/mt", "category": "oils"},

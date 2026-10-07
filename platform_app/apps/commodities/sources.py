@@ -9,30 +9,32 @@ from __future__ import annotations
 
 # (commodity_name, category, unit, source, external_id, alert_above, alert_below, watching)
 # Twenty-two bakery and related inputs mapped to Pink Sheet (no key) for Phase 4 acceptance.
+# `unit` and the thresholds are on the Pink Sheet series' own scale (unit is the part after
+# "USD/" in pinksheet.SERIES), so a threshold means the same thing as the series it watches.
 # EIA / NASS / FRED remain available for live daily energy and ag when Danny adds keys.
 CATALOG: tuple[tuple, ...] = (
-    ("Example Wheat (fake)", "grains", "bushel", "pinksheet", "WHEAT_US_HRW", 280.0, 200.0, True),
-    ("Example Corn (fake)", "grains", "bushel", "pinksheet", "MAIZE", 220.0, 140.0, True),
-    ("Example Soybeans (fake)", "oils", "bushel", "pinksheet", "SOYBEANS", 520.0, 380.0, True),
-    ("Example Flour (fake)", "grains", "cwt", "pinksheet", "WHEAT_US_HRW", 280.0, 200.0, True),
-    ("Example Butter (fake)", "dairy", "lb", "pinksheet", "PALM_OIL", 1100.0, 700.0, True),
-    ("Example Milk (fake)", "dairy", "cwt", "pinksheet", "SOYBEAN_OIL", 1200.0, 800.0, True),
-    ("Example Eggs (fake)", "proteins", "dozen", "pinksheet", "SOYBEANS", 520.0, 380.0, True),
-    ("Example Sugar (fake)", "sweeteners", "lb", "pinksheet", "SUGAR_WLD", 0.28, 0.14, True),
-    ("Example Cocoa (fake)", "sweeteners", "ton", "pinksheet", "COCOA", 4000.0, 2500.0, True),
-    ("Example Natural Gas (fake)", "energy", "MMBtu", "pinksheet", "NGAS_US", 5.0, 2.0, True),
+    ("Example Wheat (fake)", "grains", "mt", "pinksheet", "WHEAT_US_HRW", 280.0, 200.0, True),
+    ("Example Corn (fake)", "grains", "mt", "pinksheet", "MAIZE", 220.0, 140.0, True),
+    ("Example Soybeans (fake)", "oils", "mt", "pinksheet", "SOYBEANS", 520.0, 380.0, True),
+    ("Example Flour (fake)", "grains", "mt", "pinksheet", "WHEAT_US_HRW", 280.0, 200.0, True),
+    ("Example Butter (fake)", "dairy", "mt", "pinksheet", "PALM_OIL", 1100.0, 700.0, True),
+    ("Example Milk (fake)", "dairy", "mt", "pinksheet", "SOYBEAN_OIL", 1200.0, 800.0, True),
+    ("Example Eggs (fake)", "proteins", "mt", "pinksheet", "SOYBEANS", 520.0, 380.0, True),
+    ("Example Sugar (fake)", "sweeteners", "kg", "pinksheet", "SUGAR_WLD", 0.28, 0.14, True),
+    ("Example Cocoa (fake)", "sweeteners", "kg", "pinksheet", "COCOA", 12.0, 5.0, True),
+    ("Example Natural Gas (fake)", "energy", "mmbtu", "pinksheet", "NGAS_US", 5.0, 2.0, True),
     ("Example Diesel (fake)", "energy", "gal", "pinksheet", "DIESEL_US", 5.0, 2.5, True),
-    ("Example Crude Oil (fake)", "energy", "barrel", "pinksheet", "CRUDE_BRENT", 90.0, 55.0, True),
-    ("Example Copper (fake)", "metals", "lb", "pinksheet", "COPPER", 10000.0, 7000.0, False),
-    ("Example Aluminum (fake)", "metals", "lb", "pinksheet", "ALUMINUM", 2800.0, 1800.0, False),
-    ("Example Coffee (fake)", "softs", "lb", "pinksheet", "COFFEE_ARABICA", 5.0, 2.5, False),
-    ("Example Cotton (fake)", "softs", "lb", "pinksheet", "COTTON_A_INDEX", 2.5, 1.2, False),
-    ("Example Lumber (fake)", "softs", "mbf", "pinksheet", "IRON_ORE", 140.0, 80.0, False),
-    ("Example Palm Oil (fake)", "oils", "ton", "pinksheet", "PALM_OIL", 1100.0, 700.0, False),
-    ("Example Canola (fake)", "oils", "ton", "pinksheet", "RAPESEED_OIL", 1300.0, 900.0, False),
-    ("Example Yeast (fake)", "bakery", "lb", "pinksheet", "MAIZE", 220.0, 140.0, True),
-    ("Example Salt (fake)", "bakery", "lb", "pinksheet", "POTASSIUM_CHLORIDE", 350.0, 200.0, False),
-    ("Example Rice (fake)", "grains", "cwt", "pinksheet", "RICE_05", 600.0, 400.0, True),
+    ("Example Crude Oil (fake)", "energy", "bbl", "pinksheet", "CRUDE_BRENT", 90.0, 55.0, True),
+    ("Example Copper (fake)", "metals", "mt", "pinksheet", "COPPER", 11000.0, 7500.0, False),
+    ("Example Aluminum (fake)", "metals", "mt", "pinksheet", "ALUMINUM", 2800.0, 1800.0, False),
+    ("Example Coffee (fake)", "softs", "kg", "pinksheet", "COFFEE_ARABICA", 5.0, 2.5, False),
+    ("Example Cotton (fake)", "softs", "kg", "pinksheet", "COTTON_A_INDEX", 2.5, 1.2, False),
+    ("Example Lumber (fake)", "softs", "dmtu", "pinksheet", "IRON_ORE", 140.0, 80.0, False),
+    ("Example Palm Oil (fake)", "oils", "mt", "pinksheet", "PALM_OIL", 1100.0, 700.0, False),
+    ("Example Canola (fake)", "oils", "mt", "pinksheet", "RAPESEED_OIL", 1300.0, 900.0, False),
+    ("Example Yeast (fake)", "bakery", "mt", "pinksheet", "MAIZE", 220.0, 140.0, True),
+    ("Example Salt (fake)", "bakery", "mt", "pinksheet", "POTASSIUM_CHLORIDE", 350.0, 200.0, False),
+    ("Example Rice (fake)", "grains", "mt", "pinksheet", "RICE_05", 600.0, 400.0, True),
 )
 
 
@@ -75,7 +77,10 @@ def ensure_catalog_series(*, with_schedules: bool = True, interval: str = "1d",
 def link_commodity_source_keys(*, commit: bool = False) -> int:
     """Set series_source / series_key on matching seeded commodities from the catalog.
 
-    Does not change series_id (demo charts stay on fake series). Returns rows updated.
+    Rows already charted on a fake demo series (series_id set) keep their unit and thresholds,
+    which are on that fake series' scale. Rows with no series yet also take the catalog unit
+    and thresholds (Pink Sheet scale) when their thresholds are unset, so unit and threshold
+    always describe the same series. series_id is never changed. Returns rows updated.
     """
     from platform_app.apps.commodities.models.commodity import Commodity
     from platform_app.core.extensions import db
@@ -89,16 +94,13 @@ def link_commodity_source_keys(*, commit: bool = False) -> int:
         row = by_name.get(c.name)
         if row is None:
             continue
-        _n, _cat, _unit, source, external_id, above, below, watching = row
+        _n, _cat, unit, source, external_id, above, below, _watching = row
         dirty = False
         if c.series_source != source or c.series_key != external_id:
             c.series_source, c.series_key = source, external_id
             dirty = True
-        if c.alert_above is None and above is not None:
-            c.alert_above = above
-            dirty = True
-        if c.alert_below is None and below is not None:
-            c.alert_below = below
+        if c.series_id is None and c.alert_above is None and c.alert_below is None:
+            c.unit, c.alert_above, c.alert_below = unit, above, below
             dirty = True
         if dirty:
             updated += 1
