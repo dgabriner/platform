@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
+from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, PermanentError, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
 from platform_app.core.connectors.xlsx_lite import MAX_BODY_BYTES, read_sheet_rows
@@ -65,7 +65,7 @@ def check_workbook_url(url: str) -> str:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if parts.scheme != "https" or host not in ALLOWED_HOSTS or parts.username or parts.password:
-        raise ConnectorError(
+        raise PermanentError(
             f"Pink Sheet: workbook URL must be https on {', '.join(sorted(ALLOWED_HOSTS))}")
     return url
 
@@ -146,7 +146,7 @@ def parse_rows(rows: list[list]) -> dict[str, list[Point]]:
             header_idx, col_map = i, found
             break
     if header_idx is None:
-        raise ConnectorError("Pink Sheet: no header row with known commodity columns")
+        raise PermanentError("Pink Sheet: no header row with known commodity columns")
     by_id: dict[str, list[Point]] = {k: [] for k in col_map.values()}
     for row in rows[header_idx + 1:]:
         if not row:
@@ -176,7 +176,7 @@ def parse_monthly_workbook(body: bytes, *, sheet_name: str | None = "Monthly Pri
             raise
         rows = read_sheet_rows(body)
     if not rows:
-        raise ConnectorError("Pink Sheet: empty workbook")
+        raise PermanentError("Pink Sheet: empty workbook")
     return parse_rows(rows)
 
 
@@ -226,9 +226,9 @@ class PinkSheetConnector(Connector):
         try:
             self._catalog = parse_monthly_workbook(resp.body)
         except ValueError as exc:
-            raise ConnectorError(f"Pink Sheet: unreadable workbook ({exc})") from None
+            raise PermanentError(f"Pink Sheet: unreadable workbook ({exc})") from None
         if not self._catalog:
-            raise ConnectorError("Pink Sheet: workbook parsed but had no series")
+            raise PermanentError("Pink Sheet: workbook parsed but had no series")
         return self._catalog
 
     def fetch_series(self, external_id: str) -> SeriesMeta:

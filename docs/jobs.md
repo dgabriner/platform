@@ -3,7 +3,9 @@
 A database-backed queue (table `jobs`), no Redis. Register a task with `@job("name")`, queue it
 with `enqueue("name", **payload)`, and run due jobs with `flask worker` or the in-process
 scheduler (`SCHEDULER_ENABLED=true`). Failed jobs retry with exponential backoff up to
-`max_attempts`, then alert.
+`max_attempts`, then alert. An exception with `retryable = False` (for example a refresh that
+hit a connector `PermanentError`: an oversized, unreadable, or refused response) ends the job as
+`failed` on the first attempt, with the same alert.
 
 ## Claims: how a worker takes a job
 

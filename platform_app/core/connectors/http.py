@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from platform_app.core.connectors.archive import archive_response
-from platform_app.core.connectors.base import ConnectorError, RetryableError
+from platform_app.core.connectors.base import ConnectorError, PermanentError, RetryableError
 from platform_app.core.connectors.cache import HttpCache, cache_key
 from platform_app.core.connectors.ratelimit import shared_limiter_for
 from platform_app.core.utils import utcnow
@@ -49,7 +49,7 @@ DEFAULT_MAX_BODY_BYTES = 50 * 1024 * 1024   # per response; a connector can set 
 _READ_CHUNK = 64 * 1024
 
 
-class BodyTooLarge(ConnectorError):
+class BodyTooLarge(PermanentError):
     """The response body passed the byte cap. Permanent (not RetryableError): never retried."""
 
 

@@ -28,6 +28,15 @@ class ConnectorError(Exception):
     """A fetch failed for good (bad id, bad response). Not retried by the HTTP client."""
 
 
+class PermanentError(ConnectorError):
+    """A failure that retrying cannot fix (refused URL or redirect, oversized or unreadable body).
+
+    The HTTP client never retries it, and a refresh_series job that hits it ends as failed on the
+    first attempt instead of going back to the queue."""
+
+    retryable = False
+
+
 class NotConfigured(ConnectorError):
     """The connector needs a key (or other setting) that is not set."""
 

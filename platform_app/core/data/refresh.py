@@ -14,7 +14,7 @@ alerts on the final failure. NotFound (the source has no such series) is stored,
 import logging
 from datetime import timedelta
 
-from platform_app.core.connectors import BudgetExhausted, NotConfigured, NotFound, get_connector
+from platform_app.core.connectors import BudgetExhausted, NotConfigured, NotFound, PermanentError, get_connector
 from platform_app.core.connectors.budget import check_budget
 from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.extensions import db
@@ -140,7 +140,9 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
     if run.status == "ok" and run.rows_upserted:
         _queue_alert_evaluation(series_id, trigger)
     if error is not None and raise_errors and not isinstance(error, NotFound):  # retrying cannot help
-        raise DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}") from None
+        failure = DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}")
+        failure.retryable = not isinstance(error, PermanentError)   # the job queue reads this
+        raise failure from None
     return run
 
 
