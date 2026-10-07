@@ -102,12 +102,18 @@ def test_admin_delete_refused_and_no_admin_create_or_edit(client, login, owner, 
     r = client.post("/admin/admin_pf_transactions/action/", data={"action": "delete", "rowid": [str(buy.id)],
                                                                     "csrf_token": csrf},
                     follow_redirects=True)
-    assert "below zero shares" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "below zero shares" in r.get_data(as_text=True)   # not a 500 on PG
     db.session.expire_all()
     assert db.session.get(Transaction, buy.id) is not None   # bulk delete goes through the same guard
     assert client.get("/admin/admin_pf_transactions/new/").status_code in (302, 403, 404)
     assert client.get(f"/admin/admin_pf_transactions/edit/?id={buy.id}").status_code in (302, 403, 404)
-    r = client.post("/admin/admin_pf_transactions/delete/", data={"id": str(sell.id), "csrf_token": csrf},
+    r = client.post("/admin/admin_pf_transactions/action/", data={"action": "delete", "rowid": [str(sell.id)],
+                                                                    "csrf_token": csrf},
                     follow_redirects=True)
+    assert r.status_code == 200   # bulk delete of a sell goes through (sells always delete)
     db.session.expire_all()
     assert db.session.get(Transaction, sell.id) is None
+    r = client.post("/admin/admin_pf_transactions/delete/", data={"id": str(buy.id), "csrf_token": csrf},
+                    follow_redirects=True)
+    db.session.expire_all()
+    assert db.session.get(Transaction, buy.id) is None   # with the sell gone the buy deletes too
