@@ -76,6 +76,11 @@ for s in $(flask data series --source pinksheet | awk '{print $2}'); do flask da
 `CONNECTOR_ALLOW_NETWORK` on (the default outside tests). Units and thresholds in the catalog
 are on the Pink Sheet's own scale (cocoa $/kg, copper $/mt, iron ore $/dmtu).
 
+**Thresholds are parked.** The catalog thresholds were set against the synthetic fixture.
+Against the real October 2026 workbook, 16 of 21 mapped series sit above `alert_above`, so
+with the levels as they are most managed rules would start out already crossed (and so
+disarmed) and tell you nothing. Recalibrate the thresholds when live refresh is turned on.
+
 ## Next steps
 
 1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.
