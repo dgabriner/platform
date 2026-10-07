@@ -15,7 +15,7 @@ from tests.data_helpers import FRED_KEY, offline_fred
 TIINGO_FIX = os.path.join(os.path.dirname(__file__), "fixtures", "tiingo")
 TIINGO_KEY = "fake-tiingo-token"
 # HTTP cache TTL per core connector: short, so a scheduled refresh never reads an old response
-CORE_CACHE_TTLS = {"fred": 600, "eia": 600, "usda": 3600, "tiingo": 900, "bls": 3600}
+CORE_CACHE_TTLS = {"fred": 600, "eia": 600, "usda": 3600, "tiingo": 900, "bls": 3600, "pinksheet": 3600}
 
 
 class Cached(Connector):

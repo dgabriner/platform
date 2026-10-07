@@ -77,6 +77,15 @@ def basket():
         summaries=summaries, watching=sum(1 for r in rows if r.watching),
         can_write=require_write())
 
+
+@bp.get("/weekly")
+@requires_role("viewer")
+def weekly():
+    """Deterministic weekly movers summary (AI narrative deferred; seam in weekly.py)."""
+    from platform_app.apps.commodities.weekly import summarize_weekly
+    payload = summarize_weekly(current_workspace_id())
+    return render_template("commodities/weekly.html", summary=payload, can_write=require_write())
+
 @bp.get("/<int:item_id>")
 @requires_role("viewer")
 def detail(item_id):

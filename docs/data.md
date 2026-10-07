@@ -239,7 +239,7 @@ limiter itself.
 ## HTTP response cache (`core/connectors/cache.py`, table `connector_http_cache`)
 
 A connector opts in with `cache_ttl = <seconds>` (the base default is None: off). Core
-connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900. All of them get the cache through
+connectors: FRED 600, EIA 600, USDA NASS 3600, Tiingo 900, BLS 3600, Pink Sheet 3600. All of them get the cache through
 `self.client`, the same path as the rate limiter. An identical request (same
 connector, URL and query, in any parameter order, and the same API key) made within the TTL is
 answered from `connector_http_cache` by any process: no network call, no rate-limit slot, and

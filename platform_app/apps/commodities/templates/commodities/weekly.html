@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "macros/tables.html" import empty_state %}
+{% block title %}Weekly movers &middot; Commodities &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-commodities-weekly>
+  <h1>Weekly movers</h1>
+  <p>Deterministic summary of watched commodities for this workspace
+     (as of {{ summary.as_of }}, {{ summary.window_days }}-day window).
+     No live API calls. AI narrative is deferred.</p>
+  <p class="small"><a href="{{ url_for('commodities.home') }}">All commodities</a>
+     &middot; <a href="{{ url_for('commodities.basket') }}">Bakery basket</a>
+     &middot; source: {{ summary.summary_source }}</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-weekly-text>
+  <h2>Summary</h2>
+  <pre class="small" style="white-space:pre-wrap">{{ summary.summary_text }}</pre>
+</section>
+
+<section class="card" style="margin-top:28px" data-weekly-movers>
+  <h2>Top movers</h2>
+  {% if summary.movers %}
+  <table class="data" id="weekly-movers">
+    <thead><tr><th>Name</th><th>Category</th><th>Latest</th><th>Change</th></tr></thead>
+    <tbody>
+    {% for m in summary.movers %}
+      <tr data-row="weekly-mover" data-id="{{ m.commodity_id }}">
+        <td><a href="{{ url_for('commodities.detail', item_id=m.commodity_id) }}">{{ m.name }}</a></td>
+        <td>{{ m.category }}</td>
+        <td>{{ m.latest }}</td>
+        <td>{% if m.change_pct is not none %}{{ "%+.2f"|format(m.change_pct) }}%{% else %}&mdash;{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('No watched commodities with prices yet. Run flask seed.') }}
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-weekly-basket>
+  <h2>Bakery basket</h2>
+  <p>{{ summary.basket.count }} inputs
+     &middot; avg change
+     {% if summary.basket.avg_change_pct is not none %}{{ "%+.2f"|format(summary.basket.avg_change_pct) }}%{% else %}n/a{% endif %}
+  </p>
+</section>
+
+<section class="card" style="margin-top:28px" data-weekly-alerts>
+  <h2>Alerts fired</h2>
+  <p>{{ summary.alerts_fired|length }} in window</p>
+</section>
+{% endblock %}

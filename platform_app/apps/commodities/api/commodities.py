@@ -167,3 +167,14 @@ def delete_commodity(item_id):
 def export_commodities_csv():
     """Download the commodity watchlist of the current workspace as CSV (viewer and above)."""
     return csv_export.csv_response()
+
+
+@blp.get("/weekly-summary")
+@blp.doc(security=BEARER)
+@requires_role("viewer")
+@requires_scope("commodities:read")
+def weekly_summary():
+    """Deterministic weekly movers payload (AI deferred; see apps/commodities/weekly.py)."""
+    from platform_app.apps.commodities.weekly import summarize_weekly
+    return summarize_weekly(current_workspace_id())
+

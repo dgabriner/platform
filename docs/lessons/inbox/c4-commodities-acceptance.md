@@ -1,0 +1,5 @@
+- **Date:** 2026-10-07
+- **Source:** branch c4-commodities-acceptance / Danny 6-month goal unlock
+- **Observation:** a public Excel workbook connector can stay keyless and offline-tested with a trimmed xlsx fixture plus a stdlib OOXML reader, so adding openpyxl is unnecessary for the first cut
+- **Proposed lesson:** before adding an xlsx dependency for a connector, try a fixture-sized workbook and stdlib zipfile+ElementTree; only add openpyxl when live vendor files need features the lite reader lacks
+- **Seen before:** first time
