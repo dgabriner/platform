@@ -25,7 +25,7 @@ from platform_app.apps.portfolio.scenario_stress import stress_allocation
 from platform_app.apps.portfolio.import_transactions import import_transactions_csv
 from platform_app.apps.portfolio.models.transaction import KINDS, Transaction, check_transaction
 from platform_app.apps.portfolio.returns import workspace_returns
-from platform_app.apps.portfolio.ledger import normalize_symbol, sell_error
+from platform_app.apps.portfolio.ledger import delete_error, normalize_symbol, sell_error
 from platform_app.apps.portfolio.dashboard import macro_tiles
 from platform_app.apps.portfolio.quota import tiingo_quota
 
@@ -240,6 +240,12 @@ def create_transaction():
 @requires_role("member")
 def delete_transaction(item_id):
     obj = Transaction.get_scoped_or_404(item_id, f"Transaction {item_id} not found")
+    problem = delete_error(obj)
+    if problem:
+        flash_error(problem)
+        if request.headers.get("HX-Request", "").lower() == "true":
+            return htmx_redirect(url_for("portfolio.home") + "#transactions")
+        return redirect(url_for("portfolio.home") + "#transactions")
     db.session.delete(obj)
     db.session.commit()
     flash_ok("Deleted transaction.")
