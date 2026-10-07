@@ -86,3 +86,28 @@ def test_home_links_import_and_scenario_stress(client, login, member, db):
     for s in scenarios:
         assert f"/portfolio/scenarios/{s.id}" in html
         assert f'data-scenario-stress-link="{s.id}"' in html
+
+
+def test_seed_adds_demo_transactions_and_returns(client, login, viewer, db):
+    """C5: flask seed gives the fake holdings transactions whose net shares match the holdings,
+    so the returns section has numbers; seeding again adds nothing."""
+    from platform_app.apps.portfolio import seed
+    from platform_app.apps.portfolio.models.transaction import Transaction
+    from platform_app.apps.portfolio.returns import workspace_returns
+    from platform_app.core.data.fake_seed import ensure_fake_series
+    ensure_fake_series(commit=False)
+    seed()
+    db.session.commit()
+    n = len(db.session.execute(db.select(Transaction)).scalars().all())
+    assert n == 9
+    seed()
+    db.session.commit()
+    assert len(db.session.execute(db.select(Transaction)).scalars().all()) == n
+    ws_id = db.session.execute(db.select(Transaction.workspace_id)).scalars().first()
+    out = workspace_returns(ws_id)
+    assert len(out["rows"]) == 3 and not any(r["quantity_mismatch"] for r in out["rows"])
+    assert all(r["price_source"] == "series" for r in out["rows"])
+    assert out["total"]["twr"] is not None and out["total"]["mwr"] is not None
+    login(viewer)
+    html = client.get("/portfolio/").get_data(as_text=True)
+    assert html.count('data-row="return"') == 3 and "data-dashboard-twr" in html

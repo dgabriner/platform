@@ -223,6 +223,7 @@ with app.app_context():
     # Sanity counts so an empty demo fails loudly before gunicorn starts.
     from platform_app.apps.commodities.models.commodity import Commodity
     from platform_app.apps.portfolio.models.holding import Holding
+    from platform_app.apps.portfolio.models.transaction import Transaction
     from platform_app.apps.realestate.models.property import Property
     from platform_app.apps.meals.models.recipe import Recipe
     from platform_app.apps.projects.models.project import Project
@@ -230,6 +231,8 @@ with app.app_context():
     counts = {
         "commodities": db.session.execute(db.select(db.func.count()).select_from(Commodity)).scalar(),
         "holdings": db.session.execute(db.select(db.func.count()).select_from(Holding)).scalar(),
+        "portfolio_transactions": db.session.execute(
+            db.select(db.func.count()).select_from(Transaction)).scalar(),
         "properties": db.session.execute(db.select(db.func.count()).select_from(Property)).scalar(),
         "recipes": db.session.execute(db.select(db.func.count()).select_from(Recipe)).scalar(),
         "projects": db.session.execute(db.select(db.func.count()).select_from(Project)).scalar(),

@@ -16,7 +16,7 @@ Workspace-scoped holdings and scenarios with a page, API, admin, seed and tests.
 | Returns (C5) | `#returns` on the home page and `GET /api/v1/portfolio/returns?as_of=YYYY-MM-DD` |
 | Allocation | Current value from linked series latest price times quantity, weights, ECharts pie, target weight and buy/sell suggestions |
 | API | `/api/v1/holdings`, `/api/v1/scenarios` |
-| Seed | three fake holdings with target weights 60/30/10 linked to fake series; two scenarios |
+| Seed | three fake holdings with target weights 60/30/10 linked to fake series; nine fake transactions over the last year (C5) so `make demo` shows returns; two scenarios |
 | Migration | `0011`/`0012`, `0019_app_ui_series`, `0020_p25_first_feat`, `0029_pf_transactions` (C5) |
 
 ## First feature (P2.5)
