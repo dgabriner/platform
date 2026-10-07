@@ -94,3 +94,29 @@ def test_disabled_app_routes_404(app_with):
     t2 = make_row(Thesis, title="Off")
     off.login(off.user("o@test.local", "owner"))
     assert off.client.get(f"/worlddata/theses/{t2.id}").status_code == 404
+
+
+def test_detail_jump_nav_and_claim_anchors(client, login, viewer, db):
+    """W2 depth: oil thesis detail has jump links, claim anchors, evidence claim jumps."""
+    from platform_app.apps.worlddata import seed
+    seed()
+    db.session.commit()
+    thesis = db.session.execute(db.select(Thesis)).scalar_one()
+    login(viewer)
+    html = client.get(f"/worlddata/theses/{thesis.id}").get_data(as_text=True)
+    assert 'data-thesis-jump' in html
+    for section in ("claims", "falsifiers", "series", "evidence"):
+        assert f'data-jump="{section}"' in html
+        assert f'id="{section}"' in html
+    assert html.count('id="claim-') == len(OIL_CLAIMS)
+    assert 'data-effect="support"' in html
+    assert 'data-effect="weaken"' in html
+    assert 'data-evidence-stance-counts' in html
+    assert 'data-stance-count="support"' in html
+    assert 'data-stance-count="weaken"' in html
+    assert 'data-stance-badge="support"' in html
+    assert 'data-stance-badge="weaken"' in html
+    # Seeded evidence notes point at claims; jump links use claim text, not bare #id
+    assert 'data-claim-jump=' in html
+    assert "claim #" not in html
+    assert "Scarcity and value edge" in html or "Global inventories rebuild" in html

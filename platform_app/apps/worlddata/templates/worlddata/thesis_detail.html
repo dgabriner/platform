@@ -15,34 +15,48 @@
   {% if thesis.summary %}<p data-thesis-summary>{{ thesis.summary }}</p>{% endif %}
 </section>
 
+<nav class="links" data-thesis-jump aria-label="On this page" style="margin-top:18px">
+  <a href="#claims" data-jump="claims">Claims ({{ claims|length }})</a>
+  <a href="#falsifiers" data-jump="falsifiers">Falsifiers ({{ falsifiers|length }})</a>
+  <a href="#series" data-jump="series">Linked series ({{ series_links|length }})</a>
+  <a href="#evidence" data-jump="evidence">Evidence ({{ evidence|length }})</a>
+</nav>
+
 <div class="grid" style="margin-top:28px">
-  <section class="card" data-detail-claims>
+  <section class="card" id="claims" data-detail-claims>
     <h2>Claims <span class="small">{{ claims|length }}</span></h2>
     {% if claims %}
     <ul class="list">{% for c in claims %}
-      <li data-row="claim" data-id="{{ c.id }}" data-kind="claim">
-        {{ c.text }}
-        <span class="small">{{ c.expected_effect }}
-          {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_claim_form', item_id=c.id) }}">Edit</a>{% endif %}</span>
+      <li id="claim-{{ c.id }}" data-row="claim" data-id="{{ c.id }}" data-kind="claim">
+        <span class="role" data-effect="{{ c.expected_effect }}">{{ c.expected_effect }}</span>
+        {% if c.sort_order is not none %}<span class="small" data-sort-order="{{ c.sort_order }}">#{{ c.sort_order }}</span>{% endif %}
+        <span data-claim-text>{{ c.text }}</span>
+        <span class="small">
+          {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_claim_form', item_id=c.id) }}">Edit</a>{% endif %}
+        </span>
       </li>
     {% endfor %}</ul>
     {% else %}<p class="small">No claims yet.</p>{% endif %}
   </section>
-  <section class="card" data-detail-falsifiers>
+  <section class="card" id="falsifiers" data-detail-falsifiers>
     <h2>Falsifiers <span class="small">{{ falsifiers|length }}</span></h2>
+    <p class="small">If these land, the thesis weakens. Jump from evidence notes that tag a falsifier.</p>
     {% if falsifiers %}
     <ul class="list">{% for c in falsifiers %}
-      <li data-row="claim" data-id="{{ c.id }}" data-kind="falsifier">
-        {{ c.text }}
-        <span class="small">{{ c.expected_effect }}
-          {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_claim_form', item_id=c.id) }}">Edit</a>{% endif %}</span>
+      <li id="claim-{{ c.id }}" data-row="claim" data-id="{{ c.id }}" data-kind="falsifier">
+        <span class="role" data-effect="{{ c.expected_effect }}">{{ c.expected_effect }}</span>
+        {% if c.sort_order is not none %}<span class="small" data-sort-order="{{ c.sort_order }}">#{{ c.sort_order }}</span>{% endif %}
+        <span data-claim-text>{{ c.text }}</span>
+        <span class="small">
+          {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_claim_form', item_id=c.id) }}">Edit</a>{% endif %}
+        </span>
       </li>
     {% endfor %}</ul>
     {% else %}<p class="small">No falsifiers yet.</p>{% endif %}
   </section>
 </div>
 
-<section class="card" style="margin-top:28px" data-detail-series-links>
+<section class="card" style="margin-top:28px" id="series" data-detail-series-links>
   <h2>Linked series <span class="small">{{ series_links|length }}</span></h2>
   {% if series_links %}
   <table class="data">
@@ -53,7 +67,9 @@
         <td>{% if link.series %}{{ link.series.key }}
           <span class="small">{{ link.series.title }}</span>{% else %}#{{ link.series_id }}{% endif %}</td>
         <td><span class="role">{{ link.role }}</span></td>
-        <td class="small">{% if link.claim_id %}#{{ link.claim_id }}{% else %}thesis{% endif %}</td>
+        <td class="small">{% if link.claim %}
+          <a href="#claim-{{ link.claim.id }}" data-claim-jump="{{ link.claim.id }}">{{ link.claim.kind }}: {{ link.claim.text[:60] }}{% if link.claim.text|length > 60 %}...{% endif %}</a>
+        {% else %}thesis{% endif %}</td>
         {% if can_write %}
         <td>
           <form method="post" action="{{ url_for('worlddata.delete_series_link', item_id=link.id) }}"
@@ -90,15 +106,27 @@
 </section>
 {% endif %}
 
-<section class="card" style="margin-top:28px" data-detail-evidence>
+{% set support_n = evidence|selectattr('stance', 'equalto', 'support')|list|length %}
+{% set weaken_n = evidence|selectattr('stance', 'equalto', 'weaken')|list|length %}
+{% set neutral_n = evidence|selectattr('stance', 'equalto', 'neutral')|list|length %}
+<section class="card" style="margin-top:28px" id="evidence" data-detail-evidence>
   <h2>Evidence timeline <span class="small">{{ evidence|length }}</span></h2>
+  <p class="small" data-evidence-stance-counts>
+    Stance mix:
+    <span class="role" data-stance-count="support">support {{ support_n }}</span>
+    <span class="role" data-stance-count="weaken">weaken {{ weaken_n }}</span>
+    <span class="role" data-stance-count="neutral">neutral {{ neutral_n }}</span>
+  </p>
   {% if evidence %}
   <ul class="list">{% for e in evidence %}
-    <li data-row="evidence" data-id="{{ e.id }}" data-stance="{{ e.stance }}">
+    <li id="evidence-{{ e.id }}" data-row="evidence" data-id="{{ e.id }}" data-stance="{{ e.stance }}">
+      <span class="role" data-stance-badge="{{ e.stance }}">{{ e.stance }}</span>
       <strong>{{ e.title }}</strong>
-      <span class="small">{{ e.stance }} &middot; {{ e.source_type }}
+      <span class="small">{{ e.source_type }}
         {% if e.observed_at %} &middot; {{ e.observed_at.strftime('%Y-%m-%d') }}{% endif %}
-        {% if e.claim_id %} &middot; claim #{{ e.claim_id }}{% endif %}
+        {% if e.claim %}
+          &middot; <a href="#claim-{{ e.claim.id }}" data-claim-jump="{{ e.claim.id }}">{{ e.claim.kind }}: {{ e.claim.text[:60] }}{% if e.claim.text|length > 60 %}...{% endif %}</a>
+        {% endif %}
         {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_evidence_form', item_id=e.id) }}">Edit</a>{% endif %}
       </span>
       {% if e.body %}<p class="small">{{ e.body }}</p>{% endif %}

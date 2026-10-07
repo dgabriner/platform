@@ -11,7 +11,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Piece | Where |
 |---|---|
 | Home page | `/worlddata/` thesis list (filter status/domain); nav "World Data" (order 160) |
-| Thesis detail | `/worlddata/theses/<id>`: summary, claims, falsifiers, linked series, evidence timeline |
+| Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, linked series, evidence timeline (stance mix + claim jump links) |
 | API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
 | Scopes | `worlddata:read` / `worlddata:write` |
 | Seed | oil scarcity thesis: 4 claims, 6 falsifiers, series links when present, 2 evidence notes |
@@ -92,6 +92,16 @@ toggle enabled, and poll. Nav adds News and Feeds. No new migration.
 ## Handbook
 
 Status handbook captures `/worlddata/`, `/worlddata/theses/1` (seeded oil thesis), `/worlddata/news/`, and `/worlddata/feeds/` (W1.8).
+
+## Thesis detail polish (W2)
+
+Oil thesis detail is easier to browse without new models or live fetches:
+
+- Jump nav to Claims, Falsifiers, Linked series, and Evidence
+- Claims and falsifiers show expected-effect badges and stable `#claim-<id>` anchors
+- Evidence stance mix counts; notes and series rows jump to the linked claim text
+
+Still fixture and seed only. Live browser fetch stays off.
 
 ## Next steps
 
