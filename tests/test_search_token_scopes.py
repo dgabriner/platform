@@ -15,6 +15,7 @@ TABLES = {
     "meals": ("platform_app.apps.meals.models.recipe:Recipe", "name", "recipes:read"),
     "projects": ("platform_app.apps.projects.models.project:Project", "name", "projects:read"),
     "demo": ("platform_app.apps.demo.models.greeting:Greeting", "name", "greetings:read"),
+    "worlddata": ("platform_app.apps.worlddata.models.thesis:Thesis", "title", "worlddata:read"),
 }
 
 
