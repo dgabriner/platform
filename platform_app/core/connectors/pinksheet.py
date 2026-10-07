@@ -4,8 +4,8 @@ No API key. Downloads one monthly workbook and parses commodity columns. Offline
 use tests/fixtures/pinksheet/monthly_sample.xlsx via FakeTransport (never the network).
 
 external_id is a Pink Sheet column code such as CRUDE_BRENT or WHEAT_US_HRW (see SERIES).
-Live URL defaults to the World Bank CMO historical monthly file; override with
-PINKSHEET_WORKBOOK_URL when the vendor moves the file.
+Live URL defaults to the World Bank CMO historical monthly file (doc id changes each
+edition); override with PINKSHEET_WORKBOOK_URL, https on thedocs.worldbank.org only.
 
 Terms: World Bank open data; cite the Pink Sheet and retrieval date
 (https://www.worldbank.org/en/research/commodity-markets).
@@ -48,10 +48,24 @@ SERIES: dict[str, dict] = {
     "POTASSIUM_CHLORIDE": {"title": "Potassium chloride", "units": "USD/mt", "category": "fertilizer"},
 }
 
+# The World Bank doc id changes with each Pink Sheet edition; update it (or set
+# PINKSHEET_WORKBOOK_URL) when a new edition moves the file. This is the October 2026 edition.
+WORKBOOK_DOC_ID = "74e8be41ceb20fa0da750cda2f6b9e4e-0050012026"
 DEFAULT_WORKBOOK_URL = (
-    "https://thedocs.worldbank.org/en/doc/"
-    "5d55347127277ffe93ecd3895692c30a-0350012023/related/CMO-Historical-Data-Monthly.xlsx"
+    f"https://thedocs.worldbank.org/en/doc/{WORKBOOK_DOC_ID}/related/CMO-Historical-Data-Monthly.xlsx"
 )
+ALLOWED_HOSTS = frozenset({"thedocs.worldbank.org"})
+
+
+def check_workbook_url(url: str) -> str:
+    """Only https URLs on an allowlisted World Bank host; anything else is refused (permanent)."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or host not in ALLOWED_HOSTS or parts.username or parts.password:
+        raise ConnectorError(
+            f"Pink Sheet: workbook URL must be https on {', '.join(sorted(ALLOWED_HOSTS))}")
+    return url
 
 
 _WB_PERIOD = re.compile(r"^(\d{4})M(\d{2})$")
@@ -191,7 +205,7 @@ class PinkSheetConnector(Connector):
 
     def workbook_url(self) -> str:
         url = (self.config.get("PINKSHEET_WORKBOOK_URL") or "").strip()
-        return url or DEFAULT_WORKBOOK_URL
+        return check_workbook_url(url or DEFAULT_WORKBOOK_URL)
 
     def estimate_requests(self, with_metadata: bool) -> int:
         # One workbook download covers metadata and observations for every series.

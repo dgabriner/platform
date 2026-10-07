@@ -180,7 +180,7 @@ Pink Sheet (https://www.worldbank.org/en/research/commodity-markets). **No API k
 `external_id` is a short column code such as `CRUDE_BRENT`, `WHEAT_US_HRW`, or `NGAS_US`
 (see `SERIES` in the connector). One HTTP GET downloads the workbook; every series is
 parsed from that file (stdlib OOXML reader in `xlsx_lite.py`, no extra dependency).
-The parser reads the `Monthly Prices` sheet (else the first sheet), finds the header as the first of the top 15 rows naming two or more known commodities by code or long title (for example `Crude oil, Brent`), accepts `1960M01`, ISO or Excel-serial periods, and skips `..` style markers. Override the file URL with `PINKSHEET_WORKBOOK_URL` when the vendor moves it; the default URL has not been checked live from the box. Rate limit
+The parser reads the `Monthly Prices` sheet (else the first sheet), finds the header as the first of the top 15 rows naming two or more known commodities by code or long title (for example `Crude oil, Brent`), accepts `1960M01`, ISO or Excel-serial periods, and skips `..` style markers. The default URL is the October 2026 edition (doc id `74e8be41ceb20fa0da750cda2f6b9e4e-0050012026`). **The World Bank doc id changes with each edition**, so update `WORKBOOK_DOC_ID` in the connector (or set `PINKSHEET_WORKBOOK_URL`) when a new edition moves the file; an old id answers 404 (`NotFound`). The URL must be https on `thedocs.worldbank.org`; anything else is refused. Rate limit
 2 requests per second, daily budget 48 (one download covers a whole refresh pass). Cache
 TTL 1 hour. Lookback 400 days. Offline fixtures live in `tests/fixtures/pinksheet/`.
 

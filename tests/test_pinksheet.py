@@ -120,3 +120,26 @@ def test_malformed_download_is_a_permanent_connector_error(app, pink):
     with pytest.raises(ConnectorError, match="unreadable workbook") as exc:
         pink.fetch_series("CRUDE_BRENT")
     assert not isinstance(exc.value, RetryableError) and len(t.calls) == 1
+
+
+def test_default_url_is_current_edition():
+    from platform_app.core.connectors.pinksheet import DEFAULT_WORKBOOK_URL
+    assert "74e8be41ceb20fa0da750cda2f6b9e4e-0050012026" in DEFAULT_WORKBOOK_URL
+    assert DEFAULT_WORKBOOK_URL.startswith("https://thedocs.worldbank.org/")
+
+
+@pytest.mark.parametrize("url", [
+    "http://thedocs.worldbank.org/en/doc/x/CMO.xlsx",            # not https
+    "https://evil.example/CMO.xlsx",                              # host not allowlisted
+    "https://thedocs.worldbank.org.evil.example/CMO.xlsx",        # suffix trick
+    "https://user:pw@thedocs.worldbank.org/CMO.xlsx",             # credentials in URL
+    "file:///etc/passwd",
+])
+def test_workbook_url_must_be_https_on_allowlisted_host(app, url):
+    from platform_app.core.connectors import ConnectorError
+    t = FakeTransport()
+    app.extensions["connector_transport"] = t
+    c = get_connector("pinksheet", {"PINKSHEET_WORKBOOK_URL": url})
+    with pytest.raises(ConnectorError, match="must be https"):
+        c.fetch_series("CRUDE_BRENT")
+    assert t.calls == []                                          # refused before any request
