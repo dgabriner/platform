@@ -180,6 +180,26 @@ def _release_pg_test_lock(fh) -> None:
         fh.close()
 
 
+def _pg_test_lock_is_ours(fh, path: str | None = None) -> bool:
+    """True when `fh` (the session's lock file) is still open and this pid holds the flock.
+
+    The probe opens a second descriptor and asks for the lock without waiting: a flock held on
+    another open file blocks it even in this process. If the probe gets it, nobody held it, and
+    it gives it straight back."""
+    import fcntl
+
+    if fh is None or fh.closed:
+        return False
+    with open(path or PG_TEST_LOCK, "a+") as probe:
+        try:
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            probe.seek(0)
+            return probe.read().strip() == str(os.getpid())
+        fcntl.flock(probe, fcntl.LOCK_UN)
+        return False
+
+
 def _provision_isolated_postgres():
     """Give this pytest process its own Postgres database ending in `_test`.
 
@@ -270,6 +290,13 @@ def pytest_sessionstart(session):
 
 
 def pytest_sessionfinish(session, exitstatus):
+    # A Postgres pass must hold the shared lock until here; a test that released it early let
+    # another pass start alongside this one (the bug fixed in pg-lock-test-fix). Fail the run.
+    if _ISOLATED_PG.get("db_name") and not _pg_test_lock_is_ours(_ISOLATED_PG.get("lock")):
+        print(f"ERROR: the Postgres test lock {PG_TEST_LOCK} was released before the session "
+              "ended; another pass could have run alongside this one.")
+        if session.exitstatus == 0:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
     _drop_isolated_postgres()
 
 

@@ -132,7 +132,30 @@ def test_teardown_error_does_not_fail_the_session(monkeypatch, capsys):
     monkeypatch.setitem(cf._ISOLATED_PG, "db_name", "hello_test_1_feedface_test")
     monkeypatch.setitem(cf._ISOLATED_PG, "maint_conninfo", "dbname=postgres")
     monkeypatch.setitem(cf._ISOLATED_PG, "guard", None)
+    # The session's real lock must survive: _drop_isolated_postgres releases whatever is here.
+    session_lock = cf._ISOLATED_PG.get("lock")
+    monkeypatch.setitem(cf._ISOLATED_PG, "lock", None)
     monkeypatch.setenv("TEST_DATABASE_URL_ISOLATED", os.environ.get("TEST_DATABASE_URL_ISOLATED", "x"))
     monkeypatch.setattr(psycopg, "connect", boom)
     cf._drop_isolated_postgres()  # must not raise
     assert "cleanup skipped: InsufficientPrivilege" in capsys.readouterr().out
+    if session_lock is not None:   # Postgres pass: the shared lock is still ours
+        assert cf._pg_test_lock_is_ours(session_lock)
+
+
+def test_teardown_test_leaves_a_held_lock_alone(monkeypatch, capsys, tmp_path):
+    """Regression for the early release: run the teardown test above with a stand-in session
+    lock (works on SQLite too) and check the kernel still sees it held by this pid."""
+    path = str(tmp_path / "session.lock")
+    fake_session_lock = cf._acquire_pg_test_lock(path, timeout=1)
+    try:
+        monkeypatch.setattr(cf, "PG_TEST_LOCK", path)
+        monkeypatch.setitem(cf._ISOLATED_PG, "lock", fake_session_lock)
+        with pytest.MonkeyPatch.context() as inner:
+            test_teardown_error_does_not_fail_the_session(inner, capsys)
+        assert cf._ISOLATED_PG["lock"] is fake_session_lock
+        assert cf._pg_test_lock_is_ours(fake_session_lock, path)
+    finally:
+        if not fake_session_lock.closed:   # with the bug it was already closed by teardown
+            cf._release_pg_test_lock(fake_session_lock)
+    assert not cf._pg_test_lock_is_ours(fake_session_lock, path)   # the probe can tell
