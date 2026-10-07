@@ -1,0 +1,5 @@
+- **Date:** 2026-10-06
+- **Source:** Danny ask / Manus AI Development Upgrade corpus triage (ADOPTION.md)
+- **Observation:** Platform Base already had specs, Reviewer, STRICT, risk tiers, and lessons inbox, but the task spec did not spell permission checkboxes or verification evidence, so AI runs could skip the written contract step.
+- **Proposed lesson:** Non-trivial AI edits start from the task-spec change contract and plan-first before multi-file edits.
+- **Seen before:** first time
