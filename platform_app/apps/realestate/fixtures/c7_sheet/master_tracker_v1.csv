@@ -1,0 +1,5 @@
+ID,Property,Type,APN,County,State,Asking Price,Acres,Price/Acre,Status,Listing Status,Lat,Lon,Link,Notes,Updated,Agent Phone
+R-001,Example Oak Knoll orchard (fake),listing,,Example County,CA,"$480,000",20,"$24,000",watching,active,38.40,-122.70,https://example.com/fake/r-001,Well on site (fake),2026-09-01,555-0100
+R-002,Example Dry Creek parcel (fake),parcel,012-345-678,Sample County,CA,210000,10 ac,,new,active,38.95,-121.10,,,9/15/2026,
+R-003,Example Far North ranch (fake),listing,,Faraway County,CA,350000,40,,new,active,41.50,-122.30,https://example.com/fake/r-003,"=HYPERLINK(""https://example.com"") (fake formula note)",2026-09-20,
+R-004,Example Small lot (fake),listing,,Sample County,CA,call,2,,new,active,37.00,-121.50,,Price not posted (fake),2026-09-22,
