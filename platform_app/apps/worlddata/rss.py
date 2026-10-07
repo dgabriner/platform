@@ -121,8 +121,11 @@ def ingest_feed(feed, *, body: bytes | str | None = None, commit: bool = True) -
     """Fetch (or use body), parse RSS, insert new NewsItems by fingerprint. Updates feed stamps."""
     from platform_app.apps.worlddata.models.news_item import NewsItem
 
+    if feed.kind == "browser_page":
+        from platform_app.apps.worlddata.browser import ingest_browser_page
+        return ingest_browser_page(feed, body=body, commit=commit)
     if feed.kind != "rss":
-        feed.last_error = f"kind {feed.kind!r} not supported in W1.5 (browser_page is W1.6)"
+        feed.last_error = f"kind {feed.kind!r} not supported"
         if commit:
             db.session.commit()
         return {"feed_id": feed.id, "skipped": "kind", "added": 0}
@@ -171,13 +174,13 @@ def ingest_feed(feed, *, body: bytes | str | None = None, commit: bool = True) -
 
 
 def feeds_due(*, now=None, limit: int = 50) -> list:
-    """Enabled RSS feeds whose poll interval has elapsed (or never fetched)."""
+    """Enabled RSS and browser_page feeds whose poll interval has elapsed (or never fetched)."""
     from datetime import timedelta
 
     from platform_app.apps.worlddata.models.feed import Feed
     now = now or utcnow()
     rows = db.session.execute(
-        db.select(Feed).where(Feed.enabled.is_(True), Feed.kind == "rss")
+        db.select(Feed).where(Feed.enabled.is_(True), Feed.kind.in_(("rss", "browser_page")))
         .order_by(Feed.last_fetched_at.is_(None).desc(), Feed.id).limit(limit * 3)
     ).scalars().all()
     due = []
@@ -194,7 +197,7 @@ def feeds_due(*, now=None, limit: int = 50) -> list:
 
 
 def poll_due_feeds(*, now=None, limit: int = 50) -> dict:
-    """Ingest every due RSS feed; returns aggregate counts."""
+    """Ingest every due RSS or browser_page feed; returns aggregate counts."""
     due = feeds_due(now=now, limit=limit)
     total_added = 0
     errors = 0

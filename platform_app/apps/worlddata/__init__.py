@@ -90,7 +90,9 @@ def _ensure_oil_evidence(ws, thesis):
 
 
 def _ensure_demo_feeds(ws):
-    """Create demo RSS feeds and ingest offline fixtures (idempotent by url)."""
+    """Create demo RSS and browser feeds; ingest offline fixtures (idempotent by url)."""
+    from platform_app.apps.worlddata.browser import DEMO_BROWSER_FIXTURES
+    from platform_app.apps.worlddata.browser import FIXTURE_DIR as BROWSER_FIXTURE_DIR
     from platform_app.apps.worlddata.models.feed import Feed
     from platform_app.apps.worlddata.rss import DEMO_FEED_FIXTURES, FIXTURE_DIR, ingest_feed
     from platform_app.apps.worlddata.seed_data import DEMO_FEEDS
@@ -105,11 +107,15 @@ def _ensure_demo_feeds(ws):
                         enabled=True, poll_minutes=poll_minutes)
             db.session.add(feed)
             db.session.flush()
-        fixture_name = DEMO_FEED_FIXTURES.get(url)
-        if not fixture_name:
-            continue
-        path = FIXTURE_DIR / fixture_name
-        if not path.is_file():
+        if kind == "rss":
+            fixture_name = DEMO_FEED_FIXTURES.get(url)
+            path = (FIXTURE_DIR / fixture_name) if fixture_name else None
+        elif kind == "browser_page":
+            fixture_name = DEMO_BROWSER_FIXTURES.get(url)
+            path = (BROWSER_FIXTURE_DIR / fixture_name) if fixture_name else None
+        else:
+            path = None
+        if path is None or not path.is_file():
             continue
         # Always ingest from fixture during seed so demo has items without network.
         ingest_feed(feed, body=path.read_bytes(), commit=False)
