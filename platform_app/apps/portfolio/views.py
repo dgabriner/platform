@@ -13,7 +13,13 @@ from platform_app.core.ui import (
 )
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.portfolio import export as csv_export
-from platform_app.apps.portfolio.import_csv import import_holdings_csv
+from platform_app.apps.portfolio.import_csv import (
+    MAX_IMPORT_ROWS,
+    MAX_UPLOAD_BYTES,
+    ImportLimitError,
+    decode_csv_upload,
+    import_holdings_csv,
+)
 from platform_app.apps.portfolio.scenario_stress import stress_allocation
 
 bp = Blueprint("portfolio", __name__, url_prefix="/portfolio")
@@ -52,7 +58,9 @@ def home():
     return render_template("portfolio/home.html", holdings=holdings, scenarios=scenarios,
                            total_cost=total_cost, can_write=require_write(),
                            series_choices=_series_choices(), chart_row=chart_row,
-                           allocation=allocation, pie_json=json.dumps(allocation["pie"]))
+                           allocation=allocation, pie_json=json.dumps(allocation["pie"]),
+                           import_max_kib=MAX_UPLOAD_BYTES // 1024,
+                           import_max_rows=MAX_IMPORT_ROWS)
 
 
 @bp.post("/holdings")
@@ -125,23 +133,39 @@ def export_csv():
 @bp.post("/holdings/import")
 @requires_role("member")
 def import_holdings():
-    """Upload a UTF-8 CSV of holdings (symbol, quantity required; matches export columns)."""
+    """Upload a UTF-8 CSV of holdings (symbol, quantity required; matches export columns).
+
+    Caps: MAX_UPLOAD_BYTES and MAX_IMPORT_ROWS. Re-import upserts by symbol in the workspace.
+    Oversized or too-many-row uploads get a flash and HTTP 400.
+    """
     f = request.files.get("file")
     if f is None or not f.filename:
         flash_error("Choose a CSV file to import")
         return redirect(url_for("portfolio.home"))
     raw = f.read()
     try:
-        text = raw.decode("utf-8")
+        text = decode_csv_upload(raw)
+    except ImportLimitError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("portfolio.home")), 400
     except UnicodeDecodeError:
         flash_error("CSV must be UTF-8")
         return redirect(url_for("portfolio.home"))
-    result = import_holdings_csv(text, commit=True)
+    try:
+        result = import_holdings_csv(text, commit=True)
+    except ImportLimitError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("portfolio.home")), 400
+    parts = []
     if result["added"]:
-        flash_ok(f"Imported {result['added']} holding(s).")
+        parts.append(f"{result['added']} added")
+    if result["updated"]:
+        parts.append(f"{result['updated']} updated")
+    if parts:
+        flash_ok(f"Import complete: {', '.join(parts)}.")
     if result["errors"]:
         flash_error("; ".join(result["errors"][:5]))
-    if not result["added"] and not result["errors"]:
+    if not parts and not result["errors"]:
         flash_error("No holdings imported")
     return htmx_redirect(url_for("portfolio.home"))
 

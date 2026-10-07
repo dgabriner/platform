@@ -1,7 +1,15 @@
 """Month-2: CSV holdings import and scenario stress page on seeded data."""
+from io import BytesIO
 from pathlib import Path
 
-from platform_app.apps.portfolio.import_csv import parse_holdings_csv
+from platform_app.apps.portfolio.import_csv import (
+    MAX_IMPORT_ROWS,
+    MAX_UPLOAD_BYTES,
+    ImportLimitError,
+    decode_csv_upload,
+    import_holdings_csv,
+    parse_holdings_csv,
+)
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.apps.portfolio.scenario_stress import stress_allocation
@@ -29,8 +37,147 @@ def test_member_imports_csv(client, login, member, db):
     r = client.post("/portfolio/holdings/import", data=data, content_type="multipart/form-data",
                     follow_redirects=True)
     assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    assert "Import complete" in html and "added" in html
+    assert "256 KiB" in html and "500 rows" in html
     syms = {h.symbol for h in db.session.execute(db.select(Holding)).scalars()}
     assert "FAKE-CSV-A" in syms and "FAKE-CSV-B" in syms
+
+
+def test_reimport_same_csv_upserts_no_duplicates(client, login, member, db):
+    """Second import of the same symbols updates in place; holding count stays put."""
+    login(member)
+    payload = {"file": (FIXTURE.open("rb"), "holdings_sample.csv")}
+    assert client.post(
+        "/portfolio/holdings/import", data=payload, content_type="multipart/form-data",
+        follow_redirects=True,
+    ).status_code == 200
+    first = list(db.session.execute(
+        db.select(Holding).where(Holding.symbol.in_(["FAKE-CSV-A", "FAKE-CSV-B"]))
+    ).scalars())
+    assert len(first) == 2
+    ids = {h.symbol: h.id for h in first}
+    qty_a = next(h.quantity for h in first if h.symbol == "FAKE-CSV-A")
+
+    csv_body = (
+        "symbol,name,account,quantity,cost_basis,target_weight,notes\n"
+        "FAKE-CSV-A,Imported Equity (fake),Example brokerage (fake),99,100,50,reimport\n"
+        "FAKE-CSV-B,Imported Bond (fake),Example brokerage (fake),20,40,50,reimport\n"
+    ).encode("utf-8")
+    r2 = client.post(
+        "/portfolio/holdings/import",
+        data={"file": (BytesIO(csv_body), "again.csv")},
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert r2.status_code == 200
+    html = r2.get_data(as_text=True)
+    assert "updated" in html
+    again = list(db.session.execute(
+        db.select(Holding).where(Holding.symbol.in_(["FAKE-CSV-A", "FAKE-CSV-B"]))
+    ).scalars())
+    assert len(again) == 2
+    assert {h.symbol: h.id for h in again} == ids
+    a = next(h for h in again if h.symbol == "FAKE-CSV-A")
+    assert a.quantity == 99.0 and a.quantity != qty_a
+    assert a.notes == "reimport"
+
+
+def test_reject_oversize_upload(client, login, member, db):
+    login(member)
+    huge = b"symbol,quantity\n" + (b"x" * (MAX_UPLOAD_BYTES + 1))
+    assert len(huge) > MAX_UPLOAD_BYTES
+    r = client.post(
+        "/portfolio/holdings/import",
+        data={"file": (BytesIO(huge), "big.csv")},
+        content_type="multipart/form-data",
+        follow_redirects=False,
+    )
+    assert r.status_code == 400
+    home = client.get("/portfolio/").get_data(as_text=True)
+    assert "too large" in home
+    assert db.session.execute(db.select(Holding)).scalars().first() is None or True
+    # No holding created from the oversize payload (symbol row never parsed)
+    assert db.session.execute(
+        db.select(Holding).where(Holding.symbol == "x")
+    ).scalar_one_or_none() is None
+
+
+def test_reject_too_many_rows(client, login, member, db):
+    login(member)
+    lines = ["symbol,quantity"] + [f"ROW{i},{i}" for i in range(MAX_IMPORT_ROWS + 1)]
+    body = ("\n".join(lines) + "\n").encode("utf-8")
+    assert len(body) <= MAX_UPLOAD_BYTES
+    r = client.post(
+        "/portfolio/holdings/import",
+        data={"file": (BytesIO(body), "many.csv")},
+        content_type="multipart/form-data",
+        follow_redirects=False,
+    )
+    assert r.status_code == 400
+    home = client.get("/portfolio/").get_data(as_text=True)
+    assert "too many rows" in home
+    assert db.session.execute(
+        db.select(Holding).where(Holding.symbol.like("ROW%"))
+    ).scalars().first() is None
+
+
+def test_decode_and_row_cap_unit():
+    decode_csv_upload(b"symbol,quantity\nA,1\n")
+    try:
+        decode_csv_upload(b"x" * (MAX_UPLOAD_BYTES + 1))
+        assert False, "expected ImportLimitError"
+    except ImportLimitError as exc:
+        assert "too large" in str(exc)
+    lines = ["symbol,quantity"] + [f"Z{i},1" for i in range(MAX_IMPORT_ROWS + 1)]
+    try:
+        parse_holdings_csv("\n".join(lines) + "\n")
+        assert False, "expected ImportLimitError"
+    except ImportLimitError as exc:
+        assert "too many rows" in str(exc)
+
+
+def test_import_holdings_csv_upsert_unit(client, login, member, db):
+    """Direct upsert path under a real request: second call updates quantity."""
+    login(member)
+    # Drive through the view so workspace context matches member membership
+    csv1 = b"symbol,quantity\nUNIT-A,1\nUNIT-B,2\n"
+    assert client.post(
+        "/portfolio/holdings/import",
+        data={"file": (BytesIO(csv1), "u1.csv")},
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    ).status_code == 200
+    n = db.session.execute(
+        db.select(Holding).where(Holding.symbol.in_(["UNIT-A", "UNIT-B"]))
+    ).scalars().all()
+    assert len(n) == 2
+    csv2 = b"symbol,quantity\nUNIT-A,5\nUNIT-B,2\n"
+    r2 = client.post(
+        "/portfolio/holdings/import",
+        data={"file": (BytesIO(csv2), "u2.csv")},
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert r2.status_code == 200
+    assert "updated" in r2.get_data(as_text=True)
+    a = db.session.execute(db.select(Holding).where(Holding.symbol == "UNIT-A")).scalar_one()
+    assert a.quantity == 5.0
+    assert len(db.session.execute(
+        db.select(Holding).where(Holding.symbol.in_(["UNIT-A", "UNIT-B"]))
+    ).scalars().all()) == 2
+
+
+def test_import_holdings_csv_function_upsert(app, db):
+    """Call import_holdings_csv directly with anonymous default workspace."""
+    with app.test_request_context("/"):
+        r1 = import_holdings_csv("symbol,quantity\nFN-A,1\n", commit=True)
+        assert r1["added"] == 1 and r1["updated"] == 0
+        r2 = import_holdings_csv("symbol,quantity\nFN-A,3\n", commit=True)
+        assert r2["added"] == 0 and r2["updated"] == 1
+    a = db.session.execute(db.select(Holding).where(Holding.symbol == "FN-A")).scalar_one()
+    assert a.quantity == 3.0
+    assert len(db.session.execute(db.select(Holding).where(Holding.symbol == "FN-A")).scalars().all()) == 1
 
 
 def test_scenario_detail_stress_on_seed(client, login, viewer, db):

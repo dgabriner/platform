@@ -3,6 +3,10 @@
 Members upload a UTF-8 CSV. Required columns: symbol, quantity. Optional: name, account,
 cost_basis, target_weight, notes, series_id (must exist). Rows missing symbol or quantity
 are skipped with an error note. Target weights are validated 0..100. No network.
+
+Caps: max upload size and max data rows (see MAX_UPLOAD_BYTES / MAX_IMPORT_ROWS). Re-import
+is idempotent: existing holdings in the current workspace are matched by symbol (exact) and
+updated in place (upsert). Within one file, the last row for a symbol wins.
 """
 import csv
 import io
@@ -14,6 +18,23 @@ from platform_app.core.workspaces import current_workspace_id
 REQUIRED = ("symbol", "quantity")
 OPTIONAL = ("name", "account", "cost_basis", "target_weight", "notes", "series_id")
 ALLOWED = set(REQUIRED) | set(OPTIONAL)
+
+# Fixture-friendly defaults (sample fixture is tiny; 500 rows / 256 KiB covers broker exports).
+MAX_UPLOAD_BYTES = 256 * 1024  # 256 KiB
+MAX_IMPORT_ROWS = 500
+
+
+class ImportLimitError(ValueError):
+    """Hard reject for size or row caps; message is safe to flash to the user."""
+
+
+def decode_csv_upload(raw: bytes) -> str:
+    """Validate byte size then decode UTF-8. Raises ImportLimitError or UnicodeDecodeError."""
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise ImportLimitError(
+            f"CSV too large (max {MAX_UPLOAD_BYTES // 1024} KiB; got {len(raw)} bytes)"
+        )
+    return raw.decode("utf-8")
 
 
 def _cell(row: dict, key: str) -> str:
@@ -30,7 +51,10 @@ def _float_or_none(raw: str):
 
 
 def parse_holdings_csv(text: str) -> tuple[list[dict], list[str]]:
-    """Return (row dicts ready for Holding(...), error messages). Does not touch the DB."""
+    """Return (row dicts ready for Holding(...), error messages). Does not touch the DB.
+
+    Raises ImportLimitError when the file has more than MAX_IMPORT_ROWS data rows.
+    """
     if text.startswith("\ufeff"):
         text = text.lstrip("\ufeff")
     reader = csv.DictReader(io.StringIO(text))
@@ -41,8 +65,13 @@ def parse_holdings_csv(text: str) -> tuple[list[dict], list[str]]:
     if missing:
         return [], [f"missing required column(s): {', '.join(missing)}"]
     unknown = [h for h in headers if h not in ALLOWED and h not in ("id", "created_at", "updated_at")]
+    raw_rows = list(reader)
+    if len(raw_rows) > MAX_IMPORT_ROWS:
+        raise ImportLimitError(
+            f"too many rows (max {MAX_IMPORT_ROWS}; got {len(raw_rows)})"
+        )
     rows, errors = [], []
-    for i, raw in enumerate(reader, start=2):
+    for i, raw in enumerate(raw_rows, start=2):
         symbol = _cell(raw, "symbol")
         qty_s = _cell(raw, "quantity")
         if not symbol or not qty_s:
@@ -77,12 +106,25 @@ def parse_holdings_csv(text: str) -> tuple[list[dict], list[str]]:
 
 
 def import_holdings_csv(text: str, *, commit: bool = True) -> dict:
-    """Parse and insert holdings into the current workspace. Returns counts and errors."""
+    """Parse and upsert holdings into the current workspace.
+
+    Match key is exact symbol within the workspace. New symbols are inserted; existing
+    symbols are updated in place. Returns counts and errors. Raises ImportLimitError on
+    row cap (via parse).
+    """
     from platform_app.core.models import Series
 
     parsed, errors = parse_holdings_csv(text)
     added = 0
+    updated = 0
     ws_id = current_workspace_id()
+    symbols = {row["symbol"] for row in parsed}
+    existing = {}
+    if symbols:
+        for h in db.session.execute(
+            Holding.scoped().where(Holding.symbol.in_(symbols))
+        ).scalars():
+            existing[h.symbol] = h
     for row in parsed:
         sid = row.get("series_id")
         if sid is not None:
@@ -90,8 +132,21 @@ def import_holdings_csv(text: str, *, commit: bool = True) -> dict:
             if exists is None:
                 errors.append(f"symbol {row['symbol']}: series_id {sid} not found (left unlinked)")
                 row = {**row, "series_id": None}
-        db.session.add(Holding(workspace_id=ws_id, **row))
-        added += 1
-    if commit and added:
+        hit = existing.get(row["symbol"])
+        if hit is None:
+            obj = Holding(workspace_id=ws_id, **row)
+            db.session.add(obj)
+            existing[row["symbol"]] = obj
+            added += 1
+        else:
+            for key, value in row.items():
+                setattr(hit, key, value)
+            updated += 1
+    if commit and (added or updated):
         db.session.commit()
-    return {"added": added, "errors": errors, "parsed": len(parsed)}
+    return {
+        "added": added,
+        "updated": updated,
+        "errors": errors,
+        "parsed": len(parsed),
+    }
