@@ -18,6 +18,7 @@
 <nav class="links" data-thesis-jump aria-label="On this page" style="margin-top:18px">
   <a href="#claims" data-jump="claims">Claims ({{ claims|length }})</a>
   <a href="#falsifiers" data-jump="falsifiers">Falsifiers ({{ falsifiers|length }})</a>
+  <a href="#related" data-jump="related">Related ({{ related_links|length }})</a>
   <a href="#series" data-jump="series">Linked series ({{ series_links|length }})</a>
   <a href="#evidence" data-jump="evidence">Evidence ({{ evidence|length }})</a>
 </nav>
@@ -55,6 +56,46 @@
     {% else %}<p class="small">No falsifiers yet.</p>{% endif %}
   </section>
 </div>
+
+
+<section class="card" style="margin-top:28px" id="related" data-detail-related>
+  <h2>Related theses <span class="small">{{ related_links|length }}</span></h2>
+  {% if related_links %}
+  <ul class="list">{% for link in related_links %}
+    <li data-row="related-thesis" data-id="{{ link.id }}" data-role="{{ link.role }}"
+        data-to-thesis="{{ link.to_thesis_id }}">
+      <span class="role" data-related-role="{{ link.role }}">{{ link.role }}</span>
+      {% if link.to_thesis %}
+      <a href="{{ url_for('worlddata.thesis_detail', item_id=link.to_thesis.id) }}"
+         data-related-title>{{ link.to_thesis.title }}</a>
+      {% if link.to_thesis.domain %}<span class="small">{{ link.to_thesis.domain }}</span>{% endif %}
+      {% else %}#{{ link.to_thesis_id }}{% endif %}
+      {% if link.note %}<span class="small" data-related-note>{{ link.note }}</span>{% endif %}
+      {% if can_write %}
+      <form method="post" action="{{ url_for('worlddata.delete_related_thesis', item_id=link.id) }}"
+            hx-post="{{ url_for('worlddata.delete_related_thesis', item_id=link.id) }}" hx-swap="none"
+            style="display:inline">{{ csrf_field() }}
+        <button type="submit" class="linkish">Remove</button>
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No related theses yet.</p>{% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px" data-create-form="related-thesis">
+  <h2>Link a related thesis</h2>
+  <form method="post" action="{{ url_for('worlddata.create_related_thesis', thesis_id=thesis.id) }}" class="inline-form"
+        hx-post="{{ url_for('worlddata.create_related_thesis', thesis_id=thesis.id) }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('to_thesis_id', 'Thesis', type='select', choices=related_thesis_choices, required=true) }}
+    {{ field('role', 'Role', type='select', choices=related_role_choices) }}
+    {{ field('note', 'Note (optional)', type='textarea') }}
+    {{ actions('Link related') }}
+  </form>
+</section>
+{% endif %}
 
 <section class="card" style="margin-top:28px" id="series" data-detail-series-links>
   <h2>Linked series <span class="small">{{ series_links|length }}</span></h2>

@@ -157,18 +157,46 @@ def _ensure_demo_feeds(ws):
         ingest_feed(feed, body=path.read_bytes(), commit=False)
 
 
+def _ensure_related_links(ws, by_domain):
+    """Create related-thesis edges among seeded theses (idempotent by from/to)."""
+    from platform_app.apps.worlddata.models.related_thesis import RelatedThesis
+    from platform_app.apps.worlddata.seed_data import RELATED_EDGES
+    from platform_app.core.extensions import db
+
+    for from_domain, to_domain, role, note in RELATED_EDGES:
+        frm = by_domain.get(from_domain)
+        to = by_domain.get(to_domain)
+        if frm is None or to is None or frm.id == to.id:
+            continue
+        exists = db.session.execute(
+            db.select(RelatedThesis.id).where(
+                RelatedThesis.workspace_id == ws.id,
+                RelatedThesis.from_thesis_id == frm.id,
+                RelatedThesis.to_thesis_id == to.id,
+            ).limit(1)).first()
+        if exists:
+            continue
+        db.session.add(RelatedThesis(
+            workspace_id=ws.id, from_thesis_id=frm.id, to_thesis_id=to.id,
+            role=role, note=note))
+
+
 def seed():
     """Called by `flask seed` when the app is enabled: oil, rates, BTC, and shipping
-    theses with claims, falsifiers, series links (when series exist), and sample evidence
-    (idempotent by title). Live browser fetch stays off."""
+    theses with claims, falsifiers, series links (when series exist), sample evidence,
+    and related-thesis edges (idempotent by title / from-to). Live browser fetch stays off."""
     from platform_app.apps.worlddata.seed_data import SEEDED_THESES
     from platform_app.core.workspaces import ensure_default_workspace
 
     ws = ensure_default_workspace()
+    by_domain = {}
     for thesis_dict, claims, series_prefs, evidence_rows in SEEDED_THESES:
         thesis = _ensure_thesis(ws, thesis_dict, claims)
         _ensure_series_links(ws, thesis, series_prefs)
         _ensure_evidence(ws, thesis, evidence_rows)
+        if thesis.domain:
+            by_domain[thesis.domain] = thesis
+    _ensure_related_links(ws, by_domain)
     _ensure_demo_feeds(ws)
 
 # Known before features land (W1.2+); endpoints will re-declare via @requires_scope.

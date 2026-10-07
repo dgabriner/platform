@@ -62,12 +62,22 @@ class EvidenceBriefSchema(Schema):
     observed_at = fields.DateTime(allow_none=True)
 
 
+class RelatedThesisBriefSchema(Schema):
+    id = fields.Integer()
+    to_thesis_id = fields.Integer()
+    role = fields.String()
+    note = fields.String(allow_none=True)
+    to_title = fields.String(allow_none=True)
+    to_domain = fields.String(allow_none=True)
+
+
 class ThesisDetailSchema(Schema):
     thesis = fields.Nested(ThesisSchema)
     claims = fields.List(fields.Nested(ClaimBriefSchema))
     falsifiers = fields.List(fields.Nested(ClaimBriefSchema))
     series_links = fields.List(fields.Nested(SeriesLinkBriefSchema))
     evidence = fields.List(fields.Nested(EvidenceBriefSchema))
+    related = fields.List(fields.Nested(RelatedThesisBriefSchema))
 
 
 def _get_or_404(item_id) -> Thesis:
@@ -119,6 +129,7 @@ def get_thesis(item_id):
 def get_thesis_detail(item_id):
     from platform_app.apps.worlddata.models.claim import Claim
     from platform_app.apps.worlddata.models.evidence import Evidence
+    from platform_app.apps.worlddata.models.related_thesis import RelatedThesis
     from platform_app.apps.worlddata.models.series_link import SeriesLink
     obj = _get_or_404(item_id)
     rows = db.session.execute(
@@ -131,6 +142,9 @@ def get_thesis_detail(item_id):
         Evidence.scoped().where(Evidence.thesis_id == obj.id)
         .order_by(Evidence.observed_at.is_(None), Evidence.observed_at.desc(), Evidence.id.desc())
     ).scalars().all()
+    related_rows = db.session.execute(
+        RelatedThesis.scoped().where(RelatedThesis.from_thesis_id == obj.id)
+        .order_by(RelatedThesis.id)).scalars().all()
     link_payload = []
     for link in links:
         series = link.series
@@ -140,12 +154,22 @@ def get_thesis_detail(item_id):
             "series_key": series.key if series else None,
             "series_title": series.title if series else None,
         })
+    related_payload = []
+    for edge in related_rows:
+        other = edge.to_thesis
+        related_payload.append({
+            "id": edge.id, "to_thesis_id": edge.to_thesis_id, "role": edge.role,
+            "note": edge.note,
+            "to_title": other.title if other else None,
+            "to_domain": other.domain if other else None,
+        })
     return {
         "thesis": obj,
         "claims": [c for c in rows if c.kind == "claim"],
         "falsifiers": [c for c in rows if c.kind == "falsifier"],
         "series_links": link_payload,
         "evidence": evidence,
+        "related": related_payload,
     }
 
 
