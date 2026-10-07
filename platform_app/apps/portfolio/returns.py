@@ -13,6 +13,10 @@ first transaction to `as_of`:
   or -proceeds of a sale on date t_i and w_i = (as_of - t_i) / (as_of - start) in days.
   Dividends and fees count as gain, not as flows. Not annualized.
 
+Shares never go below zero for data entered since the C5 respin (ledger.py rejects oversells).
+Older rows that still sell more than was bought give negative net shares: the row is flagged
+(negative_shares) and the page says so, and the return fields are not trustworthy for it.
+
 Price of a holding on date d: the last stored observation of its linked series on or before d;
 without one, the last buy or sell price on or before d ("trade"); without that, cost basis.
 """
@@ -150,12 +154,14 @@ def compute_returns(holdings, txns, as_of: date, book: PriceBook | None = None) 
         net = m["shares"].get(h.id, 0.0)
         price, source = book.price(h, as_of)
         rows.append({**m, "holding": h, "net_shares": net, "price": price, "price_source": source,
-                     "quantity_mismatch": abs(net - float(h.quantity)) > QUANTITY_TOLERANCE})
+                     "quantity_mismatch": abs(net - float(h.quantity)) > QUANTITY_TOLERANCE,
+                     "negative_shares": net < -QUANTITY_TOLERANCE})
     with_rows = [r["holding"] for r in rows]
     total = _metrics(with_rows, txns, book, as_of) if rows else None
     return {"as_of": as_of, "rows": rows, "total": total,
             "without_transactions": sum(1 for h in holdings if h.id not in with_tx),
-            "non_series_count": sum(1 for r in rows if r["price_source"] != "series")}
+            "non_series_count": sum(1 for r in rows if r["price_source"] != "series"),
+            "negative_count": sum(1 for r in rows if r["negative_shares"])}
 
 
 def workspace_returns(workspace_id: int, as_of: date | None = None) -> dict:

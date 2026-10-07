@@ -25,6 +25,7 @@ from platform_app.apps.portfolio.scenario_stress import stress_allocation
 from platform_app.apps.portfolio.import_transactions import import_transactions_csv
 from platform_app.apps.portfolio.models.transaction import KINDS, Transaction, check_transaction
 from platform_app.apps.portfolio.returns import workspace_returns
+from platform_app.apps.portfolio.ledger import normalize_symbol, sell_error
 from platform_app.apps.portfolio.dashboard import macro_tiles
 from platform_app.apps.portfolio.quota import tiingo_quota
 
@@ -38,7 +39,7 @@ def _series_choices():
 
 
 def _parse_holding():
-    symbol = form_str("symbol", required=True, max_len=40)
+    symbol = normalize_symbol(form_str("symbol", required=True, max_len=40))
     name = form_str("name")
     account = form_str("account")
     qty = optional_float("quantity")
@@ -222,6 +223,9 @@ def create_transaction():
         d = parse_date("date", required=True)
         kind, qty, price, amount = check_transaction(
             form_str("kind"), optional_float("quantity"), optional_float("price"), optional_float("amount"))
+        problem = sell_error(holding, d, kind, qty)
+        if problem:
+            raise ValueError(problem)
     except (ValueError, TypeError) as exc:
         flash_error(str(exc))
         return redirect(url_for("portfolio.home") + "#transactions")
@@ -264,6 +268,8 @@ def import_transactions():
         parts.append(f"{n} holding{'s' if n != 1 else ''} created")
     if result["skipped"]:
         parts.append(f"{result['skipped']} already stored")
+    if result["rejected"]:
+        parts.append(f"{result['rejected']} rejected")
     flash_ok(f"Transactions import: {', '.join(parts)}.")
     if result["errors"]:
         flash_error("; ".join(result["errors"][:5]))

@@ -2,12 +2,13 @@
 
 Read: viewer, token scope transactions:read. Create: member, transactions:write. Delete: admin,
 transactions:write. The holding must belong to the current workspace (422 otherwise, no
-existence leak). Rows are validated with the same check_transaction as the page and the CSV
+existence leak). A sell that would take the holding below zero shares is 422. Rows are validated with the same check_transaction as the page and the CSV
 import: buy and sell need quantity and price, dividend and fee need amount.
 """
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, ValidationError, fields, validate, validates_schema
 
+from platform_app.apps.portfolio.ledger import sell_error
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.transaction import KINDS, Transaction, check_transaction
 from platform_app.core.api import BEARER
@@ -74,10 +75,14 @@ def list_transactions(args):
 def create_transaction(data):
     """Add a transaction to a holding of the current workspace (member and above)."""
     hid = data["holding_id"]
-    if db.session.execute(Holding.scoped().where(Holding.id == hid)).scalar() is None:
+    holding = db.session.execute(Holding.scoped().where(Holding.id == hid)).scalar()
+    if holding is None:
         abort(422, errors={"json": {"holding_id": [f"Holding {hid} not found in this workspace"]}})
     kind, qty, price, amount = check_transaction(data["kind"], data.get("quantity"), data.get("price"),
                                                  data.get("amount"))
+    problem = sell_error(holding, data["date"], kind, qty)
+    if problem:
+        abort(422, errors={"json": {"quantity": [problem]}})
     obj = Transaction(workspace_id=current_workspace_id(), holding_id=hid, date=data["date"], kind=kind,
                       quantity=qty, price=price, amount=amount, notes=data.get("notes"))
     db.session.add(obj)

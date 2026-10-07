@@ -10,6 +10,7 @@
     <div data-dashboard-tile="returns"><p class="small">Portfolio return (since first transaction)</p>
       {% if t %}
       <p style="font-size:24px;margin:4px 0"><b data-dashboard-twr>{{ "%.2f"|format(t.twr * 100) if t.twr is not none else "-" }}%</b> <span class="small">TWR</span></p>
+      {% if returns.negative_count %}<p class="flash error small" data-dashboard-negative>{{ returns.negative_count }} holding(s) with negative shares; see returns</p>{% endif %}
       <p class="small">MWR {{ "%.2f"|format(t.mwr * 100) if t.mwr is not none else "-" }}% &middot; gain {{ "${:,.2f}".format(t.gain) }} &middot; <a href="#returns">returns</a></p>
       {% else %}<p class="small">No transactions yet. <a href="#transactions">Import transactions</a> to see returns.</p>{% endif %}</div>
     <div data-dashboard-tile="quota"><p class="small">Tiingo free tier (prices)</p>

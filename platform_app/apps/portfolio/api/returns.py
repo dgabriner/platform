@@ -40,6 +40,7 @@ class ReturnRowSchema(_Metrics):
     holding_quantity = fields.Function(lambda r: r["holding"].quantity)
     net_shares = fields.Float()
     quantity_mismatch = fields.Boolean()
+    negative_shares = fields.Boolean()
     price = fields.Float(allow_none=True)
     price_source = fields.String(allow_none=True)
 
@@ -50,6 +51,7 @@ class ReturnsSchema(Schema):
     total = fields.Nested(_Metrics, allow_none=True)
     without_transactions = fields.Integer()
     non_series_count = fields.Integer()
+    negative_count = fields.Integer()
 
 
 @blp.get("")
