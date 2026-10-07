@@ -97,6 +97,13 @@ in the import, 422 in the API, a flash message on the form. A holding is never c
 fewer shares. Rows stored before this check that already go negative are flagged in returns
 (`negative_shares`, a red warning on the page) rather than hidden.
 
+C5b: the check compares the position on every date (end of day, buys first), not just the
+overall low, so a negative stretch earlier in the history cannot hide a sell that goes negative
+later. Deleting a buy goes through the same check on the page (flash), in the API (409) and in
+admin (flash; admin is list and delete only): it is refused when the holding would fall below
+min(0, its current position) on any date, so a clean holding never goes negative and legacy
+negative data never gets worse. Sells, dividends and fees always delete.
+
 ## Returns (C5)
 
 `returns.py` computes, per holding and for the whole portfolio, from the first transaction to
