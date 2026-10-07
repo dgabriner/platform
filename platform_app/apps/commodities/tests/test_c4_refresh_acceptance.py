@@ -6,7 +6,6 @@ import pytest
 from platform_app.apps.commodities.sources import CATALOG, ensure_catalog_series
 from platform_app.core.connectors.testing import FakeTransport
 from platform_app.core.data.refresh import refresh_series
-from platform_app.core.extensions import db
 from platform_app.core.models import Observation, Series, SeriesSchedule
 
 FIX = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "tests", "fixtures",

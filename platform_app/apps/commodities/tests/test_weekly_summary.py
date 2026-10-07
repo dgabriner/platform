@@ -5,7 +5,6 @@ from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.apps.commodities.weekly import render_weekly_summary_text, summarize_weekly
 from platform_app.core.data.fake_seed import ensure_fake_series, fake_series_by_key
 from platform_app.core.data.observations import upsert_observations
-from platform_app.core.extensions import db
 from platform_app.core.testing import make_row
 from platform_app.core.workspaces import ensure_default_workspace
 

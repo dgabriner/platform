@@ -9,7 +9,6 @@ from platform_app.core.alerts import evaluate_alerts
 from platform_app.core.connectors.testing import FakeTransport
 from platform_app.core.data.summary import latest_value
 from platform_app.core.data.refresh import refresh_series
-from platform_app.core.extensions import db
 from platform_app.core.models import AlertEvent, Notification, Series
 from platform_app.core.testing import make_row
 from platform_app.core.workspaces import ensure_default_workspace

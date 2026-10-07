@@ -8,7 +8,6 @@ from platform_app.core.connectors import NotFound, Point, enabled_connectors, ge
 from platform_app.core.connectors.pinksheet import SERIES, parse_monthly_workbook
 from platform_app.core.connectors.testing import FakeTransport
 from platform_app.core.data.refresh import add_series, refresh_series
-from platform_app.core.extensions import db
 from platform_app.core.models import Observation
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures", "pinksheet", "monthly_sample.xlsx")
