@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros/tables.html" import empty_state %}
+{% block title %}{{ d.scenario.name }} &middot; Portfolio &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-scenario-detail data-id="{{ d.scenario.id }}">
+  <h1>{{ d.scenario.name }}</h1>
+  <p class="small">Horizon {{ d.scenario.horizon_months or "-" }} mo
+     &middot; rate change {{ d.scenario.rate_change_pct }}%
+     &middot; inflation {{ d.scenario.inflation_pct }}%
+     &middot; <a href="{{ url_for('portfolio.home') }}">Back to portfolio</a></p>
+  <p>Offline what-if on the current workspace holdings (heuristic; not advice). Bond-like
+     names use rate shock; others use inflation shock.</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-scenario-stress>
+  <h2>Stressed allocation
+    <span class="small">base {{ "${:,.2f}".format(d.base_total or 0) }}
+      &rarr; stressed {{ "${:,.2f}".format(d.stressed_total or 0) }}
+      (delta {{ "${:,.2f}".format(d.delta or 0) }})</span></h2>
+  {% if d.rows %}
+  <table class="data" id="scenario-stress-table">
+    <thead><tr>
+      <th>Symbol</th><th>Base value</th><th>Shock %</th><th>Stressed value</th><th>Stressed wt %</th>
+    </tr></thead>
+    <tbody>
+    {% for r in d.rows %}
+      {% set h = r.holding %}
+      <tr data-row="scenario-stress" data-id="{{ h.id }}">
+        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a></td>
+        <td>{% if r.value is not none %}{{ "${:,.2f}".format(r.value) }}{% else %}-{% endif %}</td>
+        <td>{% if r.shock_pct is not none %}{{ "%+.2f"|format(r.shock_pct) }}{% else %}-{% endif %}</td>
+        <td>{% if r.stressed_value is not none %}{{ "${:,.2f}".format(r.stressed_value) }}{% else %}-{% endif %}</td>
+        <td>{% if r.stressed_weight is not none %}{{ "%.2f"|format(r.stressed_weight) }}{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('holdings', 'Seed holdings to see scenario stress.') }}
+  {% endif %}
+</section>
+{% endblock %}

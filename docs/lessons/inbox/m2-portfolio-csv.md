@@ -1,0 +1,5 @@
+- **Date:** 2026-10-06
+- **Source:** m2-portfolio-csv (Month 2 overnight)
+- **Observation:** Export columns are the natural import contract; requiring the same headers avoided a second schema and made the sample fixture a round-trip check.
+- **Proposed lesson:** when adding CSV import next to an existing export, reuse the export column names and ship a fixture that is a valid export subset.
+- **Seen before:** commodities/export and worlddata feeds fixtures.

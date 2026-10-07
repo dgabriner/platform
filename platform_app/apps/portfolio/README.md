@@ -8,6 +8,8 @@ Workspace-scoped holdings and scenarios with a page, API, admin, seed and tests.
 | Piece | Where |
 |---|---|
 | Home page | `/portfolio/` |
+| CSV import (Month 2) | POST `/portfolio/holdings/import` (member+); UTF-8 CSV matching export columns |
+| Scenario stress (Month 2) | `/portfolio/scenarios/<id>` offline what-if on seeded allocation |
 | Detail page (P4.3) | `/portfolio/holdings/<id>` and `/api/v1/portfolio/holdings/<id>/detail`: fields, allocation share, cost-basis badge, series chart, workspace scenarios |
 | Tables | `pf_holdings` (symbol, qty, cost, series_id, target_weight), `pf_scenarios` |
 | Allocation | Current value from linked series latest price times quantity, weights, ECharts pie, target weight and buy/sell suggestions |
@@ -47,6 +49,12 @@ Each holding symbol on the home page links to `/portfolio/holdings/<id>`. The pa
 Another workspace's holding is 404; its scenarios stay hidden. With the app switched off both
 routes are 404. No migration and no change under `platform_app/core/`.
 
+## CSV import and scenario stress (Month 2)
+
+Members can import holdings from a UTF-8 CSV using the same column names as export (`symbol` and `quantity` required). A sample fixture lives under `platform_app/apps/portfolio/fixtures/holdings_sample.csv`.
+
+Each scenario name on the home page links to `/portfolio/scenarios/<id>`, which shows a heuristic stressed allocation on the current workspace holdings (bond-like names use `rate_change_pct`; others use `inflation_pct`). Offline only; not advice.
+
 ## Next steps
 
-Tiingo prices, FRED macro overlays, scenario stress on the allocation.
+Tiingo prices, FRED macro overlays, richer scenario models.
