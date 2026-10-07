@@ -14,7 +14,7 @@ from platform_app.core.models import User, Workspace
 from platform_app.core.workspaces import ensure_default_workspace, set_membership
 
 # Populated by pytest_sessionstart when isolating Postgres; cleaned in sessionfinish.
-_ISOLATED_PG = {"db_name": None, "maint_conninfo": None, "guard": None}
+_ISOLATED_PG = {"db_name": None, "maint_conninfo": None, "guard": None, "lock": None}
 
 
 def _load_env_files():
@@ -125,6 +125,61 @@ def _cleanup_stale_test_databases(maint: str) -> int:
     return dropped
 
 
+# One Postgres pytest pass at a time on the shared box (P0.14). Several passes at once used
+# up the server's 100 connection slots and every run went red. The lock is a flock on one
+# file in /tmp, so it covers `make check`, the handbook and plain `pytest` alike, and the
+# kernel releases it when the process exits, even if it is killed.
+PG_TEST_LOCK = os.environ.get("HELLO_PG_TEST_LOCK", "/tmp/hello-db-test-pg.lock")
+PG_TEST_LOCK_TIMEOUT = float(os.environ.get("HELLO_PG_TEST_LOCK_TIMEOUT", "2700"))
+
+
+def _acquire_pg_test_lock(path: str = PG_TEST_LOCK, timeout: float = PG_TEST_LOCK_TIMEOUT):
+    """Wait for the shared Postgres test lock and return its open file (keep it open).
+
+    Raises TimeoutError naming the holder's pid if it is not free within `timeout` seconds.
+    """
+    import fcntl
+    import time
+
+    fh = open(path, "a+")
+    deadline = time.monotonic() + timeout
+    announced = False
+    while True:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            fh.seek(0)
+            holder = fh.read().strip() or "unknown"
+            if time.monotonic() >= deadline:
+                fh.close()
+                raise TimeoutError(f"Postgres test lock {path} still held by pid {holder} "
+                                   f"after {timeout:.0f}s")
+            if not announced:
+                print(f"Waiting for the Postgres test lock {path} (held by pid {holder})...",
+                      flush=True)
+                announced = True
+            time.sleep(min(2.0, max(0.05, deadline - time.monotonic())))
+    fh.seek(0)
+    fh.truncate()
+    fh.write(str(os.getpid()))
+    fh.flush()
+    return fh
+
+
+def _release_pg_test_lock(fh) -> None:
+    import fcntl
+
+    if fh is None:
+        return
+    try:
+        fh.seek(0)
+        fh.truncate()
+        fcntl.flock(fh, fcntl.LOCK_UN)
+    finally:
+        fh.close()
+
+
 def _provision_isolated_postgres():
     """Give this pytest process its own Postgres database ending in `_test`.
 
@@ -138,6 +193,11 @@ def _provision_isolated_postgres():
     import psycopg
     from psycopg import sql
 
+    try:
+        _ISOLATED_PG["lock"] = _acquire_pg_test_lock()
+    except TimeoutError as exc:
+        pytest.exit(f"{exc}. Wait for that run to finish, or check that its pid is a real run.",
+                    returncode=3)
     owner = urlparse(base.replace("postgresql+psycopg://", "postgresql://", 1)).username or "hello"
     db_name = f"hello_test_{os.getpid()}_{uuid.uuid4().hex[:8]}_test"
     isolated_url = normalize_db_url(_swap_db_name(base, db_name))
@@ -160,6 +220,14 @@ def _provision_isolated_postgres():
 
 
 def _drop_isolated_postgres():
+    try:
+        _drop_isolated_postgres_db()
+    finally:
+        _release_pg_test_lock(_ISOLATED_PG.get("lock"))
+        _ISOLATED_PG["lock"] = None
+
+
+def _drop_isolated_postgres_db():
     db_name = _ISOLATED_PG.get("db_name")
     maint = _ISOLATED_PG.get("maint_conninfo")
     if not db_name or not maint:

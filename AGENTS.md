@@ -26,7 +26,7 @@ pytest -m e2e                              # Playwright smoke (skipped if Chromi
 ```
 
 ## How work flows here
-Each Postgres test run creates and drops its own `hello_test_<pid>_<id>_test` database (the `hello` role needs CREATEDB), so parallel `make check` and handbook runs do not collide and need no announcement.
+Each Postgres test run creates and drops its own `hello_test_<pid>_<id>_test` database (the `hello` role needs CREATEDB), so runs never share data. Only one Postgres pass runs at a time, because a few at once use up the server's 100 connection slots: each pass takes the flock `/tmp/hello-db-test-pg.lock` (P0.14), and a second run waits and prints the holder's pid. Plain `pytest` on Postgres takes it too, and the kernel frees it when the run exits.
 Shared box ports: 5055 dev server, 5057 handbook screenshot server, 5056, 5058, 5059 and 5060 sample and demo servers. Smoke tests and throwaway servers use 5061 or higher and stop when done. When you claim a new long-running port, add it here. To stop a process, kill only the PID your own run printed; the shell guard denies `pkill`, `killall`, `fuser -k` and `kill` by name (P1.20, P1.21).
 Local git only. Nothing is pushed until Danny says so. One task, one branch, one worktree under `/workspace/worktrees/<branch>`. Nobody edits `/workspace/hello-db` directly. Author runs `make check`, posts branch and SHA in the team channel, Platform Reviewer reruns the checks, Coder merges with `--no-ff`, Handoff posts the eight-field handoff. Full rules: `docs/branching.md`.
 

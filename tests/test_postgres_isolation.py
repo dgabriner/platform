@@ -2,6 +2,7 @@
 
 P0.6: overlapping runs never FORCE-drop each other, and teardown never fails a green run."""
 import os
+import uuid
 from urllib.parse import unquote_plus
 
 import pytest
@@ -50,7 +51,8 @@ def test_cleanup_drops_stale_hello_test_db():
         maint = cf._conninfo(base, "postgres")
     dead_pid = 1_999_999_999
     assert not cf._pid_alive(dead_pid)
-    stale = f"hello_test_{dead_pid}_deadbeef_test"
+    # Unique per run, so two runs never create the same leftover name (P0.14).
+    stale = f"hello_test_{dead_pid}_{uuid.uuid4().hex[:8]}_test"
     with psycopg.connect(maint, autocommit=True) as conn:
         cf._drop_db(conn, stale)
         owner = "hello"
