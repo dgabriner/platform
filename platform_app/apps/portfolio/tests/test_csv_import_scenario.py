@@ -1,7 +1,7 @@
 """Month-2: CSV holdings import and scenario stress page on seeded data."""
 from pathlib import Path
 
-from platform_app.apps.portfolio.import_csv import import_holdings_csv, parse_holdings_csv
+from platform_app.apps.portfolio.import_csv import parse_holdings_csv
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.apps.portfolio.scenario_stress import stress_allocation
