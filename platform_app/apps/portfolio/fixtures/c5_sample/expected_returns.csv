@@ -1,0 +1,5 @@
+scope,symbol,shares,market_value,bought,proceeds,dividends,fees,gain,simple_pct,twr_pct,mwr_pct
+holding,AAA,12,1560.00,1550.00,360.00,0.00,5.00,365.00,23.55,29.53,29.59
+holding,BBB,15,795.00,1000.00,260.00,22.00,0.00,77.00,7.70,8.32,8.24
+holding,CCC,50,1500.00,1100.00,0.00,0.00,0.00,400.00,36.36,36.36,36.36
+portfolio,,,3855.00,3650.00,620.00,22.00,5.00,842.00,23.07,30.98,30.92

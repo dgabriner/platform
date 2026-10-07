@@ -1,0 +1,10 @@
+date,symbol,kind,quantity,price,amount,notes
+2025-01-02,AAA,buy,10,100,,opening buy (sample)
+2025-01-02,BBB,buy,20,50,,opening buy (sample)
+2025-04-01,AAA,buy,5,110,,add (sample)
+2025-04-01,BBB,dividend,,,10.00,Q1 dividend (sample)
+2025-07-01,AAA,sell,3,120,,trim (sample)
+2025-07-01,CCC,buy,50,22,,new position (sample)
+2025-10-01,AAA,fee,,,5.00,account fee (sample)
+2025-10-01,BBB,dividend,,,12.00,Q3 dividend (sample)
+2025-10-01,BBB,sell,5,52,,trim (sample)
