@@ -4,10 +4,13 @@ Stdlib only (zipfile + ElementTree). Supports inlineStr and shared-string cells,
 plain numeric values. Enough for a single sheet of monthly commodity columns; not a
 general spreadsheet library. Prefer this over adding openpyxl.
 
-Untrusted input: the body is capped (MAX_BODY_BYTES), every zip member and the total
-uncompressed size are checked from the zip directory (ZipInfo.file_size) before anything
-is inflated, so a zip bomb is refused without decompressing it, and column letters past
-XFD (Excel's last column) are refused. Any malformed workbook raises ValueError.
+Untrusted input: the body is capped (MAX_BODY_BYTES). The sizes in the zip directory
+(ZipInfo.file_size) are only a cheap first check, because a crafted zip can understate
+them; every member is then read through zf.open() in 1 MB chunks with a running byte
+limit per member (MAX_MEMBER_BYTES) and in total (MAX_TOTAL_UNCOMPRESSED), so memory stays
+bounded whatever the directory claims. ZipFile.read is never used: it inflates up to about
+2 GB in one call before trimming to the declared size. Column letters past XFD (Excel's
+last column) are refused. Any malformed or oversized workbook raises ValueError.
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ MAX_BODY_BYTES = 20 * 1024 * 1024          # downloaded workbook (compressed)
 MAX_MEMBER_BYTES = 64 * 1024 * 1024        # one uncompressed zip member
 MAX_TOTAL_UNCOMPRESSED = 128 * 1024 * 1024  # all members together
 MAX_COLUMNS = 16384                        # XFD, Excel's last column
+READ_CHUNK = 1024 * 1024                   # bytes inflated per read() call
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 _CELL_REF = re.compile(r"^([A-Z]+)(\d+)$")
@@ -37,9 +41,9 @@ def _col_index(letters: str) -> int:
 
 
 def _check_sizes(zf: zipfile.ZipFile) -> None:
-    """Refuse oversized members or totals using the zip directory only (nothing inflated).
-    zipfile never returns more than ZipInfo.file_size bytes for a member, so a lying header
-    cannot slip a bigger payload past this check."""
+    """Cheap first check from the zip directory: refuses an honest oversized zip before any
+    inflating. Not sufficient alone (the directory can understate sizes); _MemberReader
+    enforces the real limits while reading."""
     total = 0
     for info in zf.infolist():
         if info.file_size > MAX_MEMBER_BYTES:
@@ -49,9 +53,33 @@ def _check_sizes(zf: zipfile.ZipFile) -> None:
             raise ValueError("xlsx too large when uncompressed")
 
 
-def _shared_strings(zf: zipfile.ZipFile) -> list[str]:
+class _MemberReader:
+    """Reads zip members in READ_CHUNK pieces, counting the bytes actually inflated against a
+    per-member and a running total limit (ValueError when either is passed)."""
+
+    def __init__(self, zf: zipfile.ZipFile):
+        self.zf = zf
+        self.total = 0
+
+    def read(self, name: str) -> bytes:
+        parts, size = [], 0
+        with self.zf.open(name) as fh:
+            while True:
+                chunk = fh.read(READ_CHUNK)
+                if not chunk:
+                    return b"".join(parts)
+                size += len(chunk)
+                self.total += len(chunk)
+                if size > MAX_MEMBER_BYTES:
+                    raise ValueError(f"xlsx member {name!r} too large when uncompressed")
+                if self.total > MAX_TOTAL_UNCOMPRESSED:
+                    raise ValueError("xlsx too large when uncompressed")
+                parts.append(chunk)
+
+
+def _shared_strings(reader: _MemberReader) -> list[str]:
     try:
-        raw = zf.read("xl/sharedStrings.xml")
+        raw = reader.read("xl/sharedStrings.xml")
     except KeyError:
         return []
     root = ET.fromstring(raw)
@@ -62,11 +90,11 @@ def _shared_strings(zf: zipfile.ZipFile) -> list[str]:
     return out
 
 
-def _sheet_paths(zf: zipfile.ZipFile) -> list[tuple[str, str]]:
+def _sheet_paths(reader: _MemberReader) -> list[tuple[str, str]]:
     """Return [(sheet_name, zip_path), ...] in workbook order."""
-    wb = ET.fromstring(zf.read("xl/workbook.xml"))
+    wb = ET.fromstring(reader.read("xl/workbook.xml"))
     try:
-        rels = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        rels = ET.fromstring(reader.read("xl/_rels/workbook.xml.rels"))
     except KeyError:
         rels = None
     rid_to_target = {}
@@ -135,8 +163,9 @@ def read_sheet_rows(body: bytes, *, sheet_name: str | None = None) -> list[list]
 
 
 def _read_rows(zf: zipfile.ZipFile, sheet_name: str | None) -> list[list]:
-    shared = _shared_strings(zf)
-    sheets = _sheet_paths(zf)
+    reader = _MemberReader(zf)
+    shared = _shared_strings(reader)
+    sheets = _sheet_paths(reader)
     if not sheets:
         raise ValueError("xlsx has no worksheets")
     path = sheets[0][1]
@@ -147,7 +176,7 @@ def _read_rows(zf: zipfile.ZipFile, sheet_name: str | None) -> list[list]:
                 break
         else:
             raise ValueError(f"sheet {sheet_name!r} not found")
-    root = ET.fromstring(zf.read(path))
+    root = ET.fromstring(reader.read(path))
     rows_out: list[list] = []
     for row in root.findall("m:sheetData/m:row", NS):
         cells = {}
