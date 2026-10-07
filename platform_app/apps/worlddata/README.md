@@ -11,28 +11,48 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Piece | Where |
 |---|---|
 | Home page | `/worlddata/` thesis list (filter status/domain); nav "World Data" (order 160) |
-| Thesis detail (W1.3) | `/worlddata/theses/<id>`: summary, claims, falsifiers; create/edit for members |
-| API | `/api/v1/theses`, `/api/v1/theses/<id>/detail`, `/api/v1/claims`; scopes `worlddata:read` / `worlddata:write` |
-| Seed | one oil scarcity thesis with 4 claims and 6 falsifiers (idempotent on `flask seed` / `make demo`) |
+| Thesis detail | `/worlddata/theses/<id>`: summary, claims, falsifiers, linked series, evidence timeline |
+| API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
+| Scopes | `worlddata:read` / `worlddata:write` |
+| Seed | oil scarcity thesis: 4 claims, 6 falsifiers, series links when present, 2 evidence notes |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
-| Token scopes | `worlddata:read`, `worlddata:write` |
 
-Feeds and news tables are W1.5. Series link UI is W1.4.
+Feeds and news tables are W1.5. No new migration in W1.3/W1.4.
 
 ## Models (W1.2)
 
-Workspace-scoped rows. Child tables also carry `workspace_id` and FK to `wd_theses`
-(claims, series links, evidence). `wd_series_links.series_id` points at core `series`.
-`wd_evidence.created_by` is an optional FK to `users`.
+Workspace-scoped rows. Child tables also carry `workspace_id` and FK to `wd_theses`.
+`wd_series_links.series_id` points at core `series`. `wd_evidence.created_by` is an
+optional FK to `users`.
 
 ## Thesis UI and seed (W1.3)
 
-List and detail pages plus API. `flask seed` / `make demo` inserts one active `oil_energy`
-thesis titled for the scarcity map, with four claims (volatility, cost, 2027+ edge, diesel)
-and six falsifiers (Brent under $75, inventory rebuild, contango, diesel margins, EVs, upstream
-capex). Series links wait for W1.4.
+List and detail pages plus thesis/claim API. Seed inserts one active `oil_energy` thesis
+with four claims and six falsifiers from the scarcity map.
+
+## Series links and evidence (W1.4)
+
+Thesis detail lists linked series (role support / weaken / context, optional claim) with
+charts from core observations, plus an evidence timeline (manual notes tagged support /
+weaken / neutral). Members can add or remove links and add or edit notes.
+
+### Seeded series for the oil thesis
+
+Linked when the Series row already exists (never invents live connector keys):
+
+| Series | Role | Notes |
+|---|---|---|
+| `fake:FAKE-CRUDE-DEMO` | support | thesis-level and volatility claim |
+| `fake:FAKE-ENERGY-DEMO` | context | thesis-level |
+| `bls:CUUR0000SA0` | context | all-items CPI when BLS demo seed has run (often on a second `flask seed`) |
+
+Not present in the offline demo seed (left out on purpose; add later if you ingest them):
+
+- EIA diesel stocks / product supplied
+- Brent or WTI via EIA or FRED (`DCOILBRENTEU`, `DCOILWTICO`, `PET.RWTC.D`)
+- CPI energy subset (only all-items CPI is fixture-seeded)
 
 ## Next steps
 
-1. W1.4: series link UI and evidence notes.
-2. Later: feeds and news inbox (see design doc).
+1. W1.5: feeds and news models, RSS connector, fixtures.
+2. Later: news inbox UI (see design doc).

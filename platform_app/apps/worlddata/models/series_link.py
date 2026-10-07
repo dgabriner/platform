@@ -20,6 +20,7 @@ class SeriesLink(WorkspaceScoped, db.Model):
     claim = db.relationship(Claim, backref=db.backref("series_links"))
     series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="CASCADE"),
                           nullable=False, index=True)
+    series = db.relationship("Series")
     role = db.Column(db.String(40), nullable=False, default="context")  # support | weaken | context
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)

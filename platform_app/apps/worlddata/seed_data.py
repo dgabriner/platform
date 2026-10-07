@@ -1,5 +1,5 @@
-"""Seed content for the oil scarcity thesis (W1.3). Claims and falsifiers from the design
-and oil-scarcity-thesis-map; series links wait for W1.4."""
+"""Seed content for the oil scarcity thesis (W1.3/W1.4). Claims and falsifiers from the
+design and oil-scarcity-thesis-map; series links attach only when the series row exists."""
 
 OIL_THESIS = {
     "title": "Oil more scarce, valuable, costly, and volatile (fake seed)",
@@ -31,4 +31,28 @@ OIL_CLAIMS = [
      "falsifier", "weaken", 14),
     ("Upstream investment returns above $500B and restores usable spare capacity.",
      "falsifier", "weaken", 15),
+]
+
+# Preferred demo series: (source, external_id, role, claim_text_startswith or None for thesis-level).
+# Skip silently when the Series row is missing (no invented live keys).
+OIL_SERIES_PREFS = [
+    ("fake", "FAKE-CRUDE-DEMO", "support", None),
+    ("fake", "FAKE-ENERGY-DEMO", "context", None),
+    ("bls", "CUUR0000SA0", "context", None),  # all-items CPI when BLS demo seed has run
+    ("fake", "FAKE-CRUDE-DEMO", "support", "Volatility is the strongest"),
+    ("eia", "PET.RWTC.D", "support", None),       # WTI if someone added it
+    ("fred", "DCOILBRENTEU", "support", None),    # Brent if present
+    ("fred", "DCOILWTICO", "support", None),
+]
+
+# Manual evidence notes: (title, body, stance, claim_text_startswith or None)
+OIL_EVIDENCE = [
+    ("Seed note: curve still tight vs agency path (fake)",
+     "Demo manual note: inventories and the forward curve look tighter than the IEA/EIA "
+     "normalization path for 2027+. Replace with real research notes.",
+     "support", "Scarcity and value edge"),
+    ("Seed note: watch for inventory rebuild (fake)",
+     "Demo falsifier watch: if OECD inventories rebuild to 2025 levels on schedule, "
+     "the scarcity edge weakens. Manual seed only.",
+     "weaken", "Global inventories rebuild"),
 ]
