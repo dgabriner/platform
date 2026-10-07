@@ -95,6 +95,8 @@ class Connector:
     # Largest response body read, in bytes (None: no cap). Read in chunks by the HTTP
     # client; a bigger body raises BodyTooLarge (not retried). Default 50 MB.
     max_body_bytes: int | None = 50 * 1024 * 1024
+    # Hosts a redirect may lead to. None: any host (but never https to http). See RedirectGuard.
+    allowed_hosts: frozenset | None = None
     default_refresh_seconds: int = 86400
 
     def __init__(self, config: dict | None = None, client=None):

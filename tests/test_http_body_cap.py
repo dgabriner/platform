@@ -31,9 +31,22 @@ class EndlessStream:
         return False
 
 
+class _Opener:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def open(self, req, timeout=None):
+        return self.stream
+
+
+def _serve(monkeypatch, stream):
+    """The transport opens through urllib.request.build_opener (redirect guard); hand it the stream."""
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: _Opener(stream))
+
+
 def test_transport_stops_reading_past_the_cap(monkeypatch):
     stream = EndlessStream()
-    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: stream)
+    _serve(monkeypatch, stream)
     t = UrllibTransport(allow_network=True, max_bytes=200_000)
     with pytest.raises(BodyTooLarge, match="200000 byte cap"):
         t("GET", "https://example.invalid/big?api_key=k", {}, 5)
@@ -42,7 +55,7 @@ def test_transport_stops_reading_past_the_cap(monkeypatch):
 
 def test_content_length_over_cap_fails_before_reading(monkeypatch):
     stream = EndlessStream(content_length=10_000_000)
-    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: stream)
+    _serve(monkeypatch, stream)
     with pytest.raises(BodyTooLarge):
         UrllibTransport(allow_network=True, max_bytes=1_000_000)("GET", "https://example.invalid/x", {}, 5)
     assert stream.read_bytes == 0

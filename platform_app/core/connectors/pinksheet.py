@@ -199,6 +199,7 @@ class PinkSheetConnector(Connector):
     )
     lookback_days = 400   # re-read about 13 months of monthly points for revisions
     max_body_bytes = MAX_BODY_BYTES   # about 20 MB; the workbook is a few MB
+    allowed_hosts = ALLOWED_HOSTS          # redirects must stay on thedocs.worldbank.org
     default_refresh_seconds = 86400
 
     def __init__(self, config=None, client=None):

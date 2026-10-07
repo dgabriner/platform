@@ -74,10 +74,42 @@ def _read_capped(stream, max_bytes: int | None, url: str) -> bytes:
         parts.append(chunk)
 
 
+class RedirectRefused(PermanentError):
+    """A redirect that would downgrade https to http, or leave the connector's host allowlist."""
+
+
+class RedirectGuard(urllib.request.HTTPRedirectHandler):
+    """Follows redirects like urllib does, except: an https to http downgrade is always refused,
+    and when `allowed_hosts` is set (Pink Sheet) a redirect to any other host is refused too."""
+
+    def __init__(self, allowed_hosts=None):
+        super().__init__()
+        self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts) if allowed_hosts else None
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        reason = None
+        if old.scheme == "https" and new.scheme != "https":
+            reason = "downgrades https to " + (new.scheme or "a relative scheme")
+        elif self.allowed_hosts is not None and (new.hostname or "").lower() not in self.allowed_hosts:
+            reason = f"leaves the allowed hosts ({', '.join(sorted(self.allowed_hosts))})"
+        if reason:
+            if fp is not None:
+                fp.close()
+            raise RedirectRefused(f"refused HTTP {code} redirect from {req.full_url.split('?')[0]} to "
+                                  f"{newurl.split('?')[0]}: it {reason}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class UrllibTransport:
-    def __init__(self, allow_network: bool = True, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES):
+    """The real network transport. Redirects go through RedirectGuard (see its docstring)."""
+
+    def __init__(self, allow_network: bool = True, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES,
+                 allowed_hosts=None):
         self.allow_network = allow_network
         self.max_bytes = max_bytes
+        self.allowed_hosts = allowed_hosts
 
     def __call__(self, method: str, url: str, headers: dict, timeout: float) -> Response:
         if not self.allow_network:
@@ -86,7 +118,8 @@ class UrllibTransport:
         req = urllib.request.Request(url, method=method, headers=headers)
         safe_url = url.split("?")[0]
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (https URLs only)
+            opener = urllib.request.build_opener(RedirectGuard(self.allowed_hosts))
+            with opener.open(req, timeout=timeout) as resp:  # noqa: S310 (https URLs only)
                 body = _read_capped(resp, self.max_bytes, safe_url)
                 return Response(resp.status, body, {k.lower(): v for k, v in resp.headers.items()})
         except urllib.error.HTTPError as exc:
@@ -152,7 +185,8 @@ class HttpClient:
     def _settings(self):
         app_transport, app_sleep, allow, timeout, retries = _app_settings()
         transport = self._transport or app_transport or UrllibTransport(
-            allow_network=allow, max_bytes=self.max_body_bytes)
+            allow_network=allow, max_bytes=self.max_body_bytes,
+            allowed_hosts=getattr(self.connector, "allowed_hosts", None))
         return (transport, self.sleep or app_sleep or time.sleep,
                 self._timeout if self._timeout is not None else timeout,
                 self._max_retries if self._max_retries is not None else retries)

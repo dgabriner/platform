@@ -56,7 +56,12 @@ class EiaConnector(Connector):
 * **Response size cap.** The HTTP client reads bodies in 64 KB chunks and stops as soon as a body
   passes the connector's `max_body_bytes` (default 50 MB; Pink Sheet 20 MB; `None` turns it off).
   A `Content-Length` over the cap fails before any body is read. The error is `BodyTooLarge`, a
-  permanent `ConnectorError`, so it is never retried.
+  `PermanentError`, so neither the client nor the job queue retries it.
+* **Redirects.** The real transport follows redirects as urllib does, with two refusals
+  (`RedirectRefused`, a `PermanentError`): a redirect from https to http is always refused, for
+  every connector; and a connector with `allowed_hosts` set (Pink Sheet:
+  `thedocs.worldbank.org`) refuses a redirect to any other host. Connectors without an
+  allowlist keep following cross-host redirects.
 * **Daily request budget** (`core/connectors/budget.py`). Every request, retries included,
   first claims one unit of the connector's budget for the current UTC day with one atomic
   `INSERT ... ON CONFLICT (connector, day) DO UPDATE SET requests = requests + 1 WHERE requests
@@ -193,7 +198,9 @@ TTL 1 hour. Lookback 400 days. Offline fixtures live in `tests/fixtures/pinkshee
 * Job `refresh_series(series_id, trigger, full)` runs that in the worker. A failure is stored on
   its run and re-raised, so the queue retries with backoff and alerts after the last attempt.
   `NotFound` (the source does not know the id), `not_configured` and `budget_exhausted` are
-  stored but not retried.
+  stored but not retried. A connector `PermanentError` (oversized body, unreadable workbook,
+  refused URL or redirect) is re-raised as not retryable, so the job ends `failed` on its first
+  attempt and alerts once.
 * Schedules: the scheduler (in-process with `SCHEDULER_ENABLED=true`, or `flask worker`) checks
   `series_schedules` every `DATA_SCHEDULE_SECONDS` (default 60). Each due row is claimed with an
   atomic `UPDATE ... WHERE next_run_at = <old>` and becomes one `refresh_series` job with a

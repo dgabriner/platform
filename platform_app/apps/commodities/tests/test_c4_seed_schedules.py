@@ -13,8 +13,13 @@ def network_on_but_watched(app, monkeypatch):
     app.config["CONNECTOR_ALLOW_NETWORK"] = True
     app.extensions.pop("connector_transport", None)
     opened = []
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: opened.append(a) or (_ for _ in ()).throw(
-        AssertionError("network call during seed")))
+
+    def refuse(*a, **k):
+        opened.append(a)
+        raise AssertionError("network call during seed")
+    # urlopen and the connector transport's build_opener both end in OpenerDirector.open
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", refuse)
     return opened
 
 
