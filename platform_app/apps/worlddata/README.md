@@ -89,7 +89,11 @@ neutral) and a thesis (optional claim) to create `wd_evidence` with `source_type
 `/worlddata/feeds/` lists feeds; members can add RSS or allowlisted browser_page rows,
 toggle enabled, and poll. Nav adds News and Feeds. No new migration.
 
+## Handbook
+
+Status handbook captures `/worlddata/`, `/worlddata/theses/1` (seeded oil thesis), `/worlddata/news/`, and `/worlddata/feeds/` (W1.8).
+
 ## Next steps
 
-1. W1.8: docs / handbook screenshots.
-2. W1.9: Reviewer pass and eval note.
+1. W1.9: Reviewer pass and eval note for "seeded thesis loads".
+2. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default.
