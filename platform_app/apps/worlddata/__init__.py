@@ -88,6 +88,33 @@ def _ensure_oil_evidence(ws, thesis):
             observed_at=datetime.now(timezone.utc).replace(tzinfo=None)))
 
 
+
+def _ensure_demo_feeds(ws):
+    """Create demo RSS feeds and ingest offline fixtures (idempotent by url)."""
+    from platform_app.apps.worlddata.models.feed import Feed
+    from platform_app.apps.worlddata.rss import DEMO_FEED_FIXTURES, FIXTURE_DIR, ingest_feed
+    from platform_app.apps.worlddata.seed_data import DEMO_FEEDS
+    from platform_app.core.extensions import db
+
+    for name, kind, url, poll_minutes in DEMO_FEEDS:
+        feed = db.session.execute(
+            db.select(Feed).where(
+                Feed.workspace_id == ws.id, Feed.url == url).limit(1)).scalar()
+        if feed is None:
+            feed = Feed(workspace_id=ws.id, name=name, kind=kind, url=url,
+                        enabled=True, poll_minutes=poll_minutes)
+            db.session.add(feed)
+            db.session.flush()
+        fixture_name = DEMO_FEED_FIXTURES.get(url)
+        if not fixture_name:
+            continue
+        path = FIXTURE_DIR / fixture_name
+        if not path.is_file():
+            continue
+        # Always ingest from fixture during seed so demo has items without network.
+        ingest_feed(feed, body=path.read_bytes(), commit=False)
+
+
 def seed():
     """Called by `flask seed` when the app is enabled: oil scarcity thesis, claims,
     falsifiers, series links (when series exist), and sample evidence (idempotent)."""
@@ -114,6 +141,7 @@ def seed():
         db.session.flush()
     _ensure_oil_series_links(ws, thesis)
     _ensure_oil_evidence(ws, thesis)
+    _ensure_demo_feeds(ws)
 
 # Known before features land (W1.2+); endpoints will re-declare via @requires_scope.
 declare_scope("worlddata:read", __name__)

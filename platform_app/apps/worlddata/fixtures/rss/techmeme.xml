@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Techmeme (fixture)</title>
+    <link>https://www.techmeme.com/</link>
+    <description>Offline fixture for World Data demo. Not live Techmeme.</description>
+    <item>
+      <title>Fixture: energy markets watch oil inventories</title>
+      <link>https://example.test/techmeme/oil-inventories</link>
+      <guid isPermaLink="false">tm-fixture-oil-1</guid>
+      <pubDate>Mon, 06 Oct 2026 12:00:00 GMT</pubDate>
+      <description>Demo summary: traders watch inventory prints and the curve.</description>
+    </item>
+    <item>
+      <title>Fixture: refining margins and diesel cracks</title>
+      <link>https://example.test/techmeme/diesel-cracks</link>
+      <guid isPermaLink="false">tm-fixture-diesel-2</guid>
+      <pubDate>Mon, 06 Oct 2026 10:30:00 GMT</pubDate>
+      <description>Demo summary: middle distillates lead crude on the week.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>EIA Today in Energy (fixture)</title>
+    <link>https://www.eia.gov/todayinenergy/</link>
+    <description>Offline fixture stub for World Data. Not a live EIA feed.</description>
+    <item>
+      <title>Fixture: U.S. petroleum status report highlights</title>
+      <link>https://example.test/eia/pet-status</link>
+      <guid isPermaLink="false">eia-fixture-pet-1</guid>
+      <pubDate>Fri, 03 Oct 2026 14:00:00 GMT</pubDate>
+      <description>Demo PET weekly stub: crude and product stocks for the week.</description>
+    </item>
+    <item>
+      <title>Fixture: diesel fuel update</title>
+      <link>https://example.test/eia/diesel-update</link>
+      <guid isPermaLink="false">eia-fixture-diesel-2</guid>
+      <pubDate>Thu, 02 Oct 2026 15:00:00 GMT</pubDate>
+      <description>Demo stub: diesel demand and inventories note.</description>
+    </item>
+    <item>
+      <title>Fixture: Brent and WTI price context</title>
+      <link>https://example.test/eia/brent-wti</link>
+      <guid isPermaLink="false">eia-fixture-prices-3</guid>
+      <pubDate>Wed, 01 Oct 2026 16:00:00 GMT</pubDate>
+      <description>Demo stub: price context for the oil thesis workspace.</description>
+    </item>
+  </channel>
+</rss>

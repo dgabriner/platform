@@ -16,6 +16,8 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Scopes | `worlddata:read` / `worlddata:write` |
 | Seed | oil scarcity thesis: 4 claims, 6 falsifiers, series links when present, 2 evidence notes |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
+| Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
+| RSS job | `poll_worlddata_feeds` (enqueue or API poll); fixtures under `fixtures/rss/` |
 
 Feeds and news tables are W1.5. No new migration in W1.3/W1.4.
 
@@ -52,7 +54,23 @@ Not present in the offline demo seed (left out on purpose; add later if you inge
 - Brent or WTI via EIA or FRED (`DCOILBRENTEU`, `DCOILWTICO`, `PET.RWTC.D`)
 - CPI energy subset (only all-items CPI is fixture-seeded)
 
+## Feeds and news (W1.5)
+
+Workspace-scoped `wd_feeds` and `wd_news_items` with fingerprint dedupe. RSS ingest parses
+fixtures offline in tests and `flask seed`. Job `poll_worlddata_feeds` (or POST `/api/v1/feeds/<id>/poll`) fetches due enabled
+RSS feeds (FakeTransport in tests; no network). Browser-page kind is reserved for W1.6.
+
+### Seeded demo feeds
+
+| Feed | URL | Fixture |
+|---|---|---|
+| Techmeme (demo fixture) | `https://www.techmeme.com/feed.xml` | `fixtures/rss/techmeme.xml` (2 items) |
+| EIA Today in Energy (demo fixture) | `https://www.eia.gov/rss/todayinenergy.xml` | `fixtures/rss/eia_today_in_energy.xml` (3 items) |
+
+PET weekly release RSS is not seeded (no stable official stub in this slice); EIA Today in
+Energy covers the energy news stub instead.
+
 ## Next steps
 
-1. W1.5: feeds and news models, RSS connector, fixtures.
-2. Later: news inbox UI (see design doc).
+1. W1.6: browser allowlist fetch (fixture + optional live path off by default).
+2. W1.7: news inbox UI (tag stance, attach to thesis).
