@@ -25,6 +25,8 @@ from platform_app.apps.portfolio.scenario_stress import stress_allocation
 from platform_app.apps.portfolio.import_transactions import import_transactions_csv
 from platform_app.apps.portfolio.models.transaction import KINDS, Transaction, check_transaction
 from platform_app.apps.portfolio.returns import workspace_returns
+from platform_app.apps.portfolio.dashboard import macro_tiles
+from platform_app.apps.portfolio.quota import tiingo_quota
 
 bp = Blueprint("portfolio", __name__, url_prefix="/portfolio")
 
@@ -64,6 +66,7 @@ def home():
     return render_template("portfolio/home.html", holdings=holdings, scenarios=scenarios,
                            transactions=transactions, transaction_kinds=KINDS,
                            returns=workspace_returns(current_workspace_id()),
+                           macro_tiles=macro_tiles(), quota=tiingo_quota(current_workspace_id()),
                            total_cost=total_cost, can_write=require_write(),
                            series_choices=_series_choices(), chart_row=chart_row,
                            allocation=allocation, pie_json=json.dumps(allocation["pie"]),

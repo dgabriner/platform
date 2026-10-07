@@ -1,0 +1,40 @@
+{# Macro dashboard (C5): allocation, returns and stored macro series. Included from home.html. #}
+{% set t = returns.total %}
+<section class="card" style="margin-top:28px" id="dashboard" data-macro-dashboard>
+  <h2>Macro dashboard <span class="small">stored data only; analysis, not advice</span></h2>
+  <div class="grid">
+    <div data-dashboard-tile="value"><p class="small">Current value</p>
+      <p style="font-size:24px;margin:4px 0"><b>{{ "${:,.2f}".format(allocation.total) }}</b></p>
+      <p class="small">{% for r in (allocation.rows|selectattr('weight')|sort(attribute='weight', reverse=true)|list)[:3] %}{{ r.holding.symbol }} {{ "%.1f"|format(r.weight) }}%{% if not loop.last %}, {% endif %}{% endfor %}
+        &middot; <a href="#allocation-table">allocation</a></p></div>
+    <div data-dashboard-tile="returns"><p class="small">Portfolio return (since first transaction)</p>
+      {% if t %}
+      <p style="font-size:24px;margin:4px 0"><b data-dashboard-twr>{{ "%.2f"|format(t.twr * 100) if t.twr is not none else "-" }}%</b> <span class="small">TWR</span></p>
+      <p class="small">MWR {{ "%.2f"|format(t.mwr * 100) if t.mwr is not none else "-" }}% &middot; gain {{ "${:,.2f}".format(t.gain) }} &middot; <a href="#returns">returns</a></p>
+      {% else %}<p class="small">No transactions yet. <a href="#transactions">Import transactions</a> to see returns.</p>{% endif %}</div>
+    <div data-dashboard-tile="quota"><p class="small">Tiingo free tier (prices)</p>
+      <p style="margin:4px 0" data-tiingo-quota="{{ 'ok' if quota.ok else 'over' }}">
+        <b>{{ quota.symbols }} / {{ quota.symbol_limit }}</b> symbols &middot;
+        <b>{{ quota.requests_per_day }} / {{ quota.effective_budget }}</b> scheduled requests a day</p>
+      <p class="small">{{ quota.used_today }} used today (UTC) &middot; {{ quota.rate_per_hour }} an hour max &middot;
+        {{ quota.workspace_linked }} holding{{ "s" if quota.workspace_linked != 1 }} linked here{% if not quota.configured %} &middot; TIINGO_API_KEY not set{% endif %}</p>
+      {% for p in quota.problems %}<p class="flash error small" data-quota-problem>{{ p }}</p>{% endfor %}</div>
+  </div>
+  {% if macro_tiles %}
+  <table class="data" style="margin-top:12px" data-macro-series>
+    <thead><tr><th>Macro series</th><th>Latest</th><th>Date</th><th>1y change</th></tr></thead>
+    <tbody>
+    {% for m in macro_tiles %}
+      <tr data-row="macro" data-series-key="{{ m.series.key }}">
+        <td>{{ m.label }}</td>
+        <td>{{ "{:,.2f}".format(m.latest) }} <span class="small">{{ m.units }}</span></td>
+        <td>{{ m.latest_date }}</td>
+        <td>{% if m.change_1y_pct is not none %}{{ "%+.2f"|format(m.change_1y_pct) }}%{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small" data-macro-empty>No macro series stored yet (CPI, Treasury yields, Fed funds). Add them with flask data add-series.</p>
+  {% endif %}
+</section>

@@ -112,6 +112,25 @@ prices, and asserts every return matches to 2 decimals of a percent and every do
 the cent. To load your own portfolio: import holdings (optional), import a transactions CSV, and
 link each holding to a price series (Tiingo when `TIINGO_API_KEY` is set).
 
+## Macro dashboard and Tiingo quota (C5)
+
+The top of the portfolio home (`#dashboard`) shows current value with the largest weights, the
+portfolio TWR, MWR and gain, the Tiingo free-tier quota, and a few macro series that are already
+stored (`dashboard.py: MACRO_SERIES`: BLS CPI-U, FRED CPI, 10-year Treasury, Fed funds,
+unemployment, and the fake demo crude series). Stored observations only, never the network; a
+series that is not stored yet is left out.
+
+Tiingo quota guard (`quota.py`): the free Starter plan allows 1,000 requests a day, 50 an hour
+and 500 unique symbols a month. The watchlist is every `tiingo` series in the store (global). A
+daily refresh costs 1 request per symbol, so the scheduled load is the sum over enabled
+schedules of ceil(86400 / interval). The tile shows symbols / 500, scheduled requests / effective
+budget (connector budget with any `CONNECTOR_DAILY_BUDGETS` override, never above 1,000), today's
+use from `connector_budgets`, and a red line for each limit a plan breaks.
+`tests/test_tiingo_quota.py` also checks that the largest portfolio the holdings import accepts
+(500 symbols, refreshed daily) fits: 500 requests a day, 500 symbols, drained in 12.5 hours at the
+connector's 40 an hour. Keep schedules at `1d` for Tiingo; an hourly schedule for 50 symbols
+already needs 1,200 requests a day.
+
 ## Next steps
 
 Tiingo prices, FRED macro overlays, richer scenario models.
