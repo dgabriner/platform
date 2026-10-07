@@ -1,4 +1,5 @@
-"""Macro Portfolio Planner pages: holdings CRUD with HTMX; allocation pie and rebalance."""
+"""Macro Portfolio Planner pages: holdings CRUD with HTMX; allocation pie and rebalance;
+transactions with CSV import (C5)."""
 import json
 
 from flask import Blueprint, redirect, render_template, request, url_for
@@ -9,7 +10,7 @@ from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.ui import (
-    flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, require_write,
+    flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, parse_date, require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.portfolio import export as csv_export
@@ -21,6 +22,8 @@ from platform_app.apps.portfolio.import_csv import (
     import_holdings_csv,
 )
 from platform_app.apps.portfolio.scenario_stress import stress_allocation
+from platform_app.apps.portfolio.import_transactions import import_transactions_csv
+from platform_app.apps.portfolio.models.transaction import KINDS, Transaction, check_transaction
 
 bp = Blueprint("portfolio", __name__, url_prefix="/portfolio")
 
@@ -55,7 +58,10 @@ def home():
     total_cost = sum(h.quantity * h.cost_basis for h in holdings if h.cost_basis is not None)
     chart_row = next((h for h in holdings if h.series_id), None)
     allocation = holding_allocation(holdings)
+    transactions = db.session.execute(
+        Transaction.scoped().order_by(Transaction.date.desc(), Transaction.id.desc()).limit(200)).scalars().all()
     return render_template("portfolio/home.html", holdings=holdings, scenarios=scenarios,
+                           transactions=transactions, transaction_kinds=KINDS,
                            total_cost=total_cost, can_write=require_write(),
                            series_choices=_series_choices(), chart_row=chart_row,
                            allocation=allocation, pie_json=json.dumps(allocation["pie"]),
@@ -180,3 +186,80 @@ def scenario_detail(item_id):
     stress = stress_allocation(holdings, scenario)
     return render_template("portfolio/scenario_detail.html", d=stress)
 
+
+
+def _upload_text():
+    """(text, error response) for a CSV upload with the shared size cap."""
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        flash_error("Choose a CSV file to import")
+        return None, redirect(url_for("portfolio.home"))
+    try:
+        return decode_csv_upload(f.read()), None
+    except ImportLimitError as exc:
+        flash_error(str(exc))
+        return None, (redirect(url_for("portfolio.home")), 400)
+    except UnicodeDecodeError:
+        flash_error("CSV must be UTF-8")
+        return None, redirect(url_for("portfolio.home"))
+
+
+@bp.post("/transactions")
+@requires_role("member")
+def create_transaction():
+    """Add one buy, sell, dividend or fee to a holding of this workspace."""
+    try:
+        holding_id = optional_int("holding_id")
+        holding = db.session.execute(Holding.scoped().where(Holding.id == holding_id)).scalar() \
+            if holding_id else None
+        if holding is None:
+            raise ValueError("choose a holding")
+        d = parse_date("date", required=True)
+        kind, qty, price, amount = check_transaction(
+            form_str("kind"), optional_float("quantity"), optional_float("price"), optional_float("amount"))
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("portfolio.home") + "#transactions")
+    db.session.add(Transaction(workspace_id=current_workspace_id(), holding_id=holding.id, date=d, kind=kind,
+                               quantity=qty, price=price, amount=amount, notes=form_str("notes", max_len=5000)))
+    db.session.commit()
+    flash_ok(f"Added {kind} for {holding.symbol}.")
+    return htmx_redirect(url_for("portfolio.home") + "#transactions")
+
+
+@bp.post("/transactions/<int:item_id>/delete")
+@requires_role("member")
+def delete_transaction(item_id):
+    obj = Transaction.get_scoped_or_404(item_id, f"Transaction {item_id} not found")
+    db.session.delete(obj)
+    db.session.commit()
+    flash_ok("Deleted transaction.")
+    if request.headers.get("HX-Request", "").lower() == "true":
+        return "", 200
+    return redirect(url_for("portfolio.home") + "#transactions")
+
+
+@bp.post("/transactions/import")
+@requires_role("member")
+def import_transactions():
+    """Upload a UTF-8 CSV of transactions (date, symbol, kind; quantity + price or amount).
+
+    Same caps as the holdings import (HTTP 400 when exceeded). Re-import skips stored rows."""
+    text, error = _upload_text()
+    if error is not None:
+        return error
+    try:
+        result = import_transactions_csv(text, commit=True)
+    except ImportLimitError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("portfolio.home")), 400
+    parts = [f"{result['added']} added"]
+    if result["holdings_created"]:
+        n = result["holdings_created"]
+        parts.append(f"{n} holding{'s' if n != 1 else ''} created")
+    if result["skipped"]:
+        parts.append(f"{result['skipped']} already stored")
+    flash_ok(f"Transactions import: {', '.join(parts)}.")
+    if result["errors"]:
+        flash_error("; ".join(result["errors"][:5]))
+    return htmx_redirect(url_for("portfolio.home") + "#transactions")
