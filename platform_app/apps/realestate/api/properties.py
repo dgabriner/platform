@@ -6,8 +6,9 @@ from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
-from platform_app.apps.realestate.models.property import Property
+from platform_app.apps.realestate.models.property import KINDS, LISTING_STATUSES, Property
 from platform_app.apps.realestate import export as csv_export
+from platform_app.apps.realestate.changes import queue_change_alerts
 
 blp = Blueprint("properties_api", __name__, url_prefix="/api/v1/properties",
                 description="Watched properties (shortlist) in the current workspace (read: viewer, write: member, delete: admin; "
@@ -31,6 +32,12 @@ class PropertySchema(Schema):
     loan_rate_pct = fields.Float(allow_none=True)
     loan_term_years = fields.Integer(allow_none=True)
     notes = fields.String(allow_none=True)
+    kind = fields.String(validate=validate.OneOf(KINDS))
+    apn = fields.String(allow_none=True, validate=validate.Length(min=1, max=40))
+    listing_status = fields.String(allow_none=True, validate=validate.OneOf(LISTING_STATUSES))
+    source = fields.String(dump_only=True, allow_none=True)
+    source_ref = fields.String(dump_only=True, allow_none=True)
+    source_updated_on = fields.Date(dump_only=True, allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 
@@ -72,6 +79,7 @@ def create_property(data):
     obj = Property(**data, workspace_id=current_workspace_id())
     db.session.add(obj)
     db.session.commit()
+    queue_change_alerts("api")
     return obj
 
 
@@ -97,6 +105,7 @@ def update_property(data, item_id):
     for key, value in data.items():
         setattr(obj, key, value)
     db.session.commit()
+    queue_change_alerts("api")
     return obj
 
 
@@ -160,3 +169,84 @@ def get_property_detail(item_id):
 def export_properties_csv():
     """Download the property shortlist of the current workspace as CSV (viewer and above)."""
     return csv_export.csv_response()
+
+
+# --- C7: changes and tracker sheet import ---------------------------------------------------
+
+class ReChangeSchema(Schema):
+    id = fields.Integer()
+    property_id = fields.Integer()
+    kind = fields.String()
+    old_value = fields.String(allow_none=True)
+    new_value = fields.String(allow_none=True)
+    price = fields.Float(allow_none=True)
+    watch_area_id = fields.Integer(allow_none=True)
+    source = fields.String()
+    observed_on = fields.Date()
+    alert = fields.Boolean()
+    notified_at = fields.DateTime(allow_none=True)
+    created_at = fields.DateTime()
+
+
+class ReChangeQuerySchema(Schema):
+    property_id = fields.Integer(load_default=None)
+    kind = fields.String(load_default=None)
+    limit = fields.Integer(load_default=50, validate=validate.Range(min=1, max=200))
+    offset = fields.Integer(load_default=0, validate=validate.Range(min=0))
+
+
+@blp.get("/changes")
+@blp.doc(security=BEARER)
+@blp.arguments(ReChangeQuerySchema, location="query")
+@blp.response(200, ReChangeSchema(many=True))
+@requires_role("viewer")
+@requires_scope("properties:read")
+def list_changes(args):
+    """Tracked changes in the current workspace, newest first (created, price_drop, price_rise,
+    status, listing_status, area_match). Filter by property_id or kind."""
+    from platform_app.apps.realestate.models.change import Change
+    stmt = Change.scoped()
+    if args["property_id"] is not None:
+        stmt = stmt.where(Change.property_id == args["property_id"])
+    if args["kind"]:
+        stmt = stmt.where(Change.kind == args["kind"])
+    stmt = stmt.order_by(Change.id.desc()).limit(args["limit"]).offset(args["offset"])
+    return db.session.execute(stmt).scalars().all()
+
+
+class ReImportResultSchema(Schema):
+    created = fields.Integer()
+    updated = fields.Integer()
+    unchanged = fields.Integer()
+    alerts = fields.Integer()
+    errors = fields.List(fields.String())
+    ignored_columns = fields.List(fields.String())
+
+
+@blp.post("/import")
+@blp.doc(security=BEARER, requestBody={"content": {
+    "text/csv": {"schema": {"type": "string"}},
+    "multipart/form-data": {"schema": {"type": "object", "properties": {
+        "file": {"type": "string", "format": "binary"}}}}}})
+@blp.response(200, ReImportResultSchema)
+@requires_role("member")
+@requires_scope("properties:write")
+def import_properties_csv():
+    """Import a CSV export of the master tracker sheet (body text/csv, or multipart `file`).
+    Same rules and caps as the page (see apps/realestate/import_sheet.py); 400 over the caps.
+    Price drops, status changes and new watch-area matches queue inbox alerts."""
+    from flask import abort, request
+
+    from platform_app.apps.realestate.import_sheet import ImportLimitError, decode_upload, import_sheet_csv
+    f = request.files.get("file")
+    raw = f.read() if f is not None else request.get_data(cache=False)
+    if not raw:
+        abort(400, description="Send the CSV as the body (text/csv) or as a multipart file")
+    try:
+        result = import_sheet_csv(decode_upload(raw))
+    except ImportLimitError as exc:
+        abort(400, description=str(exc))
+    except UnicodeDecodeError:
+        abort(400, description="CSV must be UTF-8")
+    queue_change_alerts("api")
+    return result

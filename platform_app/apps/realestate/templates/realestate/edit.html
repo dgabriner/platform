@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions %}
+{% from "realestate/_macros.html" import num %}
 {% block title %}Edit {{ item.name }} &middot; Real Estate{% endblock %}
 {% block content %}
 <section class="card narrow" style="margin-top:28px;max-width:640px">
@@ -7,17 +8,20 @@
   <form method="post" action="{{ url_for('realestate.edit', item_id=item.id) }}">
     {{ csrf_field() }}
     {{ field('name', 'Name', value=item.name, required=true) }}
-    {{ field('status', 'Status', type='select', choices=status_choices, value=item.status) }}
+    {{ field('status', 'Shortlist status', type='select', choices=status_choices, value=item.status) }}
+    {{ field('kind', 'Type', type='select', choices=kind_choices, value=item.kind) }}
+    {{ field('listing_status', 'Listing status', type='select', choices=listing_status_choices, value=item.listing_status or '') }}
+    {{ field('apn', 'APN (parcel number)', value=item.apn or '') }}
     {{ field('address', 'Address', value=item.address or '') }}
     {{ field('county', 'County', value=item.county or '') }}
     {{ field('state', 'State', value=item.state or '') }}
-    {{ field('price', 'Price', type='number', value=item.price if item.price is not none else '') }}
-    {{ field('acreage', 'Acreage', type='number', value=item.acreage if item.acreage is not none else '') }}
-    {{ field('latitude', 'Latitude', type='number', value=item.latitude if item.latitude is not none else '') }}
-    {{ field('longitude', 'Longitude', type='number', value=item.longitude if item.longitude is not none else '') }}
-    {{ field('down_payment_pct', 'Down payment %', type='number', value=item.down_payment_pct if item.down_payment_pct is not none else '') }}
-    {{ field('loan_rate_pct', 'Loan rate %', type='number', value=item.loan_rate_pct if item.loan_rate_pct is not none else '') }}
-    {{ field('loan_term_years', 'Loan term years', type='number', value=item.loan_term_years if item.loan_term_years is not none else '') }}
+    {{ num('price', 'Price', value=item.price if item.price is not none else '') }}
+    {{ num('acreage', 'Acreage', value=item.acreage if item.acreage is not none else '') }}
+    {{ num('latitude', 'Latitude', value=item.latitude if item.latitude is not none else '') }}
+    {{ num('longitude', 'Longitude', value=item.longitude if item.longitude is not none else '') }}
+    {{ num('down_payment_pct', 'Down payment %', value=item.down_payment_pct if item.down_payment_pct is not none else '') }}
+    {{ num('loan_rate_pct', 'Loan rate %', value=item.loan_rate_pct if item.loan_rate_pct is not none else '') }}
+    {{ num('loan_term_years', 'Loan term years', value=item.loan_term_years if item.loan_term_years is not none else '') }}
     {{ field('listing_url', 'Listing URL', value=item.listing_url or '') }}
     {{ field('notes', 'Notes', value=item.notes or '', type='textarea') }}
     {{ actions('Save', cancel_url=url_for('realestate.home')) }}

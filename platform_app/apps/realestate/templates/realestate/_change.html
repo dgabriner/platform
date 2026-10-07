@@ -1,0 +1,8 @@
+{# One re_changes row as text (C7). Expects `c`. #}
+{%- if c.kind == "price_drop" -%}<span data-change="price_drop">Price drop {{ "${:,.0f}".format(c.old_value|float) }} to {{ "${:,.0f}".format(c.new_value|float) }}</span>
+{%- elif c.kind == "price_rise" -%}Price up {{ "${:,.0f}".format(c.old_value|float) }} to {{ "${:,.0f}".format(c.new_value|float) }}
+{%- elif c.kind == "status" -%}Shortlist {{ c.old_value or "-" }} to {{ c.new_value or "-" }}
+{%- elif c.kind == "listing_status" -%}Listing {{ (c.old_value or "unknown")|replace("_", " ") }} to {{ (c.new_value or "unknown")|replace("_", " ") }}
+{%- elif c.kind == "area_match" -%}New match in {{ c.new_value }}
+{%- elif c.kind == "created" -%}Added{% if c.price is not none %} at {{ "${:,.0f}".format(c.price) }}{% endif %}
+{%- else -%}{{ c.kind }}{%- endif %} <span class="small">({{ c.source }}{% if c.alert %}, {{ "alerted" if c.notified_at else "alert queued" }}{% endif %})</span>

@@ -27,10 +27,14 @@
   <section class="card" data-detail-fields>
     <h2>Property</h2>
     <table class="data"><tbody>
+      <tr><td>Type</td><td data-detail-kind="{{ p.kind }}">{{ p.kind }}{% if p.apn %} &middot; APN {{ p.apn }}{% endif %}</td></tr>
+      <tr><td>Listing status</td><td data-detail-listing-status="{{ p.listing_status or '' }}">{{ (p.listing_status or "unknown")|replace("_", " ") }}</td></tr>
       <tr><td>Address</td><td>{{ p.address or "-" }}</td></tr>
       <tr><td>County / state</td><td>{{ [p.county, p.state]|select|join(", ") or "-" }}</td></tr>
       <tr><td>Price</td><td>{% if p.price is not none %}{{ "${:,.0f}".format(p.price) }}{% else %}-{% endif %}</td></tr>
       <tr><td>Acreage</td><td>{% if p.acreage is not none %}{{ p.acreage }}{% else %}-{% endif %}</td></tr>
+      <tr><td>$/acre</td><td>{% if p.price_per_acre is not none %}{{ "${:,.0f}".format(p.price_per_acre) }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Source</td><td data-detail-source>{% if p.source == "sheet" %}tracker sheet{% if p.source_updated_on %}, row dated {{ p.source_updated_on }}{% endif %}{% else %}added in the app{% endif %}</td></tr>
       <tr><td>Coordinates</td><td>{% if p.latitude is not none and p.longitude is not none %}{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}{% else %}-{% endif %}</td></tr>
     </tbody></table>
   </section>
@@ -61,6 +65,34 @@
   <p class="small">{% if not p.latitude or not p.longitude %}No coordinates on this property.{% else %}Map style is not configured (localhost-safe empty style).{% endif %}</p>
 </section>
 {% endif %}
+
+<div class="grid" style="margin-top:24px">
+  <section class="card" data-price-history>
+    <h2>Price history</h2>
+    {% if h.price_history %}
+    <table class="data"><thead><tr><th>Date</th><th>Price</th><th>From</th></tr></thead><tbody>
+      {% for r in h.price_history %}
+      <tr data-row="price-point"><td>{{ r.date }}</td><td>{{ "${:,.0f}".format(r.price) }}</td><td class="small">{{ r.source }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+    {% else %}<p class="small">No price history yet (it starts with the first tracked change).</p>{% endif %}
+  </section>
+  <section class="card" data-area-matches>
+    <h2>Watch areas</h2>
+    {% if h.area_matches %}
+    <ul>{% for m in h.area_matches %}<li data-area-match="{{ m.area.id }}">{{ m.area.name }} <span class="small">{{ m.distance_miles }} mi from center</span></li>{% endfor %}</ul>
+    {% else %}<p class="small">Not in any enabled watch area.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card" style="margin-top:24px" data-detail-changes>
+  <h2>Changes</h2>
+  {% if h.changes %}
+  <table class="data"><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody>
+    {% for c in h.changes %}<tr data-row="change" data-kind="{{ c.kind }}"><td class="small">{{ c.observed_on }}</td><td>{% include "realestate/_change.html" %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="small">No changes yet.</p>{% endif %}
+</section>
 
 <section class="card" style="margin-top:24px" data-detail-notes>
   <h2>Notes</h2>

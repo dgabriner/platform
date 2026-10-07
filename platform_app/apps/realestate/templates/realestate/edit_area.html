@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% from "realestate/_macros.html" import num %}
+{% block title %}Edit {{ area.name }} &middot; Real Estate{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px" data-edit-area="{{ area.id }}">
+  <h2>Edit watch area</h2>
+  <form method="post" action="{{ url_for('realestate.edit_area', area_id=area.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=area.name, required=true) }}
+    {{ num('center_lat', 'Center latitude', value=area.center_lat, required=true) }}
+    {{ num('center_lon', 'Center longitude', value=area.center_lon, required=true) }}
+    {{ num('radius_miles', 'Radius (miles)', value=area.radius_miles, required=true) }}
+    {{ num('max_price', 'Max price', value=area.max_price if area.max_price is not none else '') }}
+    {{ num('min_acreage', 'Min acres', value=area.min_acreage if area.min_acreage is not none else '') }}
+    {{ num('max_price_per_acre', 'Max $/acre', value=area.max_price_per_acre if area.max_price_per_acre is not none else '') }}
+    <label class="small"><input type="checkbox" name="enabled" value="1" {% if area.enabled %}checked{% endif %}> Enabled (alert on new matches)</label>
+    {{ field('notes', 'Notes', value=area.notes or '', type='textarea') }}
+    {{ actions('Save', cancel_url=url_for('realestate.home') + '#watch-areas') }}
+  </form>
+</section>
+{% endblock %}
