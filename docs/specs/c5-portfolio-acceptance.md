@@ -22,8 +22,26 @@ the watchlist size. Everything lives in `apps/portfolio` plus one additive migra
    importable portfolio (500 symbols daily) fit 1,000 requests a day, 50 an hour and 500 symbols a
    month; over-limit plans are flagged on the page.
 6. `make demo` seeds nine fake transactions so returns show.
+7. Respin (Reviewer M1): no sell can take a holding below zero shares (import line error, API 422,
+   form flash), replayed in date order with buys first within a day; no holding is created at zero
+   or fewer shares; negative legacy data is flagged in returns. Symbols are upper-cased; a symbol
+   held in two accounts needs an `account` cell.
 
 ## Out of scope
 Live Tiingo calls, linking imported symbols to Tiingo series automatically, annualized or
 after-tax returns, cash balances, per-holding transaction list on the detail page, transaction
 editing (delete and re-add).
+
+## Known Lows (parked)
+- A dividend paid after a full exit (zero shares) is dropped from TWR (no sub-period to put it in); it still counts in gain, simple and MWR.
+- A fee larger than the position's value makes a TWR factor negative, so TWR can go below -100%.
+- `load_price_book` reads observations with no lower bound at the first trade (more rows than needed for long series).
+- The sample fixture uses trade price = close on every trade date, so the "TWR values trades at the close" basis is documented but not tested.
+- The hourly Tiingo limit (50 an hour, connector 40) is checked in tests but not shown on the page tile.
+- The holdings API (`/api/v1/holdings`) keeps the symbol case it is given (upper-casing it would change an existing test's expected value, a test-change); imports and the form upper-case, and imports match without regard to case.
+- Deleting a buy through the API or page can leave later sells negative; returns flag it (`negative_shares`) but the delete is not refused.
+- The holdings CSV import (M2.3) still matches by symbol only, not account, and has no formula-safe handling for its text cells (the transactions import does).
+- Returns load all of a workspace's transactions with no row limit (a limit would silently give wrong returns).
+- The home page now runs extra queries (returns, macro tiles, today's Tiingo use; the quota tile opens a second short connection).
+- The add-holding form keeps `type=number` without `step`, so browsers block decimals there (the transaction form uses `step="any"`).
+- TWR values holdings at the stored close on flow dates; the trade price only sets the cash flow (documented in README).

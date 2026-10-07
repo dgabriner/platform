@@ -75,13 +75,27 @@ create (member, `transactions:write`), delete (admin, `transactions:write`). A `
 another workspace is 422 without saying whether it exists.
 
 CSV import (member): columns `date` (YYYY-MM-DD), `symbol`, `kind`, then `quantity` and `price`
-or `amount`, and optional `notes`. Same caps as the holdings import (256 KiB, 500 rows, HTTP 400).
-Formula safety: numbers and dates must parse, symbols must match `[A-Za-z0-9][A-Za-z0-9.-]{0,39}`,
-and notes a spreadsheet would read as a formula get a leading single quote. A symbol without a
-holding creates one with quantity = net shares of its rows; existing holdings are not changed (the
-returns table flags a quantity that differs from the transactions). Re-import skips rows already
-stored (same holding, date, kind, quantity, price, amount), so it is safe to upload a growing
-broker export again.
+or `amount`, and optional `notes` and `account`. Same caps as the holdings import (256 KiB, 500
+rows, HTTP 400). Formula safety: numbers and dates must parse, symbols must match
+`[A-Za-z0-9][A-Za-z0-9.-]{0,39}`, and notes a spreadsheet would read as a formula get a leading
+single quote. Re-import skips rows already stored (same holding, date, kind, quantity, price,
+amount), so it is safe to upload a growing broker export again.
+
+Matching to holdings: symbols are upper-cased everywhere they are typed (both CSV imports and the
+holding form), and the imports match without regard to case, so `aapl` updates `AAPL`. A row with
+an `account` goes to the holding in that account (or to the only holding of the symbol when it has
+no account), otherwise a new holding is started. A row without an account goes to the only holding
+of its symbol; if the symbol is held in two or more accounts the row is rejected with a line error
+asking for the account column. A symbol without a holding creates one with quantity = net shares
+of its accepted rows; existing holdings are not changed (the returns table flags a quantity that
+differs from the transactions).
+
+No negative shares (`ledger.py`): each holding's stored and new trades are replayed in date order,
+buys first within a day (then dividends and fees, then sells). A new sell that would take the
+holding below zero shares at any point, including a later stored sell, is rejected: a line error
+in the import, 422 in the API, a flash message on the form. A holding is never created at zero or
+fewer shares. Rows stored before this check that already go negative are flagged in returns
+(`negative_shares`, a red warning on the page) rather than hidden.
 
 ## Returns (C5)
 
