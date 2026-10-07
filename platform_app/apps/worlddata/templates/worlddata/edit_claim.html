@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit claim &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="small"><a href="{{ url_for('worlddata.thesis_detail', item_id=item.thesis_id) }}">Back</a></p>
+  <h1>Edit claim</h1>
+</section>
+<section class="card" style="margin-top:28px">
+  <form method="post" action="{{ url_for('worlddata.edit_claim', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('text', 'Text', type='textarea', value=item.text, required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=kind_choices, value=item.kind) }}
+    {{ field('expected_effect', 'Expected effect', type='select', choices=effect_choices, value=item.expected_effect) }}
+    {{ field('sort_order', 'Sort order', type='number', value=item.sort_order if item.sort_order is not none else '') }}
+    {{ actions('Save') }}
+  </form>
+</section>
+{% endblock %}

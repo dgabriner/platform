@@ -19,8 +19,29 @@ APP = AppManifest(
 
 
 def seed():
-    """Called by `flask seed` when the app is enabled: add a few obviously fake example rows to
-    the default workspace. Keep it idempotent (do nothing if rows already exist)."""
+    """Called by `flask seed` when the app is enabled: seed one oil scarcity thesis with claims
+    and falsifiers in the default workspace (idempotent)."""
+    from platform_app.apps.worlddata.models.claim import Claim
+    from platform_app.apps.worlddata.models.thesis import Thesis
+    from platform_app.apps.worlddata.seed_data import OIL_CLAIMS, OIL_THESIS
+    from platform_app.core.extensions import db
+    from platform_app.core.workspaces import ensure_default_workspace
+
+    ws = ensure_default_workspace()
+    existing = db.session.execute(
+        db.select(Thesis.id).where(
+            Thesis.workspace_id == ws.id,
+            Thesis.title == OIL_THESIS["title"],
+        ).limit(1)).first()
+    if existing:
+        return
+    thesis = Thesis(workspace_id=ws.id, **OIL_THESIS)
+    db.session.add(thesis)
+    db.session.flush()
+    for text, kind, effect, order in OIL_CLAIMS:
+        db.session.add(Claim(
+            workspace_id=ws.id, thesis_id=thesis.id, text=text, kind=kind,
+            expected_effect=effect, sort_order=order))
 
 # Known before features land (W1.2+); endpoints will re-declare via @requires_scope.
 declare_scope("worlddata:read", __name__)
