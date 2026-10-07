@@ -18,7 +18,7 @@ from datetime import date
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
-from platform_app.core.connectors.xlsx_lite import read_sheet_rows
+from platform_app.core.connectors.xlsx_lite import MAX_BODY_BYTES, read_sheet_rows
 
 # Stable short ids used as series.external_id. Titles/units match common Pink Sheet labels.
 SERIES: dict[str, dict] = {
@@ -182,6 +182,7 @@ class PinkSheetConnector(Connector):
         "Open data; cite source and retrieval date."
     )
     lookback_days = 400   # re-read about 13 months of monthly points for revisions
+    max_body_bytes = MAX_BODY_BYTES   # about 20 MB; the workbook is a few MB
     default_refresh_seconds = 86400
 
     def __init__(self, config=None, client=None):

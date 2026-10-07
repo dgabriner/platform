@@ -53,6 +53,10 @@ class EiaConnector(Connector):
   `NotFound` or `ConnectorError`. The API key is redacted from logged URLs and stored errors
   (`Connector.redact()`), both as typed and in its URL-encoded forms (`urllib.parse.quote()`
   and `quote_plus()`), which is how it appears in a query string.
+* **Response size cap.** The HTTP client reads bodies in 64 KB chunks and stops as soon as a body
+  passes the connector's `max_body_bytes` (default 50 MB; Pink Sheet 20 MB; `None` turns it off).
+  A `Content-Length` over the cap fails before any body is read. The error is `BodyTooLarge`, a
+  permanent `ConnectorError`, so it is never retried.
 * **Daily request budget** (`core/connectors/budget.py`). Every request, retries included,
   first claims one unit of the connector's budget for the current UTC day with one atomic
   `INSERT ... ON CONFLICT (connector, day) DO UPDATE SET requests = requests + 1 WHERE requests

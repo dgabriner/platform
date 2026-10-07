@@ -83,6 +83,9 @@ class Connector:
     license_note: str = ""
     # re-fetch this many days before the newest stored observation, to pick up revisions
     lookback_days: int = 0
+    # Largest response body read, in bytes (None: no cap). Read in chunks by the HTTP
+    # client; a bigger body raises BodyTooLarge (not retried). Default 50 MB.
+    max_body_bytes: int | None = 50 * 1024 * 1024
     default_refresh_seconds: int = 86400
 
     def __init__(self, config: dict | None = None, client=None):
