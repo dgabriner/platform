@@ -14,6 +14,9 @@ One search box in the nav finds rows in the main table of every enabled app, in 
 | meals | `meal_recipes` | name, tags, ingredients | `/meals/` | `recipes:read` |
 | projects | `pb_projects` | name, status, description | `/projects/` | `projects:read` |
 | demo | `greetings` | name, message | `/` | `greetings:read` |
+| worlddata | `wd_theses` | title, summary, status, domain | `/worlddata/theses/<id>` | `worlddata:read` |
+| worlddata | `wd_claims` | text, kind, expected_effect | `/worlddata/theses/<thesis_id>` | `worlddata:read` |
+| worlddata | `wd_evidence` | title, body, stance, source_type | `/worlddata/theses/<thesis_id>` | `worlddata:read` |
 
 ## Rules
 - **Matching:** `lower(column) LIKE '%q%'` over the listed columns, the same SQL on SQLite and Postgres. Spaces in `q` are trimmed and collapsed.
@@ -36,4 +39,4 @@ SOURCES = [SearchSource(app="<app>", label="Things", model=Thing, columns=("name
                         scope="things:read")]
 ```
 
-`scope` is the table's own read scope (the one its list endpoint declares). Then add the app to `SPECS` and `ALL_READ` in `tests/test_search.py`, to `TABLES` in `tests/test_search_token_scopes.py`, and to `test_sources_cover_every_app_main_table`.
+`scope` is the table's own read scope (the one its list endpoint declares). Optional `endpoint_id_arg` (and `endpoint_id_attr`, default `id`) deep-links each hit to a detail route, for example `endpoint="worlddata.thesis_detail", endpoint_id_arg="item_id"`. An app may register several SOURCES (World Data: theses, claims, evidence). Then add the app to `SPECS` and `ALL_READ` in `tests/test_search.py`, to `TABLES` in `tests/test_search_token_scopes.py`, and to `test_sources_cover_every_app_main_table`.

@@ -24,12 +24,16 @@ SPECS = [
     Spec("meals", "platform_app.apps.meals.models.recipe:Recipe", "name", "/meals/"),
     Spec("projects", "platform_app.apps.projects.models.project:Project", "name", "/projects/"),
     Spec("demo", "platform_app.apps.demo.models.greeting:Greeting", "name", "/"),
+    # World Data theses deep-link; {id} filled from the seeded row in the finds test.
+    Spec("worlddata", "platform_app.apps.worlddata.models.thesis:Thesis", "title",
+         "/worlddata/theses/{id}"),
 ]
 by_app = pytest.mark.parametrize("spec", SPECS, ids=[s.app for s in SPECS])
 COMMODITY = SPECS[0]
+DEMO = next(s for s in SPECS if s.app == "demo")
 # search:read plus every table's own read scope (P3.5 review fix: tokens need both)
 ALL_READ = ["search:read", "commodities:read", "holdings:read", "properties:read", "recipes:read",
-            "projects:read", "greetings:read"]
+            "projects:read", "greetings:read", "worlddata:read"]
 
 
 def _model(spec):
@@ -59,8 +63,9 @@ def test_finds_rows_case_insensitively_on_page_and_api(spec, client, login, view
     r = _api(client, "zephyr", scoped_token(ALL_READ))
     assert r.status_code == 200
     group = next(g for g in r.json["results"] if g["app"] == spec.app)
+    expected_url = spec.home.format(id=obj.id)
     assert group["items"] == [{"id": obj.id, "title": "Zephyr Example", "subtitle": group["items"][0]["subtitle"],
-                               "url": spec.home}]
+                               "url": expected_url}]
     assert group["more"] is False
 
 
@@ -81,14 +86,14 @@ def test_other_workspace_rows_never_appear(spec, client, login, make_user, make_
 def test_disabled_app_rows_never_appear(app_with):
     on = app_with("demo,commodities")  # control: the commodity row is found while enabled
     _row(COMMODITY, "Zephyr Wheat")
-    _row(SPECS[-1], "Zephyr Greeting")
+    _row(DEMO, "Zephyr Greeting")
     on.login(on.user("viewer-on@test.local", "viewer"))
     body = on.client.get("/search?q=zephyr").get_data(as_text=True)
     assert "Zephyr Wheat" in body and "Zephyr Greeting" in body
 
     off = app_with("demo")
     _row(COMMODITY, "Zephyr Wheat")
-    _row(SPECS[-1], "Zephyr Greeting")
+    _row(DEMO, "Zephyr Greeting")
     viewer = off.user("viewer-off@test.local", "viewer")
     off.login(viewer)
     body = off.client.get("/search?q=zephyr").get_data(as_text=True)

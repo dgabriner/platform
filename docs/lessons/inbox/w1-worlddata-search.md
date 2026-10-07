@@ -1,0 +1,5 @@
+- **Date:** 2026-10-06
+- **Source:** w1-worlddata-search (World Data nav/API search sources)
+- **Observation:** World Data needed three SearchSource rows (theses, claims, evidence) under one app scope worlddata:read; thesis hits deep-link via endpoint_id_arg=item_id while claims/evidence pass thesis_id through endpoint_id_attr so search results open the parent thesis detail instead of the list.
+- **Proposed lesson:** when an app has several searchable tables under one product scope, register one SearchSource per table and use endpoint_id_arg/endpoint_id_attr so hits deep-link to the detail page (or parent detail) rather than only the list home.
+- **Seen before:** p3.5-search (single main table per app); p4.3-p4.6 detail pages.

@@ -36,6 +36,10 @@ def test_source_check_rejects_unknown_or_unscoped(app):
 def test_sources_cover_every_app_main_table(app):
     from platform_app.core.search import sources
     with app.test_request_context("/"):
-        got = {s.app: s.model.__tablename__ for s in sources()}
-    assert got == {"commodities": "cmd_commodities", "portfolio": "pf_holdings", "realestate": "re_properties",
-                   "meals": "meal_recipes", "projects": "pb_projects", "demo": "greetings"}
+        got = {(s.app, s.model.__tablename__) for s in sources()}
+    assert got == {
+        ("commodities", "cmd_commodities"), ("portfolio", "pf_holdings"),
+        ("realestate", "re_properties"), ("meals", "meal_recipes"),
+        ("projects", "pb_projects"), ("demo", "greetings"),
+        ("worlddata", "wd_theses"), ("worlddata", "wd_claims"), ("worlddata", "wd_evidence"),
+    }

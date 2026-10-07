@@ -37,9 +37,15 @@ class SearchSource:
     endpoint: str       # page each result links to (url_for endpoint)
     scope: str          # the table's own read scope, e.g. "holdings:read" (token requests)
     subtitle: str | None = None
+    # When set, each hit links to url_for(endpoint, **{endpoint_id_arg: getattr(row, endpoint_id_attr)})
+    endpoint_id_arg: str | None = None
+    endpoint_id_attr: str = "id"
 
     def check(self):
-        for c in (*self.columns, self.title, *([self.subtitle] if self.subtitle else [])):
+        cols = (*self.columns, self.title, *([self.subtitle] if self.subtitle else []))
+        if self.endpoint_id_arg:
+            cols = (*cols, self.endpoint_id_attr)
+        for c in cols:
             if c not in self.model.__table__.c:
                 raise ValueError(f"search source {self.app}: {self.model.__name__} has no column {c!r}")
         if "workspace_id" not in self.model.__table__.c:
@@ -104,9 +110,17 @@ def search(q, limit: int = PER_APP_LIMIT) -> list[dict]:
         rows, more = search_source(src, q, limit)
         if not rows:
             continue
-        url = url_for(src.endpoint)
-        groups.append({"app": src.app, "label": src.label, "more": more, "items": [
-            {"id": r.id, "title": str(getattr(r, src.title) or ""),
-             "subtitle": str(getattr(r, src.subtitle) or "") if src.subtitle else "",
-             "url": url} for r in rows]})
+        items = []
+        for r in rows:
+            if src.endpoint_id_arg:
+                url = url_for(src.endpoint, **{src.endpoint_id_arg: getattr(r, src.endpoint_id_attr)})
+            else:
+                url = url_for(src.endpoint)
+            items.append({
+                "id": r.id,
+                "title": str(getattr(r, src.title) or ""),
+                "subtitle": str(getattr(r, src.subtitle) or "") if src.subtitle else "",
+                "url": url,
+            })
+        groups.append({"app": src.app, "label": src.label, "more": more, "items": items})
     return groups
