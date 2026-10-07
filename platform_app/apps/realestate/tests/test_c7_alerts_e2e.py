@@ -29,7 +29,6 @@ def _titles(db, user):
 
 
 def test_sheet_imports_to_inbox_end_to_end(client, login, db, member, viewer, make_user, make_workspace):
-    from platform_app.core.models import User
     gone = make_user("gone@test.local", "member")
     gone.active = False
     outsider = make_user("outsider@test.local", "owner", workspace=make_workspace("other-re"))
@@ -78,7 +77,6 @@ def test_sheet_imports_to_inbox_end_to_end(client, login, db, member, viewer, ma
     assert 'data-area-match="' in detail and 'data-change="price_drop"' in detail
     home = client.get("/realestate/").data.decode()
     assert 'data-kind="price_drop"' in home and 'data-kind="area_match"' in home
-    del User
 
 
 def test_notify_delivers_each_change_once(app, db, member, viewer):
@@ -132,7 +130,6 @@ def test_which_changes_alert(app, db, member):
 
 
 def test_page_and_api_writes_queue_the_job(client, login, db, member, token_for):
-    ws = _ws()
     hm = token_for(member)
     r = client.post("/api/v1/properties", json={"name": "Api (fake)", "price": 100000}, headers=hm)
     assert r.status_code == 201
@@ -156,7 +153,6 @@ def test_page_and_api_writes_queue_the_job(client, login, db, member, token_for)
     changes = client.get(f"/api/v1/properties/changes?property_id={pid}", headers=hm).json
     assert [c["kind"] for c in changes] == ["status", "listing_status", "price_drop", "created"]
     assert all(c["notified_at"] for c in changes if c["kind"] != "created")
-    del ws
 
 
 def test_changes_are_workspace_scoped_and_cascade(client, db, member, token_for, make_workspace):
