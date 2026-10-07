@@ -78,5 +78,5 @@ def seed():
             notes="Fake example row from flask seed. Replace with real data."))
 
     from platform_app.apps.commodities.sources import ensure_catalog_series, link_commodity_source_keys
-    ensure_catalog_series(with_schedules=True, commit=False)
+    ensure_catalog_series(with_schedules=True, enabled=False, commit=False)   # paused: no live fetch
     link_commodity_source_keys(commit=False)

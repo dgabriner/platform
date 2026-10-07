@@ -55,6 +55,25 @@ the linked series (no connector calls, no migration, no change under `platform_a
 The chart is drawn in the commodities template with the shared ECharts bundle already on the
 page; the core `series_chart` macro is unchanged.
 
+## Real sources and refresh schedules (C4)
+
+`sources.py` maps the 22 seeded commodities to World Bank Pink Sheet series
+(`series_source` / `series_key`, for example `pinksheet` / `COCOA`). `flask seed` creates
+those series and a daily `series_schedules` row for each, **paused** (`enabled=False`), so a
+seed never starts live downloads. Demo charts stay on the fake series.
+
+Turn on live refresh for one series, or all of them:
+
+```
+flask data schedule pinksheet:COCOA --resume
+flask data series --source pinksheet          # shows "(paused)" next to paused schedules
+for s in $(flask data series --source pinksheet | awk '{print $2}'); do flask data schedule "$s" --resume; done
+```
+
+`flask data refresh pinksheet:COCOA` runs one refresh by hand. Live calls need
+`CONNECTOR_ALLOW_NETWORK` on (the default outside tests). Units and thresholds in the catalog
+are on the Pink Sheet's own scale (cocoa $/kg, copper $/mt, iron ore $/dmtu).
+
 ## Next steps
 
 1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.

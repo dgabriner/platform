@@ -1,8 +1,8 @@
 """Map seeded commodities to real connector series and daily refresh schedules.
 
 Used by flask seed and by C4 acceptance tests. Creating series never hits the network
-(fetch_metadata=False). Live refresh stays opt-in via flask data / the worker once keys
-(or the public Pink Sheet URL) are available. Demo seed keeps linking charts to fake
+(fetch_metadata=False), and seeded schedules start paused: live refresh is opt-in with
+`flask data schedule <source:id> --resume` (or `flask data refresh`). Demo seed keeps linking charts to fake
 series so the UI works offline; series_source / series_key hold the real ids.
 """
 from __future__ import annotations
@@ -43,10 +43,14 @@ def catalog_by_name() -> dict[str, tuple]:
 
 
 def ensure_catalog_series(*, with_schedules: bool = True, interval: str = "1d",
-                          commit: bool = False) -> list:
-    """Create (source, external_id) series for every catalog entry; optional daily schedule.
+                          enabled: bool = False, commit: bool = False) -> list:
+    """Create (source, external_id) series for every catalog entry, plus a daily schedule.
 
-    Never fetches from the network. Returns the Series rows (deduped by source+external_id).
+    Schedules are created DISABLED by default, so `flask seed` never starts live refreshes
+    (CONNECTOR_ALLOW_NETWORK defaults to true outside tests). An existing schedule is left
+    as it is, so an operator who resumed one keeps it. Turn one on with
+    `flask data schedule pinksheet:COCOA --resume`. Never fetches from the network.
+    Returns the Series rows (deduped by source+external_id).
     """
     from platform_app.core.data.refresh import add_series
     from platform_app.core.data.schedules import set_schedule
@@ -65,8 +69,8 @@ def ensure_catalog_series(*, with_schedules: bool = True, interval: str = "1d",
             s, _created, _note = add_series(source, external_id, fetch_metadata=False)
         else:
             s = existing
-        if with_schedules:
-            set_schedule(s, interval, enabled=True, commit=False)
+        if with_schedules and s.schedule is None:
+            set_schedule(s, interval, enabled=enabled, commit=False)
         seen[key] = s
         out.append(s)
     if commit:

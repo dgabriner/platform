@@ -35,7 +35,7 @@ def test_catalog_has_twenty_plus_unique_series():
 
 
 def test_ensure_catalog_series_sets_daily_schedules(app, db):
-    rows = ensure_catalog_series(with_schedules=True, commit=True)
+    rows = ensure_catalog_series(with_schedules=True, enabled=True, commit=True)
     assert len(rows) >= 16
     for s in rows:
         sched = db.session.execute(db.select(SeriesSchedule).filter_by(series_id=s.id)).scalar()
