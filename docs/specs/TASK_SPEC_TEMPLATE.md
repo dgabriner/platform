@@ -36,3 +36,23 @@
 - Migration plan (expand, migrate, contract):
 
 ## Open questions (must be empty or answered before build)
+
+
+## Permission boundary
+The assistant may:
+- [ ] Read repository files
+- [ ] Propose a plan
+- [ ] Edit named files (list under Allowed paths)
+- [ ] Run local checks (`make check`, focused pytest, ruff)
+- [ ] Install dependencies (normally unchecked)
+- [ ] Use network access (normally unchecked)
+- [ ] Touch secrets, production data, deploy, push, or external sends (normally unchecked)
+
+## Verification evidence
+- Baseline command and result (`make check` or `STRICT=1 make check`):
+- Focused test command and result:
+- Lint / type / migrations / secrets:
+- Manual / user-path check:
+
+## AI contract pointer
+For the fuller AI change-contract template (team corpus, not in this repo) see `/workspace/ai-development-upgrade/11-templates/change-contract.md`.

@@ -31,6 +31,7 @@ Shared box ports: 5055 dev server, 5057 handbook screenshot server, 5056, 5058, 
 Local git only. Nothing is pushed until Danny says so. One task, one branch, one worktree under `/workspace/worktrees/<branch>`. Nobody edits `/workspace/hello-db` directly. Author runs `make check`, posts branch and SHA in the team channel, Platform Reviewer reruns the checks, Coder merges with `--no-ff`, Handoff posts the eight-field handoff. Full rules: `docs/branching.md`.
 
 ## Definition of done (every task)
+Non-trivial AI tasks use the task spec as the change contract; see `docs/guides/ai-assisted-change-loop.md`.
 1. The task has a spec in `docs/specs/` (or in the review post) with testable acceptance criteria.
 2. `make check` passes on the branch. A SKIP line is reported, never hidden.
 3. New behavior has tests. Model changes have a migration and `flask db check` passes.
