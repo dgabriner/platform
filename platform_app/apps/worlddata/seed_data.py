@@ -236,3 +236,19 @@ SEEDED_THESES = [
     (BTC_THESIS, BTC_CLAIMS, BTC_SERIES_PREFS, BTC_EVIDENCE),
     (SHIPPING_THESIS, SHIPPING_CLAIMS, SHIPPING_SERIES_PREFS, SHIPPING_EVIDENCE),
 ]
+
+# ---------------------------------------------------------------------------
+# Related-thesis edges (W2.3): (from_domain, to_domain, role, optional note)
+# Matched by domain after theses exist. Idempotent on (workspace, from, to).
+# ---------------------------------------------------------------------------
+
+RELATED_EDGES = [
+    ("shipping", "oil_energy", "driven_by", "Bunker and war-risk costs follow oil."),
+    ("oil_energy", "shipping", "correlates", "Freight and bunker move with oil stress."),
+    ("shipping", "rates", "drives", "Freight and inventory buffers feed goods CPI."),
+    ("shipping", "crypto", "correlates", "Geo risk-off hits trade confidence and risk assets."),
+    ("rates", "crypto", "correlates", "Liquidity and real rates path."),
+    ("crypto", "rates", "correlates", "Risk appetite mirrors rate path."),
+    ("oil_energy", "rates", "drives", "Energy cost-push into sticky inflation."),
+    ("oil_energy", "crypto", "correlates", "Loose risk/geo overlap; not causal."),
+]

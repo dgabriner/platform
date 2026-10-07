@@ -11,12 +11,13 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Piece | Where |
 |---|---|
 | Home page | `/worlddata/` thesis list (filter status/domain); nav "World Data" (order 160) |
-| Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, linked series, evidence timeline (stance mix + claim jump links) |
+| Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, related theses, linked series, evidence timeline (stance mix + claim jump links) |
 | API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
 | Scopes | `worlddata:read` / `worlddata:write` |
-| Seed | four theses (oil, rates, BTC, shipping): claims/falsifiers, series links when present, evidence notes |
+| Seed | four theses (oil, rates, BTC, shipping): claims/falsifiers, series links when present, evidence notes, related-thesis edges |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
+| Related theses (W2.3) | `wd_related_theses` (migration `0028_wd_related_theses`); roles drives / driven_by / correlates / hedges |
 | RSS job | `poll_worlddata_feeds` (enqueue or API poll); fixtures under `fixtures/rss/` |
 | Browser (W1.6) | `browser_page` kind; allowlist + `fixtures/browser/`; live flag off by default |
 | News inbox (W1.7) | `/worlddata/news/`: tag stance, attach to thesis/claim as evidence |
@@ -107,8 +108,7 @@ Still fixture and seed only. Live browser fetch stays off.
 
 ## Multi-macro seeds (W2.2)
 
-Demo seed shows four theses. Domain filter on home already works; related-thesis links are
-W2.3 (not in this slice). Live browser fetch stays off.
+Demo seed shows four theses. Domain filter on home already works. Live browser fetch stays off.
 
 | Domain | Theme | Series prefs (skip if missing) |
 |---|---|---|
@@ -117,8 +117,15 @@ W2.3 (not in this slice). Live browser fetch stays off.
 | `crypto` | BTC as leveraged liquidity/risk asset | fake SPY/bond, FRED DGS10/T10YIE if present; no exchange APIs |
 | `shipping` | Route-constrained containers | fake crude/diesel/energy, BLS CPI; share oil-linked bunker proxies |
 
+## Related theses (W2.3)
+
+Directed edges in `wd_related_theses` (one role per workspace + from + to pair). Thesis detail
+shows a Related theses list with role label and link. Seed wires oil, rates, crypto, and
+shipping using the shipping map roles (shipping driven_by oil, shipping drives rates, plus
+correlates among rates/crypto/oil). Members can add or remove links on detail. No graph UI.
+Live browser fetch stays off.
+
 ## Next steps
 
-1. W2.3: related-thesis links (oil ↔ shipping ↔ rates ↔ BTC).
-2. W2.4: macro board grouped by domain.
-3. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default.
+1. W2.4: macro board grouped by domain + related count.
+2. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default; search tests still oil-only asserts.

@@ -1,0 +1,5 @@
+- **Date:** 2026-10-07
+- **Source:** branch w2-related-thesis / Danny W2.3 related-thesis links task
+- **Observation:** Dual FK to the same parent (from_thesis and to_thesis) needs passive_deletes=True on both backrefs so CASCADE on the table does the cleanup; ORM cascade delete-orphan on both sides fights ownership.
+- **Proposed lesson:** For a self-referential or dual-FK edge table, prefer DB ON DELETE CASCADE plus passive_deletes on relationships, and unique (workspace, from, to) with one role column rather than encoding role in the unique key.
+- **Seen before:** first time

@@ -7,6 +7,7 @@ from platform_app.apps.worlddata.models.claim import CLAIM_EFFECTS, CLAIM_KINDS,
 from platform_app.apps.worlddata.models.evidence import EVIDENCE_SOURCE_TYPES, EVIDENCE_STANCES, Evidence
 from platform_app.apps.worlddata.models.feed import Feed
 from platform_app.apps.worlddata.models.news_item import NewsItem
+from platform_app.apps.worlddata.models.related_thesis import RELATED_THESIS_ROLES, RelatedThesis
 from platform_app.apps.worlddata.models.series_link import SERIES_LINK_ROLES, SeriesLink
 from platform_app.apps.worlddata.models.thesis import THESIS_STATUSES, Thesis
 from platform_app.core.auth.decorators import current_user_id, requires_role
@@ -37,6 +38,17 @@ def _role_choices():
 
 def _stance_choices():
     return [(s, s) for s in EVIDENCE_STANCES]
+
+def _related_role_choices():
+    return [(r, r) for r in RELATED_THESIS_ROLES]
+
+
+def _related_thesis_choices(thesis_id):
+    rows = db.session.execute(
+        Thesis.scoped().where(Thesis.id != thesis_id).order_by(Thesis.title)).scalars().all()
+    return [("", "pick a thesis")] + [(str(t.id), f"{t.domain or '?'}: {t.title}"[:80]) for t in rows]
+
+
 
 
 def _series_choices():
@@ -118,6 +130,21 @@ def _parse_evidence(thesis):
                 url=url, observed_at=observed_at, claim_id=claim_id)
 
 
+
+def _parse_related_thesis(thesis):
+    to_id = optional_int("to_thesis_id")
+    if not to_id:
+        raise ValueError("related thesis is required")
+    if to_id == thesis.id:
+        raise ValueError("cannot relate a thesis to itself")
+    other = Thesis.get_scoped_or_404(to_id, f"Thesis {to_id} not found")
+    role = form_str("role") or "correlates"
+    if role not in RELATED_THESIS_ROLES:
+        raise ValueError("invalid role")
+    note = form_str("note", max_len=2000) or None
+    return dict(to_thesis_id=other.id, role=role, note=note)
+
+
 @bp.get("/")
 @requires_role("viewer")
 def home():
@@ -153,12 +180,17 @@ def thesis_detail(item_id):
     evidence = db.session.execute(
         Evidence.scoped().where(Evidence.thesis_id == obj.id)
         .order_by(Evidence.observed_at.is_(None), Evidence.observed_at.desc(), Evidence.id.desc())).scalars().all()
+    related = db.session.execute(
+        RelatedThesis.scoped().where(RelatedThesis.from_thesis_id == obj.id)
+        .order_by(RelatedThesis.id)).scalars().all()
     return render_template(
         "worlddata/thesis_detail.html", thesis=obj, claims=claim_rows, falsifiers=falsifiers,
-        series_links=links, evidence=evidence, can_write=require_write(),
+        series_links=links, evidence=evidence, related_links=related, can_write=require_write(),
         kind_choices=_kind_choices(), effect_choices=_effect_choices(),
-        role_choices=_role_choices(), stance_choices=_stance_choices(),
-        series_choices=_series_choices(), claim_choices=_claim_choices(obj.id))
+        role_choices=_role_choices(), related_role_choices=_related_role_choices(),
+        stance_choices=_stance_choices(),
+        series_choices=_series_choices(), claim_choices=_claim_choices(obj.id),
+        related_thesis_choices=_related_thesis_choices(obj.id))
 
 
 @bp.post("/theses")
@@ -265,6 +297,43 @@ def delete_series_link(item_id):
     flash_ok("Removed series link.")
     return htmx_redirect(url_for("worlddata.thesis_detail", item_id=thesis_id))
 
+
+
+
+@bp.post("/theses/<int:thesis_id>/related")
+@requires_role("member")
+def create_related_thesis(thesis_id):
+    thesis = Thesis.get_scoped_or_404(thesis_id, f"Thesis {thesis_id} not found")
+    try:
+        data = _parse_related_thesis(thesis)
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("worlddata.thesis_detail", item_id=thesis.id))
+    existing = db.session.execute(
+        RelatedThesis.scoped().where(
+            RelatedThesis.from_thesis_id == thesis.id,
+            RelatedThesis.to_thesis_id == data["to_thesis_id"],
+        ).limit(1)).scalar()
+    if existing is not None:
+        flash_error("related link already exists for that thesis pair")
+        return redirect(url_for("worlddata.thesis_detail", item_id=thesis.id))
+    obj = RelatedThesis(
+        **data, from_thesis_id=thesis.id, workspace_id=current_workspace_id())
+    db.session.add(obj)
+    db.session.commit()
+    flash_ok("Linked related thesis.")
+    return htmx_redirect(url_for("worlddata.thesis_detail", item_id=thesis.id))
+
+
+@bp.post("/related/<int:item_id>/delete")
+@requires_role("member")
+def delete_related_thesis(item_id):
+    obj = RelatedThesis.get_scoped_or_404(item_id, f"Related thesis {item_id} not found")
+    thesis_id = obj.from_thesis_id
+    db.session.delete(obj)
+    db.session.commit()
+    flash_ok("Removed related thesis link.")
+    return htmx_redirect(url_for("worlddata.thesis_detail", item_id=thesis_id))
 
 @bp.post("/theses/<int:thesis_id>/evidence")
 @requires_role("member")
