@@ -10,6 +10,7 @@
 | `adr/0000-template.md` | Copy to `adr/NNNN-<slug>.md` for an architecture decision |
 | `retros/RETRO_TEMPLATE.md` | Blameless retro for a task, incident, or week |
 | `digests/WEEKLY_DIGEST_TEMPLATE.md` | Weekly digest for Danny (via Prime) |
+| `deploy.md` | Render staging deploy (C6, T3): Blueprint, checklist, rollback plan, env vars and secrets, cost, what stays off |
 | `export.md` | CSV export of each app's main table: routes, roles, columns, formula escaping (P3.3) |
 | `lessons/INBOX.md` | How the lessons inbox works. Entries are one file each in `lessons/inbox/<task-id>.md`; `make lessons` prints the index |
 | `lessons/LESSONS.md` | Curated lessons, each with where it is enforced |

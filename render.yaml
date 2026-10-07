@@ -1,0 +1,124 @@
+# Render Blueprint for the platform STAGING stack (C6, risk tier T3).
+# Nothing here is live until Danny creates the Blueprint in the Render Dashboard.
+# Read docs/deploy.md first: checklist, rollback plan, env vars, cost.
+#
+# Stack: one web service (gunicorn), one background worker (flask worker), one Render Postgres
+# with PostGIS. Both services build the repo Dockerfile from `main` and redeploy on every commit
+# to `main` (autoDeployTrigger: commit). Secrets use `sync: false`: Render asks for them once in
+# the Dashboard; no secret value is ever written in this file.
+#
+# Plans (render.com/pricing, checked Oct 7, 2026): web and worker 0.5c-512mb at $7/mo each
+# (a preDeployCommand needs a paid web service; workers have no free plan), Postgres 0.1c-256mb
+# at $6/mo plus 5 GB storage at $0.30/GB. About $21.50/mo on the $0 Hobby workspace.
+#
+# tests/test_render_blueprint.py checks this file offline (make check).
+
+envVarGroups:
+  - name: hello-db-staging-common
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: DISPLAY_TZ
+        value: America/Los_Angeles
+      - key: LOG_JSON
+        value: "true"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: SIGNUP_MODE
+        value: invite
+      # The image entrypoint migrates and seeds when RUN_MIGRATIONS=1. On Render that job
+      # belongs to the web preDeployCommand only, so the entrypoint just runs the command.
+      - key: RUN_MIGRATIONS
+        value: "0"
+      # Staging stays offline: no connector, RSS or browser request leaves the box,
+      # fixtures only. Turning this on is a separate T3 change (docs/deploy.md).
+      - key: CONNECTOR_ALLOW_NETWORK
+        value: "false"
+      - key: WORLDDATA_BROWSER_LIVE_FETCH
+        value: "0"
+      # The raw archive writes to local disk, which Render wipes on every deploy.
+      - key: CONNECTOR_RAW_ARCHIVE
+        value: "false"
+      # Refuse to run migrations against anything but Postgres (deploy/predeploy_db.py).
+      - key: REQUIRE_DB_ENGINE
+        value: postgresql
+
+services:
+  - type: web
+    name: hello-db-staging-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: 0.5c-512mb
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    dockerCommand: gunicorn -c gunicorn.conf.py wsgi:app
+    # Runs once per deploy on a separate instance, before the new web instance starts:
+    # ensure PostGIS, `flask db upgrade`, then the idempotent fixture seed.
+    preDeployCommand: sh /app/deploy/predeploy.sh
+    healthCheckPath: /health
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - fromGroup: hello-db-staging-common
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hello-db-staging-db
+          property: connectionString
+      - key: SECRET_KEY
+        sync: false
+      # gunicorn binds 0.0.0.0:5055 in the image (GUNICORN_BIND); PORT tells Render where to route.
+      - key: PORT
+        value: "5055"
+      # Render's proxy terminates TLS; trust its X-Forwarded-* headers so request.scheme is https.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      # Jobs run only in the worker below, never inside gunicorn.
+      - key: SCHEDULER_ENABLED
+        value: "false"
+      # Staging shows the offline demo data (fake series, BLS CPI fixture, paused schedules).
+      - key: SEED_ON_DEPLOY
+        value: "1"
+
+  - type: worker
+    name: hello-db-staging-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: 0.5c-512mb
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    dockerCommand: flask --app wsgi worker
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - fromGroup: hello-db-staging-common
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hello-db-staging-db
+          property: connectionString
+      # Paste the same value as the web service.
+      - key: SECRET_KEY
+        sync: false
+      # Connector keys. Leave every one blank for staging: CONNECTOR_ALLOW_NETWORK is false,
+      # so a key would never be used there. They are listed so production can copy this block.
+      - key: FRED_API_KEY
+        sync: false
+      - key: EIA_API_KEY
+        sync: false
+      - key: USDA_NASS_API_KEY
+        sync: false
+      - key: TIINGO_API_KEY
+        sync: false
+      - key: BLS_API_KEY
+        sync: false
+
+databases:
+  - name: hello-db-staging-db
+    plan: 0.1c-256mb
+    region: oregon
+    postgresMajorVersion: "17"
+    databaseName: hello
+    user: hello
+    diskSizeGB: 5
+    # PostGIS: Render supports it on Postgres 13+, enabled per database with
+    # CREATE EXTENSION postgis. deploy/predeploy_db.py runs CREATE EXTENSION IF NOT EXISTS postgis
+    # before every migration, so no manual psql step is needed.
