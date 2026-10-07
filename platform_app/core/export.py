@@ -10,9 +10,11 @@ Rows come from model.scoped(), so only the current workspace is exported. The re
 one row at a time with the stdlib csv module and is named <app>-<table>-<YYYY-MM-DD>.csv (the
 date is today in DISPLAY_TZ). The header row is always sent, even for an empty table.
 
-Formula injection: a text cell starting with =, +, -, @, tab or carriage return gets a leading
-single quote, so a spreadsheet shows it as text instead of running it. Numbers, booleans and
-dates are written by this module (never user text), so a negative number stays a number.
+Formula injection: a text cell gets a leading single quote, so a spreadsheet shows it as text
+instead of running it, when it starts with a tab or carriage return, or when its first character
+after any leading whitespace (spaces, tabs, CR, LF and other Unicode whitespace) is =, +, -, @
+or | (P3.6). The original text is kept after the quote. Numbers, booleans and dates are written
+by this module (never user text), so a negative number stays a number.
 """
 import csv
 import io
@@ -25,7 +27,8 @@ from flask import Response, current_app, stream_with_context
 from platform_app.core.extensions import db
 from platform_app.core.utils import to_local, utcnow
 
-FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")   # risky as the very first character
+FORMULA_CHARS = ("=", "+", "-", "@", "|")              # risky after leading whitespace (P3.6)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 # Never export these, whatever an app lists: workspace ids are internal, the rest are secrets.
 FORBIDDEN_WORDS = ("workspace_id", "hash", "token", "password", "secret")
@@ -44,7 +47,12 @@ def escape_cell(value) -> str:
     if isinstance(value, (int, float, Decimal)):
         return str(value)
     text = str(value)
-    return "'" + text if text.startswith(FORMULA_PREFIXES) else text
+    return "'" + text if is_formula_like(text) else text
+
+
+def is_formula_like(text: str) -> bool:
+    """True when a spreadsheet could read `text` as a formula or command (see module docstring)."""
+    return text.startswith(FORMULA_PREFIXES) or text.lstrip().startswith(FORMULA_CHARS)
 
 
 def check_columns(model, columns) -> tuple:
