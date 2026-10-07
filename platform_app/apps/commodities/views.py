@@ -55,7 +55,7 @@ def home():
 @bp.get("/basket")
 @requires_role("viewer")
 def basket():
-    """Bakery-input basket: wheat, butter, natural gas style inputs with price summaries."""
+    """Bakery-input basket: category filter of the watchlist (not a cost-share index)."""
     from platform_app.apps.commodities import BAKERY_BASKET_CATEGORIES
     rows = db.session.execute(
         Commodity.scoped().where(Commodity.category.in_(sorted(BAKERY_BASKET_CATEGORIES)))

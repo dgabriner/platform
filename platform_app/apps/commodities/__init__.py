@@ -19,7 +19,7 @@ APP = AppManifest(
     table_prefix="cmd_",
 )
 
-# Categories that make up the bakery-input basket page (wheat, butter, natgas style).
+# Category filter for the bakery-input basket page (not a cost-share index).
 BAKERY_BASKET_CATEGORIES = frozenset({
     "grains", "dairy", "energy", "sweeteners", "oils", "proteins",
 })

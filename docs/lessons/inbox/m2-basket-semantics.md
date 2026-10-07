@@ -1,0 +1,5 @@
+- **Date:** 2026-10-07
+- **Source:** m2-basket-semantics (Reviewer Low on commodities basket)
+- **Observation:** The bakery-input basket page filtered watchlist rows by category but the UI never said it was not a cost-share or weighted index, so reviewers and demo viewers could read "basket" as a blended return.
+- **Proposed lesson:** when a page name implies an index or aggregate (basket, portfolio, score), label the actual semantics in the hero (filter vs weighted) before shipping polish.
+- **Seen before:** portfolio scenario stress "not advice" labeling on demo-polish-nav.

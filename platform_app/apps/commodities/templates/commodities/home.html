@@ -11,7 +11,7 @@
   <h1>Commodities Tracker</h1>
   <p>Watch commodity prices that matter: grains, energy, metals and bakery inputs.</p>
   <p class="small"><a href="{{ url_for('commodities.basket') }}" data-hub-link="basket">Bakery-input basket</a>
-     (wheat, butter, natural gas style inputs from the watchlist)</p>
+     (category filter of the watchlist; not a cost-share index)</p>
 </section>
 
 {% if can_write %}
@@ -117,7 +117,7 @@
   <section class="card">
     <h2>Also here</h2>
     <ul class="list">
-      <li><a href="{{ url_for('commodities.basket') }}" data-hub-link="basket">Bakery-input basket</a>: wheat, butter, natural gas and related inputs.</li>
+      <li><a href="{{ url_for('commodities.basket') }}" data-hub-link="basket">Bakery-input basket</a>: category filter of bakery-related watchlist rows (not a cost-share index).</li>
       <li>Open a commodity for its 5 year range, seasonality, chart and recent observations.</li>
       <li>Alert thresholds are core alert rules now: see <a href="{{ url_for('alerts.rules') }}">Alerts</a> and your inbox.</li>
       <li>Live connectors (FRED, EIA, USDA NASS, World Bank) stay off in the fixture demo.</li>

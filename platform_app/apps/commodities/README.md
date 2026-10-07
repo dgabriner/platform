@@ -10,7 +10,7 @@ no network calls in tests).
 | Piece | Where |
 |---|---|
 | Home page (signed in, viewer and up) | `/commodities/`, nav entry "Commodities" |
-| Bakery basket (Month 2) | `/commodities/basket`, nav "Bakery basket"; wheat/butter/natgas style inputs |
+| Bakery basket (Month 2) | `/commodities/basket`, nav "Bakery basket"; category filter of bakery-related watchlist rows (not a cost-share / weighted index) |
 | Table | `cmd_commodities` (name, category, unit, series_*, watching, alert_above, alert_below, notes) |
 | Price change summary | Latest value, 1w/1m/1y change, min/max from the linked series; above/below alert flags |
 | Detail page (P4.0 / P4.2) | `/commodities/<id>` (viewer and up): latest price, 5 year range, seasonality overlay, price history chart, 20 newest observations, alert rules and watchlists on its series |
@@ -59,4 +59,4 @@ page; the core `series_chart` macro is unchanged.
 
 1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.
 2. Unit normalization on the detail page.
-3. Baskets (for example "bakery inputs") with a basket index (needs one additive migration).
+3. Optional cost-share / weighted basket index (needs weights + migration). The bakery basket page today is only a category filter of the watchlist.
