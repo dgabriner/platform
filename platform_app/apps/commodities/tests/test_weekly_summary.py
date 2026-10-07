@@ -71,12 +71,11 @@ def test_alerts_window_is_bounded_by_as_of(app, db):
     """Events after as_of (and before the window) are not counted; fixed dates only."""
     from datetime import datetime
 
-    from tests.alerts_helpers import make_rule, make_series
-
-    from platform_app.core.models import AlertEvent
+    from platform_app.core.models import AlertEvent, AlertRule, Series
     ws = ensure_default_workspace()
-    s = make_series(points=[(0, 1.0)])
-    rule = make_rule(s, "above", 0.5, workspace=ws, name="Window rule")
+    s = make_row(Series, source="fake", external_id="WINDOW-TEST", title="Window test")
+    rule = make_row(AlertRule, workspace_id=ws.id, series_id=s.id, kind="above", threshold=0.5,
+                    name="Window rule")
     as_of = date(2026, 3, 10)
     for i, (created, obs) in enumerate([
         (datetime(2026, 3, 2, 12, 0), date(2026, 3, 2)),    # before the 7 day window
