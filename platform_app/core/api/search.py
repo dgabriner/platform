@@ -2,7 +2,7 @@
 
 Viewer role or higher; a scoped token needs search:read and searches its own workspace only.
 Case-insensitive, LIKE wildcards in q are literal, at least 2 characters, at most 20 rows per
-app (`more` is true when an app had more)."""
+source (`more` is true when that source had more)."""
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 

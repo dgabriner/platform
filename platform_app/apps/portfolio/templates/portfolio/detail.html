@@ -64,14 +64,15 @@
 {% endif %}
 
 <section class="card" style="margin-top:24px" data-detail-scenarios>
-  <h2>Scenarios <span class="small">workspace macro what-ifs</span></h2>
-  <p class="small">Scenarios are portfolio-wide (no per-holding link). These are the what-ifs for this workspace.</p>
+  <h2>Scenario stress <span class="small">workspace macro what-ifs; not advice</span></h2>
+  <p class="small">Scenarios are portfolio-wide (no per-holding link). Open one for an offline stressed allocation.</p>
   {% if d.scenarios %}
   <ul class="list">{% for s in d.scenarios %}
-    <li data-scenario="{{ s.id }}">{{ s.name }}
+    <li data-scenario="{{ s.id }}"><a href="{{ url_for('portfolio.scenario_detail', item_id=s.id) }}" data-scenario-stress-link="{{ s.id }}">{{ s.name }}</a>
       <span class="small">{% if s.horizon_months %}{{ s.horizon_months }} mo{% endif %}
         {% if s.rate_change_pct is not none %} &middot; rates {{ "%+.1f"|format(s.rate_change_pct) }}%{% endif %}
-        {% if s.inflation_pct is not none %} &middot; inflation {{ "%.1f"|format(s.inflation_pct) }}%{% endif %}</span></li>
+        {% if s.inflation_pct is not none %} &middot; inflation {{ "%.1f"|format(s.inflation_pct) }}%{% endif %}
+        &middot; run stress</span></li>
   {% endfor %}</ul>
   {% else %}<p class="small">No scenarios in this workspace yet.</p>{% endif %}
 </section>

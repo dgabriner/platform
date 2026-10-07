@@ -12,6 +12,17 @@
   <p>Plan a stock portfolio against macro scenarios: holdings, allocation and what-ifs.</p>
 </section>
 
+<section class="card" style="margin-top:28px" data-portfolio-hub>
+  <h2>Quick links</h2>
+  <ul class="list">
+    <li><a href="#import-holdings" data-hub-link="import">Import holdings from CSV</a>
+      <span class="small">upload a UTF-8 file (same columns as export)</span></li>
+    <li><a href="#scenarios" data-hub-link="scenarios">Scenario stress (what-if)</a>
+      <span class="small">offline heuristic on your holdings; not advice</span></li>
+    <li><a href="{{ url_for('portfolio.export_csv') }}" data-hub-link="export">Export holdings CSV</a></li>
+  </ul>
+</section>
+
 {% if can_write %}
 <section class="card" style="margin-top:28px" data-create-form="holding">
   <h2>Add holding</h2>
@@ -84,16 +95,19 @@
   {% endif %}
 </section>
 
-<section class="card" style="margin-top:28px">
+<section class="card" style="margin-top:28px" id="import-holdings" data-import-section>
   <h2>Holdings <span class="small">{{ holdings|length }} &middot; cost {{ "${:,.0f}".format(total_cost) }}</span> {{ export_link(url_for('portfolio.export_csv')) }}</h2>
   {% if can_write %}
   <form method="post" action="{{ url_for('portfolio.import_holdings') }}" enctype="multipart/form-data"
         class="inline-form" data-import-form="holdings" style="margin:12px 0">
     {{ csrf_field() }}
-    <label class="small">Import CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label class="small">Import holdings from CSV
+      <input type="file" name="file" accept=".csv,text/csv" required></label>
     <button type="submit">Import holdings</button>
-    <span class="small">UTF-8; columns symbol, quantity required (same names as export)</span>
+    <span class="small">UTF-8; columns symbol, quantity required (same names as export). Fixture sample under fixtures/holdings_sample.csv.</span>
   </form>
+  {% else %}
+  <p class="small" data-import-viewer-hint>Members can import holdings from a UTF-8 CSV (same column names as export).</p>
   {% endif %}
   {% if holdings %}
   <table class="data">
@@ -127,15 +141,20 @@
 </section>
 {% endif %}
 
-<section class="card" style="margin-top:24px">
-  <h2>Scenarios <span class="small">{{ scenarios|length }}</span></h2>
+<section class="card" style="margin-top:24px" id="scenarios" data-scenarios-section>
+  <h2>Scenario stress <span class="small">{{ scenarios|length }} &middot; what-if; not advice</span></h2>
+  <p class="small">Open a scenario for an offline stressed allocation on the current holdings (heuristic; not advice).</p>
   {% if scenarios %}
   <table class="data">
-    <thead><tr><th>Name</th><th>Horizon</th><th>Rate change</th><th>Inflation</th></tr></thead>
+    <thead><tr><th>Name</th><th>Horizon</th><th>Rate change</th><th>Inflation</th><th></th></tr></thead>
     <tbody>
     {% for s in scenarios %}
-      <tr data-row="scenario" data-id="{{ s.id }}"><td><a href="{{ url_for('portfolio.scenario_detail', item_id=s.id) }}">{{ s.name }}</a></td><td>{{ s.horizon_months }} mo</td>
-        <td>{{ s.rate_change_pct }}%</td><td>{{ s.inflation_pct }}%</td></tr>
+      <tr data-row="scenario" data-id="{{ s.id }}">
+        <td><a href="{{ url_for('portfolio.scenario_detail', item_id=s.id) }}" data-scenario-stress-link="{{ s.id }}">{{ s.name }}</a></td>
+        <td>{{ s.horizon_months }} mo</td>
+        <td>{{ s.rate_change_pct }}%</td><td>{{ s.inflation_pct }}%</td>
+        <td><a href="{{ url_for('portfolio.scenario_detail', item_id=s.id) }}">Run stress</a></td>
+      </tr>
     {% endfor %}
     </tbody>
   </table>

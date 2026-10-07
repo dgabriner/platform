@@ -51,9 +51,11 @@ routes are 404. No migration and no change under `platform_app/core/`.
 
 ## CSV import and scenario stress (Month 2)
 
-Members can import holdings from a UTF-8 CSV using the same column names as export (`symbol` and `quantity` required). A sample fixture lives under `platform_app/apps/portfolio/fixtures/holdings_sample.csv`.
+The portfolio home has a Quick links card to Import holdings from CSV (`#import-holdings`) and Scenario stress (`#scenarios`). Holding detail pages also link each workspace scenario to its stress view.
 
-Each scenario name on the home page links to `/portfolio/scenarios/<id>`, which shows a heuristic stressed allocation on the current workspace holdings (bond-like names use `rate_change_pct`; others use `inflation_pct`). Offline only; not advice.
+Members can import holdings from a UTF-8 CSV using the same column names as export (`symbol` and `quantity` required). A sample fixture lives under `platform_app/apps/portfolio/fixtures/holdings_sample.csv`. POST `/portfolio/holdings/import`.
+
+Each scenario name (and Run stress) on the home page links to `/portfolio/scenarios/<id>`, which shows a heuristic stressed allocation on the current workspace holdings (bond-like names use `rate_change_pct`; others use `inflation_pct`). Offline only; not advice.
 
 ## Next steps
 

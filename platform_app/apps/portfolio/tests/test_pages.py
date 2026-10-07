@@ -64,3 +64,25 @@ def test_home_lists_only_current_workspace_rows(client, login, viewer, make_work
     html = client.get(HOME).data.decode()
     assert "MINE-T" in html and "My scenario (test)" in html
     assert "THEIRS-T" not in html and "Their scenario (test)" not in html
+
+
+def test_home_links_import_and_scenario_stress(client, login, member, db):
+    """Portfolio home exposes clear entry points to CSV import and scenario stress."""
+    from platform_app.apps.portfolio import seed
+    from platform_app.apps.portfolio.models.scenario import Scenario
+    from platform_app.core.data.fake_seed import ensure_fake_series
+    ensure_fake_series(commit=False)
+    seed()
+    db.session.commit()
+    login(member)
+    html = client.get(HOME).data.decode()
+    assert 'data-portfolio-hub' in html
+    assert 'data-hub-link="import"' in html and 'href="#import-holdings"' in html
+    assert 'data-hub-link="scenarios"' in html and 'href="#scenarios"' in html
+    assert 'action="/portfolio/holdings/import"' in html or "portfolio.import_holdings" in html
+    assert 'data-import-form="holdings"' in html
+    scenarios = db.session.execute(db.select(Scenario)).scalars().all()
+    assert scenarios
+    for s in scenarios:
+        assert f"/portfolio/scenarios/{s.id}" in html
+        assert f'data-scenario-stress-link="{s.id}"' in html

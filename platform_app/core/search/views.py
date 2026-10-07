@@ -14,4 +14,4 @@ def results():
     too_short = 0 < len(q) < MIN_QUERY
     groups = search(q) if len(q) >= MIN_QUERY else []
     return render_template("search/results.html", q=q, groups=groups, too_short=too_short,
-                           min_query=MIN_QUERY, per_app=PER_APP_LIMIT)
+                           min_query=MIN_QUERY, per_source=PER_APP_LIMIT)

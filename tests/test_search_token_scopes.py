@@ -21,10 +21,20 @@ TABLES = {
 
 @pytest.fixture()
 def rows(app):
+    """One searchable row per app table; World Data also seeds Claim and Evidence so every
+    search source for that app is covered (same worlddata:read scope)."""
+    from platform_app.apps.worlddata.models.claim import Claim
+    from platform_app.apps.worlddata.models.evidence import Evidence
     ws = ensure_default_workspace()
     for app_name, (path, col, _scope) in TABLES.items():
         mod, cls = path.split(":")
-        make_row(getattr(importlib.import_module(mod), cls), workspace_id=ws.id, **{col: f"Zephyr {app_name}"})
+        row = make_row(getattr(importlib.import_module(mod), cls), workspace_id=ws.id,
+                       **{col: f"Zephyr {app_name}"})
+        if app_name == "worlddata":
+            make_row(Claim, workspace_id=ws.id, thesis_id=row.id,
+                     text=f"Zephyr {app_name} claim")
+            make_row(Evidence, workspace_id=ws.id, thesis_id=row.id,
+                     title=f"Zephyr {app_name} evidence")
 
 
 def _apps(client, headers):
@@ -54,8 +64,10 @@ def test_each_table_needs_its_own_read_scope(client, rows, scoped_token, app_nam
 
 def test_every_read_scope_sees_everything(client, rows, scoped_token):
     scopes = ["search:read"] + [s for _p, _c, s in TABLES.values()]
-    _r, apps = _apps(client, scoped_token(scopes, ceiling="viewer"))
+    r, apps = _apps(client, scoped_token(scopes, ceiling="viewer"))
     assert apps == set(TABLES)
+    body = r.get_data(as_text=True)
+    assert "Zephyr worlddata claim" in body and "Zephyr worlddata evidence" in body
     _r, apps = _apps(client, scoped_token(["*:read"], ceiling="viewer"))
     assert apps == set(TABLES)
 
