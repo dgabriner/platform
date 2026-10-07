@@ -62,6 +62,11 @@ def list_feeds(args):
 @requires_role("member")
 @requires_scope("worlddata:write")
 def create_feed(data):
+    if data.get("kind") == "browser_page":
+        from flask_smorest import abort
+        from platform_app.apps.worlddata.browser import is_allowlisted
+        if not is_allowlisted(data.get("url") or ""):
+            abort(400, message="browser_page URL is not on the allowlist")
     obj = Feed(**data, workspace_id=current_workspace_id())
     db.session.add(obj)
     db.session.commit()
@@ -87,6 +92,11 @@ def update_feed(data, item_id):
     obj = _get_or_404(item_id)
     for key, value in data.items():
         setattr(obj, key, value)
+    if obj.kind == "browser_page":
+        from flask_smorest import abort
+        from platform_app.apps.worlddata.browser import is_allowlisted
+        if not is_allowlisted(obj.url or ""):
+            abort(400, message="browser_page URL is not on the allowlist")
     db.session.commit()
     return obj
 
