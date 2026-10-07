@@ -120,8 +120,9 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0028_wd_related_theses"]  # W2.3 related theses on top of W1.5
+    assert script.get_heads() == ["0029_pf_transactions"]  # C5 portfolio transactions on top of W2.3
     assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD
     assert script.get_revision("0026_wd_worlddata").down_revision == "0025_p31_managed_rules_armed"
     assert script.get_revision("0027_wd_feeds_news").down_revision == "0026_wd_worlddata"
     assert script.get_revision("0028_wd_related_theses").down_revision == "0027_wd_feeds_news"
+    assert script.get_revision("0029_pf_transactions").down_revision == "0028_wd_related_theses"
