@@ -12,6 +12,8 @@
   <p>Plan a stock portfolio against macro scenarios: holdings, allocation and what-ifs.</p>
 </section>
 
+{% include "portfolio/_dashboard.html" %}
+
 <section class="card" style="margin-top:28px" data-portfolio-hub>
   <h2>Quick links</h2>
   <ul class="list">
@@ -143,6 +145,10 @@
        title=chart_row.symbol) }}
 </section>
 {% endif %}
+
+{% include "portfolio/_returns.html" %}
+
+{% include "portfolio/_transactions.html" %}
 
 <section class="card" style="margin-top:24px" id="scenarios" data-scenarios-section>
   <h2>Scenario stress <span class="small">{{ scenarios|length }} &middot; what-if; not advice</span></h2>

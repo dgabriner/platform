@@ -1,0 +1,46 @@
+{# Returns (C5): per holding and portfolio. Included from home.html. #}
+{% from "macros/tables.html" import empty_state %}
+{% macro pct(v) -%}{% if v is not none %}{{ "%.2f"|format(v * 100) }}%{% else %}-{% endif %}{%- endmacro %}
+<section class="card" style="margin-top:24px" id="returns" data-returns-section>
+  <h2>Returns <span class="small">as of {{ returns.as_of.isoformat() }} &middot; from transactions and stored prices</span></h2>
+  {% if returns.negative_count %}
+  <p class="flash error" data-negative-warning>{{ returns.negative_count }} holding{{ "s" if returns.negative_count != 1 }}
+    sell{{ "" if returns.negative_count != 1 else "s" }} more shares than were bought; returns for
+    {{ "them" if returns.negative_count != 1 else "it" }} and the portfolio total are not reliable until the transactions are fixed.</p>
+  {% endif %}
+  {% if returns.rows %}
+  <table class="data" id="returns-table">
+    <thead><tr><th>Symbol</th><th>Shares</th><th>Price</th><th>Value</th><th>Bought</th><th>Sold</th><th>Dividends</th><th>Fees</th>
+      <th>Gain</th><th title="gain / bought">Simple</th><th title="time-weighted">TWR</th><th title="money-weighted (Modified Dietz)">MWR</th></tr></thead>
+    <tbody>
+    {% for r in returns.rows %}{% set h = r.holding %}
+      <tr data-row="return" data-id="{{ h.id }}" data-price-source="{{ r.price_source or 'none' }}">
+        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a></td>
+        <td>{{ "{:,.4g}".format(r.net_shares) }}{% if r.negative_shares %}<br><span class="badge" data-negative-shares>negative shares: sells exceed buys, check transactions</span>{% endif %}{% if r.quantity_mismatch %}<br><span class="badge" data-quantity-mismatch>holding says {{ h.quantity }}</span>{% endif %}</td>
+        <td>{% if r.price is not none %}{{ "{:,.2f}".format(r.price) }}{% else %}-{% endif %}
+          {% if r.price_source and r.price_source != 'series' %}<br><span class="badge" data-price-fallback>{{ r.price_source|replace('_', ' ') }} price</span>{% endif %}</td>
+        <td>{{ "${:,.2f}".format(r.market_value) }}</td>
+        <td>{{ "${:,.2f}".format(r.bought) }}</td><td>{{ "${:,.2f}".format(r.proceeds) }}</td>
+        <td>{{ "${:,.2f}".format(r.dividends) }}</td><td>{{ "${:,.2f}".format(r.fees) }}</td>
+        <td>{{ "${:,.2f}".format(r.gain) }}</td>
+        <td>{{ pct(r.simple) }}</td><td>{{ pct(r.twr) }}</td><td>{{ pct(r.mwr) }}</td>
+      </tr>
+    {% endfor %}
+    {% set t = returns.total %}
+      <tr data-row="return-total"><td><b>Portfolio</b></td><td></td><td></td>
+        <td><b>{{ "${:,.2f}".format(t.market_value) }}</b></td>
+        <td>{{ "${:,.2f}".format(t.bought) }}</td><td>{{ "${:,.2f}".format(t.proceeds) }}</td>
+        <td>{{ "${:,.2f}".format(t.dividends) }}</td><td>{{ "${:,.2f}".format(t.fees) }}</td>
+        <td><b>{{ "${:,.2f}".format(t.gain) }}</b></td>
+        <td><b>{{ pct(t.simple) }}</b></td><td><b>{{ pct(t.twr) }}</b></td><td><b>{{ pct(t.mwr) }}</b></td></tr>
+    </tbody>
+  </table>
+  <p class="small" data-returns-note>Simple = gain / bought. TWR chains the return between transaction dates, so
+    deposits and withdrawals do not move it. MWR (Modified Dietz) weights each buy and sale by how long it was
+    invested. Not annualized; analysis only, not advice. Formulas: apps/portfolio/README.md.
+    {% if returns.without_transactions %}{{ returns.without_transactions }} holding{{ "s" if returns.without_transactions != 1 }} without transactions
+    {{ "are" if returns.without_transactions != 1 else "is" }} not included.{% endif %}</p>
+  {% else %}
+  {{ empty_state('returns', 'Import transactions to see returns.') }}
+  {% endif %}
+</section>

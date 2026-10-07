@@ -11,11 +11,13 @@ Workspace-scoped holdings and scenarios with a page, API, admin, seed and tests.
 | CSV import (Month 2) | POST `/portfolio/holdings/import` (member+); UTF-8 CSV matching export columns |
 | Scenario stress (Month 2) | `/portfolio/scenarios/<id>` offline what-if on seeded allocation |
 | Detail page (P4.3) | `/portfolio/holdings/<id>` and `/api/v1/portfolio/holdings/<id>/detail`: fields, allocation share, cost-basis badge, series chart, workspace scenarios |
-| Tables | `pf_holdings` (symbol, qty, cost, series_id, target_weight), `pf_scenarios` |
+| Tables | `pf_holdings` (symbol, qty, cost, series_id, target_weight), `pf_scenarios`, `pf_transactions` (C5) |
+| Transactions (C5) | `#transactions` on the home page, POST `/portfolio/transactions/import`, `/api/v1/portfolio/transactions` |
+| Returns (C5) | `#returns` on the home page and `GET /api/v1/portfolio/returns?as_of=YYYY-MM-DD` |
 | Allocation | Current value from linked series latest price times quantity, weights, ECharts pie, target weight and buy/sell suggestions |
 | API | `/api/v1/holdings`, `/api/v1/scenarios` |
-| Seed | three fake holdings with target weights 60/30/10 linked to fake series; two scenarios |
-| Migration | `0011`/`0012`, `0019_app_ui_series`, `0020_p25_first_feat` |
+| Seed | three fake holdings with target weights 60/30/10 linked to fake series; nine fake transactions over the last year (C5) so `make demo` shows returns; two scenarios |
+| Migration | `0011`/`0012`, `0019_app_ui_series`, `0020_p25_first_feat`, `0029_pf_transactions` (C5) |
 
 ## First feature (P2.5)
 
@@ -60,6 +62,88 @@ Caps (hard reject with flash and HTTP 400): max upload **256 KiB** (`MAX_UPLOAD_
 Re-import is idempotent: holdings are matched by exact **symbol** within the current workspace. New symbols are inserted; existing symbols are updated in place (quantity, name, account, cost basis, target weight, notes, series_id). Within one file, the last row for a symbol wins. Account is not part of the match key.
 
 Each scenario name (and Run stress) on the home page links to `/portfolio/scenarios/<id>`, which shows a heuristic stressed allocation on the current workspace holdings (bond-like names use `rate_change_pct`; others use `inflation_pct`). Offline only; not advice.
+
+## Transactions (C5)
+
+`pf_transactions`: one row per buy, sell, dividend or fee, linked to a holding of the same
+workspace (deleting the holding deletes its rows). Buy and sell rows need `quantity` and
+`price`; dividend and fee rows need `amount`. The page form, the API and the CSV import share
+one check (`models/transaction.py: check_transaction`).
+
+API `/api/v1/portfolio/transactions`: list and get (viewer, token scope `transactions:read`),
+create (member, `transactions:write`), delete (admin, `transactions:write`). A `holding_id` from
+another workspace is 422 without saying whether it exists.
+
+CSV import (member): columns `date` (YYYY-MM-DD), `symbol`, `kind`, then `quantity` and `price`
+or `amount`, and optional `notes` and `account`. Same caps as the holdings import (256 KiB, 500
+rows, HTTP 400). Formula safety: numbers and dates must parse, symbols must match
+`[A-Za-z0-9][A-Za-z0-9.-]{0,39}`, and notes a spreadsheet would read as a formula get a leading
+single quote. Re-import skips rows already stored (same holding, date, kind, quantity, price,
+amount), so it is safe to upload a growing broker export again.
+
+Matching to holdings: symbols are upper-cased everywhere they are typed (both CSV imports and the
+holding form), and the imports match without regard to case, so `aapl` updates `AAPL`. A row with
+an `account` goes to the holding in that account (or to the only holding of the symbol when it has
+no account), otherwise a new holding is started. A row without an account goes to the only holding
+of its symbol; if the symbol is held in two or more accounts the row is rejected with a line error
+asking for the account column. A symbol without a holding creates one with quantity = net shares
+of its accepted rows; existing holdings are not changed (the returns table flags a quantity that
+differs from the transactions).
+
+No negative shares (`ledger.py`): each holding's stored and new trades are replayed in date order,
+buys first within a day (then dividends and fees, then sells). A new sell that would take the
+holding below zero shares at any point, including a later stored sell, is rejected: a line error
+in the import, 422 in the API, a flash message on the form. A holding is never created at zero or
+fewer shares. Rows stored before this check that already go negative are flagged in returns
+(`negative_shares`, a red warning on the page) rather than hidden.
+
+## Returns (C5)
+
+`returns.py` computes, per holding and for the whole portfolio, from the first transaction to
+`as_of` (default today):
+
+* **Price on a date**: the last stored observation of the linked series on or before that date.
+  Without one, the last buy or sell price on or before it ("trade price" badge); without that,
+  the cost basis. Prices after `as_of` are ignored. No network.
+* **Gain** = market value at `as_of` + sale proceeds + dividends - total bought - fees.
+* **Simple return** = gain / total bought.
+* **Time-weighted return (TWR)** = product of sub-period factors - 1. Each transaction date `d`
+  closes a sub-period with factor (value before `d`'s trades + dividends - fees on `d`) / (value
+  right after the previous transaction date's trades); the last factor is value at `as_of` / value
+  after the last transaction date. A stretch with no shares is skipped. Buys and sells do not move
+  TWR; it measures the holdings, not the timing of deposits.
+* **Money-weighted return (MWR)**, Modified Dietz: gain / sum(w_i x CF_i), where CF_i is +cost of
+  a buy or -proceeds of a sale on date t_i, and w_i = (as_of - t_i) / (as_of - start) in days
+  (start = first transaction). Dividends and fees count as gain. Not annualized.
+
+Trades are valued at the stored close for TWR (the trade price only sets the cash flow), so give
+trades the close of their day when you want TWR and the cash numbers to agree exactly.
+
+**Acceptance (C5):** `fixtures/c5_sample/` has a sample portfolio (3 made-up tickers, 9
+transactions over 2025), its prices, and `expected_returns.csv` worked out by hand (arithmetic in
+`fixtures/c5_sample/README.md`). `tests/test_c5_returns_acceptance.py` imports the CSV, stores the
+prices, and asserts every return matches to 2 decimals of a percent and every dollar amount to
+the cent. To load your own portfolio: import holdings (optional), import a transactions CSV, and
+link each holding to a price series (Tiingo when `TIINGO_API_KEY` is set).
+
+## Macro dashboard and Tiingo quota (C5)
+
+The top of the portfolio home (`#dashboard`) shows current value with the largest weights, the
+portfolio TWR, MWR and gain, the Tiingo free-tier quota, and a few macro series that are already
+stored (`dashboard.py: MACRO_SERIES`: BLS CPI-U, FRED CPI, 10-year Treasury, Fed funds,
+unemployment, and the fake demo crude series). Stored observations only, never the network; a
+series that is not stored yet is left out.
+
+Tiingo quota guard (`quota.py`): the free Starter plan allows 1,000 requests a day, 50 an hour
+and 500 unique symbols a month. The watchlist is every `tiingo` series in the store (global). A
+daily refresh costs 1 request per symbol, so the scheduled load is the sum over enabled
+schedules of ceil(86400 / interval). The tile shows symbols / 500, scheduled requests / effective
+budget (connector budget with any `CONNECTOR_DAILY_BUDGETS` override, never above 1,000), today's
+use from `connector_budgets`, and a red line for each limit a plan breaks.
+`tests/test_tiingo_quota.py` also checks that the largest portfolio the holdings import accepts
+(500 symbols, refreshed daily) fits: 500 requests a day, 500 symbols, drained in 12.5 hours at the
+connector's 40 an hour. Keep schedules at `1d` for Tiingo; an hourly schedule for 50 symbols
+already needs 1,200 requests a day.
 
 ## Next steps
 

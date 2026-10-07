@@ -1,0 +1,67 @@
+{# Transactions (C5): list, add form, CSV import. Included from home.html. #}
+{% from "macros/forms.html" import csrf_field, actions %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+<section class="card" style="margin-top:24px" id="transactions" data-transactions-section>
+  <h2>Transactions <span class="small">{{ transactions|length }}{% if transactions|length >= 200 %} newest shown{% endif %} &middot; buys, sells, dividends, fees</span></h2>
+  {% if can_write %}
+  {% if holdings %}
+  <form method="post" action="{{ url_for('portfolio.create_transaction') }}" class="inline-form"
+        data-create-form="transaction" style="margin:12px 0">
+    {{ csrf_field() }}
+    <label for="tx-holding">Holding <span class="req">*</span></label>
+    <select id="tx-holding" name="holding_id" required>
+      <option value="">choose</option>
+      {% for h in holdings %}<option value="{{ h.id }}">{{ h.symbol }}</option>{% endfor %}
+    </select>
+    <label for="tx-date">Date <span class="req">*</span></label>
+    <input id="tx-date" name="date" type="date" required>
+    <label for="tx-kind">Kind <span class="req">*</span></label>
+    <select id="tx-kind" name="kind" required>
+      {% for k in transaction_kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
+    </select>
+    <label for="tx-quantity">Quantity (buy, sell)</label>
+    <input id="tx-quantity" name="quantity" type="number" step="any" min="0">
+    <label for="tx-price">Price (buy, sell)</label>
+    <input id="tx-price" name="price" type="number" step="any" min="0">
+    <label for="tx-amount">Amount (dividend, fee)</label>
+    <input id="tx-amount" name="amount" type="number" step="any" min="0">
+    <label for="tx-notes">Notes</label>
+    <input id="tx-notes" name="notes" type="text">
+    {{ actions('Add transaction') }}
+  </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('portfolio.import_transactions') }}" enctype="multipart/form-data"
+        class="inline-form" data-import-form="transactions" style="margin:12px 0">
+    {{ csrf_field() }}
+    <label class="small">Import transactions from CSV
+      <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <button type="submit">Import transactions</button>
+    <span class="small" data-import-caps="transactions">UTF-8; columns date (YYYY-MM-DD), symbol, kind
+      (buy, sell, dividend, fee), quantity and price for trades, amount for dividends and fees, notes optional.
+      Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. New symbols become holdings; rows already stored are skipped.
+      Sample under fixtures/c5_sample/transactions.csv.</span>
+  </form>
+  {% endif %}
+  {% if transactions %}
+  <table class="data">
+    <thead><tr><th>Date</th><th>Symbol</th><th>Kind</th><th>Qty</th><th>Price</th><th>Cash</th><th>Notes</th><th></th></tr></thead>
+    <tbody>
+    {% for t in transactions %}
+      <tr data-row="transaction" data-id="{{ t.id }}" data-kind="{{ t.kind }}">
+        <td>{{ t.date.isoformat() }}</td>
+        <td><a href="{{ url_for('portfolio.detail', item_id=t.holding_id) }}">{{ t.holding.symbol }}</a></td>
+        <td>{{ t.kind }}</td>
+        <td>{{ t.quantity if t.quantity is not none else "" }}</td>
+        <td>{{ "{:,.2f}".format(t.price) if t.price is not none else "" }}</td>
+        <td>{{ "${:,.2f}".format(t.cash) }}</td>
+        <td class="small">{{ t.notes or "" }}</td>
+        <td>{% if can_write %}{{ row_actions(delete_url=url_for('portfolio.delete_transaction', item_id=t.id),
+                                            delete_confirm='Delete this transaction?') }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('transactions', 'Import a transactions CSV (member+) or use the API.') }}
+  {% endif %}
+</section>

@@ -1,0 +1,5 @@
+- **Date:** 2026-10-07
+- **Source:** c5-portfolio-acceptance (fixtures/c5_sample, tests/test_c5_returns_acceptance.py)
+- **Observation:** For "returns match a hand-checked spreadsheet" the fixture was designed backwards from round numbers (prices equal to trade prices on flow dates, 4 flow dates, 3 tickers) so every TWR factor and Dietz weight could be written as a fraction in the fixture README and checked with exact fractions independently of the app code; the engine then matched to 1e-12, and two planted edge points (a price after as_of, a missing end-date close) proved the on-or-before lookup instead of trusting it.
+- **Proposed lesson:** A financial acceptance fixture ships with its expected numbers derived by hand as fractions in a README, plus at least one planted point the code must ignore, and the test compares against that file rather than against the engine's own output.
+- **Seen before:** first time

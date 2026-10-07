@@ -5,8 +5,8 @@ cost_basis, target_weight, notes, series_id (must exist). Rows missing symbol or
 are skipped with an error note. Target weights are validated 0..100. No network.
 
 Caps: max upload size and max data rows (see MAX_UPLOAD_BYTES / MAX_IMPORT_ROWS). Re-import
-is idempotent: existing holdings in the current workspace are matched by symbol (exact) and
-updated in place (upsert). Within one file, the last row for a symbol wins.
+is idempotent: existing holdings in the current workspace are matched by symbol and updated in
+place (upsert). Symbols are upper-cased (C5), and matching ignores case, so "aapl" updates "AAPL". Within one file, the last row for a symbol wins.
 """
 import csv
 import io
@@ -72,7 +72,7 @@ def parse_holdings_csv(text: str) -> tuple[list[dict], list[str]]:
         )
     rows, errors = [], []
     for i, raw in enumerate(raw_rows, start=2):
-        symbol = _cell(raw, "symbol")
+        symbol = _cell(raw, "symbol").upper()
         qty_s = _cell(raw, "quantity")
         if not symbol or not qty_s:
             errors.append(f"line {i}: symbol and quantity are required")
@@ -122,9 +122,9 @@ def import_holdings_csv(text: str, *, commit: bool = True) -> dict:
     existing = {}
     if symbols:
         for h in db.session.execute(
-            Holding.scoped().where(Holding.symbol.in_(symbols))
+            Holding.scoped().where(db.func.upper(Holding.symbol).in_(symbols)).order_by(Holding.id)
         ).scalars():
-            existing[h.symbol] = h
+            existing.setdefault(h.symbol.upper(), h)
     for row in parsed:
         sid = row.get("series_id")
         if sid is not None:

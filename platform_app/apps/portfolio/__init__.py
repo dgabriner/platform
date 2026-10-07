@@ -23,6 +23,16 @@ HOLDINGS = [
     ("FAKE-B", "Example Bond Fund (fake)", "Example brokerage (fake)", 25.0, 40.0, "FAKE-BOND-DEMO", 30.0),
     ("FAKE-C", "Example Energy Stock (fake)", "Example IRA (fake)", 5.0, 80.0, "FAKE-ENERGY-DEMO", 10.0),
 ]
+# C5 demo transactions for the fake holdings: (symbol, days before today, kind, quantity, amount).
+# Buy and sell prices are the linked fake series' close on that day (cost basis if none), so the
+# net shares match HOLDINGS (A 6+6-2=10, B 30-5=25, C 5) and the returns section has data.
+TRANSACTIONS = [
+    ("FAKE-A", 360, "buy", 6.0, None), ("FAKE-A", 270, "buy", 6.0, None),
+    ("FAKE-A", 180, "dividend", None, 4.0), ("FAKE-A", 90, "sell", 2.0, None),
+    ("FAKE-B", 360, "buy", 30.0, None), ("FAKE-B", 180, "sell", 5.0, None),
+    ("FAKE-B", 90, "dividend", None, 6.5),
+    ("FAKE-C", 270, "buy", 5.0, None), ("FAKE-C", 270, "fee", None, 2.0),
+]
 # (name, horizon_months, rate_change_pct, inflation_pct)
 SCENARIOS = [
     ("Example: rates fall 1 point (fake)", 12, -1.0, 2.5),
@@ -49,7 +59,38 @@ def seed():
                 workspace_id=ws.id, symbol=symbol, name=name, account=account,
                 quantity=qty, cost_basis=cost, series_id=series.id if series else None,
                 target_weight=target, notes=FAKE_NOTE))
+    _seed_transactions(ws)
     if not db.session.execute(db.select(Scenario.id).filter_by(workspace_id=ws.id).limit(1)).first():
         for name, months, rate, inflation in SCENARIOS:
             db.session.add(Scenario(workspace_id=ws.id, name=name, horizon_months=months,
                                     rate_change_pct=rate, inflation_pct=inflation, notes=FAKE_NOTE))
+
+
+def _seed_transactions(ws):
+    """Demo transactions for the fake holdings, only if the workspace has no transactions yet
+    and the fake holdings exist (idempotent)."""
+    from datetime import date, timedelta
+
+    from platform_app.apps.portfolio.models.holding import Holding
+    from platform_app.apps.portfolio.models.transaction import Transaction
+    from platform_app.core.extensions import db
+    from platform_app.core.models import Observation
+
+    if db.session.execute(db.select(Transaction.id).filter_by(workspace_id=ws.id).limit(1)).first():
+        return
+    holdings = {h.symbol: h for h in db.session.execute(db.select(Holding).where(
+        Holding.workspace_id == ws.id, Holding.symbol.in_({t[0] for t in TRANSACTIONS}))).scalars()}
+    if len(holdings) != len({t[0] for t in TRANSACTIONS}):
+        return
+    today = date.today()
+    for symbol, days, kind, qty, amount in TRANSACTIONS:
+        h, d = holdings[symbol], today - timedelta(days=days)
+        price = None
+        if kind in ("buy", "sell"):
+            if h.series_id is not None:
+                price = db.session.execute(
+                    db.select(Observation.value).where(Observation.series_id == h.series_id, Observation.date <= d)
+                    .order_by(Observation.date.desc()).limit(1)).scalar()
+            price = round(float(price if price is not None else h.cost_basis), 4)
+        db.session.add(Transaction(workspace_id=ws.id, holding=h, date=d, kind=kind, quantity=qty,
+                                   price=price, amount=amount, notes=FAKE_NOTE))
