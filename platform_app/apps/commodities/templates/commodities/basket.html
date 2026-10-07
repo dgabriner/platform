@@ -4,10 +4,15 @@
 {% block content %}
 <section class="hero" data-commodities-basket>
   <h1>Bakery-input basket</h1>
-  <p>Wheat, butter, natural gas and related bakery inputs from the workspace watchlist
-     (fixture / fake series only; no live connector calls).</p>
+  <p>A <strong>category filter</strong> of this workspace&rsquo;s commodity watchlist
+     (grains, dairy, energy, sweeteners, oils, proteins, and bakery).
+     Wheat, butter, natural gas and related inputs.
+     Fixture / fake series only; no live connector calls.</p>
+  <p class="small" data-basket-semantics>This page is not a cost-share or weighted index.
+     Each row is one watchlist commodity in those categories; there is no basket weight
+     or blended return.</p>
   <p class="small"><a href="{{ url_for('commodities.home') }}">All commodities</a>
-     &middot; {{ commodities|length }} in basket &middot; {{ watching }} watching</p>
+     &middot; {{ commodities|length }} in filter &middot; {{ watching }} watching</p>
 </section>
 
 <section class="card" style="margin-top:28px" data-basket-summary>

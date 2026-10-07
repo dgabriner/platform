@@ -49,3 +49,20 @@ def test_seed_adds_missing_examples_idempotent(app, db):
     db.session.commit()
     n2 = db.session.execute(db.select(db.func.count(Commodity.id))).scalar()
     assert n1 == n2 == len(EXAMPLES)
+
+
+def test_bakery_basket_semantics_copy_is_clear(client, login, viewer, db):
+    """Basket page labels itself as a category filter, not a cost-share index."""
+    from platform_app.apps.commodities import seed
+    from platform_app.core.data.fake_seed import ensure_fake_series
+    ensure_fake_series(commit=True)
+    seed()
+    db.session.commit()
+    login(viewer)
+    html = client.get("/commodities/basket").get_data(as_text=True)
+    assert "data-basket-semantics" in html
+    assert "category filter" in html
+    assert "not a cost-share or weighted index" in html
+    assert "no basket weight" in html
+    home = client.get("/commodities/").get_data(as_text=True)
+    assert "not a cost-share index" in home
