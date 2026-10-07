@@ -38,6 +38,26 @@ CATALOG: tuple[tuple, ...] = (
 )
 
 
+# PLACEHOLDER mappings: the Pink Sheet has no series for these inputs, so the catalog points at
+# a loosely related series only to exercise refresh and alerts. Do not read their prices as the
+# input's price. Replace with a real source (USDA NASS, BLS, EIA) when one is wired up.
+PLACEHOLDER_PROXIES: dict[str, str] = {
+    "Example Flour (fake)": "wheat price (an input to flour, not flour itself)",
+    "Example Butter (fake)": "palm oil (no butter series in the Pink Sheet; dairy belongs to USDA)",
+    "Example Milk (fake)": "soybean oil (no milk series in the Pink Sheet; dairy belongs to USDA)",
+    "Example Eggs (fake)": "soybeans (feed proxy; eggs belong to USDA or BLS)",
+    "Example Diesel (fake)": "DIESEL_US, which is fixture only and not in the live workbook (diesel belongs to EIA)",
+    "Example Lumber (fake)": "iron ore (unrelated; lumber needs another source)",
+    "Example Yeast (fake)": "maize (unrelated; no yeast price series)",
+    "Example Salt (fake)": "potassium chloride (fertilizer, not table salt)",
+}
+
+
+def placeholder_note(name: str) -> str | None:
+    """Why this commodity's catalog source is only a placeholder, or None if it is a real match."""
+    return PLACEHOLDER_PROXIES.get(name)
+
+
 def catalog_by_name() -> dict[str, tuple]:
     return {row[0]: row for row in CATALOG}
 

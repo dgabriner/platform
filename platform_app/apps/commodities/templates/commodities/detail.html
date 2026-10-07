@@ -12,6 +12,8 @@
   <p>{{ c.category }} &middot; priced per {{ c.unit }} &middot; {{ "watching" if c.watching else "not watching" }}
     {% if role_at_least('member') %} &middot; <a href="{{ url_for('commodities.edit_form', item_id=c.id) }}">Edit</a>{% endif %}</p>
   {% if c.notes %}<p class="small">{{ c.notes }}</p>{% endif %}
+  {% if d.placeholder_source %}<p class="small" data-placeholder-source><b>Placeholder source:</b>
+    {{ c.series_source }} {{ c.series_key }} is a stand-in, {{ d.placeholder_source }}. Not this input's price.</p>{% endif %}
 </section>
 
 {% if not d.series %}
