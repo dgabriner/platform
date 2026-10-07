@@ -5,7 +5,9 @@
 #   1. check the database engine and ensure the PostGIS extension (deploy/predeploy_db.py)
 #   2. apply Alembic migrations
 #   3. when SEED_ON_DEPLOY=1 (staging), run the idempotent offline seed
-set -e
+# -e: stop on the first failing step. -u: an unset variable is an error, so every optional
+# variable read below carries an explicit default (the :-0 form).
+set -eu
 cd "$(dirname "$0")/.."
 python deploy/predeploy_db.py
 flask --app wsgi db upgrade

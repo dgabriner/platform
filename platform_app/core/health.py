@@ -1,4 +1,5 @@
 """Health endpoints: /health (DB, job queue, data ingest, scheduler) and /health/live."""
+import logging
 import time
 from datetime import datetime, timezone
 
@@ -8,6 +9,7 @@ from sqlalchemy import text
 from platform_app.core.extensions import db
 
 bp = Blueprint("observability", __name__)
+log = logging.getLogger("platform.health")
 
 
 @bp.get("/health")
@@ -20,7 +22,11 @@ def health():
                               "dialect": db.engine.dialect.name}
     except Exception as exc:  # noqa: BLE001
         db.session.rollback()
-        checks["database"] = {"status": "error", "error": str(exc).splitlines()[0]}
+        # /health is public (Render health check, no login), so the response carries a generic
+        # message only; a driver error can name the internal host or user. Detail goes to the log.
+        log.warning("health database check failed", extra={"error": (str(exc).splitlines() or [""])[0],
+                                                             "error_type": type(exc).__name__})
+        checks["database"] = {"status": "error", "error": "database unavailable"}
         status = 503
     if status == 200:
         try:
