@@ -82,3 +82,29 @@ def test_refresh_stores_monthly_history(app, db, fake, pink):
     s2, _, _ = add_series("pinksheet", "NGAS_US", fetch_metadata=False)
     run2 = refresh_series(s2, trigger="test")
     assert run2.status == "ok" and run2.rows_upserted == 30
+
+
+def test_parse_rows_real_layout_titles_and_wb_periods():
+    """The live workbook has title rows above a long-name header and 1960M01 periods."""
+    from platform_app.core.connectors.pinksheet import parse_rows
+    rows = [
+        ["World Bank Commodity Price Data (The Pink Sheet)"],
+        ["Monthly prices in nominal US dollars"],
+        [],
+        [None, "Crude oil, Brent", "Wheat, US HRW", "Iron ore, cfr spot", "Urea ", "Unknown thing"],
+        [None, "($/bbl)", "($/mt)", "($/dmt)", "($/mt)", "($/x)"],
+        ["2024M11", 73.4, 230.1, 102.0, 340.0, 1.0],
+        ["2024M12", 73.9, "..", 104.5, 355.5, 2.0],
+        ["notes", None, None, None, None, None],
+    ]
+    out = parse_rows(rows)
+    assert set(out) == {"CRUDE_BRENT", "WHEAT_US_HRW", "IRON_ORE", "UREA_EE_BULK"}
+    assert [p.date for p in out["CRUDE_BRENT"]] == [date(2024, 11, 1), date(2024, 12, 1)]
+    assert [p.value for p in out["WHEAT_US_HRW"]] == [230.1]     # ".." skipped
+
+
+def test_parse_rows_without_known_header_raises():
+    from platform_app.core.connectors import ConnectorError
+    from platform_app.core.connectors.pinksheet import parse_rows
+    with pytest.raises(ConnectorError, match="no header row"):
+        parse_rows([["Date", "Mystery"], ["2024-01-01", 1.0]])

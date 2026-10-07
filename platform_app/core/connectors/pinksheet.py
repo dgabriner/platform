@@ -12,6 +12,7 @@ Terms: World Bank open data; cite the Pink Sheet and retrieval date
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
@@ -35,12 +36,14 @@ SERIES: dict[str, dict] = {
     "COTTON_A_INDEX": {"title": "Cotton, A Index", "units": "USD/kg", "category": "softs"},
     "COPPER": {"title": "Copper", "units": "USD/mt", "category": "metals"},
     "ALUMINUM": {"title": "Aluminum", "units": "USD/mt", "category": "metals"},
-    "IRON_ORE": {"title": "Iron ore", "units": "USD/dmt", "category": "metals"},
+    "IRON_ORE": {"title": "Iron ore", "units": "USD/dmt", "category": "metals",
+                 "aliases": ("Iron ore, cfr spot",)},
     "PALM_OIL": {"title": "Palm oil", "units": "USD/mt", "category": "oils"},
     "RAPESEED_OIL": {"title": "Rapeseed oil", "units": "USD/mt", "category": "oils"},
     "SOYBEAN_OIL": {"title": "Soybean oil", "units": "USD/mt", "category": "oils"},
     "DAP": {"title": "DAP fertilizer", "units": "USD/mt", "category": "fertilizer"},
-    "UREA_EE_BULK": {"title": "Urea, E. Europe bulk", "units": "USD/mt", "category": "fertilizer"},
+    "UREA_EE_BULK": {"title": "Urea, E. Europe bulk", "units": "USD/mt", "category": "fertilizer",
+                     "aliases": ("Urea",)},
     "TSP": {"title": "TSP fertilizer", "units": "USD/mt", "category": "fertilizer"},
     "POTASSIUM_CHLORIDE": {"title": "Potassium chloride", "units": "USD/mt", "category": "fertilizer"},
 }
@@ -51,6 +54,31 @@ DEFAULT_WORKBOOK_URL = (
 )
 
 
+_WB_PERIOD = re.compile(r"^(\d{4})M(\d{2})$")
+
+
+def _norm(label: str) -> str:
+    """Lowercase, collapse spaces, drop footnote marks so headers match SERIES titles."""
+    text = re.sub(r"[*\u00b9\u00b2\u00b3]+", "", str(label or ""))
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+# Header label (code or long title, normalized) -> external_id
+_HEADER_ALIASES: dict[str, str] = {}
+for _code, _info in SERIES.items():
+    _HEADER_ALIASES[_norm(_code)] = _code
+    _HEADER_ALIASES[_norm(_info["title"])] = _code
+    for _alias in _info.get("aliases", ()):
+        _HEADER_ALIASES[_norm(_alias)] = _code
+
+
+def _header_key(label) -> str | None:
+    if label is None:
+        return None
+    raw = str(label).strip()
+    return _HEADER_ALIASES.get(_norm(raw)) or _HEADER_ALIASES.get(_norm(raw.replace(" ", "_")))
+
+
 def _parse_period(raw) -> date | None:
     if raw is None:
         return None
@@ -59,6 +87,10 @@ def _parse_period(raw) -> date | None:
     text = str(raw).strip()
     if not text:
         return None
+    # World Bank style 1960M01
+    m = _WB_PERIOD.match(text)
+    if m:
+        return date(int(m.group(1)), int(m.group(2)), 1)
     # ISO YYYY-MM-DD or YYYY-MM
     if len(text) >= 7 and text[4] == "-":
         try:
@@ -80,35 +112,30 @@ def _parse_period(raw) -> date | None:
     return None
 
 
-def parse_monthly_workbook(body: bytes) -> dict[str, list[Point]]:
-    """Parse a Pink Sheet-style monthly sheet: row 1 = Date + codes, later rows = values.
-
-    Returns {external_id: [Point, ...]} oldest first. Unknown columns are skipped.
-    """
-    rows = read_sheet_rows(body, sheet_name=None)
-    if not rows:
-        raise ConnectorError("Pink Sheet: empty workbook")
-    header = [str(c).strip() if c is not None else "" for c in rows[0]]
-    if not header or header[0].lower() not in ("date", "period", "month"):
-        # Try first sheet as-is; still require a date-like first column name or values
-        if not header:
-            raise ConnectorError("Pink Sheet: missing header row")
-    col_map: dict[int, str] = {}
-    for i, name in enumerate(header):
-        key = name.strip().upper().replace(" ", "_")
-        if i == 0:
-            continue
-        if key in SERIES:
-            col_map[i] = key
-        elif name.strip() in SERIES:
-            col_map[i] = name.strip()
-    if not col_map:
-        raise ConnectorError("Pink Sheet: no known commodity columns in header")
+def parse_rows(rows: list[list]) -> dict[str, list[Point]]:
+    """Parse sheet rows. The header row is the first of the top 15 rows that names at least
+    two known commodities (by code or long title); the real workbook has a few title rows
+    above it. Dates in column A may be ISO (2023-01-01), World Bank style (1960M01) or an
+    Excel serial. Returns {external_id: [Point, ...]} oldest first; unknown columns skipped."""
+    header_idx, col_map = None, {}
+    for i, row in enumerate(rows[:15]):
+        found = {}
+        for j, cell in enumerate(row or []):
+            if j == 0:
+                continue
+            key = _header_key(cell)
+            if key and key not in found.values():
+                found[j] = key
+        if len(found) >= 2:
+            header_idx, col_map = i, found
+            break
+    if header_idx is None:
+        raise ConnectorError("Pink Sheet: no header row with known commodity columns")
     by_id: dict[str, list[Point]] = {k: [] for k in col_map.values()}
-    for row in rows[1:]:
+    for row in rows[header_idx + 1:]:
         if not row:
             continue
-        d = _parse_period(row[0] if row else None)
+        d = _parse_period(row[0])
         if d is None:
             continue
         for idx, ext_id in col_map.items():
@@ -117,11 +144,24 @@ def parse_monthly_workbook(body: bytes) -> dict[str, list[Point]]:
             try:
                 val = float(row[idx])
             except (TypeError, ValueError):
-                continue
+                continue   # "..", "n.a." and similar markers
             by_id[ext_id].append(Point(d, val))
-    for ext_id, pts in by_id.items():
+    for pts in by_id.values():
         pts.sort(key=lambda p: p.date)
     return {k: v for k, v in by_id.items() if v}
+
+
+def parse_monthly_workbook(body: bytes, *, sheet_name: str | None = "Monthly Prices") -> dict[str, list[Point]]:
+    """Parse the workbook's monthly prices sheet (falls back to the first sheet)."""
+    try:
+        rows = read_sheet_rows(body, sheet_name=sheet_name)
+    except ValueError as exc:
+        if "not found" not in str(exc):
+            raise
+        rows = read_sheet_rows(body)
+    if not rows:
+        raise ConnectorError("Pink Sheet: empty workbook")
+    return parse_rows(rows)
 
 
 @register
