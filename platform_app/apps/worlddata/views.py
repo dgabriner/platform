@@ -145,22 +145,67 @@ def _parse_related_thesis(thesis):
     return dict(to_thesis_id=other.id, role=role, note=note)
 
 
+def _outgoing_related_counts(thesis_ids):
+    """Map thesis id -> count of outgoing RelatedThesis edges (one query, no N+1)."""
+    ids = [i for i in thesis_ids if i is not None]
+    if not ids:
+        return {}
+    ws_id = current_workspace_id()
+    stmt = (
+        db.select(RelatedThesis.from_thesis_id, db.func.count())
+        .where(RelatedThesis.from_thesis_id.in_(ids))
+        .group_by(RelatedThesis.from_thesis_id)
+    )
+    if ws_id is None:
+        from sqlalchemy import false as sql_false
+        stmt = stmt.where(sql_false())
+    else:
+        stmt = stmt.where(RelatedThesis.workspace_id == ws_id)
+    return {tid: n for tid, n in db.session.execute(stmt).all()}
+
+
+def _group_theses_by_domain(theses):
+    """Group theses by domain; named domains A-Z, empty/missing last as (none)."""
+    buckets = {}
+    named = []
+    none_label = "(none)"
+    for t in theses:
+        key = t.domain if t.domain else none_label
+        if key not in buckets:
+            buckets[key] = []
+            if key != none_label:
+                named.append(key)
+        buckets[key].append(t)
+    named.sort()
+    order = named + ([none_label] if none_label in buckets else [])
+    return [(d, buckets[d]) for d in order]
+
+
 @bp.get("/")
 @requires_role("viewer")
 def home():
-    """Thesis list with optional status and domain filters."""
+    """Macro board: theses grouped by domain with outgoing related counts."""
     status = (request.args.get("status") or "").strip()
     domain = (request.args.get("domain") or "").strip()
-    stmt = Thesis.scoped().order_by(Thesis.id.desc()).limit(200)
+    # Domain then title keeps groups stable; null/empty domain sorts last via Python group.
+    stmt = Thesis.scoped().order_by(Thesis.domain.asc(), Thesis.title.asc()).limit(200)
     if status in THESIS_STATUSES:
         stmt = stmt.where(Thesis.status == status)
     if domain:
         stmt = stmt.where(Thesis.domain == domain)
     theses = db.session.execute(stmt).scalars().all()
+    # SQLite sorts NULL domain first; re-sort so empty domain is last within the page set.
+    theses = sorted(
+        theses,
+        key=lambda t: (0 if t.domain else 1, (t.domain or "").lower(), (t.title or "").lower()),
+    )
     all_rows = db.session.execute(Thesis.scoped().order_by(Thesis.domain)).scalars().all()
     domain_opts = sorted({t.domain for t in all_rows if t.domain})
+    related_counts = _outgoing_related_counts([t.id for t in theses])
+    thesis_groups = _group_theses_by_domain(theses)
     return render_template(
-        "worlddata/home.html", theses=theses, can_write=require_write(),
+        "worlddata/home.html", theses=theses, thesis_groups=thesis_groups,
+        related_counts=related_counts, can_write=require_write(),
         status_choices=_status_choices(), filter_status=status, filter_domain=domain,
         domain_opts=domain_opts)
 
