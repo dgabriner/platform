@@ -422,7 +422,7 @@ def create_feed():
         poll_minutes = optional_int("poll_minutes") or 60
         if poll_minutes < 1:
             raise ValueError("poll_minutes must be >= 1")
-        enabled = bool_field("enabled", default=True)
+        enabled = bool_field("enabled", default=False)  # unchecked checkbox omits the field
     except (ValueError, TypeError) as exc:
         flash_error(str(exc))
         return redirect(url_for("worlddata.feeds_list"))

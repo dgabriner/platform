@@ -1,0 +1,5 @@
+- **Date:** 2026-10-06
+- **Source:** w1-lows-feed-fixes (parked Lows on W1.6/W1.7)
+- **Observation:** API create feed did not apply the browser_page allowlist the UI already enforced, and create-form used bool_field(..., default=True) so an unchecked Enabled checkbox still saved enabled=True.
+- **Proposed lesson:** UI and API share the same input guards; checkbox fields that can be unchecked must default to False when the key is absent.
+- **Seen before:** W1.6 browser allowlist on UI only.
