@@ -20,7 +20,7 @@ Files:
 | Render Postgres 17 | `hello-db-staging-db` | `0.1c-256mb` (256 MB RAM), 5 GB disk | PostGIS enabled by the pre deploy step |
 | Env group | `hello-db-staging-common` | none | Shared, non secret settings for both services |
 
-Both services build the repo `Dockerfile`, watch branch `main`, and redeploy on every commit (`autoDeployTrigger: commit`). The region is `oregon` for all three, so they talk over Render's private network.
+Both services build the repo `Dockerfile` from branch `main`. Auto deploy is off (`autoDeployTrigger: "off"`), so a commit or an Origin sync never deploys by itself; each deploy is a manual Deploy click after Danny's go-ahead (T3). The region is `oregon` for all three, so they talk over Render's private network.
 
 How a deploy runs:
 
@@ -36,7 +36,7 @@ The image entrypoint (`deploy/entrypoint.sh`) migrates and seeds on start when `
 Before you start:
 
 1. Approve this change (T3) and decide the open items in "Decisions" below.
-2. Make sure the commit with `render.yaml` is on the hosted `main` branch Render will watch (today that is the Origin sync; the box repo is local only). Every later push to that `main` redeploys staging.
+2. Make sure the commit with `render.yaml` is on the hosted `main` branch Render will watch (today that is the Origin sync; the box repo is local only). Auto deploy is off, so a later push or sync to that `main` does not redeploy staging; each deploy is a manual **Manual Deploy** click after your go-ahead.
 3. Generate one `SECRET_KEY` on your own machine and keep it in your password manager:
    `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
 
@@ -68,7 +68,7 @@ After the first deploy:
 ## Rollback plan
 
 **Bad code, schema unchanged (most deploys).**
-On the web service **Deploys** page click **Rollback** on the last good deploy, then do the same on the worker. A Dashboard rollback turns auto deploy off for that service, so a new commit cannot undo it. Fix forward on `main`, then turn **Auto Deploy: On Commit** back on in each service's Settings. Hobby keeps the last 5 builds for rollback.
+On the web service **Deploys** page click **Rollback** on the last good deploy, then do the same on the worker. A Dashboard rollback turns auto deploy off for that service, so a new commit cannot undo it. Fix forward on `main`, then run a manual deploy again after your go-ahead (auto deploy stays off unless you decide to turn it on). Hobby keeps the last 5 builds for rollback.
 
 **Bad deploy with a migration.**
 Render rollback reverts code, not the database. Our migrations are additive, so the old code runs on the newer schema; roll back the code as above and leave the schema alone. Do not run `flask db downgrade` on staging or production as a reflex.
@@ -159,5 +159,5 @@ Notes:
 2. **Region**: `oregon` (closest to Los Angeles). It cannot be changed after creation.
 3. **Domain**: the free `onrender.com` URL only, or a custom name such as `staging.<your domain>` (DNS change on your side).
 4. **Secrets**: who generates `SECRET_KEY` and where it is kept; confirm connector keys stay blank on staging.
-5. **Git source**: which hosted repo and `main` Render watches, since every push there redeploys staging.
+5. **Git source and auto deploy**: which hosted repo and `main` Render builds from. Auto deploy ships `"off"`; turning it on to `commit` means every Origin sync redeploys staging, so that is your call.
 6. **Production**: when to add a second stack (copy the three resources with `-prod` names, `APP_ENV=production`, `autoDeployTrigger: "off"` and manual deploys or a tag flow), and whether it gets live refresh.

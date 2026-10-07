@@ -100,7 +100,8 @@ def test_services_build_the_repo_dockerfile_from_main_and_auto_deploy(bp):
         assert svc["runtime"] == "docker"
         assert (ROOT / svc.get("dockerfilePath", "./Dockerfile")).is_file()
         assert svc["branch"] == "main", "staging builds from main"
-        assert svc["autoDeployTrigger"] == "commit", "staging auto-deploys every commit to main"
+        # Quoted "off" in YAML; bare off would parse as False. A sync must never deploy by itself (T3).
+        assert svc["autoDeployTrigger"] == "off", "no auto deploy: every deploy needs Danny's go-ahead"
         assert svc["plan"] in PAID_SERVICE_PLANS
         assert svc["region"] in REGIONS and svc["region"] == db["region"], "same region as the database"
 

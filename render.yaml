@@ -3,8 +3,9 @@
 # Read docs/deploy.md first: checklist, rollback plan, env vars, cost.
 #
 # Stack: one web service (gunicorn), one background worker (flask worker), one Render Postgres
-# with PostGIS. Both services build the repo Dockerfile from `main` and redeploy on every commit
-# to `main` (autoDeployTrigger: commit). Secrets use `sync: false`: Render asks for them once in
+# with PostGIS. Both services build the repo Dockerfile from `main`. Auto deploy is OFF
+# (autoDeployTrigger: "off"): a commit or Origin sync never deploys by itself; each deploy is a
+# manual Danny go-ahead (T3). Secrets use `sync: false`: Render asks for them once in
 # the Dashboard; no secret value is ever written in this file.
 #
 # Plans (render.com/pricing, checked Oct 7, 2026): web and worker 0.5c-512mb at $7/mo each
@@ -51,7 +52,7 @@ services:
     plan: 0.5c-512mb
     region: oregon
     branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: "off"
     dockerCommand: gunicorn -c gunicorn.conf.py wsgi:app
     # Runs once per deploy on a separate instance, before the new web instance starts:
     # ensure PostGIS, `flask db upgrade`, then the idempotent fixture seed.
@@ -86,7 +87,7 @@ services:
     plan: 0.5c-512mb
     region: oregon
     branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: "off"
     dockerCommand: flask --app wsgi worker
     maxShutdownDelaySeconds: 60
     envVars:
