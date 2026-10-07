@@ -22,7 +22,7 @@ One search box in the nav finds rows in the main table of every enabled app, in 
 - **Matching:** `lower(column) LIKE '%q%'` over the listed columns, the same SQL on SQLite and Postgres. Spaces in `q` are trimmed and collapsed.
 - **Wildcards are literal:** `%`, `_` and the escape character `\` in the query are escaped (`ESCAPE '\'`), so `%%` finds only text that contains `%%`, never every row.
 - **Length:** at least 2 characters (shorter: the page shows a hint, the API answers 422), at most 100.
-- **Cap:** at most 20 rows per app, ordered by title. `more` is true when an app had more matches.
+- **Cap:** at most 20 rows per source (each SearchSource group), ordered by title. `more` is true when that source had more matches. An app with several sources (World Data theses, claims, evidence) can return up to 20 rows for each.
 - **Scope:** rows come from `Model.scoped()`, so only the current workspace. Sources are collected only from enabled apps, so a disabled app's rows never appear.
 - **Known limits (Reviewer Lows, no code change):** on SQLite, `lower()` only folds ASCII letters, so `École` and `école` do not match each other there (Postgres folds them unless the database uses the C locale). Repeated spaces in a query are collapsed to one, so `a  b` searches for `a b` and text with two spaces in a row does not match it.
 - **No index or migration:** the tables are small per workspace and `workspace_id` is already indexed. If search gets slow, add indexes (or Postgres trigram or full text search) in a separate reviewed change.

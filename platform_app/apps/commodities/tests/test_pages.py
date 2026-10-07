@@ -59,3 +59,10 @@ def test_home_lists_only_current_workspace_rows(client, login, viewer, make_work
     login(viewer)
     html = client.get(HOME).data.decode()
     assert "Mine (test)" in html and "Theirs (test)" not in html
+
+
+def test_home_links_bakery_basket(client, login, viewer):
+    login(viewer)
+    html = client.get(HOME).data.decode()
+    assert 'href="/commodities/basket"' in html
+    assert 'data-hub-link="basket"' in html
