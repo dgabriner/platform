@@ -13,7 +13,7 @@ def test_summarize_weekly_deterministic_and_ai_seam(app, db):
     ws = ensure_default_workspace()
     ensure_fake_series(commit=True)
     wheat = fake_series_by_key()["FAKE-WHEAT-DEMO"]
-    today = date.today()
+    today = date(2026, 3, 10)                      # fixed: never depends on the run date
     upsert_observations(wheat.id, [
         (today - timedelta(days=10), 10.0),
         (today - timedelta(days=3), 11.0),
@@ -65,3 +65,27 @@ def test_render_text_handles_empty_payload():
         "basket": {"count": 0, "avg_change_pct": None}, "alerts_fired": [],
     })
     assert "No watched commodities" in text
+
+
+def test_alerts_window_is_bounded_by_as_of(app, db):
+    """Events after as_of (and before the window) are not counted; fixed dates only."""
+    from datetime import datetime
+
+    from tests.alerts_helpers import make_rule, make_series
+
+    from platform_app.core.models import AlertEvent
+    ws = ensure_default_workspace()
+    s = make_series(points=[(0, 1.0)])
+    rule = make_rule(s, "above", 0.5, workspace=ws, name="Window rule")
+    as_of = date(2026, 3, 10)
+    for i, (created, obs) in enumerate([
+        (datetime(2026, 3, 2, 12, 0), date(2026, 3, 2)),    # before the 7 day window
+        (datetime(2026, 3, 5, 12, 0), date(2026, 3, 5)),    # inside
+        (datetime(2026, 3, 10, 23, 59), date(2026, 3, 10)),  # inside, last minute of as_of
+        (datetime(2026, 3, 11, 0, 1), date(2026, 3, 11)),   # after as_of: excluded
+    ]):
+        db.session.add(AlertEvent(workspace_id=ws.id, rule_id=rule.id, series_id=s.id,
+                                  observation_date=obs, value=1.0 + i, message=f"ev{i}", created_at=created))
+    db.session.commit()
+    out = summarize_weekly(ws.id, as_of=as_of, window_days=7)
+    assert sorted(a["message"] for a in out["alerts_fired"]) == ["ev1", "ev2"]

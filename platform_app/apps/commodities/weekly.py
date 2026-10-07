@@ -64,14 +64,16 @@ def build_weekly_movers_payload(workspace_id: int, *, as_of: date | None = None,
 
     from datetime import datetime, time
     from platform_app.core.utils import utcnow
-    # Compare naive UTC (AlertEvent.created_at uses utcnow).
-    start_dt = datetime.combine(start, time.min)
-    if utcnow().tzinfo is not None:
-        start_dt = start_dt.replace(tzinfo=utcnow().tzinfo)
+    # Window is [start day 00:00, day after as_of 00:00), so a summary for a past as_of never
+    # counts later alerts. Compare in the same form as AlertEvent.created_at (utcnow).
+    tz = utcnow().tzinfo
+    start_dt = datetime.combine(start, time.min, tzinfo=tz)
+    end_dt = datetime.combine(as_of + timedelta(days=1), time.min, tzinfo=tz)
     alerts = db.session.execute(
         db.select(AlertEvent).where(
             AlertEvent.workspace_id == workspace_id,
             AlertEvent.created_at >= start_dt,
+            AlertEvent.created_at < end_dt,
         ).order_by(AlertEvent.created_at.desc()).limit(50)
     ).scalars().all()
     alert_rows = [{
