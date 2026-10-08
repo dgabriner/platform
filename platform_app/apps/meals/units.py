@@ -82,8 +82,9 @@ def _volume_portion(portions, unit):
 def _count_portion(portions, unit):
     """Grams per piece from a portion whose label names the unit (medium, slice, clove, ...);
     "each" means a medium one. Labels that start with a mass or volume ("cup (4.86 large eggs)") never count. An exact
-    label wins over one that starts with the word, which wins over one that only contains it
-    ("large" before "extra large")."""
+    label wins over one that starts with the word and says medium or regular ("slice, regular"
+    before "slice, snack-size"), then any that starts with the word, then one that only contains
+    it ("large" before "extra large")."""
     word = "medium" if unit == "each" else unit
     pieces = []
     for p in portions:
@@ -91,7 +92,8 @@ def _count_portion(portions, unit):
         if _label_unit(label) in VOLUME_ML or _label_unit(label) in MASS_G:
             continue
         pieces.append((_label_words(label), p))
-    for test in (lambda w: w == [word], lambda w: w[:1] == [word], lambda w: word in w):
+    for test in (lambda w: w == [word], lambda w: w[:1] == [word] and {"medium", "regular"} & set(w[1:]),
+                 lambda w: w[:1] == [word], lambda w: word in w):
         for words, p in pieces:
             if test(words):
                 g = _portion_grams(p)

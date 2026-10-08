@@ -55,3 +55,11 @@ def test_display_edge():
     assert normalize_unit(" Tablespoons. ") == "tbsp"
     assert format_grams(450) == "450 g" and format_grams(1250) == "1.25 kg" and format_grams(2.5) == "2.5 g"
     assert format_imperial(453.59237) == "1.00 lb" and format_imperial(56.7) == "2.0 oz"
+
+
+def test_count_prefers_a_regular_or_medium_portion():
+    rye = [{"label": "slice, snack-size", "amount": 1.0, "grams": 7.0},
+           {"label": "slice, thin", "amount": 1.0, "grams": 25.0},
+           {"label": "oz", "amount": 1.0, "grams": 28.35},
+           {"label": "slice, regular", "amount": 1.0, "grams": 32.0}]      # FDC 172684, Bread, rye
+    assert to_grams(2, "slice", rye) == 64.0
