@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>BBC business (fixture)</title>
+    <link>https://www.bbc.com/news/business</link>
+    <description>Offline fixture stub for World Data. Not a live BBC feed.</description>
+    <item>
+      <title>Fixture: oil prices move with the supply headlines</title>
+      <link>https://example.test/bbc/oil</link>
+      <guid isPermaLink="false">bbc-fixture-oil-1</guid>
+      <pubDate>Mon, 06 Oct 2026 09:00:00 GMT</pubDate>
+      <description>Demo stub: WTI and Brent context for the oil thesis.</description>
+    </item>
+    <item>
+      <title>Fixture: dollar and yields ahead of the jobs report</title>
+      <link>https://example.test/bbc/dollar-yields</link>
+      <guid isPermaLink="false">bbc-fixture-yields-2</guid>
+      <pubDate>Thu, 02 Oct 2026 11:00:00 GMT</pubDate>
+      <description>Demo stub: dollar index and Treasury yields before payrolls.</description>
+    </item>
+  </channel>
+</rss>

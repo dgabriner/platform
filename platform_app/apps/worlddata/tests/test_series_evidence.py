@@ -85,9 +85,10 @@ def test_series_link_isolation(client, login, viewer, make_workspace, scoped_tok
 
 
 def test_missing_eia_fred_not_required(app, db):
-    """Seed succeeds without inventing EIA/FRED Brent or diesel series."""
+    """Seed still does not invent EIA series. WTI and Brent are loaded from FRED fixtures."""
     ensure_fake_series(commit=True)
     from platform_app.apps.worlddata import seed
+    from platform_app.core.data.observations import latest_date
     from platform_app.core.models import Series
     seed()
     db.session.commit()
@@ -96,7 +97,12 @@ def test_missing_eia_fred_not_required(app, db):
         db.select(Series).where(Series.source == "fred",
                                 Series.external_id.in_(["DCOILBRENTEU", "DCOILWTICO"]))
     ).scalars().all()
-    assert eia == [] and fred_oil == []
+    assert eia == []
+    assert {s.external_id for s in fred_oil} == {"DCOILBRENTEU", "DCOILWTICO"}
+    for s in fred_oil:
+        assert s.meta["source_url"].endswith("/" + s.external_id)
+        assert s.units and s.frequency
+        assert latest_date(s.id) is not None
     thesis = db.session.execute(
         db.select(Thesis).where(Thesis.title == OIL_THESIS["title"])).scalar_one()
     assert db.session.execute(

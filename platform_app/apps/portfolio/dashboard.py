@@ -11,9 +11,18 @@ from platform_app.core.extensions import db
 MACRO_SERIES = (
     ("bls", "CUUR0000SA0", "CPI-U, all items (BLS)"),
     ("fred", "CPIAUCSL", "CPI, all items (FRED)"),
-    ("fred", "DGS10", "10-year Treasury yield (FRED)"),
-    ("fred", "FEDFUNDS", "Fed funds rate (FRED)"),
+    ("fred", "PCEPILFE", "Core PCE price index (FRED)"),
     ("fred", "UNRATE", "Unemployment rate (FRED)"),
+    ("fred", "DGS2", "2-year Treasury yield (FRED)"),
+    ("fred", "DGS10", "10-year Treasury yield (FRED)"),
+    ("derived", "DGS10_MINUS_DGS2", "10y minus 2y Treasury spread"),
+    ("fred", "FEDFUNDS", "Fed funds rate (FRED)"),
+    ("fred", "A191RL1Q225SBEA", "Real GDP growth (FRED)"),
+    ("fred", "INDPRO", "Industrial production (FRED)"),
+    ("fred", "DTWEXBGS", "US dollar index (FRED)"),
+    ("fred", "DCOILWTICO", "WTI crude (FRED)"),
+    ("fred", "DCOILBRENTEU", "Brent crude (FRED)"),
+    ("fred", "DHHNGSP", "Henry Hub natural gas (FRED)"),
     ("fake", "FAKE-CRUDE-DEMO", "Example crude oil (fake demo series)"),
 )
 

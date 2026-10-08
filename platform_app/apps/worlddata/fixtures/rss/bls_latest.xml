@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>BLS latest news (fixture)</title>
+    <link>https://www.bls.gov/bls/newsrels.htm</link>
+    <description>Offline fixture stub for World Data. Not a live BLS feed.</description>
+    <item>
+      <title>Fixture: Consumer Price Index monthly release</title>
+      <link>https://example.test/bls/cpi</link>
+      <guid isPermaLink="false">bls-fixture-cpi-1</guid>
+      <pubDate>Tue, 14 Oct 2026 12:30:00 GMT</pubDate>
+      <description>Demo stub: all-items CPI and the core reading for the month.</description>
+    </item>
+    <item>
+      <title>Fixture: Employment situation release</title>
+      <link>https://example.test/bls/empsit</link>
+      <guid isPermaLink="false">bls-fixture-empsit-2</guid>
+      <pubDate>Fri, 03 Oct 2026 12:30:00 GMT</pubDate>
+      <description>Demo stub: payrolls and the unemployment rate.</description>
+    </item>
+  </channel>
+</rss>

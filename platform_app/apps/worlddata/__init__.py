@@ -184,10 +184,14 @@ def _ensure_related_links(ws, by_domain):
 def seed():
     """Called by `flask seed` when the app is enabled: oil, rates, BTC, and shipping
     theses with claims, falsifiers, series links (when series exist), sample evidence,
-    and related-thesis edges (idempotent by title / from-to). Live browser fetch stays off."""
+    and related-thesis edges (idempotent by title / from-to). Also loads the fixture
+    macro catalog (and the computed 10y-2y spread) when those series have no observations
+    yet. Live browser fetch stays off."""
+    from platform_app.apps.worlddata.macro_series import ensure_macro_series
     from platform_app.apps.worlddata.seed_data import SEEDED_THESES
     from platform_app.core.workspaces import ensure_default_workspace
 
+    ensure_macro_series()
     ws = ensure_default_workspace()
     by_domain = {}
     for thesis_dict, claims, series_prefs, evidence_rows in SEEDED_THESES:

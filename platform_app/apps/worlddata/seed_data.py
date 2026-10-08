@@ -44,9 +44,10 @@ OIL_SERIES_PREFS = [
     ("fake", "FAKE-ENERGY-DEMO", "context", None),
     ("bls", "CUUR0000SA0", "context", None),  # all-items CPI when BLS demo seed has run
     ("fake", "FAKE-CRUDE-DEMO", "support", "Volatility is the strongest"),
-    ("eia", "PET.RWTC.D", "support", None),       # WTI if someone added it
-    ("fred", "DCOILBRENTEU", "support", None),    # Brent if present
+    ("eia", "PET.RWTC.D", "support", None),       # EIA WTI only if someone added it
+    ("fred", "DCOILBRENTEU", "support", None),
     ("fred", "DCOILWTICO", "support", None),
+    ("fred", "DHHNGSP", "context", None),
 ]
 
 # Manual evidence notes: (title, body, stance, claim_text_startswith or None)
@@ -96,9 +97,16 @@ RATES_CLAIMS = [
 RATES_SERIES_PREFS = [
     ("fred", "FEDFUNDS", "support", None),
     ("fred", "DGS10", "support", None),
+    ("fred", "DGS2", "support", "Curve stays restrictive"),
+    ("derived", "DGS10_MINUS_DGS2", "context", "Curve stays restrictive"),
     ("fred", "T10YIE", "context", None),
     ("fred", "UNRATE", "context", "Employment softens gradually"),
+    ("fred", "CPIAUCSL", "support", "Sticky inflation keeps"),
+    ("fred", "PCEPILFE", "support", "Sticky inflation keeps"),
     ("bls", "CUUR0000SA0", "support", "Sticky inflation keeps"),
+    ("fred", "A191RL1Q225SBEA", "context", None),
+    ("fred", "INDPRO", "context", "Employment softens gradually"),
+    ("fred", "DTWEXBGS", "context", None),
     ("fake", "FAKE-BOND-DEMO", "context", None),
 ]
 
@@ -149,6 +157,7 @@ BTC_SERIES_PREFS = [
     ("fake", "FAKE-SPY-DEMO", "context", None),
     ("fake", "FAKE-BOND-DEMO", "context", "BTC tracks real rates"),
     ("fred", "DGS10", "context", None),
+    ("fred", "DTWEXBGS", "context", "BTC tracks real rates"),
     ("fred", "T10YIE", "context", None),
 ]
 
@@ -207,6 +216,7 @@ SHIPPING_SERIES_PREFS = [
     ("fake", "FAKE-ENERGY-DEMO", "context", None),
     ("bls", "CUUR0000SA0", "context", "Cost pass-through"),
     ("fred", "DCOILBRENTEU", "context", None),
+    ("fred", "DHHNGSP", "context", "Cost pass-through"),
 ]
 
 SHIPPING_EVIDENCE = [
@@ -225,6 +235,10 @@ SHIPPING_EVIDENCE = [
 DEMO_FEEDS = [
     ("Techmeme (demo fixture)", "rss", "https://www.techmeme.com/feed.xml", 60),
     ("EIA Today in Energy (demo fixture)", "rss", "https://www.eia.gov/rss/todayinenergy.xml", 180),
+    ("Federal Reserve press (demo fixture)", "rss",
+     "https://www.federalreserve.gov/feeds/press_all.xml", 180),
+    ("BLS latest news (demo fixture)", "rss", "https://www.bls.gov/feed/bls_latest.rss", 180),
+    ("BBC business (demo fixture)", "rss", "https://feeds.bbci.co.uk/news/business/rss.xml", 180),
     ("EIA Today in Energy page (browser fixture)", "browser_page",
      "https://www.eia.gov/todayinenergy/", 360),
 ]

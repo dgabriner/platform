@@ -20,6 +20,9 @@ FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "rss"
 DEMO_FEED_FIXTURES = {
     "https://www.techmeme.com/feed.xml": "techmeme.xml",
     "https://www.eia.gov/rss/todayinenergy.xml": "eia_today_in_energy.xml",
+    "https://www.federalreserve.gov/feeds/press_all.xml": "fed_press_all.xml",
+    "https://www.bls.gov/feed/bls_latest.rss": "bls_latest.xml",
+    "https://feeds.bbci.co.uk/news/business/rss.xml": "bbc_business.xml",
 }
 
 

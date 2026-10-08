@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Federal Reserve press (fixture)</title>
+    <link>https://www.federalreserve.gov/newsevents/pressreleases.htm</link>
+    <description>Offline fixture stub for World Data. Not a live Federal Reserve feed.</description>
+    <item>
+      <title>Fixture: FOMC statement keeps the policy rate unchanged</title>
+      <link>https://example.test/fed/fomc-statement</link>
+      <guid isPermaLink="false">fed-fixture-fomc-1</guid>
+      <pubDate>Wed, 17 Sep 2026 18:00:00 GMT</pubDate>
+      <description>Demo stub: policy rate held, guidance still data dependent.</description>
+    </item>
+    <item>
+      <title>Fixture: minutes note a split on the pace of cuts</title>
+      <link>https://example.test/fed/minutes</link>
+      <guid isPermaLink="false">fed-fixture-minutes-2</guid>
+      <pubDate>Wed, 08 Oct 2026 18:00:00 GMT</pubDate>
+      <description>Demo stub: minutes discuss inflation progress and the labor market.</description>
+    </item>
+  </channel>
+</rss>
