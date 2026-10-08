@@ -117,3 +117,40 @@ def test_admin_delete_refused_and_no_admin_create_or_edit(client, login, owner, 
                     follow_redirects=True)
     db.session.expire_all()
     assert db.session.get(Transaction, buy.id) is None   # with the sell gone the buy deletes too
+
+
+def _admin_bulk_delete(client, ids):
+    page = client.get("/admin/admin_pf_transactions/").get_data(as_text=True)
+    csrf = re.search(r'name="csrf_token" type="hidden" value="([^"]+)"', page).group(1)
+    return client.post("/admin/admin_pf_transactions/action/",
+                       data={"action": "delete", "rowid": [str(i) for i in ids], "csrf_token": csrf},
+                       follow_redirects=True)
+
+
+def test_admin_bulk_delete_buy_with_its_sell_in_one_click(client, login, owner, db):
+    """Reviewer Low 2 (C5b): rows went in id order, so the buy was refused while its sell was still
+    there and it took a second click. Sells go first now, so both go in one bulk delete."""
+    h, (buy, sell) = _holding_with(db, [("2025-01-02", "buy", 5), ("2025-02-02", "sell", 5)])
+    assert buy.id < sell.id
+    login(owner)
+    r = _admin_bulk_delete(client, [buy.id, sell.id])
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and "2 records were successfully deleted" in body
+    assert "below zero shares" not in body
+    db.session.expire_all()
+    assert db.session.get(Transaction, buy.id) is None and db.session.get(Transaction, sell.id) is None
+
+
+def test_admin_bulk_delete_still_refuses_a_buy_a_remaining_sell_needs(client, login, owner, db):
+    """Sells first does not loosen the guard: with one sell left that needs a buy, one of the two
+    selected buys is refused and the other goes."""
+    h, (b1, b2, s1, s2) = _holding_with(db, [("2025-01-02", "buy", 5), ("2025-02-02", "buy", 5),
+                                             ("2025-03-02", "sell", 5), ("2025-04-02", "sell", 5)])
+    login(owner)
+    r = _admin_bulk_delete(client, [b1.id, b2.id, s2.id])
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and "below zero shares" in body and "2 records were successfully deleted" in body
+    db.session.expire_all()
+    assert db.session.get(Transaction, s2.id) is None
+    assert db.session.get(Transaction, s1.id) is not None
+    assert [db.session.get(Transaction, i) is None for i in (b1.id, b2.id)].count(True) == 1

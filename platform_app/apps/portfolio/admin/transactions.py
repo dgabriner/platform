@@ -1,6 +1,6 @@
 """Admin view for Transaction (C5). List and delete only (C5b): creating or editing rows here
-would skip the share ledger checks, and deletes go through the same guard as the page and API."""
-from flask_admin.actions import action
+would skip the share ledger checks, and deletes go through the same guard as the page and API.
+Bulk delete is core OwnerModelView's (admin-bulk-delete-pg); this view only sets the row order."""
 from wtforms.validators import ValidationError
 
 from platform_app.apps.portfolio.ledger import delete_error
@@ -22,12 +22,11 @@ class TransactionAdmin(OwnerModelView):
         if problem:
             raise ValidationError(problem)
 
-    @action("delete", "Delete", "Are you sure you want to delete selected records?")
-    def action_delete(self, ids):
-        # Bulk delete: the ids arrive as strings, and Flask-Admin 2.2 with SQLAlchemy 2.1 binds them
-        # as VARCHAR against the integer key, which Postgres rejects (500). Pass ints instead; each
-        # row still goes through delete_model, so on_model_delete (the replay guard) runs per row.
-        return super().action_delete(tuple(int(i) for i in ids))
+    def bulk_delete_order(self, rows):
+        # Sells (and dividends, fees) before buys, so a bulk delete of a buy with its own sell goes
+        # through in one click. Each row still hits on_model_delete, so a buy that a sell left
+        # behind still needs is refused. Within each group, oldest first, then id.
+        return sorted(rows, key=lambda t: (t.kind == "buy", t.date, t.id))
 
 
 def register(admin):
