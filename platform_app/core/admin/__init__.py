@@ -16,6 +16,7 @@ from flask_admin.form import SecureForm
 from flask_admin.theme import Bootstrap4Theme
 from flask_login import current_user
 
+from platform_app.core.admin.converter import FloatModelConverter
 from platform_app.core.extensions import db
 
 
@@ -31,7 +32,13 @@ def _deny():
 
 
 class OwnerModelView(ModelView):
-    """Base for every admin model view: owner-only, CSRF-protected forms, CSV export."""
+    """Base for every admin model view: owner-only, CSRF-protected forms, CSV export.
+
+    ``model_form_converter`` adds a number field for SQLAlchemy Float columns.
+    Flask-Admin 2.2 only converts Numeric, and SQLAlchemy 2.1 Float does not
+    subclass Numeric, so those columns would otherwise be missing.
+    """
+    model_form_converter = FloatModelConverter
     form_base_class = SecureForm
     can_export = True
     export_types = ["csv"]
