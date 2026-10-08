@@ -143,6 +143,8 @@ cost per item, multi-store lists, cross-app imports.
   first that starts with the unit. Foods with several sizes and neither word (for example "slice,
   thin" and "slice, snack-size" only) use the first; enter grams when it matters.
 - Deleting an ingredient through the API needs admin (core API delete rule); the page lets members do it.
+- FDC portion sizes can surprise (one "slice" of French bread is 139 g in SR Legacy). The recipe
+  page shows the grams each unit became; enter grams when the FDC portion does not fit.
 - Checking off a shopping item does not add it to the pantry.
 - `tests/test_migration_0024.py` head moved to 0031 (labeled `test-change`).
 - The recipe CSV export does not include ingredients in grams (the export test pins its columns).

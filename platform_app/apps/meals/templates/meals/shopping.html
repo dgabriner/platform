@@ -30,7 +30,8 @@
 
   {% for section, items in sections %}
   <h3 data-shop-section="{{ section }}" style="margin-top:18px">{{ section|capitalize }}</h3>
-  <table class="data">
+  <table class="data" style="table-layout:fixed;width:100%">
+    <colgroup><col style="width:6%"><col style="width:50%"><col style="width:18%"><col style="width:26%"></colgroup>
     <thead><tr><th></th><th>Item</th><th>Buy</th><th>Sum</th></tr></thead>
     <tbody>
     {% for i in items %}

@@ -29,11 +29,12 @@ RECIPES = [
      "2 slices sourdough\n1 tbsp butter"),
 ]
 # C8: the same recipes as ingredients in grams, from the checked-in FDC fixture (real public
-# FoodData Central values). (FDC id, quantity, unit); chia has no spoon portion in FDC, so grams.
+# FoodData Central values). (FDC id, quantity, unit). Chia has no spoon portion in FDC, and the FDC
+# "slice" of French bread is 139 g, so those two are in grams (12 g, and two 30 g slices).
 SEED_INGREDIENTS = [
     [(172420, 2, "cup"), (170000, 1, "medium"), (171583, 4, "cup"), (170923, 1, "tsp")],
     [(173904, 1, "cup"), (171265, 1, "cup"), (170554, 12, "g"), (173944, 1, "medium")],
-    [(172675, 2, "slice"), (173410, 1, "tbsp")],
+    [(172675, 60, "g"), (173410, 1, "tbsp")],
 ]
 SEED_PANTRY = [(170923, 20.0, "Example: a jar of cumin at home (fake)")]
 # (recipe index, day offset from Monday, meal)
