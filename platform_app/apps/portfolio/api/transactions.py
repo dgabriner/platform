@@ -2,13 +2,14 @@
 
 Read: viewer, token scope transactions:read. Create: member, transactions:write. Delete: admin,
 transactions:write. The holding must belong to the current workspace (422 otherwise, no
-existence leak). A sell that would take the holding below zero shares is 422. Rows are validated with the same check_transaction as the page and the CSV
+existence leak). A sell that would take the holding below zero shares is 422; deleting a buy
+that would do so is 409 (C5b). Rows are validated with the same check_transaction as the page and the CSV
 import: buy and sell need quantity and price, dividend and fee need amount.
 """
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, ValidationError, fields, validate, validates_schema
 
-from platform_app.apps.portfolio.ledger import sell_error
+from platform_app.apps.portfolio.ledger import delete_error, sell_error
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.transaction import KINDS, Transaction, check_transaction
 from platform_app.core.api import BEARER
@@ -103,10 +104,15 @@ def get_transaction(item_id):
 @blp.delete("/<int:item_id>")
 @blp.doc(security=BEARER)
 @blp.response(204)
+@blp.alt_response(409, description="Deleting this buy would take the holding below zero shares")
 @requires_role("admin")
 @requires_scope("transactions:write")
 def delete_transaction(item_id):
-    """Delete a transaction (admin and above)."""
+    """Delete a transaction (admin and above). 409 when it is a buy whose removal would take the
+    holding below zero shares on some date (delete the later sells first)."""
     obj = Transaction.get_scoped_or_404(item_id, f"Transaction {item_id} not found")
+    problem = delete_error(obj)
+    if problem:
+        abort(409, message=problem)
     db.session.delete(obj)
     db.session.commit()

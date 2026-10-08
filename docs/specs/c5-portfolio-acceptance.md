@@ -26,6 +26,10 @@ the watchlist size. Everything lives in `apps/portfolio` plus one additive migra
    form flash), replayed in date order with buys first within a day; no holding is created at zero
    or fewer shares; negative legacy data is flagged in returns. Symbols are upper-cased; a symbol
    held in two accounts needs an `account` cell.
+8. C5b (stacked on C5): `check_new_trades` compares positions date by date (stored buy 10, sell 15,
+   buy 20 then a new sell of 18 is rejected), and deleting a buy is refused when the holding would
+   fall below min(0, current position) on any date: page flash, API 409, admin flash (admin is
+   list and delete only).
 
 ## Out of scope
 Live Tiingo calls, linking imported symbols to Tiingo series automatically, annualized or
@@ -39,7 +43,9 @@ editing (delete and re-add).
 - The sample fixture uses trade price = close on every trade date, so the "TWR values trades at the close" basis is documented but not tested.
 - The hourly Tiingo limit (50 an hour, connector 40) is checked in tests but not shown on the page tile.
 - The holdings API (`/api/v1/holdings`) keeps the symbol case it is given (upper-casing it would change an existing test's expected value, a test-change); imports and the form upper-case, and imports match without regard to case.
-- Deleting a buy through the API or page can leave later sells negative; returns flag it (`negative_shares`) but the delete is not refused.
+- Closed positions (rows that net to exactly 0) are not imported for a new symbol, so their realized gain does not reach returns. Allowing it is small in code but changes the expected values of the reviewed C5 test `test_net_zero_new_symbol_creates_no_holding` (a test-change, T2), so it waits for its own change.
+- Editing a stored transaction is not possible anywhere (admin is list and delete only since C5b); fix a row by deleting the later sells, then the row, and re-adding.
+- Admin bulk delete (the list page's Delete action) sends string ids that Flask-Admin 2.2 with SQLAlchemy 2.1 binds as VARCHAR against an integer key, a 500 on Postgres (SQLite does not mind). C5b fixes it for pf transactions only (ints in `action_delete`); other admin views were not checked, and a fix in core `OwnerModelView` would be T2, so it waits for its own change.
 - The holdings CSV import (M2.3) still matches by symbol only, not account, and has no formula-safe handling for its text cells (the transactions import does).
 - Returns load all of a workspace's transactions with no row limit (a limit would silently give wrong returns).
 - The home page now runs extra queries (returns, macro tiles, today's Tiingo use; the quota tile opens a second short connection).
