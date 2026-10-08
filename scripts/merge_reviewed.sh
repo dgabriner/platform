@@ -8,7 +8,8 @@
 #   2. its first line is the full SHA of the branch tip right now
 #   3. both STRICT logs ($PROOF_DIR/<safe>-strict-{sqlite,pg}.log) name this branch and
 #      tip in their header, ran STRICT=1, and end in "exit 0 end"
-#   4. $STATUS_DIR/HOLD_MERGES does not exist (Prime sets it during Origin syncs)
+#   4. $STATUS_DIR/HOLD_MERGES does not exist (Prime sets it during Origin syncs;
+#      strict_run.sh main appends a "red main" line when main's STRICT fails)
 #   5. the main checkout is on main, has no tracked changes and no merge in progress,
 #      the branch is not already merged, and `git merge-tree --write-tree` is clean
 # backup/* and eval/* branches are always refused (never merged, never cleaned up).
