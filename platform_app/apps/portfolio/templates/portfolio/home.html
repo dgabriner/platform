@@ -34,9 +34,9 @@
     {{ field('symbol', 'Symbol', required=true) }}
     {{ field('name', 'Name') }}
     {{ field('account', 'Account') }}
-    {{ field('quantity', 'Quantity', type='number', required=true) }}
-    {{ field('cost_basis', 'Cost basis', type='number') }}
-    {{ field('target_weight', 'Target weight % (0 to 100)', type='number') }}
+    {{ field('quantity', 'Quantity', type='number', required=true, step='any') }}
+    {{ field('cost_basis', 'Cost basis', type='number', step='any') }}
+    {{ field('target_weight', 'Target weight % (0 to 100)', type='number', step='any') }}
     {{ field('series_id', 'Core series', type='select', choices=series_choices) }}
     {{ actions('Add holding') }}
   </form>
