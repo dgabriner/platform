@@ -1,0 +1,266 @@
+"""scripts/merge_reviewed.sh and scripts/strict_run.sh against a throwaway git repo.
+
+Hermetic: every path comes from HELLO_DB_REPO, STATUS_DIR, PROOF_DIR and WORKTREES_DIR
+pointing into tmp_path, and git reads no global or system config.
+"""
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+MERGE = ROOT / "scripts" / "merge_reviewed.sh"
+STRICT = ROOT / "scripts" / "strict_run.sh"
+BRANCH = "feat/x"
+SAFE = "feat__x"
+
+
+class Box:
+    def __init__(self, tmp: Path):
+        self.tmp = tmp
+        self.repo = tmp / "repo"
+        self.status = tmp / "status"
+        self.proof = self.status / "proof"
+        self.reviews = self.proof / "reviews"
+        self.wts = tmp / "worktrees"
+        self.results = self.proof / "merge-results.log"
+        gitcfg = tmp / "gitconfig"
+        gitcfg.write_text("[user]\n\tname = Test\n\temail = test@local\n[init]\n\tdefaultBranch = main\n")
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith("GIT_") and k not in ("ENV_FILE", "STRICT", "MAKEFLAGS", "MFLAGS")}
+        self.env.update(GIT_CONFIG_GLOBAL=str(gitcfg), GIT_CONFIG_NOSYSTEM="1",
+                        HELLO_DB_REPO=str(self.repo), STATUS_DIR=str(self.status),
+                        PROOF_DIR=str(self.proof), WORKTREES_DIR=str(self.wts))
+        for d in (self.repo, self.reviews, self.wts):
+            d.mkdir(parents=True)
+        self.git("init", "-q")
+        (self.repo / ".gitignore").write_text(".venv/\n.env.*\n")
+        (self.repo / "app.txt").write_text("one\ntwo\nthree\n")
+        (self.repo / "Makefile").write_text(
+            "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE STRICT=$$STRICT\"\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        self.wt = self.wts / "feat-x"
+        self.git("worktree", "add", "-q", "-b", BRANCH, str(self.wt), "main")
+        self.link(self.wt)
+        (self.wt / "feature.txt").write_text("feature\n")
+        self.git("add", "feature.txt", cwd=self.wt)
+        self.git("commit", "-qm", "add feature", cwd=self.wt)
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def link(self, wt):
+        (wt / ".venv").symlink_to(self.repo / ".venv")
+        (wt / ".env.postgres").symlink_to(self.repo / ".env.postgres")
+
+    def tip(self, ref=BRANCH):
+        return self.git("rev-parse", ref)
+
+    def write_pass(self, sha, first_line=None):
+        (self.reviews / f"{SAFE}@{sha}.pass").write_text(f"{first_line or sha}\nroom 3:01 PM PT\n")
+
+    def write_log(self, kind, sha, last="exit 0 end 2026-10-08T15:00:00-07:00", branch=BRANCH):
+        cmd = "STRICT=1 make check" if kind == "sqlite" else "ENV_FILE=.env.postgres STRICT=1 make check"
+        (self.proof / f"{SAFE}-strict-{kind}.log").write_text(
+            f"branch {branch} tip {sha} start 2026-10-08T14:00:00-07:00\ncmd: {cmd}\n"
+            f"waiting on this: test\n... 12 passed\n{last}\n")
+
+    def evidence(self, sha=None):
+        sha = sha or self.tip()
+        self.write_pass(sha)
+        self.write_log("sqlite", sha)
+        self.write_log("pg", sha)
+        return sha
+
+    def strict_checkout(self, sha):
+        path = self.wts / f"strict-{sha[:7]}"
+        self.git("worktree", "add", "-q", "--detach", str(path), sha)
+        self.link(path)
+        return path
+
+    def run(self, script, *args):
+        return subprocess.run(["bash", str(script), *args], cwd=self.tmp, env=self.env,
+                              capture_output=True, text=True, timeout=60)
+
+    def merge(self, *args):
+        return self.run(MERGE, *args, BRANCH)
+
+    def results_lines(self):
+        return self.results.read_text().splitlines() if self.results.exists() else []
+
+
+@pytest.fixture
+def box(tmp_path):
+    return Box(tmp_path)
+
+
+def assert_refused(box, r, reason):
+    main_before = box.tip("main")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert reason in r.stderr
+    assert box.tip("main") == main_before
+    line = box.results_lines()[-1]
+    assert f" {BRANCH} " in line and " REFUSED " in line and reason in line
+
+
+def test_merges_and_cleans_up_when_everything_matches(box):
+    main_before = box.tip("main")
+    sha = box.evidence()
+    strict = box.strict_checkout(sha)
+    r = box.merge()
+    assert r.returncode == 0, r.stdout + r.stderr
+    new_main = box.tip("main")
+    assert box.git("rev-parse", "main^1") == main_before
+    assert box.git("rev-parse", "main^2") == sha
+    assert box.git("log", "-1", "--format=%s", "main") == (
+        f"Merge {BRANCH} (reviewed: pass @ {sha[:7]}; auto-merged by merge_reviewed.sh)")
+    assert not box.wt.exists() and not strict.exists()
+    assert box.git("branch", "--list", BRANCH) == ""
+    assert (box.repo / ".venv").exists() is False  # symlink removal never followed the link
+    [line] = box.results_lines()
+    assert line.split()[1:4] == [BRANCH, sha, "MERGED"]
+    assert f"main {new_main}" in line
+    assert f"worktree {box.wt} removed" in line
+    assert "branch deleted" in line
+    assert f"strict checkout {strict} removed" in line
+
+
+def test_refused_without_pass_file(box):
+    box.write_log("sqlite", box.tip())
+    box.write_log("pg", box.tip())
+    assert_refused(box, box.merge(), "no Reviewer pass file")
+
+
+def test_refused_when_commit_lands_after_review(box):
+    box.evidence()
+    (box.wt / "late.txt").write_text("late\n")
+    box.git("add", "late.txt", cwd=box.wt)
+    box.git("commit", "-qm", "late change", cwd=box.wt)
+    assert_refused(box, box.merge(), "commit after review")
+
+
+def test_refused_when_pass_file_sha_is_not_the_tip(box):
+    sha = box.evidence()
+    box.write_pass(sha, first_line=box.tip("main"))
+    assert_refused(box, box.merge(), "not the tip")
+
+
+def test_refused_when_a_log_does_not_end_in_exit_0(box):
+    sha = box.evidence()
+    box.write_log("pg", sha, last="FAILED tests/test_x.py::test_y")
+    assert_refused(box, box.merge(), "pg log does not end in 'exit 0 end'")
+    box.write_log("pg", sha, last="exit 1 end 2026-10-08T15:00:00-07:00")
+    assert_refused(box, box.merge(), "pg log does not end in 'exit 0 end'")
+
+
+def test_refused_when_a_log_tested_another_tip_or_is_missing(box):
+    sha = box.evidence()
+    box.write_log("sqlite", box.tip("main"))
+    assert_refused(box, box.merge(), f"sqlite log tested {box.tip('main')[:7]}, tip is {sha[:7]}")
+    (box.proof / f"{SAFE}-strict-sqlite.log").unlink()
+    assert_refused(box, box.merge(), "missing STRICT log")
+
+
+def test_refused_while_hold_file_is_set(box):
+    box.evidence()
+    (box.status / "HOLD_MERGES").write_text("Prime: Origin sync of a65f29c in progress\n")
+    assert_refused(box, box.merge(), "HOLD_MERGES is set: Prime: Origin sync of a65f29c")
+
+
+def test_refused_when_main_checkout_is_dirty(box):
+    box.evidence()
+    (box.repo / "app.txt").write_text("edited on main\n")
+    assert_refused(box, box.merge(), "main checkout has uncommitted changes")
+
+
+def test_refused_when_merge_would_conflict(box):
+    box.evidence()
+    (box.repo / "feature.txt").write_text("main's own feature\n")
+    box.git("add", "feature.txt")
+    box.git("commit", "-qm", "conflicting change on main")
+    assert_refused(box, box.merge(), "merge into main conflicts")
+
+
+def test_refused_for_backup_and_eval_branches(box):
+    box.git("branch", "backup/old", "main")
+    r = box.run(MERGE, "backup/old")
+    assert r.returncode == 1 and "never merged" in r.stderr
+
+
+def test_dry_run_checks_everything_but_changes_nothing(box):
+    main_before = box.tip("main")
+    sha = box.evidence()
+    r = box.merge("--dry-run")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"would run: git -C {box.repo} merge --no-ff" in r.stdout
+    assert box.tip("main") == main_before and box.wt.exists() and box.tip() == sha
+    assert box.results_lines() == []
+    (box.status / "HOLD_MERGES").write_text("sync\n")
+    r = box.merge("--dry-run")
+    assert r.returncode == 1 and "HOLD_MERGES" in r.stderr
+    assert box.results_lines() == []
+
+
+def test_cleanup_skips_dirty_or_busy_worktrees(box):
+    sha = box.evidence()
+    strict = box.strict_checkout(sha)
+    (box.wt / "notes.txt").write_text("untracked work\n")
+    sleeper = subprocess.Popen(["sleep", "30"], cwd=strict)
+    try:
+        r = box.merge()
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert box.git("rev-parse", "main^2") == sha
+    line = box.results_lines()[-1]
+    assert " MERGED " in line
+    assert "kept (not clean: ?? notes.txt)" in line
+    assert "branch kept (still checked out)" in line
+    assert f"pid {sleeper.pid} has it as cwd" in line
+    assert box.wt.exists() and (box.wt / ".venv").is_symlink() and strict.exists()
+
+
+def test_strict_run_writes_checkable_logs_and_merges(box):
+    sha = box.tip()
+    box.write_pass(sha)
+    r = box.run(STRICT, BRANCH, "--merge")
+    assert r.returncode == 0, r.stdout + r.stderr
+    for kind, env_file in (("sqlite", ""), ("pg", ".env.postgres")):
+        lines = (box.proof / f"{SAFE}-strict-{kind}.log").read_text().splitlines()
+        assert lines[0].startswith(f"branch {BRANCH} tip {sha} start 20")
+        assert lines[1].startswith("cmd: ") and "STRICT=1 make check" in lines[1]
+        assert lines[2] == "waiting on this: merge_reviewed.sh auto-merge on exit 0"
+        assert f"check ENV_FILE={env_file} STRICT=1" in lines
+        assert lines[-1].startswith("exit 0 end 20")
+    assert box.git("rev-parse", "main^2") == sha
+    assert not (box.wts / f"strict-{sha[:7]}").exists()
+    assert " MERGED " in box.results_lines()[-1]
+
+
+def test_strict_run_stops_after_failing_sqlite_and_never_merges(box):
+    (box.wt / "Makefile").write_text("check:\n\t@echo boom; exit 3\n")
+    box.git("commit", "-qam", "break check", cwd=box.wt)
+    sha = box.tip()
+    box.write_pass(sha)
+    main_before = box.tip("main")
+    r = box.run(STRICT, BRANCH, "--merge", "--waiting", "Prime sync")
+    assert r.returncode != 0
+    sqlite = (box.proof / f"{SAFE}-strict-sqlite.log").read_text().splitlines()
+    pg = (box.proof / f"{SAFE}-strict-pg.log").read_text().splitlines()
+    assert sqlite[2] == "waiting on this: Prime sync" and "boom" in sqlite
+    assert sqlite[-1].startswith("exit 2 end ")  # make reports 2 when a recipe fails
+    assert pg[3].startswith("not run: the SQLite STRICT run failed")
+    assert not pg[-1].startswith("exit 0 ")
+    assert box.tip("main") == main_before and box.results_lines() == []
+
+
+def test_defaults_are_the_real_absolute_paths():
+    text = MERGE.read_text()
+    assert 'REPO="${HELLO_DB_REPO:-/workspace/hello-db}"' in text
+    assert 'STATUS_DIR="${STATUS_DIR:-/workspace/hello-db-status}"' in text
+    assert 'PROOF_DIR="${PROOF_DIR:-$STATUS_DIR/proof}"' in text
+    assert 'RESULTS_LOG="${RESULTS_LOG:-$PROOF_DIR/merge-results.log}"' in text
