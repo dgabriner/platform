@@ -127,7 +127,7 @@ def test_bulk_delete_works_on_every_owner_admin_view(app, client, db, login, own
         left = [i for i in ids if db.session.get(v.model, i) is not None]
         if r.status_code != 200 or "2 records were successfully deleted" not in body or left:
             problems.append((v.endpoint, r.status_code, left))
-    assert problems == []
+    assert problems == [], problems
 
 
 def test_bulk_delete_non_numeric_rowid_is_refused_not_500(app, client, db, login, owner):
