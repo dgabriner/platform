@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field %}
 {% block title %}{{ d.recipe.name }} &middot; Meals{% endblock %}
 {% block content %}
 {% set r = d.recipe %}
@@ -16,12 +17,12 @@
 
 <div class="grid" style="margin-top:28px">
   <section class="card" data-detail-ingredients>
-    <h2>Ingredients <span class="small">{{ d.ingredients|length }}</span></h2>
+    <h2>Ingredient notes <span class="small">{{ d.ingredients|length }}</span></h2>
     {% if d.ingredients %}
     <ul class="list">{% for item in d.ingredients %}
       <li data-row="ingredient">{{ item }}</li>
     {% endfor %}</ul>
-    {% else %}<p class="small">No ingredients listed yet.</p>{% endif %}
+    {% else %}<p class="small">No free-text ingredient lines.{% if d.ingredient_rows %} The shopping list uses the ingredients in grams.{% endif %}</p>{% endif %}
   </section>
   <section class="card" data-detail-fields>
     <h2>Recipe</h2>
@@ -33,6 +34,63 @@
     </tbody></table>
   </section>
 </div>
+
+{% set n = d.nutrition %}
+<section class="card" style="margin-top:24px" data-detail-nutrition="{{ 'complete' if n.complete else 'partial' }}">
+  <h2>Nutrition <span class="small">USDA FoodData Central &middot; {{ n.grams|meal_grams }} in all &middot; {{ n.servings }} serving{{ "s" if n.servings != 1 }}</span></h2>
+  {% if d.ingredient_rows %}
+  <table class="data">
+    <thead><tr><th>Nutrient</th><th>Per serving</th><th>Whole recipe</th></tr></thead>
+    <tbody>{% for num, (label, unit) in tracked.items() %}
+      <tr data-row="nutrient" data-number="{{ num }}"><td>{{ label }}</td>
+        <td><b>{{ "%.1f"|format(n.per_serving[num]) }}</b> {{ unit }}</td>
+        <td>{{ "%.1f"|format(n.totals[num]) }} {{ unit }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% for num, names in n.missing.items() %}
+  <p class="small">{{ tracked[num][0] }} is not listed by FDC for {{ names|join(", ") }}; the total leaves it out.</p>
+  {% endfor %}
+  {% else %}
+  <p class="small">Add ingredients in grams below to see calories and nutrients from FoodData Central.</p>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" id="ingredients" data-detail-ingredient-rows>
+  <h2>Ingredients in grams <span class="small">{{ d.ingredient_rows|length }}</span></h2>
+  {% if d.ingredient_rows %}
+  <table class="data">
+    <thead><tr><th>Food</th><th>Amount</th><th>Grams</th><th>kcal</th><th>Protein</th><th></th></tr></thead>
+    <tbody>{% for row in n.rows %}{% set ing = row.ingredient %}
+      <tr data-row="ingredient-row" data-id="{{ ing.id }}">
+        <td>{{ ing.food.description }}{% if ing.note %} <span class="small">{{ ing.note }}</span>{% endif %}</td>
+        <td class="small">{% if ing.unit and ing.unit != "g" %}{{ "%g"|format(ing.quantity) }} {{ ing.unit }}{% endif %}</td>
+        <td>{{ ing.grams|meal_grams }}</td>
+        <td>{{ "%.0f"|format(row["values"]["208"]) if "208" in row["values"] else "-" }}</td>
+        <td>{{ "%.1f g"|format(row["values"]["203"]) if "203" in row["values"] else "-" }}</td>
+        <td>{% if can_write %}<form method="post" action="{{ url_for('meals.delete_ingredient_row', item_id=r.id, ing_id=ing.id) }}">
+          {{ csrf_field() }}<button type="submit" class="btn btn-sm btn-danger">Remove</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if can_write %}
+  {% if food_choices %}
+  <form method="post" action="{{ url_for('meals.add_ingredient_row', item_id=r.id) }}" class="inline-form" data-ingredient-form style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('food_id', 'Food', type='select', choices=food_choices, required=true) }}
+    <label for="ing_quantity">Quantity</label><input id="ing_quantity" name="quantity" type="number" step="any" min="0">
+    <label for="ing_unit">Unit</label>
+    <select id="ing_unit" name="unit">{% for u in units %}<option value="{{ u }}">{{ u }}</option>{% endfor %}</select>
+    <label for="ing_grams">or grams</label><input id="ing_grams" name="grams" type="number" step="any" min="0">
+    {{ field('note', 'Note') }}
+    <div class="form-actions"><button type="submit">Add ingredient</button></div>
+    <p class="small">Cups, spoons and counts (clove, slice, medium) convert with the food's FDC portions; when a food has none, enter grams.</p>
+  </form>
+  {% else %}
+  <p class="small">No foods yet. <a href="{{ url_for('meals_foods.list_page') }}">Import foods from FoodData Central</a> first.</p>
+  {% endif %}
+  {% endif %}
+</section>
 
 <section class="card" style="margin-top:24px" data-detail-instructions>
   <h2>Instructions</h2>

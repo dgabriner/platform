@@ -1,0 +1,14 @@
+{# One saved shopping item with its check-off toggle (also the HTMX swap target). #}
+{% from "macros/forms.html" import csrf_field %}
+<tr data-row="shop-item" id="item-{{ i.id }}" data-id="{{ i.id }}" data-checked="{{ 'yes' if i.checked else 'no' }}"{% if i.checked %} style="opacity:.55"{% endif %}>
+  <td>{% if can_write %}
+    <form method="post" action="{{ url_for('meals.shopping_check', item_id=i.id) }}"
+          hx-post="{{ url_for('meals.shopping_check', item_id=i.id) }}" hx-target="closest tr" hx-swap="outerHTML">
+      {{ csrf_field() }}
+      <input type="hidden" name="checked" value="{{ '0' if i.checked else '1' }}">
+      <button type="submit" class="btn btn-sm btn-ghost" title="{{ 'Uncheck' if i.checked else 'Check off' }}" data-check-toggle>{{ "&#9745;"|safe if i.checked else "&#9744;"|safe }}</button>
+    </form>{% else %}{{ "&#9745;"|safe if i.checked else "&#9744;"|safe }}{% endif %}</td>
+  <td>{% if i.checked %}<s>{{ i.name }}</s>{% else %}{{ i.name }}{% endif %}</td>
+  <td><b>{{ i.buy_grams|meal_grams }}</b> <span class="small">{{ i.buy_grams|meal_lb }}</span></td>
+  <td class="small">{{ i.needed_grams|meal_grams }} needed{% if i.pantry_grams %}, {{ i.pantry_grams|meal_grams }} at home{% endif %}</td>
+</tr>

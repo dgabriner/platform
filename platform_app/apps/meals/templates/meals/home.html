@@ -6,6 +6,10 @@
 <section class="hero" data-app-home="meals">
   <h1>Meal Planner</h1>
   <p>Plan the week's meals from a recipe library: recipes, a weekly plan and a shopping list.</p>
+  <p class="small" data-meal-links>
+    <a href="{{ url_for('meals_plan.week_page', week=week) }}" style="color:inherit">Week plan and plan helper</a> &middot;
+    <a href="{{ url_for('meals.shopping_print', week=week) }}" style="color:inherit">Shopping list</a> &middot;
+    <a href="{{ url_for('meals_foods.list_page') }}" style="color:inherit">Foods and pantry</a></p>
 </section>
 
 <section class="card" style="margin-top:28px">
@@ -56,12 +60,17 @@
 
 <section class="card" style="margin-top:28px" data-shopping-list>
   <h2>Shopping list <span class="small">week of {{ days[0].strftime("%b %d, %Y") }} &middot;
-    <a href="{{ url_for('meals.shopping_print', week=week) }}">printable view</a></span></h2>
-  {% if shopping %}
+    <a href="{{ url_for('meals.shopping_print', week=week) }}">check-off and print</a></span></h2>
+  {% if shopping["items"] or shopping.text_items %}
   <table class="data" id="shopping-table">
-    <thead><tr><th>Item</th><th>Qty</th><th>From</th></tr></thead>
+    <thead><tr><th>Item</th><th>Buy</th><th>From</th></tr></thead>
     <tbody>
-    {% for row in shopping %}
+    {% for row in shopping["items"] if row.buy_grams > 0.05 %}
+      <tr data-row="shopping-item"><td>{{ row.name }} <span class="small">{{ row.store_section }}</span></td>
+        <td>{{ row.buy_grams|meal_grams }}{% if row.pantry_grams %} <span class="small">({{ row.pantry_grams|meal_grams }} at home)</span>{% endif %}</td>
+        <td class="small">{{ row["from"]|join(", ") }}</td></tr>
+    {% endfor %}
+    {% for row in shopping.text_items %}
       <tr data-row="shopping-item"><td>{{ row.item }}</td><td>{{ row.quantity }}</td>
         <td class="small">{{ row.from|join(", ") }}</td></tr>
     {% endfor %}
@@ -71,7 +80,6 @@
   <p class="small">Plan meals whose recipes have ingredients to build a shopping list.</p>
   {% endif %}
 </section>
-
 
 <div class="grid">
   <section class="card">
@@ -110,7 +118,8 @@
     <ul class="list">
       <li><code>/api/v1/recipes</code><div class="meta">scopes <b>recipes:read</b>, <b>recipes:write</b></div></li>
       <li><code>/api/v1/plan-entries</code><div class="meta">scopes <b>plan_entries:read</b>, <b>plan_entries:write</b></div></li>
-      <li>Foods and nutrients from USDA FoodData Central, then pantry and store sections.</li>
+      <li><code>/api/v1/foods</code>, <code>/api/v1/recipes/&lt;id&gt;/ingredients</code>, <code>/api/v1/recipes/&lt;id&gt;/nutrition</code><div class="meta">scopes <b>foods:read</b>, <b>foods:write</b>; ingredients use the recipe scopes</div></li>
+      <li><code>/api/v1/pantry</code>, <code>/api/v1/shopping</code>, <code>/api/v1/meal-plan</code><div class="meta">scopes <b>pantry:*</b>, <b>shopping:*</b>; the plan helper uses <b>plan_entries:*</b></div></li>
     </ul>
   </section>
 </div>

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, write_only %}
+{% block title %}Week plan &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-plan="{{ start.isoformat() }}">
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / week plan</p>
+  <h1>Week of {{ start.strftime("%b %d, %Y") }}</h1>
+  <p>{{ planned }} planned meal{{ "s" if planned != 1 }}{% if targets %} &middot; target {{ "%.0f"|format(targets.kcal_min) }} to {{ "%.0f"|format(targets.kcal_max) }} kcal per person per day{% if targets.people > 1 %} for {{ targets.people }} people{% endif %}{% endif %}</p>
+  <p class="small"><a href="?week={{ prev_week }}" style="color:inherit">&larr; previous week</a> &middot;
+    <a href="{{ url_for('meals_plan.week_page') }}" style="color:inherit">this week</a> &middot;
+    <a href="?week={{ next_week }}" style="color:inherit">next week &rarr;</a> &middot;
+    <a href="{{ url_for('meals.home', week=start.isoformat()) }}" style="color:inherit">week grid</a> &middot;
+    <a href="{{ url_for('meals.shopping_print', week=start.isoformat()) }}" style="color:inherit" data-shopping-link>shopping list</a></p>
+</section>
+
+<section class="card" style="margin-top:28px" data-week-table>
+  <h2>Calories per person per day</h2>
+  <table class="data">
+    <thead><tr><th>Day</th><th>Meals</th><th>kcal</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr data-row="plan-day" data-day="{{ r.day.isoformat() }}" data-in-range="{{ 'none' if r.in_range is none else ('yes' if r.in_range else 'no') }}">
+        <td><b>{{ r.day.strftime("%a") }}</b> <span class="small">{{ r.day.strftime("%b %d") }}</span></td>
+        <td>{% for e, k in r.entries %}
+          <div data-row="plan-entry" data-id="{{ e.id }}"><span class="small">{{ e.meal }}</span>
+            <a href="{{ url_for('meals.recipe_detail_page', item_id=e.recipe_id) }}">{{ e.recipe.name }}</a>
+            <span class="small">x{{ e.servings or e.recipe.servings or 1 }}{% if k is not none %} &middot; {{ "%.0f"|format(k) }} kcal{% else %} &middot; no nutrition{% endif %}</span></div>
+        {% else %}<span class="small">nothing planned</span>{% endfor %}</td>
+        <td><b>{{ "%.0f"|format(r.kcal) }}</b>{% if r.unknown %} <span class="small">+ {{ r.unknown|length }} unknown</span>{% endif %}</td>
+        <td>{% if r.in_range is none %}{% elif r.in_range %}<span class="badge">in range</span>{% else %}<span class="role">{{ "below" if r.kcal < targets.kcal_min else "above" }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+
+<section class="card" style="margin-top:28px" data-plan-helper>
+  <h2>Plan helper</h2>
+  <p class="small">Fills the empty meal slots of this week with recipes that have nutrition, so that every day lands inside the
+    calorie range per person and no recipe matches an exclusion word (checked against the name, tags, ingredients and
+    foods). It is deterministic: the same recipes and targets give the same plan. Meals already planned count toward the day.</p>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_plan.suggest') }}" class="inline-form" data-plan-form>
+    {{ csrf_field() }}
+    <input type="hidden" name="week" value="{{ start.isoformat() }}">
+    <label for="kcal_min">kcal per day, min <span class="req">*</span></label>
+    <input id="kcal_min" name="kcal_min" type="number" step="any" min="1" value="{{ values.kcal_min }}" required>
+    <label for="kcal_max">kcal per day, max <span class="req">*</span></label>
+    <input id="kcal_max" name="kcal_max" type="number" step="any" min="1" value="{{ values.kcal_max }}" required>
+    <label for="people">People</label>
+    <input id="people" name="people" type="number" min="1" max="20" value="{{ values.people }}">
+    <label for="max_portions">Most portions per meal</label>
+    <input id="max_portions" name="max_portions" type="number" min="1" max="4" value="{{ values.max_portions }}">
+    <label for="exclusions">Exclude (comma separated)</label>
+    <input id="exclusions" name="exclusions" value="{{ values.exclusions }}" placeholder="peanut, pork">
+    <div>{% for m in meals %}<label class="check"><input type="checkbox" name="meal_{{ m }}" value="1" {% if m in values.meals %}checked{% endif %}> {{ m }}</label> {% endfor %}</div>
+    <div class="form-actions">
+      <button type="submit" name="action" value="preview" class="btn-ghost">Preview</button>
+      <button type="submit" name="action" value="apply" data-plan-apply>Fill empty slots</button>
+    </div>
+  </form>
+  {% else %}{{ write_only() }}{% endif %}
+
+  {% if result %}
+  <div data-plan-preview="{{ 'ok' if result.ok else 'unmet' }}" style="margin-top:18px">
+    <h3>Preview {% if result.ok %}<span class="badge">every day fits</span>{% else %}<span class="role">some days do not fit</span>{% endif %}</h3>
+    {% if result.slots %}
+    <table class="data">
+      <thead><tr><th>Day</th><th>Meal</th><th>Recipe</th><th>Portions per person</th><th>kcal</th></tr></thead>
+      <tbody>{% for s in result.slots %}
+        <tr data-row="plan-slot"><td>{{ s.day }}</td><td>{{ s.meal }}</td><td>{{ s.name }}</td><td>{{ s.portions }}</td><td>{{ "%.0f"|format(s.kcal) }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    <p class="small">Day totals: {% for d, k in result.day_kcal.items() %}{{ d[5:] }} {{ "%.0f"|format(k) }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+    {% else %}<p class="small">No empty slots to fill.</p>{% endif %}
+    {% for u in result.unmet %}<p class="err">{{ u.day }}: no combination fits (closest {{ "%.0f"|format(u.closest_kcal) }} kcal).</p>{% endfor %}
+    {% if result.skipped %}<p class="small">Skipped: {% for s in result.skipped[:12] %}{{ s.name }} ({{ s.reason }}){% if not loop.last %}; {% endif %}{% endfor %}{% if result.skipped|length > 12 %} and {{ result.skipped|length - 12 }} more{% endif %}</p>{% endif %}
+    {% for n in result.notes %}<p class="small">{{ n }}</p>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
