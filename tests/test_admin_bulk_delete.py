@@ -33,6 +33,13 @@ def _sell_only():
     return Transaction(holding=h, date=date(2025, 1, 1), kind="sell", quantity=1, price=1.0)
 
 
+def _re_change():
+    from platform_app.apps.realestate.models.change import Change
+    from platform_app.apps.realestate.models.property import Property
+    return Change(property=Property(name="c-" + _uid()), kind="price_drop", old_value="2", new_value="1",
+                  price=1.0, observed_on=date(2025, 1, 1), alert=True)
+
+
 def _factories():
     """endpoint -> zero-argument function returning one new, deletable row."""
     from platform_app.apps.commodities.models.commodity import Commodity
@@ -43,6 +50,7 @@ def _factories():
     from platform_app.apps.portfolio.models.scenario import Scenario
     from platform_app.apps.projects.models.project import Project
     from platform_app.apps.realestate.models.property import Property
+    from platform_app.apps.realestate.models.watch_area import WatchArea
     from platform_app.core.models import Membership, User, Workspace
     from platform_app.core.models.series import Series, SeriesSchedule
     from platform_app.core.models.job import Job
@@ -67,6 +75,9 @@ def _factories():
         "admin_scenarios": lambda: Scenario(name="s"),
         "admin_pf_transactions": _sell_only,
         "admin_properties": lambda: Property(name="lot"),
+        "admin_re_watch_areas": lambda: WatchArea(name="a-" + _uid(), center_lat=37.0, center_lon=-122.0,
+                                                  radius_miles=10.0),
+        "admin_re_changes": _re_change,
         "admin_recipes": lambda: Recipe(name="r-" + _uid()),
         "admin_plan_entries": _plan_entry,
         "admin_projects": lambda: Project(name="p-" + _uid()),
@@ -104,7 +115,7 @@ def test_bulk_delete_works_on_every_owner_admin_view(app, client, db, login, own
     # the list covers core and app views; a new view without a factory still gets the
     # nonexistent-id pass below, but these must stay covered with real rows
     assert {"admin_greetings", "admin_commodities", "admin_tasks", "admin_users", "admin_jobs",
-            "admin_pf_transactions"} <= endpoints
+            "admin_pf_transactions", "admin_re_watch_areas", "admin_re_changes"} <= endpoints
     login(owner)
     problems = []
     for v in views:
@@ -128,6 +139,22 @@ def test_bulk_delete_works_on_every_owner_admin_view(app, client, db, login, own
         if r.status_code != 200 or "2 records were successfully deleted" not in body or left:
             problems.append((v.endpoint, r.status_code, left))
     assert problems == [], problems
+
+
+def test_no_owner_admin_view_uses_fast_mass_delete(app):
+    # fast_mass_delete=True sends one DELETE query and skips delete_model, so a view's
+    # on_model_delete guard (portfolio transactions, workspaces, users) would never run
+    def subclasses(cls):
+        for sub in cls.__subclasses__():
+            yield sub
+            yield from subclasses(sub)
+
+    classes = [OwnerModelView, *subclasses(OwnerModelView)]
+    assert len(classes) > 10   # the admin modules are imported by the app factory
+    assert [c.__name__ for c in classes if getattr(c, "fast_mass_delete", False)] == []
+    admin = app.extensions["admin"][0]
+    assert [v.endpoint for v in admin._views
+            if isinstance(v, OwnerModelView) and getattr(v, "fast_mass_delete", False)] == []
 
 
 def test_bulk_delete_non_numeric_rowid_is_refused_not_500(app, client, db, login, owner):
