@@ -3,7 +3,8 @@
 Seed registers each FRED series (id, title, units, frequency, source URL) and the derived
 10-year minus 2-year spread. It does not copy fixture observations. Those files are example
 data for tests of parse and refresh only. The spread is computed from stored DGS10 and DGS2
-observations when both exist. It is not a FRED series and not a fake source.
+observations when both exist, including after a successful refresh of either yield. It is
+not a FRED series and not a fake source.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from pathlib import Path
 from flask import current_app
 
 from platform_app.core.connectors.testing import FakeTransport
+from platform_app.core.data.hooks import register_post_refresh
 from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.data.refresh import add_series
 from platform_app.core.extensions import db
@@ -161,6 +163,23 @@ def recompute_yield_spread():
     if points:
         upsert_observations(series.id, points, commit=False)
     return series
+
+
+def _recompute_spread_after_yield_refresh(series, run) -> None:
+    """After fred:DGS10 or fred:DGS2 refreshes successfully, store the spread again."""
+    if getattr(run, "status", None) != "ok":
+        return
+    if series.source != "fred" or series.external_id not in ("DGS10", "DGS2"):
+        return
+    recompute_yield_spread()
+    db.session.commit()
+
+
+def register_refresh_hooks() -> None:
+    register_post_refresh(_recompute_spread_after_yield_refresh)
+
+
+register_refresh_hooks()
 
 
 def ensure_macro_series():

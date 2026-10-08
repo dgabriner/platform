@@ -12,7 +12,7 @@ a **schedule** through the existing job queue. Branch `p2.1-data-core`, migratio
 | `series` | `source`, `external_id`, `title`, `units`, `frequency`, `metadata` (JSON; model attribute `meta`), `last_fetched`, `created_at`, `updated_at` | unique (`source`, `external_id`); `source` is the connector name. Platform-wide, not workspace-scoped |
 | `observations` | `series_id`, `date`, `value`, `updated_at`, `fetched_at` | unique (`series_id`, `date`); missing values are not stored. `fetched_at` (UTC, from P2.7): when the source last answered with the value (a cache hit keeps the cached response's own time, P2.8); NULL for hand-written values and rows stored before P2.7 |
 | `series_schedules` | `series_id` (unique), `interval_seconds`, `enabled`, `next_run_at`, `last_enqueued_at` | one schedule per series |
-| `ingest_runs` | `connector`, `series_id`, `series_key`, `trigger`, `job_id`, `status`, `since`, `rows_fetched`, `rows_upserted`, `http_requests`, `error`, `started_at`, `finished_at` | one row per refresh attempt; `status` is `running`, `ok`, `error`, `not_configured` or `budget_exhausted` |
+| `ingest_runs` | `connector`, `series_id`, `series_key`, `trigger`, `job_id`, `status`, `since`, `rows_fetched`, `rows_upserted`, `http_requests`, `error`, `started_at`, `finished_at` | one row per refresh attempt; `status` is `running`, `ok`, `error`, `not_configured`, `budget_exhausted` or `computed` |
 | `connector_budgets` | `connector`, `day` (UTC), `requests`, `updated_at` | unique (`connector`, `day`); the shared daily request budget (P2.7) |
 
 Writing observations: `platform_app.core.data.upsert_observations(series_id, [(date, value), ...])`.
@@ -195,6 +195,13 @@ TTL 1 hour. Lookback 400 days. Offline fixtures live in `tests/fixtures/pinkshee
   observations since `newest stored date - lookback_days` (all history the first time), upserts
   them, sets `last_fetched` and stores an `IngestRun`. Every run also writes one JSON log line,
   `ingest run finished`, with the counts, duration and error.
+* A series with `metadata.computed` true, or source `derived`, is not fetched. The run is stored
+  as `computed` with message `computed, not fetched` (not an error, not retried, no HTTP).
+  `flask data refresh` and `flask data refresh --all` treat that run as success.
+* After a successful refresh (`status` ok, including when no rows changed), core runs callbacks
+  registered with `register_post_refresh` (`core/data/hooks.py`). Callbacks from a disabled app
+  are skipped. A callback that raises is logged and does not fail the refresh. World Data
+  registers one that recomputes `derived:DGS10_MINUS_DGS2` after `fred:DGS10` or `fred:DGS2`.
 * Job `refresh_series(series_id, trigger, full)` runs that in the worker. A failure is stored on
   its run and re-raised, so the queue retries with backoff and alerts after the last attempt.
   `NotFound` (the source does not know the id), `not_configured` and `budget_exhausted` are

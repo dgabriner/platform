@@ -140,7 +140,9 @@ No graph UI.
 `flask seed` registers this catalog: id, title, units, frequency, and source URL. It does not
 write observations. Portfolio and thesis detail show "Waiting on a live fetch" until
 `refresh_series` runs (FRED when `FRED_API_KEY` is set). The 10-year minus 2-year spread is
-computed from stored DGS10 and DGS2 values, not fetched and not stored as a fake series.
+computed from stored DGS10 and DGS2 values after seed and after any successful refresh of
+either yield. It is not fetched and not stored as a fake series. Refreshing the derived
+series records ingest status `computed` with message `computed, not fetched`.
 `fixtures/fred/macro_series.json` is example data (`example: true`) for tests of that refresh
 path. A second seed does not add rows or observations.
 

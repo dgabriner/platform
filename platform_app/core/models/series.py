@@ -10,7 +10,7 @@ ON DELETE CASCADE foreign keys, so observations are removed explicitly).
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
 
-INGEST_STATUSES = ("running", "ok", "error", "not_configured", "budget_exhausted")
+INGEST_STATUSES = ("running", "ok", "error", "not_configured", "budget_exhausted", "computed")
 
 
 class Series(db.Model):

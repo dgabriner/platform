@@ -1,7 +1,10 @@
 """World Data background jobs: poll enabled RSS and browser_page feeds."""
 import logging
 
+from platform_app.apps.worlddata.macro_series import register_refresh_hooks
 from platform_app.core.jobs import job
+
+register_refresh_hooks()
 
 log = logging.getLogger("platform.apps.worlddata.jobs")
 

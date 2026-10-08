@@ -11,7 +11,6 @@ from platform_app.apps.worlddata.macro_series import (
     SPREAD_SOURCE,
     fred_fixture_transport,
     load_bundle,
-    recompute_yield_spread,
 )
 from platform_app.apps.worlddata.rss import FIXTURE_DIR, parse_rss
 from platform_app.core.data.refresh import add_series, refresh_series
@@ -142,29 +141,55 @@ def test_portfolio_tiles_wait_without_numbers(client, login, viewer, db):
 
 
 def test_yield_spread_is_computed_from_refreshed_yields(app, db):
-    """Example fixture observations stay in this test. The spread is DGS10 minus DGS2."""
+    """Example fixture observations stay in this test. Refresh of either yield stores the spread."""
     with fred_fixture_transport():
         for external_id in ("DGS10", "DGS2"):
             series, _created, _note = add_series("fred", external_id)
             assert refresh_series(series, trigger="test").status == "ok"
-    recompute_yield_spread()
-    db.session.commit()
     ten = {d: v for d, v in _points(db, _series(db, "fred", "DGS10").id)}
     two = {d: v for d, v in _points(db, _series(db, "fred", "DGS2").id)}
-    spread_rows = _points(db, _series(db, SPREAD_SOURCE, SPREAD_EXTERNAL_ID).id)
+    spread = _series(db, SPREAD_SOURCE, SPREAD_EXTERNAL_ID)
+    spread_rows = _points(db, spread.id)
     assert [d for d, _v in spread_rows] == sorted(set(ten) & set(two))
     for d, value in spread_rows:
         assert value == pytest.approx(ten[d] - two[d])
-    ten_row = db.session.execute(
-        db.select(Observation).filter_by(series_id=_series(db, "fred", "DGS10").id)
-        .order_by(Observation.date)).scalars().first()
-    ten_row.value = ten_row.value + 1.0
+    for obs in db.session.execute(
+            db.select(Observation).filter_by(series_id=spread.id)).scalars():
+        db.session.delete(obs)
     db.session.commit()
-    recompute_yield_spread()
+    assert _points(db, spread.id) == []
+    with fred_fixture_transport():
+        again = refresh_series(_series(db, "fred", "DGS10"), trigger="test")
+    assert again.status == "ok" and again.rows_upserted == 0
+    restored = _points(db, spread.id)
+    assert [d for d, _v in restored] == sorted(set(ten) & set(two))
+    for d, value in restored:
+        assert value == pytest.approx(ten[d] - two[d])
+
+
+def test_refresh_of_derived_series_is_not_an_error(app, db):
+    """Refreshing a computed series, including flask data refresh --all, is not an error run."""
+    from platform_app.core.models import IngestRun
+    spread = Series(
+        source=SPREAD_SOURCE, external_id=SPREAD_EXTERNAL_ID, title="10y minus 2y",
+        units="Percent", frequency="Daily", meta={"computed": True})
+    plain = Series(source="derived", external_id="OTHER", title="other", meta={})
+    db.session.add_all([spread, plain])
     db.session.commit()
-    updated = dict(_points(db, _series(db, SPREAD_SOURCE, SPREAD_EXTERNAL_ID).id))
-    assert updated[ten_row.date.isoformat()] == pytest.approx(
-        ten_row.value - two[ten_row.date.isoformat()])
+    run = refresh_series(spread, trigger="test", raise_errors=True)
+    assert run.status == "computed"
+    assert run.error == "computed, not fetched"
+    assert "Unknown connector" not in (run.error or "")
+    assert run.http_requests == 0 and run.rows_fetched == 0
+    other = refresh_series(plain, trigger="cli", raise_errors=True)
+    assert other.status == "computed" and "Unknown connector" not in (other.error or "")
+    res = app.test_cli_runner().invoke(args=["data", "refresh", "--all"])
+    assert res.exit_code == 0, res.output
+    assert "computed, not fetched" in res.output
+    assert "Unknown connector" not in res.output
+    errors = db.session.execute(
+        db.select(db.func.count(IngestRun.id)).where(IngestRun.status == "error")).scalar()
+    assert errors == 0
 
 
 def test_refresh_series_job_loads_example_fixture_once(app, db):
