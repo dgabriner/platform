@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
+  <example>true</example>
   <channel>
     <title>BLS latest news (fixture)</title>
     <link>https://www.bls.gov/bls/newsrels.htm</link>

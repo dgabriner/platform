@@ -1,10 +1,9 @@
-"""Offline macro catalog for World Data (FRED fixtures plus a computed yield spread).
+"""Macro series definitions for World Data, plus a computed Treasury spread.
 
-Seed fills any catalog series that has no observations yet by replaying recorded fixtures
-through add_series and refresh_series. A second seed does not refetch or duplicate rows.
-Live FRED is not called on this path: FakeTransport is installed only for the gap fill and
-removed before return. The 10y-2y spread is computed from stored DGS10 and DGS2 observations.
-It is not a FRED series and not a fake source.
+Seed registers each FRED series (id, title, units, frequency, source URL) and the derived
+10-year minus 2-year spread. It does not copy fixture observations. Those files are example
+data for tests of parse and refresh only. The spread is computed from stored DGS10 and DGS2
+observations when both exist. It is not a FRED series and not a fake source.
 """
 from __future__ import annotations
 
@@ -16,12 +15,11 @@ from flask import current_app
 
 from platform_app.core.connectors.testing import FakeTransport
 from platform_app.core.data.observations import latest_date, upsert_observations
-from platform_app.core.data.refresh import add_series, refresh_series
+from platform_app.core.data.refresh import add_series
 from platform_app.core.extensions import db
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "fred" / "macro_series.json"
-# Not a credential. Present only while fixture routes are installed so the FRED connector
-# will read them. Restored to the previous config value afterwards.
+# Not a credential. Present only while a test installs fixture routes.
 FIXTURE_KEY = "worlddata-fixture"
 
 SPREAD_SOURCE = "derived"
@@ -37,15 +35,49 @@ SPREAD_META = {
     ),
 }
 
+# Public series definitions. Observations come from a later refresh, not from the example fixture.
+MACRO_DEFINITIONS = (
+    ("CPIAUCSL",
+     "Consumer Price Index for All Urban Consumers: All Items in U.S. City Average",
+     "Index 1982-1984=100", "Monthly"),
+    ("PCEPILFE",
+     "Personal Consumption Expenditures Excluding Food and Energy (Chain-Type Price Index)",
+     "Index 2017=100", "Monthly"),
+    ("UNRATE", "Unemployment Rate", "Percent", "Monthly"),
+    ("DGS2",
+     "Market Yield on U.S. Treasury Securities at 2-Year Constant Maturity, Quoted on an Investment Basis",
+     "Percent", "Daily"),
+    ("DGS10",
+     "Market Yield on U.S. Treasury Securities at 10-Year Constant Maturity, Quoted on an Investment Basis",
+     "Percent", "Daily"),
+    ("FEDFUNDS", "Federal Funds Effective Rate", "Percent", "Monthly"),
+    ("A191RL1Q225SBEA", "Real Gross Domestic Product",
+     "Percent Change from Preceding Period", "Quarterly"),
+    ("INDPRO", "Industrial Production: Total Index", "Index 2017=100", "Monthly"),
+    ("DTWEXBGS", "Nominal Broad U.S. Dollar Index", "Index Jan 2006=100", "Daily"),
+    ("DCOILWTICO", "Crude Oil Prices: West Texas Intermediate (WTI) - Cushing, Oklahoma",
+     "Dollars per Barrel", "Daily"),
+    ("DCOILBRENTEU", "Crude Oil Prices: Brent - Europe", "Dollars per Barrel", "Daily"),
+    ("DHHNGSP", "Henry Hub Natural Gas Spot Price", "Dollars per Million BTU", "Daily"),
+)
+
+
+def _source_url(external_id: str) -> str:
+    return f"https://fred.stlouisfed.org/series/{external_id}"
+
 
 def load_bundle() -> dict:
+    """Example FRED responses keyed by series id. Tests only."""
     if not FIXTURE_PATH.is_file():
         raise FileNotFoundError(f"macro fixture missing: {FIXTURE_PATH}")
     with open(FIXTURE_PATH, encoding="utf-8") as fh:
         data = json.load(fh)
-    if not isinstance(data, dict) or not data:
-        raise ValueError(f"macro fixture {FIXTURE_PATH.name} is empty")
-    return data
+    if data.get("example") is not True:
+        raise ValueError(f"{FIXTURE_PATH.name} must set example to true")
+    series = data.get("series")
+    if not isinstance(series, dict) or not series:
+        raise ValueError(f"macro fixture {FIXTURE_PATH.name} has no series")
+    return series
 
 
 def _find(source: str, external_id: str):
@@ -62,9 +94,22 @@ def _obs_map(series_id: int) -> dict:
     return {row[0]: float(row[1]) for row in rows}
 
 
+def _apply_definition(series, title: str, units: str, frequency: str, source_url: str) -> None:
+    """Fill metadata when the series has no observations yet. Leave a live refresh alone."""
+    if latest_date(series.id) is not None:
+        return
+    series.title = title
+    series.units = units
+    series.frequency = frequency
+    meta = dict(series.meta or {})
+    meta.pop("example", None)
+    meta["source_url"] = source_url
+    series.meta = meta
+
+
 @contextmanager
 def fred_fixture_transport():
-    """Serve the recorded FRED bundle. Unmatched requests raise (no live HTTP)."""
+    """Serve the example FRED bundle. Unmatched requests raise (no live HTTP)."""
     app = current_app._get_current_object()
     prev_transport = app.extensions.get("connector_transport")
     prev_sleep = app.extensions.get("connector_sleep")
@@ -108,39 +153,29 @@ def recompute_yield_spread():
             units="Percent", frequency="Daily", meta=dict(SPREAD_META))
         db.session.add(series)
         db.session.flush()
-    else:
+    elif latest_date(series.id) is None or points:
         series.title = SPREAD_TITLE
         series.units = "Percent"
         series.frequency = "Daily"
         series.meta = dict(SPREAD_META)
-    upsert_observations(series.id, points, commit=False)
+    if points:
+        upsert_observations(series.id, points, commit=False)
     return series
 
 
 def ensure_macro_series():
-    """Load missing catalog series from fixtures, then recompute the yield spread.
+    """Register macro definitions with no observations. Recompute the spread from stored yields.
 
-    Series that already have observations are left alone, so a later live refresh is not
-    replaced by the fixture. Returns the sourced Series rows (existing or just loaded).
+    Does not read the example fixture and does not call the network. A series that already has
+    observations keeps the metadata from its refresh.
     """
-    # Release any open write lock before connector budget claims (same as the BLS demo seed).
-    db.session.commit()
-    bundle = load_bundle()
-    missing = []
-    for external_id in bundle:
+    for external_id, title, units, frequency in MACRO_DEFINITIONS:
         existing = _find("fred", external_id)
-        if existing is None or latest_date(existing.id) is None:
-            missing.append(external_id)
-    if missing:
-        with fred_fixture_transport():
-            for external_id in missing:
-                series, _created, _note = add_series("fred", external_id)
-                if latest_date(series.id) is None:
-                    run = refresh_series(series, trigger="demo_seed")
-                    if run.status != "ok":
-                        raise RuntimeError(
-                            f"macro fixture refresh failed for fred:{external_id}: "
-                            f"{run.status} {run.error}")
+        if existing is None:
+            series, _created, _note = add_series("fred", external_id, fetch_metadata=False)
+        else:
+            series = existing
+        _apply_definition(series, title, units, frequency, _source_url(external_id))
     recompute_yield_spread()
     db.session.commit()
-    return [_find("fred", external_id) for external_id in bundle]
+    return [_find("fred", external_id) for external_id, *_rest in MACRO_DEFINITIONS]

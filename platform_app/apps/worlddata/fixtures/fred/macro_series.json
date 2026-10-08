@@ -1,806 +1,810 @@
 {
-  "CPIAUCSL": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "CPIAUCSL",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Consumer Price Index for All Urban Consumers: All Items in U.S. City Average",
-          "observation_start": "1947-01-01",
-          "observation_end": "2026-09-01",
-          "frequency": "Monthly",
-          "frequency_short": "M",
-          "units": "Index 1982-1984=100",
-          "units_short": "Index",
-          "seasonal_adjustment": "Seasonally Adjusted",
-          "seasonal_adjustment_short": "SA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 92,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+  "example": true,
+  "note": "Example data for tests of the FRED parse and refresh path. Not a live download. Seed must not copy these observations.",
+  "series": {
+    "CPIAUCSL": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "CPIAUCSL",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Consumer Price Index for All Urban Consumers: All Items in U.S. City Average",
+            "observation_start": "1947-01-01",
+            "observation_end": "2026-09-01",
+            "frequency": "Monthly",
+            "frequency_short": "M",
+            "units": "Index 1982-1984=100",
+            "units_short": "Index",
+            "seasonal_adjustment": "Seasonally Adjusted",
+            "seasonal_adjustment_short": "SA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 92,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-06-01",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-06-01",
+            "value": "321.500"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-07-01",
+            "value": "322.100"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-08-01",
+            "value": "322.800"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-01",
+            "value": "323.200"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-06-01",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-06-01",
-          "value": "321.500"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-07-01",
-          "value": "322.100"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-08-01",
-          "value": "322.800"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-01",
-          "value": "323.200"
-        }
-      ]
-    }
-  },
-  "PCEPILFE": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "PCEPILFE",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Personal Consumption Expenditures Excluding Food and Energy (Chain-Type Price Index)",
-          "observation_start": "1959-01-01",
-          "observation_end": "2026-09-01",
-          "frequency": "Monthly",
-          "frequency_short": "M",
-          "units": "Index 2017=100",
-          "units_short": "Index",
-          "seasonal_adjustment": "Seasonally Adjusted",
-          "seasonal_adjustment_short": "SA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 80,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "PCEPILFE": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "PCEPILFE",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Personal Consumption Expenditures Excluding Food and Energy (Chain-Type Price Index)",
+            "observation_start": "1959-01-01",
+            "observation_end": "2026-09-01",
+            "frequency": "Monthly",
+            "frequency_short": "M",
+            "units": "Index 2017=100",
+            "units_short": "Index",
+            "seasonal_adjustment": "Seasonally Adjusted",
+            "seasonal_adjustment_short": "SA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 80,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-06-01",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-06-01",
+            "value": "127.400"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-07-01",
+            "value": "127.600"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-08-01",
+            "value": "127.900"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-01",
+            "value": "128.100"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-06-01",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-06-01",
-          "value": "127.400"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-07-01",
-          "value": "127.600"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-08-01",
-          "value": "127.900"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-01",
-          "value": "128.100"
-        }
-      ]
-    }
-  },
-  "UNRATE": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "UNRATE",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Unemployment Rate",
-          "observation_start": "1948-01-01",
-          "observation_end": "2026-09-01",
-          "frequency": "Monthly",
-          "frequency_short": "M",
-          "units": "Percent",
-          "units_short": "%",
-          "seasonal_adjustment": "Seasonally Adjusted",
-          "seasonal_adjustment_short": "SA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 88,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "UNRATE": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "UNRATE",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Unemployment Rate",
+            "observation_start": "1948-01-01",
+            "observation_end": "2026-09-01",
+            "frequency": "Monthly",
+            "frequency_short": "M",
+            "units": "Percent",
+            "units_short": "%",
+            "seasonal_adjustment": "Seasonally Adjusted",
+            "seasonal_adjustment_short": "SA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 88,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-06-01",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-06-01",
+            "value": "4.2"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-07-01",
+            "value": "4.3"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-08-01",
+            "value": "4.3"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-01",
+            "value": "4.2"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-06-01",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-06-01",
-          "value": "4.2"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-07-01",
-          "value": "4.3"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-08-01",
-          "value": "4.3"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-01",
-          "value": "4.2"
-        }
-      ]
-    }
-  },
-  "DGS2": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "DGS2",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Market Yield on U.S. Treasury Securities at 2-Year Constant Maturity, Quoted on an Investment Basis",
-          "observation_start": "1976-06-01",
-          "observation_end": "2026-10-02",
-          "frequency": "Daily",
-          "frequency_short": "D",
-          "units": "Percent",
-          "units_short": "%",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 85,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "DGS2": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "DGS2",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Market Yield on U.S. Treasury Securities at 2-Year Constant Maturity, Quoted on an Investment Basis",
+            "observation_start": "1976-06-01",
+            "observation_end": "2026-10-02",
+            "frequency": "Daily",
+            "frequency_short": "D",
+            "units": "Percent",
+            "units_short": "%",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 85,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-09-25",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 6,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-25",
+            "value": "3.52"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-28",
+            "value": "3.58"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-29",
+            "value": "3.49"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-30",
+            "value": "."
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-01",
+            "value": "3.51"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-02",
+            "value": "3.47"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-09-25",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 6,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-25",
-          "value": "3.52"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-28",
-          "value": "3.58"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-29",
-          "value": "3.49"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-30",
-          "value": "."
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-01",
-          "value": "3.51"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-02",
-          "value": "3.47"
-        }
-      ]
-    }
-  },
-  "DGS10": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "DGS10",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Market Yield on U.S. Treasury Securities at 10-Year Constant Maturity, Quoted on an Investment Basis",
-          "observation_start": "1962-01-02",
-          "observation_end": "2026-10-02",
-          "frequency": "Daily",
-          "frequency_short": "D",
-          "units": "Percent",
-          "units_short": "%",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 94,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "DGS10": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "DGS10",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Market Yield on U.S. Treasury Securities at 10-Year Constant Maturity, Quoted on an Investment Basis",
+            "observation_start": "1962-01-02",
+            "observation_end": "2026-10-02",
+            "frequency": "Daily",
+            "frequency_short": "D",
+            "units": "Percent",
+            "units_short": "%",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 94,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-09-25",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 6,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-25",
+            "value": "4.18"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-28",
+            "value": "4.21"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-29",
+            "value": "4.15"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-30",
+            "value": "."
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-01",
+            "value": "4.12"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-02",
+            "value": "4.09"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-09-25",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 6,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-25",
-          "value": "4.18"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-28",
-          "value": "4.21"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-29",
-          "value": "4.15"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-30",
-          "value": "."
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-01",
-          "value": "4.12"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-02",
-          "value": "4.09"
-        }
-      ]
-    }
-  },
-  "FEDFUNDS": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "FEDFUNDS",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Federal Funds Effective Rate",
-          "observation_start": "1954-07-01",
-          "observation_end": "2026-09-01",
-          "frequency": "Monthly",
-          "frequency_short": "M",
-          "units": "Percent",
-          "units_short": "%",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 86,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "FEDFUNDS": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "FEDFUNDS",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Federal Funds Effective Rate",
+            "observation_start": "1954-07-01",
+            "observation_end": "2026-09-01",
+            "frequency": "Monthly",
+            "frequency_short": "M",
+            "units": "Percent",
+            "units_short": "%",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 86,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-06-01",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-06-01",
+            "value": "4.33"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-07-01",
+            "value": "4.33"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-08-01",
+            "value": "4.33"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-01",
+            "value": "4.22"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-06-01",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-06-01",
-          "value": "4.33"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-07-01",
-          "value": "4.33"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-08-01",
-          "value": "4.33"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-01",
-          "value": "4.22"
-        }
-      ]
-    }
-  },
-  "A191RL1Q225SBEA": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "A191RL1Q225SBEA",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Real Gross Domestic Product",
-          "observation_start": "1947-04-01",
-          "observation_end": "2026-07-01",
-          "frequency": "Quarterly",
-          "frequency_short": "Q",
-          "units": "Percent Change from Preceding Period",
-          "units_short": "% Change",
-          "seasonal_adjustment": "Seasonally Adjusted",
-          "seasonal_adjustment_short": "SA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 78,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "A191RL1Q225SBEA": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "A191RL1Q225SBEA",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Real Gross Domestic Product",
+            "observation_start": "1947-04-01",
+            "observation_end": "2026-07-01",
+            "frequency": "Quarterly",
+            "frequency_short": "Q",
+            "units": "Percent Change from Preceding Period",
+            "units_short": "% Change",
+            "seasonal_adjustment": "Seasonally Adjusted",
+            "seasonal_adjustment_short": "SA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 78,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2025-10-01",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2025-10-01",
+            "value": "2.1"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-01-01",
+            "value": "1.8"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-04-01",
+            "value": "2.4"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-07-01",
+            "value": "1.6"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2025-10-01",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2025-10-01",
-          "value": "2.1"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-01-01",
-          "value": "1.8"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-04-01",
-          "value": "2.4"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-07-01",
-          "value": "1.6"
-        }
-      ]
-    }
-  },
-  "INDPRO": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "INDPRO",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Industrial Production: Total Index",
-          "observation_start": "1919-01-01",
-          "observation_end": "2026-09-01",
-          "frequency": "Monthly",
-          "frequency_short": "M",
-          "units": "Index 2017=100",
-          "units_short": "Index",
-          "seasonal_adjustment": "Seasonally Adjusted",
-          "seasonal_adjustment_short": "SA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 70,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "INDPRO": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "INDPRO",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Industrial Production: Total Index",
+            "observation_start": "1919-01-01",
+            "observation_end": "2026-09-01",
+            "frequency": "Monthly",
+            "frequency_short": "M",
+            "units": "Index 2017=100",
+            "units_short": "Index",
+            "seasonal_adjustment": "Seasonally Adjusted",
+            "seasonal_adjustment_short": "SA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 70,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-06-01",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-06-01",
+            "value": "103.2"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-07-01",
+            "value": "103.0"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-08-01",
+            "value": "103.4"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-01",
+            "value": "103.1"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-06-01",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-06-01",
-          "value": "103.2"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-07-01",
-          "value": "103.0"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-08-01",
-          "value": "103.4"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-01",
-          "value": "103.1"
-        }
-      ]
-    }
-  },
-  "DTWEXBGS": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "DTWEXBGS",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Nominal Broad U.S. Dollar Index",
-          "observation_start": "2006-01-02",
-          "observation_end": "2026-10-02",
-          "frequency": "Daily",
-          "frequency_short": "D",
-          "units": "Index Jan 2006=100",
-          "units_short": "Index",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 74,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "DTWEXBGS": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "DTWEXBGS",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Nominal Broad U.S. Dollar Index",
+            "observation_start": "2006-01-02",
+            "observation_end": "2026-10-02",
+            "frequency": "Daily",
+            "frequency_short": "D",
+            "units": "Index Jan 2006=100",
+            "units_short": "Index",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 74,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-09-25",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-25",
+            "value": "121.4"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-28",
+            "value": "121.8"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-01",
+            "value": "122.1"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-02",
+            "value": "121.6"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-09-25",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-25",
-          "value": "121.4"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-28",
-          "value": "121.8"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-01",
-          "value": "122.1"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-02",
-          "value": "121.6"
-        }
-      ]
-    }
-  },
-  "DCOILWTICO": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "DCOILWTICO",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Crude Oil Prices: West Texas Intermediate (WTI) - Cushing, Oklahoma",
-          "observation_start": "1986-01-02",
-          "observation_end": "2026-10-02",
-          "frequency": "Daily",
-          "frequency_short": "D",
-          "units": "Dollars per Barrel",
-          "units_short": "$/Barrel",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 82,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "DCOILWTICO": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "DCOILWTICO",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Crude Oil Prices: West Texas Intermediate (WTI) - Cushing, Oklahoma",
+            "observation_start": "1986-01-02",
+            "observation_end": "2026-10-02",
+            "frequency": "Daily",
+            "frequency_short": "D",
+            "units": "Dollars per Barrel",
+            "units_short": "$/Barrel",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 82,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-09-25",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-25",
+            "value": "72.10"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-28",
+            "value": "73.40"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-01",
+            "value": "71.85"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-02",
+            "value": "74.20"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-09-25",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-25",
-          "value": "72.10"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-28",
-          "value": "73.40"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-01",
-          "value": "71.85"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-02",
-          "value": "74.20"
-        }
-      ]
-    }
-  },
-  "DCOILBRENTEU": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "DCOILBRENTEU",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Crude Oil Prices: Brent - Europe",
-          "observation_start": "1987-05-20",
-          "observation_end": "2026-10-02",
-          "frequency": "Daily",
-          "frequency_short": "D",
-          "units": "Dollars per Barrel",
-          "units_short": "$/Barrel",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 80,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
+    "DCOILBRENTEU": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "DCOILBRENTEU",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Crude Oil Prices: Brent - Europe",
+            "observation_start": "1987-05-20",
+            "observation_end": "2026-10-02",
+            "frequency": "Daily",
+            "frequency_short": "D",
+            "units": "Dollars per Barrel",
+            "units_short": "$/Barrel",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 80,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-09-25",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-25",
+            "value": "76.30"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-28",
+            "value": "77.10"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-01",
+            "value": "75.60"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-02",
+            "value": "78.05"
+          }
+        ]
+      }
     },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-09-25",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-25",
-          "value": "76.30"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-28",
-          "value": "77.10"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-01",
-          "value": "75.60"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-02",
-          "value": "78.05"
-        }
-      ]
-    }
-  },
-  "DHHNGSP": {
-    "series": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "seriess": [
-        {
-          "id": "DHHNGSP",
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "title": "Henry Hub Natural Gas Spot Price",
-          "observation_start": "1997-01-07",
-          "observation_end": "2026-10-02",
-          "frequency": "Daily",
-          "frequency_short": "D",
-          "units": "Dollars per Million BTU",
-          "units_short": "$/MMBtu",
-          "seasonal_adjustment": "Not Seasonally Adjusted",
-          "seasonal_adjustment_short": "NSA",
-          "last_updated": "2026-10-05 08:00:00-05",
-          "popularity": 68,
-          "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
-        }
-      ]
-    },
-    "observations": {
-      "realtime_start": "2026-10-05",
-      "realtime_end": "2026-10-05",
-      "observation_start": "2026-09-25",
-      "observation_end": "9999-12-31",
-      "units": "lin",
-      "output_type": 1,
-      "file_type": "json",
-      "order_by": "observation_date",
-      "sort_order": "asc",
-      "count": 4,
-      "offset": 0,
-      "limit": 100000,
-      "observations": [
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-25",
-          "value": "3.12"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-09-28",
-          "value": "3.05"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-01",
-          "value": "3.21"
-        },
-        {
-          "realtime_start": "2026-10-05",
-          "realtime_end": "2026-10-05",
-          "date": "2026-10-02",
-          "value": "3.18"
-        }
-      ]
+    "DHHNGSP": {
+      "series": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "seriess": [
+          {
+            "id": "DHHNGSP",
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "title": "Henry Hub Natural Gas Spot Price",
+            "observation_start": "1997-01-07",
+            "observation_end": "2026-10-02",
+            "frequency": "Daily",
+            "frequency_short": "D",
+            "units": "Dollars per Million BTU",
+            "units_short": "$/MMBtu",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "seasonal_adjustment_short": "NSA",
+            "last_updated": "2026-10-05 08:00:00-05",
+            "popularity": 68,
+            "notes": "Compact offline fixture for World Data seed. Not a live FRED download."
+          }
+        ]
+      },
+      "observations": {
+        "realtime_start": "2026-10-05",
+        "realtime_end": "2026-10-05",
+        "observation_start": "2026-09-25",
+        "observation_end": "9999-12-31",
+        "units": "lin",
+        "output_type": 1,
+        "file_type": "json",
+        "order_by": "observation_date",
+        "sort_order": "asc",
+        "count": 4,
+        "offset": 0,
+        "limit": 100000,
+        "observations": [
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-25",
+            "value": "3.12"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-09-28",
+            "value": "3.05"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-01",
+            "value": "3.21"
+          },
+          {
+            "realtime_start": "2026-10-05",
+            "realtime_end": "2026-10-05",
+            "date": "2026-10-02",
+            "value": "3.18"
+          }
+        ]
+      }
     }
   }
 }

@@ -53,9 +53,9 @@ Linked when the Series row already exists (never invents live connector keys):
 | `fake:FAKE-CRUDE-DEMO` | support | thesis-level and volatility claim |
 | `fake:FAKE-ENERGY-DEMO` | context | thesis-level |
 | `bls:CUUR0000SA0` | context | all-items CPI when BLS demo seed has run (often on a second `flask seed`) |
-| `fred:DCOILWTICO` | support | WTI from the macro fixture |
-| `fred:DCOILBRENTEU` | support | Brent from the macro fixture |
-| `fred:DHHNGSP` | context | Henry Hub gas from the macro fixture |
+| `fred:DCOILWTICO` | support | WTI definition only (no observations until a live refresh) |
+| `fred:DCOILBRENTEU` | support | Brent definition only (no observations until a live refresh) |
+| `fred:DHHNGSP` | context | Henry Hub definition only (no observations until a live refresh) |
 
 Not present in the offline demo seed (left out on purpose):
 
@@ -74,15 +74,11 @@ RSS and browser_page feeds (FakeTransport in tests; no network).
 |---|---|---|
 | Techmeme (demo fixture) | `https://www.techmeme.com/feed.xml` | `fixtures/rss/techmeme.xml` (2 items) |
 | EIA Today in Energy (demo fixture) | `https://www.eia.gov/rss/todayinenergy.xml` | `fixtures/rss/eia_today_in_energy.xml` (3 items) |
-| Federal Reserve press (demo fixture) | `https://www.federalreserve.gov/feeds/press_all.xml` | `fixtures/rss/fed_press_all.xml` (2 items) |
-| BLS latest news (demo fixture) | `https://www.bls.gov/feed/bls_latest.rss` | `fixtures/rss/bls_latest.xml` (2 items) |
-| BBC business (demo fixture) | `https://feeds.bbci.co.uk/news/business/rss.xml` | `fixtures/rss/bbc_business.xml` (2 items) |
 | EIA Today in Energy page (browser fixture) | `https://www.eia.gov/todayinenergy/` | `fixtures/browser/eia_today_in_energy.html` (1 item) |
 
-PET weekly release RSS is not seeded (no stable official stub in this slice); EIA Today in
-Energy covers the energy news stub instead. The three extra feeds are offline fixtures of
-public RSS URLs. Seed passes the fixture body, so it does not fetch them. Live browser fetch
-stays off.
+PET weekly release RSS is not seeded. Example RSS files for the parser tests
+(`fixtures/rss/fed_press_all.xml`, `bls_latest.xml`, `bbc_business.xml`) are marked
+`example` and are not loaded by seed. Live browser fetch stays off.
 
 ## Browser allowlist (W1.6)
 
@@ -139,12 +135,14 @@ Home is the multi-macro board: theses grouped by domain (A-Z; empty domain last 
 Status and domain filters still apply. Create-thesis form unchanged. Live browser fetch stays off.
 No graph UI.
 
-## Macro series (fixtures)
+## Macro series (definitions)
 
-`flask seed` loads this catalog when the series has no observations yet. Bodies are
-`fixtures/fred/macro_series.json`. Refresh uses the existing `refresh_series` job (FRED when
-`FRED_API_KEY` is set; tests replay the same fixture and make no network calls). A second seed
-does not duplicate rows and does not replace observations that are already stored.
+`flask seed` registers this catalog: id, title, units, frequency, and source URL. It does not
+write observations. Portfolio and thesis detail show "Waiting on a live fetch" until
+`refresh_series` runs (FRED when `FRED_API_KEY` is set). The 10-year minus 2-year spread is
+computed from stored DGS10 and DGS2 values, not fetched and not stored as a fake series.
+`fixtures/fred/macro_series.json` is example data (`example: true`) for tests of that refresh
+path. A second seed does not add rows or observations.
 
 | Series | Source | Units | Frequency | Source URL |
 |---|---|---|---|---|
@@ -162,8 +160,8 @@ does not duplicate rows and does not replace observations that are already store
 | Brent crude | `fred:DCOILBRENTEU` | Dollars per Barrel | Daily | https://fred.stlouisfed.org/series/DCOILBRENTEU |
 | Henry Hub gas | `fred:DHHNGSP` | Dollars per Million BTU | Daily | https://fred.stlouisfed.org/series/DHHNGSP |
 
-BLS CPI-U (`bls:CUUR0000SA0`) is still the separate demo fixture from `flask seed`, not this file.
-Portfolio macro tiles read the same ids when the rows are stored.
+BLS CPI-U (`bls:CUUR0000SA0`) is still the separate demo fixture from `flask seed`, not this catalog.
+Portfolio tiles list the same ids. With no observations they say they are waiting on a live fetch.
 
 ## Next steps
 

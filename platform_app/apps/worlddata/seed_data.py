@@ -235,10 +235,6 @@ SHIPPING_EVIDENCE = [
 DEMO_FEEDS = [
     ("Techmeme (demo fixture)", "rss", "https://www.techmeme.com/feed.xml", 60),
     ("EIA Today in Energy (demo fixture)", "rss", "https://www.eia.gov/rss/todayinenergy.xml", 180),
-    ("Federal Reserve press (demo fixture)", "rss",
-     "https://www.federalreserve.gov/feeds/press_all.xml", 180),
-    ("BLS latest news (demo fixture)", "rss", "https://www.bls.gov/feed/bls_latest.rss", 180),
-    ("BBC business (demo fixture)", "rss", "https://feeds.bbci.co.uk/news/business/rss.xml", 180),
     ("EIA Today in Energy page (browser fixture)", "browser_page",
      "https://www.eia.gov/todayinenergy/", 360),
 ]

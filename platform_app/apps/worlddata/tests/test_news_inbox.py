@@ -4,7 +4,6 @@ from platform_app.apps.worlddata.models.feed import Feed
 from platform_app.apps.worlddata.models.news_item import NewsItem
 from platform_app.apps.worlddata.models.thesis import Thesis
 from platform_app.apps.worlddata.seed_data import DEMO_FEEDS, OIL_THESIS
-from platform_app.apps.worlddata.tests.test_feeds_news import expected_seed_news_items
 from platform_app.core.testing import make_row
 
 
@@ -15,7 +14,7 @@ def test_news_inbox_lists_seeded_items(client, login, viewer, db):
     login(viewer)
     html = client.get("/worlddata/news/").get_data(as_text=True)
     assert 'data-news-inbox' in html and 'data-news-list' in html
-    assert html.count('data-row="news-item"') == expected_seed_news_items()
+    assert html.count('data-row="news-item"') == 6
     assert 'data-attach-form' not in html  # viewer
 
 

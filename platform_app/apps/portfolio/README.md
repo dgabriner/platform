@@ -140,8 +140,10 @@ portfolio TWR, MWR and gain, the Tiingo free-tier quota, and a few macro series 
 stored (`dashboard.py: MACRO_SERIES`: BLS CPI-U, FRED CPI and core PCE, unemployment,
 2-year and 10-year Treasury yields, the computed 10y minus 2y spread, Fed funds, real GDP
 growth, industrial production, the broad dollar index, WTI, Brent, Henry Hub, and the fake
-demo crude series). Stored observations only, never the network; a series that is not stored
-yet is left out. World Data seed loads the FRED rows from fixtures.
+demo crude series). Stored observations only, never the network. A series row with no
+observations yet is shown as waiting on a live fetch (the spread waits on its source series).
+A series that is not stored yet is left out. World Data seed registers the FRED definitions
+without copying example fixture values.
 
 Tiingo quota guard (`quota.py`): the free Starter plan allows 1,000 requests a day, 50 an hour
 and 500 unique symbols a month. The watchlist is every `tiingo` series in the store (global). A
