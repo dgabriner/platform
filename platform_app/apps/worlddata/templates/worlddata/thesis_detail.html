@@ -125,7 +125,7 @@
     </tbody>
   </table>
   {% for link in series_links if link.series %}
-  <div style="margin-top:16px" data-series-chart="{{ link.series_id }}">
+  <div style="margin-top:16px" data-linked-series="{{ link.series_id }}">
     {{ series_chart(link.series_id, url_for('series_api.get_observations', series_id=link.series_id),
          title=link.series.title or link.series.key) }}
   </div>
