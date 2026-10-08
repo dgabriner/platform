@@ -5,8 +5,10 @@
 # Stack: one web service (gunicorn), one background worker (flask worker), one Render Postgres
 # with PostGIS. Both services build the repo Dockerfile from `main`. Auto deploy is OFF
 # (autoDeployTrigger: "off"): a commit or Origin sync never deploys by itself; each deploy is a
-# manual Danny go-ahead (T3). Secrets use `sync: false`: Render asks for them once in
-# the Dashboard; no secret value is ever written in this file.
+# manual Danny go-ahead (T3). SECRET_KEY is `generateValue: true` in the shared env group:
+# Render makes one random value at Blueprint creation, both services read it, and nobody holds it.
+# Other secrets use `sync: false`: Render asks for them once in the Dashboard. No secret value is
+# ever written in this file.
 #
 # Plans (render.com/pricing, checked Oct 7, 2026): web and worker 0.5c-512mb at $7/mo each
 # (a preDeployCommand needs a paid web service; workers have no free plan), Postgres 0.1c-256mb
@@ -43,6 +45,13 @@ envVarGroups:
       # Refuse to run migrations against anything but Postgres (deploy/predeploy_db.py).
       - key: REQUIRE_DB_ENGINE
         value: postgresql
+      # Flask session and CSRF signing key, shared by web and worker. Render generates a random
+      # base64 256-bit value once, only if the key does not already exist, so a later Blueprint
+      # sync keeps it. Defined here only, never per service: a service-level SECRET_KEY would
+      # override the group value. Rotating it means editing the group in the Dashboard (signs
+      # everyone out). See render.com/docs/blueprint-spec, Generating random secrets.
+      - key: SECRET_KEY
+        generateValue: true
 
 services:
   - type: web
@@ -65,8 +74,6 @@ services:
         fromDatabase:
           name: hello-db-staging-db
           property: connectionString
-      - key: SECRET_KEY
-        sync: false
       # gunicorn binds 0.0.0.0:5055 in the image (GUNICORN_BIND); PORT tells Render where to route.
       - key: PORT
         value: "5055"
@@ -96,9 +103,6 @@ services:
         fromDatabase:
           name: hello-db-staging-db
           property: connectionString
-      # Paste the same value as the web service.
-      - key: SECRET_KEY
-        sync: false
       # Connector keys. Leave every one blank for staging: CONNECTOR_ALLOW_NETWORK is false,
       # so a key would never be used there. They are listed so production can copy this block.
       - key: FRED_API_KEY

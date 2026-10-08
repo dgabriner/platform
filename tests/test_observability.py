@@ -32,6 +32,24 @@ def test_health_reports_db_failure(client, monkeypatch, db):
     assert r.status_code == 503 and r.json["checks"]["database"]["status"] == "error"
 
 
+def test_health_db_failure_does_not_leak_driver_detail(client, monkeypatch, db, caplog):
+    """C6b: /health is public, so a DB error shows a generic message; the detail is only logged."""
+    detail = 'connection to server at "dpg-internal-host.oregon-postgres.render.com" failed: user "hello"'
+
+    def boom(*a, **k):
+        raise RuntimeError(detail + "\nsecond line")
+    monkeypatch.setattr(db.session, "execute", boom)
+    with caplog.at_level(logging.WARNING, logger="platform.health"):
+        r = client.get("/health")
+    assert r.status_code == 503
+    assert r.json["checks"]["database"] == {"status": "error", "error": "database unavailable"}
+    body = r.get_data(as_text=True)
+    for leak in ("dpg-internal-host", "render.com", 'user "hello"', "RuntimeError"):
+        assert leak not in body, f"/health leaked {leak!r}"
+    rec = next(x for x in caplog.records if x.name == "platform.health")
+    assert rec.error == detail and rec.error_type == "RuntimeError"
+
+
 def test_request_id_header(client):
     assert client.get("/health", headers={"X-Request-ID": "abc123"}).headers["X-Request-ID"] == "abc123"
     assert len(client.get("/health").headers["X-Request-ID"]) == 32
