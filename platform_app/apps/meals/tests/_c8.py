@@ -56,3 +56,27 @@ def add_recipe(name, servings, rows, tags=None, workspace_id=None, foods=None):
 SOUP = ("Test lentil soup", 4, [(LENTILS, 2, "cup"), (ONION, 1, "medium"), (BROTH, 4, "cup"), (CUMIN, 1, "tsp")])
 OATS_RECIPE = ("Test overnight oats", 2, [(OATS, 1, "cup"), (MILK, 1, "cup"), (CHIA, 1, "oz"), (BANANA, 1, "medium")])
 TOAST = ("Test sourdough toast", 1, [(BREAD, 60, "g"), (BUTTER, 1, "tbsp")])
+SALMON, POTATO = 175167, 170026
+
+# A small week library for the plan helper (kcal per serving in comments, from the fixture).
+LIBRARY = [
+    ("Test overnight oats", 2, [(OATS, 1, "cup"), (MILK, 1, "cup"), (CHIA, 1, "oz"), (BANANA, 1, "medium")],
+     "breakfast"),                                                                       # 349.3
+    ("Test peanut butter toast", 1, [(BREAD, 60, "g"), (PEANUT_BUTTER, 2, "tbsp")], "breakfast"),     # 354.6
+    ("Test egg and spinach scramble", 1, [(EGG, 2, "large"), (SPINACH, 1, "cup"), (BUTTER, 1, "tbsp")],
+     "breakfast"),                                                                       # 251.7
+    ("Test yogurt and apple", 1, [(YOGURT, 200, "g"), (APPLE, 1, "medium")], "breakfast"),  # 240.6
+    ("Test lentil soup", 4, [(LENTILS, 2, "cup"), (ONION, 1, "medium"), (BROTH, 4, "cup"), (CUMIN, 1, "tsp")],
+     "soup, lunch"),                                                                     # 361.9
+    ("Test chicken rice bowl", 1, [(CHICKEN, 150, "g"), (RICE, 75, "g"), (BROCCOLI, 1, "cup"),
+                                   (OLIVE_OIL, 1, "tbsp")], "lunch, dinner"),            # 603.0
+    ("Test pasta with tomato", 1, [(PASTA, 100, "g"), (TOMATO, 2, "medium"), (OLIVE_OIL, 1, "tbsp"),
+                                   (CHEDDAR, 28, "g")], "dinner"),                        # 647.4
+    ("Test salmon and potatoes", 1, [(SALMON, 150, "g"), (POTATO, 1, "medium"), (BROCCOLI, 1, "cup")],
+     "dinner"),                                                                          # 506.0
+]
+
+
+def add_library(workspace_id=None):
+    foods = load_foods(workspace_id)
+    return [add_recipe(n, s, rows, tags=t, workspace_id=workspace_id, foods=foods) for n, s, rows, t in LIBRARY]
