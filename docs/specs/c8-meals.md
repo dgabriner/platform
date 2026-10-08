@@ -149,6 +149,12 @@ cost per item, multi-store lists, cross-app imports.
 - Checking off a shopping item does not add it to the pantry.
 - `tests/test_migration_0024.py` head moved to 0031 (labeled `test-change`).
 - The recipe CSV export does not include ingredients in grams (the export test pins its columns).
+- The `/admin` forms for recipe ingredients (grams, quantity), pantry (grams) and week targets
+  (kcal_min, kcal_max) leave those Float fields off: Flask-Admin 2.2 has no form converter for
+  SQLAlchemy 2.1 `Float` (the core Low parked in the C7 spec). So a recipe ingredient or pantry
+  row cannot be created in `/admin` (grams is required) and week targets edit there without the
+  calorie range. Use the pages or the API. The fix belongs with that core Low (`FloatField`
+  overrides plus the same checks as the pages).
 
 ## Permission boundary
 Read, plan, edit files under `platform_app/apps/meals`, the 0031 migration and its tests, the
