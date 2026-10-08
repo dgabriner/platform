@@ -1,0 +1,5 @@
+- **Date:** 2026-10-08
+- **Source:** Coder, Platform Base room (main 430d75f STRICT, c7-lows merge)
+- **Observation:** The serial STRICT on main 430d75f went green at 11:36 PM PT on Oct 7, but nothing merged until about 11:30 AM PT on Oct 8, because only the bot that started the run was watching it. Separately, on Oct 8 Coder merged c7-lows (5087c7f) before Reviewer's PASS was posted in the room. The PASS came later, so the code was fine, but the gate was skipped in order.
+- **Proposed lesson:** Every STRICT log header names what is waiting on it (for example "waiting on this: Skills AGENTS tip, then Prime Origin sync"), and whoever sees exit 0 first posts the counts in the room (Handoff owns this watch). Merge only after Reviewer's verdict is actually posted in the room, never on an expected or private PASS. The merge message cites the reviewed tip, and the room post links the verdict.
+- **Seen before:** first time
