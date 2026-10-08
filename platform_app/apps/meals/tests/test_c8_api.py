@@ -108,6 +108,46 @@ def test_plan_helper_week_and_shopping_end_to_end(client, db, member, viewer, to
     assert all(i["checked"] for i in final["saved"]["items"])
 
 
+def test_planned_weeks_list(client, db, member, viewer, make_workspace, scoped_token, token_for):
+    from datetime import date
+
+    from platform_app.apps.meals import week_start
+    from platform_app.apps.meals.models.recipe import Recipe
+    add_library()
+    h = token_for(member)
+    empty = client.get("/api/v1/meal-plan", headers=token_for(viewer)).json
+    assert empty["weeks"] == [] and empty["total"] == 0
+    with client.application.test_request_context():
+        assert empty["this_week"] == week_start().isoformat()
+    body = {"week": WEEK, "kcal_min": 1500, "kcal_max": 1800, "apply": True}
+    assert client.post("/api/v1/meal-plan/suggest", json=body, headers=h).json["applied"] == 21
+    recipe_id = client.get("/api/v1/recipes", headers=h).json[0]["id"]
+    for day in ("2026-10-05", "2026-10-07"):           # two dinners the week before, no targets
+        r = client.post("/api/v1/plan-entries", json={"recipe_id": recipe_id, "day": day, "meal": "dinner"},
+                        headers=h)
+        assert r.status_code == 201, r.json
+    # another workspace's plan never shows up here
+    other = make_workspace("weeks-other")
+    theirs = Recipe(workspace_id=other.id, name="Their stew")
+    _db.session.add_all([theirs, PlanEntry(workspace_id=other.id, recipe=theirs, day=date(2026, 9, 28), meal="lunch")])
+    _db.session.commit()
+
+    r = client.get("/api/v1/meal-plan", headers=token_for(viewer))
+    assert r.status_code == 200 and r.json["total"] == 2
+    newest, older = r.json["weeks"]
+    assert newest == {"week_start": "2026-10-12", "entries": 21, "days_planned": 7,
+                      "targets": {"kcal_min": 1500.0, "kcal_max": 1800.0, "people": 1, "exclusions": [],
+                                  "meals": "breakfast, lunch, dinner"}}
+    assert older == {"week_start": "2026-10-05", "entries": 2, "days_planned": 2, "targets": None}
+    assert [w["week_start"] for w in client.get("/api/v1/meal-plan?limit=1", headers=h).json["weeks"]] \
+        == ["2026-10-12"]
+    assert client.get("/api/v1/meal-plan?limit=0", headers=h).status_code == 422
+    assert client.get("/api/v1/meal-plan", headers=scoped_token(["plan_entries:read"])).status_code == 200
+    assert client.get("/api/v1/meal-plan", headers=scoped_token(["shopping:read"])).status_code == 403
+    assert client.get("/api/v1/meal-plan").status_code == 401
+    assert "/api/v1/meal-plan" in client.get("/openapi.json").json["paths"]
+
+
 def test_suggest_validation(client, db, member, token_for):
     h = token_for(member)
     assert client.post("/api/v1/meal-plan/suggest", json={"kcal_min": 2000, "kcal_max": 1000},

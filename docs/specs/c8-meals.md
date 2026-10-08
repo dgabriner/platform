@@ -75,8 +75,9 @@ test. No change under `platform_app/core/`.
    HTMX, covered by pantry, printable), home links and shopping in grams. Viewers read only.
 9. API on the core patterns: `/api/v1/foods` (list, get, patch store section, delete admin with
    409 while used, import, lookup), `/api/v1/recipes/<id>/ingredients` (list, add, delete admin),
-   `/api/v1/recipes/<id>/nutrition`, `/api/v1/pantry`, `/api/v1/meal-plan/week` and `/suggest`,
-   `/api/v1/shopping` (get, build, check an item). Scopes `foods:*`, `pantry:*`, `shopping:*`, and
+   `/api/v1/recipes/<id>/nutrition`, `/api/v1/pantry`, `/api/v1/meal-plan` (planned weeks,
+   newest first, with entry count, days planned and targets), `/api/v1/meal-plan/week` and
+   `/suggest`, `/api/v1/shopping` (get, build, check an item). Scopes `foods:*`, `pantry:*`, `shopping:*`, and
    the existing `recipes:*` and `plan_entries:*`. Read is viewer, write is member. Workspace
    isolated: another workspace's food is 404 or refused as a reference.
 10. Admin (`/admin`, category Meal Planner): foods (edit store section and description, no
