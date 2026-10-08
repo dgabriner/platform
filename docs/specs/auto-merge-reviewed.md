@@ -72,7 +72,9 @@ printf '%s\nPASS posted in Platform Base room %s\n' "$sha" "$(date '+%-I:%M %p P
   > "/workspace/hello-db-status/proof/reviews/${b//\//__}@$sha.pass"
 ```
 
-The path is absolute. The first line is the full 40 character SHA and nothing else. Other lines are free text. If the PASS lands after STRICT already went green, Reviewer runs `scripts/merge_reviewed.sh <branch>` after writing the file.
+The path is absolute. The first line is the full 40 character SHA and nothing else. Other lines are free text. Reviewer never merges and never runs `merge_reviewed.sh`. If the PASS lands after STRICT already went green, Coder (or Handoff) runs `scripts/merge_reviewed.sh <branch>` once the PASS is posted in the room.
+
+The script does not check risk tiers, so the pass file is the only gate. On a T3 tip (deploy, secrets, money, outside sends), Reviewer writes the pass file only after Danny's go-ahead for that tip is posted in the room.
 
 ## How Prime sets and clears the hold
 
