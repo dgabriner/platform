@@ -7,9 +7,11 @@ import importlib
 import os
 import pkgutil
 
-from flask import abort, redirect, request, url_for
+from flask import abort, flash, redirect, request, url_for
 from flask_admin import Admin, AdminIndexView, expose
-from flask_admin.contrib.sqla import ModelView
+from flask_admin.actions import action
+from flask_admin.babel import lazy_gettext, ngettext
+from flask_admin.contrib.sqla import ModelView, tools
 from flask_admin.form import SecureForm
 from flask_admin.theme import Bootstrap4Theme
 from flask_login import current_user
@@ -43,6 +45,57 @@ class OwnerModelView(ModelView):
 
     def inaccessible_callback(self, name, **kwargs):
         return _deny()
+
+    # Bulk delete (the list page's Delete action). Flask-Admin 2.2 passes the selected ids as
+    # strings and SQLAlchemy 2.1 binds them as VARCHAR against an integer key, which Postgres
+    # refuses (a 500; SQLite does not mind). Turn them into the key's type first and refuse the
+    # whole request if any id is not one (rowid=abc). Rows still go one by one through
+    # delete_model, so each view's on_model_delete guard runs per row; bulk_delete_order lets a
+    # view pick the order (portfolio deletes sells before buys).
+    def bulk_delete_order(self, rows):
+        """Order the rows a bulk delete removes; default is the order the query returned."""
+        return rows
+
+    def _bulk_delete_keys(self, ids):
+        """ids (strings from the form) as primary key values, or None if any is not valid."""
+        pk = db.inspect(self.model).primary_key
+        if len(pk) != 1:
+            return tuple(ids)   # composite keys: Flask-Admin decodes these itself
+        try:
+            kind = pk[0].type.python_type
+        except NotImplementedError:
+            return tuple(ids)
+        if kind is int:
+            try:
+                keys = tuple(int(i, 10) for i in ids)
+            except (TypeError, ValueError):
+                return None
+            # outside a signed 64-bit key no row can match; refuse rather than send it to the DB
+            return keys if all(-2**63 <= k < 2**63 for k in keys) else None
+        return tuple(ids)
+
+    @action("delete", lazy_gettext("Delete"), lazy_gettext("Are you sure you want to delete selected records?"))
+    def action_delete(self, ids):
+        keys = self._bulk_delete_keys(ids)
+        if keys is None:
+            flash("Nothing deleted: the selection had a value that is not a valid record id.", "error")
+            return None
+        session = self.session
+        try:
+            query = tools.get_query_for_ids(self.get_query(), self.model, keys)
+            if self.fast_mass_delete:
+                count = query.delete(synchronize_session=False)
+            else:
+                count = sum(1 for m in self.bulk_delete_order(query.all()) if self.delete_model(m))
+            session.commit()
+            flash(ngettext("Record was successfully deleted.", "%(count)s records were successfully deleted.",
+                           count, count=count), "success")
+        except Exception as ex:
+            session.rollback()
+            if not self.handle_view_exception(ex):
+                raise
+            flash(f"Failed to delete records. {ex}", "error")
+        return None
 
 
 class OwnerIndexView(AdminIndexView):
