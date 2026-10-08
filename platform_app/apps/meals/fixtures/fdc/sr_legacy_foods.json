@@ -1,0 +1,7432 @@
+[
+ {
+  "fdcId": 172420,
+  "description": "Lentils, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 16069,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 16,
+   "code": "1600",
+   "description": "Legumes and Legume Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1693749,
+    "amount": 352.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1693727,
+    "amount": 24.63,
+    "dataPoints": 56,
+    "max": 28.3,
+    "min": 18.98
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1693696,
+    "amount": 1.06,
+    "dataPoints": 9,
+    "max": 2.0,
+    "min": 0.8
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1693748,
+    "amount": 63.35,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 16,
+     "code": "BFSN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; Solids; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1693723,
+    "amount": 10.7,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1693693,
+    "amount": 2.03,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1693709,
+    "amount": 6.0,
+    "dataPoints": 4,
+    "max": 9.0,
+    "min": 2.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 90595,
+    "gramWeight": 12.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tablespoon",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 90594,
+    "gramWeight": 192.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170000,
+  "description": "Onions, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11282,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1486615,
+    "amount": 40.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1486656,
+    "amount": 1.1,
+    "dataPoints": 25,
+    "max": 1.19,
+    "min": 0.79
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1486613,
+    "amount": 0.1,
+    "dataPoints": 22,
+    "max": 0.12,
+    "min": 0.02
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1486614,
+    "amount": 9.34,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1486664,
+    "amount": 1.7,
+    "dataPoints": 10,
+    "max": 1.9,
+    "min": 1.4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1486606,
+    "amount": 4.24,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 42,
+     "code": "JA",
+     "description": "Aggregated data involving combinations of data with only source codes 1 and 12 and/or 13",
+     "foodNutrientSource": {
+      "id": 4,
+      "code": "6",
+      "description": "Aggregated data involving combinations of source codes 1, 6, 12 and/or 13"
+     }
+    },
+    "id": 1486668,
+    "amount": 4.0,
+    "dataPoints": 81,
+    "max": 8.0,
+    "min": 1.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 85855,
+    "gramWeight": 160.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup, chopped",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85861,
+    "gramWeight": 14.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "slice, medium (1/8\" thick)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85860,
+    "gramWeight": 110.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "medium (2-1/2\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85858,
+    "gramWeight": 150.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "large",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85864,
+    "gramWeight": 60.0,
+    "sequenceNumber": 10,
+    "amount": 10.0,
+    "modifier": "rings",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85857,
+    "gramWeight": 10.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "tbsp chopped",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85856,
+    "gramWeight": 115.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup, sliced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85863,
+    "gramWeight": 9.0,
+    "sequenceNumber": 9,
+    "amount": 1.0,
+    "modifier": "slice, thin",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85862,
+    "gramWeight": 70.0,
+    "sequenceNumber": 8,
+    "amount": 1.0,
+    "modifier": "small",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85859,
+    "gramWeight": 38.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "slice, large (1/4\" thick)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 173904,
+  "description": "Cereals, oats, regular and quick, not fortified, dry",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 8120,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 8,
+   "code": "0800",
+   "description": "Breakfast Cereals"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1815029,
+    "amount": 379.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1815039,
+    "amount": 13.15,
+    "dataPoints": 4,
+    "max": 13.24,
+    "min": 13.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1815027,
+    "amount": 6.52,
+    "dataPoints": 4,
+    "max": 6.92,
+    "min": 6.2
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1815028,
+    "amount": 67.7,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1814987,
+    "amount": 10.1,
+    "dataPoints": 4,
+    "max": 11.0,
+    "min": 8.8
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1815009,
+    "amount": 0.99,
+    "dataPoints": 4,
+    "max": 1.02,
+    "min": 0.93
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1815032,
+    "amount": 6.0,
+    "dataPoints": 4,
+    "max": 7.0,
+    "min": 5.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 93454,
+    "gramWeight": 81.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93455,
+    "gramWeight": 27.0,
+    "sequenceNumber": 2,
+    "amount": 0.33,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171265,
+  "description": "Milk, whole, 3.25% milkfat, with added vitamin D",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 1077,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 1,
+   "code": "0100",
+   "description": "Dairy and Egg Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1595709,
+    "amount": 61.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1595742,
+    "amount": 3.15,
+    "dataPoints": 27,
+    "max": 3.31,
+    "min": 3.07
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 66,
+     "code": "S",
+     "description": "Product standard, such as enrichment level specified in CFR or AMS commodity standard",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1595682,
+    "amount": 3.25,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1595708,
+    "amount": 4.8,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1595725,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "id": 1595707,
+    "amount": 5.05,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1595737,
+    "amount": 43.0,
+    "dataPoints": 42,
+    "max": 58.0,
+    "min": 26.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 88315,
+    "gramWeight": 30.5,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "fl oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88314,
+    "gramWeight": 244.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88316,
+    "gramWeight": 15.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88317,
+    "gramWeight": 976.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "quart",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 173944,
+  "description": "Bananas, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 9040,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 9,
+   "code": "0900",
+   "description": "Fruits and Fruit Juices"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1817900,
+    "amount": 89.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1817943,
+    "amount": 1.09,
+    "dataPoints": 12,
+    "max": 1.31,
+    "min": 0.75
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1817956,
+    "amount": 0.33,
+    "dataPoints": 19,
+    "max": 0.7,
+    "min": 0.07
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1817899,
+    "amount": 22.84,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1817936,
+    "amount": 2.6,
+    "dataPoints": 13,
+    "max": 3.7,
+    "min": 1.7
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1817948,
+    "amount": 12.23,
+    "dataPoints": 8,
+    "max": 16.21,
+    "min": 7.51
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1817940,
+    "amount": 1.0,
+    "dataPoints": 45,
+    "max": 5.0,
+    "min": 0.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 93518,
+    "gramWeight": 126.0,
+    "sequenceNumber": 8,
+    "amount": 1.0,
+    "modifier": "NLEA serving",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93517,
+    "gramWeight": 152.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "extra large (9\" or longer)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93516,
+    "gramWeight": 136.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "large (8\" to 8-7/8\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93512,
+    "gramWeight": 150.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup, sliced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93514,
+    "gramWeight": 101.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "small (6\" to 6-7/8\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93513,
+    "gramWeight": 81.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "extra small (less than 6\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93515,
+    "gramWeight": 118.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "medium (7\" to 7-7/8\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93511,
+    "gramWeight": 225.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup, mashed",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170554,
+  "description": "Seeds, chia seeds, dried",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 12006,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 12,
+   "code": "1200",
+   "description": "Nut and Seed Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1532739,
+    "amount": 486.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1532707,
+    "amount": 16.54,
+    "dataPoints": 21,
+    "max": 22.68,
+    "min": 11.42
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1532737,
+    "amount": 30.74,
+    "dataPoints": 24,
+    "max": 33.2,
+    "min": 25.8
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1532738,
+    "amount": 42.12,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 2,
+     "code": "AI",
+     "description": "Analytical data; from the literature or  government;  incomplete documentation",
+     "foodNutrientSource": {
+      "id": 10,
+      "code": "13",
+      "description": "Analytical data from the literature, partial documentation"
+     }
+    },
+    "id": 1532710,
+    "amount": 34.4,
+    "dataPoints": 2
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 42,
+     "code": "JA",
+     "description": "Aggregated data involving combinations of data with only source codes 1 and 12 and/or 13",
+     "foodNutrientSource": {
+      "id": 4,
+      "code": "6",
+      "description": "Aggregated data involving combinations of source codes 1, 6, 12 and/or 13"
+     }
+    },
+    "id": 1532714,
+    "amount": 16.0,
+    "dataPoints": 3,
+    "max": 19.0,
+    "min": 13.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 86844,
+    "gramWeight": 28.35,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 174924,
+  "description": "Bread, white, commercially prepared (includes soft bread crumbs)",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 18069,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 18,
+   "code": "1800",
+   "description": "Baked Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1898820,
+    "amount": 266.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1898829,
+    "amount": 8.85,
+    "dataPoints": 6,
+    "max": 9.42,
+    "min": 8.17
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1898818,
+    "amount": 3.33,
+    "dataPoints": 6,
+    "max": 3.9,
+    "min": 2.7
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1898819,
+    "amount": 49.42,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1898817,
+    "amount": 2.7,
+    "dataPoints": 14,
+    "max": 9.3,
+    "min": 1.7
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1898824,
+    "amount": 5.67,
+    "dataPoints": 3,
+    "max": 6.1,
+    "min": 5.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1898834,
+    "amount": 490.0,
+    "dataPoints": 6,
+    "max": 526.0,
+    "min": 417.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 95169,
+    "dataPoints": 12,
+    "gramWeight": 29.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "slice",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95175,
+    "gramWeight": 12.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "slice crust not eaten",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95172,
+    "gramWeight": 35.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "cup, cubes",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95171,
+    "gramWeight": 45.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup, crumbs",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95176,
+    "gramWeight": 20.0,
+    "sequenceNumber": 8,
+    "amount": 1.0,
+    "modifier": "slice, thin",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95178,
+    "gramWeight": 15.0,
+    "sequenceNumber": 10,
+    "amount": 1.0,
+    "modifier": "slice, very thin",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95174,
+    "gramWeight": 25.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "slice",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95173,
+    "gramWeight": 30.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "slice, large",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95177,
+    "gramWeight": 9.0,
+    "sequenceNumber": 9,
+    "amount": 1.0,
+    "modifier": "slice thin, crust not eaten",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95170,
+    "gramWeight": 28.35,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 173410,
+  "description": "Butter, salted",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 1001,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 1,
+   "code": "0100",
+   "description": "Dairy and Egg Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1776405,
+    "amount": 717.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1776462,
+    "amount": 0.85,
+    "dataPoints": 16
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1776448,
+    "amount": 81.11,
+    "dataPoints": 580
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1776449,
+    "amount": 0.06,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1776370,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 51,
+     "code": "NR",
+     "description": "Nutrient that is based on other nutrient/s; value used directly, ex. Nut.#204 from Nut.#298",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1776478,
+    "amount": 0.06,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 51,
+     "code": "NR",
+     "description": "Nutrient that is based on other nutrient/s; value used directly, ex. Nut.#204 from Nut.#298",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1776403,
+    "amount": 643.0,
+    "dataPoints": 0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 92456,
+    "gramWeight": 5.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "pat (1\" sq, 1/3\" high)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92459,
+    "gramWeight": 113.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "stick",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92458,
+    "gramWeight": 227.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92457,
+    "gramWeight": 14.2,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171287,
+  "description": "Egg, whole, raw, fresh",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 1123,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 1,
+   "code": "0100",
+   "description": "Dairy and Egg Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1597626,
+    "amount": 143.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1597683,
+    "amount": 12.56,
+    "dataPoints": 12,
+    "max": 13.06,
+    "min": 11.81
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1597714,
+    "amount": 9.51,
+    "dataPoints": 12,
+    "max": 10.3,
+    "min": 8.78
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1597748,
+    "amount": 0.72,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1597756,
+    "amount": 0.0,
+    "dataPoints": 1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1597710,
+    "amount": 0.37,
+    "dataPoints": 6,
+    "max": 0.4,
+    "min": 0.34
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1597691,
+    "amount": 142.0,
+    "dataPoints": 6,
+    "max": 147.0,
+    "min": 139.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 88377,
+    "gramWeight": 243.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "cup (4.86 large eggs)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88378,
+    "gramWeight": 44.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "medium",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88375,
+    "gramWeight": 56.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "extra large",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88379,
+    "gramWeight": 38.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "small",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88376,
+    "gramWeight": 63.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "jumbo",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88374,
+    "gramWeight": 50.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "large",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 169756,
+  "description": "Rice, white, long-grain, regular, raw, unenriched",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 20444,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 20,
+   "code": "2000",
+   "description": "Cereal Grains and Pasta"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1467262,
+    "amount": 365.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1467237,
+    "amount": 7.13,
+    "dataPoints": 70
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1467260,
+    "amount": 0.66,
+    "dataPoints": 23
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1467261,
+    "amount": 79.95,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1467239,
+    "amount": 1.3,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 20,
+     "code": "BFZN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; No adjustment; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1467219,
+    "amount": 0.12,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1467243,
+    "amount": 5.0,
+    "dataPoints": 10
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 85461,
+    "gramWeight": 185.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171077,
+  "description": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 5062,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 5,
+   "code": "0500",
+   "description": "Poultry Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1578066,
+    "amount": 120.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1578105,
+    "amount": 22.5,
+    "dataPoints": 6,
+    "max": 23.44,
+    "min": 21.88
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1578065,
+    "amount": 2.62,
+    "dataPoints": 6,
+    "max": 3.45,
+    "min": 1.86
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1578117,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1578118,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1578110,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1578102,
+    "amount": 45.0,
+    "dataPoints": 6,
+    "max": 52.0,
+    "min": 38.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 87919,
+    "gramWeight": 113.0,
+    "sequenceNumber": 1,
+    "amount": 4.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 87921,
+    "dataPoints": 13,
+    "gramWeight": 926.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "package",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 87920,
+    "dataPoints": 13,
+    "gramWeight": 272.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "piece",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170379,
+  "description": "Broccoli, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11090,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1518809,
+    "amount": 34.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1518850,
+    "amount": 2.82,
+    "dataPoints": 23,
+    "max": 3.15,
+    "min": 1.99
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1518830,
+    "amount": 0.37,
+    "dataPoints": 29,
+    "max": 0.41,
+    "min": 0.33
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1518808,
+    "amount": 6.64,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 42,
+     "code": "JA",
+     "description": "Aggregated data involving combinations of data with only source codes 1 and 12 and/or 13",
+     "foodNutrientSource": {
+      "id": 4,
+      "code": "6",
+      "description": "Aggregated data involving combinations of source codes 1, 6, 12 and/or 13"
+     }
+    },
+    "id": 1518854,
+    "amount": 2.6,
+    "dataPoints": 13,
+    "max": 3.2,
+    "min": 2.2
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1518807,
+    "amount": 1.7,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1518858,
+    "amount": 33.0,
+    "dataPoints": 42,
+    "max": 48.0,
+    "min": 27.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 86529,
+    "gramWeight": 608.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "bunch",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86532,
+    "gramWeight": 44.0,
+    "sequenceNumber": 5,
+    "amount": 0.5,
+    "modifier": "cup, chopped or diced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86531,
+    "gramWeight": 151.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "stalk",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86530,
+    "gramWeight": 31.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "spear (about 5\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86533,
+    "gramWeight": 148.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "NLEA serving",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86528,
+    "dataPoints": 9,
+    "gramWeight": 91.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup chopped",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171413,
+  "description": "Oil, olive, salad or cooking",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 4053,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 4,
+   "code": "0400",
+   "description": "Fats and Oils"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1607768,
+    "amount": 884.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1607794,
+    "amount": 0.0,
+    "dataPoints": 4,
+    "max": 0.0,
+    "min": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 52,
+     "code": "O",
+     "description": "Other procedure used from imputing",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1607766,
+    "amount": 100.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1607767,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1607828,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1607853,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1607791,
+    "amount": 2.0,
+    "dataPoints": 4,
+    "max": 3.0,
+    "min": 2.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 88667,
+    "gramWeight": 13.5,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "tablespoon",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88669,
+    "gramWeight": 4.5,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "tsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 88668,
+    "gramWeight": 216.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 172470,
+  "description": "Peanut butter, smooth style, without salt",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 16398,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 16,
+   "code": "1600",
+   "description": "Legumes and Legume Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1697678,
+    "amount": 598.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1697629,
+    "amount": 22.21,
+    "dataPoints": 18,
+    "max": 23.59,
+    "min": 20.97
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1697676,
+    "amount": 51.36,
+    "dataPoints": 18,
+    "max": 52.66,
+    "min": 49.67
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1697677,
+    "amount": 22.31,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1697635,
+    "amount": 5.0,
+    "dataPoints": 9,
+    "max": 6.1,
+    "min": 3.6
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1697659,
+    "amount": 10.49,
+    "dataPoints": 9,
+    "max": 11.01,
+    "min": 9.48
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 52,
+     "code": "O",
+     "description": "Other procedure used from imputing",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1697582,
+    "amount": 17.0,
+    "dataPoints": 0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 90674,
+    "gramWeight": 258.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 90673,
+    "gramWeight": 32.0,
+    "sequenceNumber": 1,
+    "amount": 2.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170393,
+  "description": "Carrots, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11124,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1519996,
+    "amount": 41.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1519940,
+    "amount": 0.93,
+    "dataPoints": 19,
+    "max": 1.19,
+    "min": 0.68
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1519947,
+    "amount": 0.24,
+    "dataPoints": 26,
+    "max": 0.4,
+    "min": 0.1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1519995,
+    "amount": 9.58,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1520031,
+    "amount": 2.8,
+    "dataPoints": 4,
+    "max": 3.0,
+    "min": 2.7
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1519994,
+    "amount": 4.74,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 42,
+     "code": "JA",
+     "description": "Aggregated data involving combinations of data with only source codes 1 and 12 and/or 13",
+     "foodNutrientSource": {
+      "id": 4,
+      "code": "6",
+      "description": "Aggregated data involving combinations of source codes 1, 6, 12 and/or 13"
+     }
+    },
+    "id": 1519930,
+    "amount": 69.0,
+    "dataPoints": 81,
+    "max": 104.0,
+    "min": 23.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 86556,
+    "gramWeight": 110.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup grated",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86561,
+    "gramWeight": 3.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "slice",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86562,
+    "gramWeight": 7.0,
+    "sequenceNumber": 8,
+    "amount": 1.0,
+    "modifier": "strip large (3\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86560,
+    "gramWeight": 50.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "small (5-1/2\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86559,
+    "gramWeight": 61.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "medium",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86558,
+    "gramWeight": 72.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "large (7-1/4\" to 8-/1/2\" long)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86555,
+    "gramWeight": 128.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup chopped",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86563,
+    "gramWeight": 4.0,
+    "sequenceNumber": 9,
+    "amount": 1.0,
+    "modifier": "strip medium",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86557,
+    "gramWeight": 122.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup strips or slices",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170457,
+  "description": "Tomatoes, red, ripe, raw, year round average",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11529,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1525334,
+    "amount": 18.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1525376,
+    "amount": 0.88,
+    "dataPoints": 19,
+    "max": 1.06,
+    "min": 0.59
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 43,
+     "code": "JO",
+     "description": "Aggregated data involving combinations of data with different source codes when at least one code is not 1, 6, 12, or 13",
+     "foodNutrientSource": {
+      "id": 8,
+      "code": "11",
+      "description": "Aggregated data involving comb. of codes other then 1,12 or6"
+     }
+    },
+    "id": 1525365,
+    "amount": 0.2,
+    "dataPoints": 26,
+    "max": 0.8,
+    "min": 0.07
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1525333,
+    "amount": 3.89,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 42,
+     "code": "JA",
+     "description": "Aggregated data involving combinations of data with only source codes 1 and 12 and/or 13",
+     "foodNutrientSource": {
+      "id": 4,
+      "code": "6",
+      "description": "Aggregated data involving combinations of source codes 1, 6, 12 and/or 13"
+     }
+    },
+    "id": 1525369,
+    "amount": 1.2,
+    "dataPoints": 5,
+    "max": 2.0,
+    "min": 0.7
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1525332,
+    "amount": 2.63,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 42,
+     "code": "JA",
+     "description": "Aggregated data involving combinations of data with only source codes 1 and 12 and/or 13",
+     "foodNutrientSource": {
+      "id": 4,
+      "code": "6",
+      "description": "Aggregated data involving combinations of source codes 1, 6, 12 and/or 13"
+     }
+    },
+    "id": 1525373,
+    "amount": 5.0,
+    "dataPoints": 66,
+    "max": 24.0,
+    "min": 1.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 86686,
+    "gramWeight": 123.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "medium whole (2-3/5\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86687,
+    "gramWeight": 20.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "slice, medium (1/4\" thick)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86685,
+    "gramWeight": 182.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "large whole (3\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86684,
+    "gramWeight": 17.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "cherry",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86683,
+    "gramWeight": 62.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "Italian tomato",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86692,
+    "gramWeight": 15.0,
+    "sequenceNumber": 12,
+    "amount": 1.0,
+    "modifier": "slice, thin/small",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86682,
+    "gramWeight": 180.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup, chopped or sliced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86689,
+    "gramWeight": 91.0,
+    "sequenceNumber": 9,
+    "amount": 1.0,
+    "modifier": "small whole (2-2/5\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86690,
+    "gramWeight": 27.0,
+    "sequenceNumber": 10,
+    "amount": 1.0,
+    "modifier": "slice, thick/large (1/2\" thick)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86681,
+    "gramWeight": 149.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup cherry tomatoes",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86691,
+    "gramWeight": 31.0,
+    "sequenceNumber": 11,
+    "amount": 1.0,
+    "modifier": "wedge (1/4 of medium tomato)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86693,
+    "gramWeight": 148.0,
+    "sequenceNumber": 13,
+    "amount": 1.0,
+    "modifier": "NLEA serving",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86688,
+    "gramWeight": 62.0,
+    "sequenceNumber": 8,
+    "amount": 1.0,
+    "modifier": "plum tomato",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 173734,
+  "description": "Beans, black, mature seeds, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 16014,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 16,
+   "code": "1600",
+   "description": "Legumes and Legume Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1802254,
+    "amount": 341.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1802269,
+    "amount": 21.6,
+    "dataPoints": 36
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1802294,
+    "amount": 1.42,
+    "dataPoints": 12
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1802253,
+    "amount": 62.36,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 16,
+     "code": "BFSN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; Solids; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1802230,
+    "amount": 15.5,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 16,
+     "code": "BFSN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; Solids; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1802255,
+    "amount": 2.12,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1802288,
+    "amount": 5.0,
+    "dataPoints": 4
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 93198,
+    "gramWeight": 194.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93199,
+    "gramWeight": 12.1,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 173414,
+  "description": "Cheese, cheddar (Includes foods for USDA's Food Distribution Program)",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 1009,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 1,
+   "code": "0100",
+   "description": "Dairy and Egg Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1776804,
+    "amount": 403.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1776820,
+    "amount": 22.87,
+    "dataPoints": 39,
+    "max": 24.25,
+    "min": 22.54
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1776863,
+    "amount": 33.31,
+    "dataPoints": 39,
+    "max": 33.82,
+    "min": 32.95
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1776803,
+    "amount": 3.37,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1776906,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "id": 1776864,
+    "amount": 0.48,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1776898,
+    "amount": 653.0,
+    "dataPoints": 39,
+    "max": 673.0,
+    "min": 644.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 92468,
+    "gramWeight": 244.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup, melted",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92472,
+    "gramWeight": 28.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "slice (1 oz)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92469,
+    "gramWeight": 113.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup, shredded",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92470,
+    "gramWeight": 28.35,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92471,
+    "gramWeight": 17.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "cubic inch",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92467,
+    "gramWeight": 132.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup, diced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 168462,
+  "description": "Spinach, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11457,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1362529,
+    "amount": 23.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1362463,
+    "amount": 2.86,
+    "dataPoints": 9
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1362527,
+    "amount": 0.39,
+    "dataPoints": 7,
+    "max": 0.5,
+    "min": 0.25
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1362528,
+    "amount": 3.63,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1362494,
+    "amount": 2.2,
+    "dataPoints": 1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1362522,
+    "amount": 0.42,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1362468,
+    "amount": 79.0,
+    "dataPoints": 10
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 83133,
+    "gramWeight": 340.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "bunch",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 83134,
+    "gramWeight": 10.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "leaf",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 83132,
+    "gramWeight": 30.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 83135,
+    "gramWeight": 284.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "package (10 oz)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 169736,
+  "description": "Pasta, dry, enriched",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 20120,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 20,
+   "code": "2000",
+   "description": "Cereal Grains and Pasta"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1465472,
+    "amount": 371.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1465546,
+    "amount": 13.04,
+    "dataPoints": 6,
+    "max": 13.4,
+    "min": 12.4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1465518,
+    "amount": 1.51,
+    "dataPoints": 8,
+    "max": 2.09,
+    "min": 1.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1465471,
+    "amount": 74.67,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1465531,
+    "amount": 3.2,
+    "dataPoints": 6,
+    "max": 3.4,
+    "min": 3.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1465440,
+    "amount": 2.67,
+    "dataPoints": 5,
+    "max": 3.03,
+    "min": 2.1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1465434,
+    "amount": 6.0,
+    "dataPoints": 6,
+    "max": 10.0,
+    "min": 2.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 85418,
+    "dataPoints": 22,
+    "gramWeight": 64.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "cup shells",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85413,
+    "gramWeight": 57.0,
+    "sequenceNumber": 2,
+    "amount": 2.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85417,
+    "dataPoints": 10,
+    "gramWeight": 96.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "cup rotini",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85414,
+    "dataPoints": 18,
+    "gramWeight": 122.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup elbows",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85412,
+    "dataPoints": 12,
+    "gramWeight": 91.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup spaghetti",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85415,
+    "dataPoints": 16,
+    "gramWeight": 95.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "cup penne",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85416,
+    "dataPoints": 9,
+    "gramWeight": 81.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "cup farfalle",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85419,
+    "dataPoints": 18,
+    "gramWeight": 90.0,
+    "sequenceNumber": 8,
+    "amount": 1.0,
+    "modifier": "cup lasagna",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170903,
+  "description": "Yogurt, Greek, plain, lowfat",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 1287,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 1,
+   "code": "0100",
+   "description": "Dairy and Egg Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1564274,
+    "amount": 73.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1564331,
+    "amount": 9.95,
+    "dataPoints": 5,
+    "max": 10.4,
+    "min": 9.54
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1564272,
+    "amount": 1.92,
+    "dataPoints": 5,
+    "max": 2.0,
+    "min": 1.8
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1564273,
+    "amount": 3.94,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1564339,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1564281,
+    "amount": 3.56,
+    "dataPoints": 3,
+    "max": 3.64,
+    "min": 3.44
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1564343,
+    "amount": 34.0,
+    "dataPoints": 5,
+    "max": 35.0,
+    "min": 34.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 87526,
+    "gramWeight": 200.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "container (7 oz)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170923,
+  "description": "Spices, cumin seed",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 2014,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 2,
+   "code": "0200",
+   "description": "Spices and Herbs"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1565787,
+    "amount": 375.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1565769,
+    "amount": 17.81,
+    "dataPoints": 12
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1565785,
+    "amount": 22.27,
+    "dataPoints": 13
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1565786,
+    "amount": 44.24,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1565771,
+    "amount": 10.5,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1565823,
+    "amount": 2.25,
+    "dataPoints": 1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1565775,
+    "amount": 168.0,
+    "dataPoints": 6
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 87544,
+    "gramWeight": 2.1,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "tsp, whole",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 87545,
+    "gramWeight": 6.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp, whole",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 169230,
+  "description": "Garlic, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11215,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1425626,
+    "amount": 149.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1425663,
+    "amount": 6.36,
+    "dataPoints": 8
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1425672,
+    "amount": 0.5,
+    "dataPoints": 1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1425625,
+    "amount": 33.06,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1425656,
+    "amount": 2.1,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 67,
+     "code": "T",
+     "description": "Taken from another source--other tables of food composition",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1425637,
+    "amount": 1.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1425660,
+    "amount": 17.0,
+    "dataPoints": 8
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 84479,
+    "gramWeight": 2.8,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 84480,
+    "gramWeight": 3.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "clove",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 84481,
+    "gramWeight": 9.0,
+    "sequenceNumber": 4,
+    "amount": 3.0,
+    "modifier": "cloves",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 84478,
+    "gramWeight": 136.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171688,
+  "description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 9003,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 9,
+   "code": "0900",
+   "description": "Fruits and Fruit Juices"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1631310,
+    "amount": 52.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1631368,
+    "amount": 0.26,
+    "dataPoints": 29,
+    "max": 0.57,
+    "min": 0.17
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1631338,
+    "amount": 0.17,
+    "dataPoints": 35,
+    "max": 0.31,
+    "min": 0.05
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1631309,
+    "amount": 13.81,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1631357,
+    "amount": 2.4,
+    "dataPoints": 29,
+    "max": 3.5,
+    "min": 1.4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1631347,
+    "amount": 10.39,
+    "dataPoints": 25,
+    "max": 12.01,
+    "min": 8.77
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1631361,
+    "amount": 1.0,
+    "dataPoints": 6,
+    "max": 2.0,
+    "min": 1.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 89191,
+    "dataPoints": 60,
+    "gramWeight": 109.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup slices",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89193,
+    "dataPoints": 113,
+    "gramWeight": 182.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "medium (3\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89194,
+    "dataPoints": 113,
+    "gramWeight": 149.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "small (2-3/4\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89196,
+    "gramWeight": 242.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "NLEA serving",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89190,
+    "gramWeight": 125.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup, quartered or chopped",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89195,
+    "gramWeight": 101.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "extra small (2-1/2\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89192,
+    "dataPoints": 113,
+    "gramWeight": 223.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "large (3-1/4\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 175167,
+  "description": "Fish, salmon, Atlantic, farmed, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 15236,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 15,
+   "code": "1500",
+   "description": "Finfish and Shellfish Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1918084,
+    "amount": 208.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1918132,
+    "amount": 20.42,
+    "dataPoints": 4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1918098,
+    "amount": 13.42,
+    "dataPoints": 4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1918165,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 68,
+     "code": "Z",
+     "description": "Assumed zero (Insignificant amount or not naturally occurring in a food, such as fiber in meat)",
+     "foodNutrientSource": {
+      "id": 5,
+      "code": "7",
+      "description": "Assumed zero"
+     }
+    },
+    "id": 1918162,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 20,
+     "code": "BFZN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; No adjustment; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1918161,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1918141,
+    "amount": 59.0,
+    "dataPoints": 4
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 95786,
+    "gramWeight": 85.0,
+    "sequenceNumber": 1,
+    "amount": 3.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95787,
+    "gramWeight": 198.0,
+    "sequenceNumber": 2,
+    "amount": 0.5,
+    "modifier": "fillet",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170026,
+  "description": "Potatoes, flesh and skin, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11352,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1488814,
+    "amount": 77.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1488836,
+    "amount": 2.05,
+    "dataPoints": 11,
+    "max": 2.22,
+    "min": 1.44
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1488784,
+    "amount": 0.09,
+    "dataPoints": 11,
+    "max": 0.2,
+    "min": 0.08
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1488857,
+    "amount": 17.49,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1488841,
+    "amount": 2.1,
+    "dataPoints": 5,
+    "max": 2.4,
+    "min": 1.6
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1488866,
+    "amount": 0.82,
+    "dataPoints": 5,
+    "max": 1.6,
+    "min": 0.5
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1488820,
+    "amount": 6.0,
+    "dataPoints": 73
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 85920,
+    "gramWeight": 170.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "Potato small (1-3/4\" to 2-1/2\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85917,
+    "gramWeight": 75.0,
+    "sequenceNumber": 1,
+    "amount": 0.5,
+    "modifier": "cup, diced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85918,
+    "gramWeight": 369.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "Potato large (3\" to 4-1/4\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85919,
+    "gramWeight": 213.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "Potato medium (2-1/4\" to 3-1/4\" dia)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 172684,
+  "description": "Bread, rye",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 18060,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 18,
+   "code": "1800",
+   "description": "Baked Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1715074,
+    "amount": 259.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1715076,
+    "amount": 8.5,
+    "dataPoints": 76
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1715110,
+    "amount": 3.3,
+    "dataPoints": 78
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "id": 1715111,
+    "amount": 48.3,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1715044,
+    "amount": 5.8,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 51,
+     "code": "NR",
+     "description": "Nutrient that is based on other nutrient/s; value used directly, ex. Nut.#204 from Nut.#298",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1715075,
+    "amount": 3.85,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 44,
+     "code": "LC",
+     "description": "Label claim (back calculated from label by NDL staff; Calculated from label claim/serving (g or %RDI)",
+     "foodNutrientSource": {
+      "id": 6,
+      "code": "8",
+      "description": "Calculated from nutrient label by NDL"
+     }
+    },
+    "id": 1715128,
+    "amount": 603.0,
+    "dataPoints": 0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 91099,
+    "gramWeight": 7.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "slice, snack-size",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 91100,
+    "gramWeight": 25.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "slice, thin",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 91097,
+    "gramWeight": 28.35,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 91098,
+    "gramWeight": 32.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "slice, regular",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 173430,
+  "description": "Butter, without salt",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 1145,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 1,
+   "code": "0100",
+   "description": "Dairy and Egg Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1778391,
+    "amount": 717.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1778445,
+    "amount": 0.85,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1778443,
+    "amount": 81.11,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1778444,
+    "amount": 0.06,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1778446,
+    "amount": 0.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 51,
+     "code": "NR",
+     "description": "Nutrient that is based on other nutrient/s; value used directly, ex. Nut.#204 from Nut.#298",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1778364,
+    "amount": 0.06,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1778458,
+    "amount": 11.0,
+    "dataPoints": 0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 92511,
+    "gramWeight": 5.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "pat (1\" sq, 1/3\" high)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92512,
+    "gramWeight": 14.2,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92514,
+    "gramWeight": 113.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "stick",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92513,
+    "gramWeight": 227.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 169761,
+  "description": "Wheat flour, white, all-purpose, unenriched",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 20481,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 20,
+   "code": "2000",
+   "description": "Cereal Grains and Pasta"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1467652,
+    "amount": 364.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "id": 1467697,
+    "amount": 10.33,
+    "dataPoints": 61
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "id": 1467650,
+    "amount": 0.98,
+    "dataPoints": 29
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1467651,
+    "amount": 76.31,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "id": 1467676,
+    "amount": 2.7,
+    "dataPoints": 1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 20,
+     "code": "BFZN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; No adjustment; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1467703,
+    "amount": 0.27,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "id": 1467680,
+    "amount": 2.0,
+    "dataPoints": 82
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 85466,
+    "gramWeight": 125.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 170108,
+  "description": "Peppers, sweet, red, raw",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 11821,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 11,
+   "code": "1100",
+   "description": "Vegetables and Vegetable Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1495485,
+    "amount": 26.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1495577,
+    "amount": 0.99,
+    "dataPoints": 4,
+    "max": 1.04,
+    "min": 0.89
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1495591,
+    "amount": 0.3,
+    "dataPoints": 4,
+    "max": 0.31,
+    "min": 0.27
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1495551,
+    "amount": 6.03,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 16,
+     "code": "BFSN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; Solids; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1495478,
+    "amount": 2.1,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "id": 1495549,
+    "amount": 4.2,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 16,
+     "code": "BFSN",
+     "description": "Based on another form of the food or similar food; Concentration adjustment; Solids; Retention factors not used",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1495519,
+    "amount": 4.0,
+    "dataPoints": 0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 86065,
+    "gramWeight": 164.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "large (2-1/4 per pound, approx 3-3/4\" long, 3\" dia.)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86064,
+    "gramWeight": 9.3,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "tablespoon",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86063,
+    "gramWeight": 92.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup, sliced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86062,
+    "gramWeight": 149.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup, chopped",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86068,
+    "gramWeight": 10.0,
+    "sequenceNumber": 7,
+    "amount": 1.0,
+    "modifier": "ring (3\" dia., 1/4\" thick)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86066,
+    "gramWeight": 119.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "medium (approx 2-3/4\" long, 2-1/2 dia.)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 86067,
+    "gramWeight": 74.0,
+    "sequenceNumber": 6,
+    "amount": 1.0,
+    "modifier": "small",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171705,
+  "description": "Avocados, raw, all commercial varieties",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 9037,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 9,
+   "code": "0900",
+   "description": "Fruits and Fruit Juices"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1632814,
+    "amount": 160.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1632735,
+    "amount": 2.0,
+    "dataPoints": 34,
+    "max": 3.0,
+    "min": 1.53
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1632765,
+    "amount": 14.66,
+    "dataPoints": 35,
+    "max": 23.2,
+    "min": 8.4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1632813,
+    "amount": 8.53,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1632738,
+    "amount": 6.7,
+    "dataPoints": 27,
+    "max": 12.7,
+    "min": 3.2
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1632779,
+    "amount": 0.66,
+    "dataPoints": 12,
+    "max": 2.42,
+    "min": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1632742,
+    "amount": 7.0,
+    "dataPoints": 23,
+    "max": 17.0,
+    "min": 1.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 89224,
+    "gramWeight": 230.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "cup, pureed",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89223,
+    "gramWeight": 150.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup, cubes",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89225,
+    "gramWeight": 146.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup, sliced",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89227,
+    "gramWeight": 50.0,
+    "sequenceNumber": 5,
+    "amount": 1.0,
+    "modifier": "NLEA Serving",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89226,
+    "gramWeight": 201.0,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "avocado, NS as to Florida or California",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 171583,
+  "description": "Soup, vegetable broth, ready to serve",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 6700,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 6,
+   "code": "0600",
+   "description": "Soups, Sauces, and Gravies"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1623000,
+    "amount": 5.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1622937,
+    "amount": 0.24,
+    "dataPoints": 10,
+    "max": 0.31,
+    "min": 0.13
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1622998,
+    "amount": 0.07,
+    "dataPoints": 10,
+    "max": 0.07,
+    "min": 0.07
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1622999,
+    "amount": 0.93,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1622945,
+    "amount": 0.0,
+    "dataPoints": 1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1623007,
+    "amount": 0.55,
+    "dataPoints": 6,
+    "max": 0.9,
+    "min": 0.1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1622949,
+    "amount": 296.0,
+    "dataPoints": 10,
+    "max": 354.0,
+    "min": 231.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 89027,
+    "dataPoints": 8,
+    "gramWeight": 390.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "can",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89028,
+    "dataPoints": 28,
+    "gramWeight": 926.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "carton (32 oz)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 89026,
+    "dataPoints": 40,
+    "gramWeight": 221.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ },
+ {
+  "fdcId": 172675,
+  "description": "Bread, french or vienna (includes sourdough)",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 18029,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 18,
+   "code": "1800",
+   "description": "Baked Products"
+  },
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1714270,
+    "amount": 272.0,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1714224,
+    "amount": 10.75,
+    "dataPoints": 6,
+    "max": 11.3,
+    "min": 10.5
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1714268,
+    "amount": 2.42,
+    "dataPoints": 6,
+    "max": 4.0,
+    "min": 1.6
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 49,
+     "code": "NC",
+     "description": "Calculated",
+     "foodNutrientSource": {
+      "id": 2,
+      "code": "4",
+      "description": "Calculated or imputed"
+     }
+    },
+    "id": 1714269,
+    "amount": 51.88,
+    "dataPoints": 0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1714239,
+    "amount": 2.2,
+    "dataPoints": 3,
+    "max": 2.3,
+    "min": 2.1
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1714275,
+    "amount": 4.62,
+    "dataPoints": 3,
+    "max": 5.2,
+    "min": 4.18
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "foodNutrientDerivation": {
+     "id": 1,
+     "code": "A",
+     "description": "Analytical",
+     "foodNutrientSource": {
+      "id": 1,
+      "code": "1",
+      "description": "Analytical or derived from analytical"
+     }
+    },
+    "id": 1714243,
+    "amount": 602.0,
+    "dataPoints": 6,
+    "max": 674.0,
+    "min": 486.0
+   }
+  ],
+  "foodPortions": [
+   {
+    "id": 91075,
+    "gramWeight": 28.35,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 91076,
+    "dataPoints": 12,
+    "gramWeight": 139.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "slice",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ]
+ }
+]
