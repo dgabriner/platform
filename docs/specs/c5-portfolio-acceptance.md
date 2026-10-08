@@ -37,18 +37,18 @@ after-tax returns, cash balances, per-holding transaction list on the detail pag
 editing (delete and re-add).
 
 ## Known Lows (parked)
-- A dividend paid after a full exit (zero shares) is dropped from TWR (no sub-period to put it in); it still counts in gain, simple and MWR.
-- A fee larger than the position's value makes a TWR factor negative, so TWR can go below -100%.
-- `load_price_book` reads observations with no lower bound at the first trade (more rows than needed for long series).
-- The sample fixture uses trade price = close on every trade date, so the "TWR values trades at the close" basis is documented but not tested.
-- The hourly Tiingo limit (50 an hour, connector 40) is checked in tests but not shown on the page tile.
-- The holdings API (`/api/v1/holdings`) keeps the symbol case it is given (upper-casing it would change an existing test's expected value, a test-change); imports and the form upper-case, and imports match without regard to case.
-- Closed positions (rows that net to exactly 0) are not imported for a new symbol, so their realized gain does not reach returns. Allowing it is small in code but changes the expected values of the reviewed C5 test `test_net_zero_new_symbol_creates_no_holding` (a test-change, T2), so it waits for its own change.
-- Editing a stored transaction is not possible anywhere (admin is list and delete only since C5b); fix a row by deleting the later sells, then the row, and re-adding.
-- Admin bulk delete (the list page's Delete action) sent string ids that Flask-Admin 2.2 with SQLAlchemy 2.1 binds as VARCHAR against an integer key, a 500 on Postgres (SQLite does not mind). C5b fixed it for pf transactions only. Fixed in core `OwnerModelView` by admin-bulk-delete-pg (T2): every admin view now gets int ids, a non-numeric id (`rowid=abc`) is refused with a flash instead of a 500, the portfolio `action_delete` override is gone, and pf transactions only set the row order (`bulk_delete_order`).
-- Reviewer Low 2 (C5b): a bulk delete of a buy with its own sell refused the buy, because rows ran in id order. Fixed in admin-bulk-delete-pg: sells, dividends and fees go before buys, so both delete in one click; a buy that a remaining sell still needs is still refused.
-- The holdings CSV import (M2.3) still matches by symbol only, not account, and has no formula-safe handling for its text cells (the transactions import does).
-- Returns load all of a workspace's transactions with no row limit (a limit would silently give wrong returns).
-- The home page now runs extra queries (returns, macro tiles, today's Tiingo use; the quota tile opens a second short connection).
-- The add-holding form keeps `type=number` without `step`, so browsers block decimals there (the transaction form uses `step="any"`).
-- TWR values holdings at the stored close on flow dates; the trade price only sets the cash flow (documented in README).
+- Parked: a dividend paid after a full exit (zero shares) is dropped from TWR (no sub-period to put it in); it still counts in gain, simple and MWR. Putting it into TWR would change return math.
+- Parked: a fee larger than the position's value makes a TWR factor negative, so TWR can go below -100%. That is the current return math.
+- Fixed: `load_price_book` reads each linked series from its first trade through `as_of`, and keeps the latest close before that trade so valuation is unchanged. Older rows are not loaded (`test_load_price_book_bounds_observations_at_first_trade`).
+- Fixed: `test_twr_values_flow_dates_at_close_not_trade_price` buys at a trade price that differs from the stored close and checks TWR marks the flow date at the close (TWR 0) while simple return uses the trade cash (10%). The sample fixture and `expected_returns.csv` are unchanged.
+- Fixed: the quota tile shows the connector hourly limit and the free-tier hourly limit (40 an hour connector limit, free tier 50 an hour).
+- Parked: the holdings API (`/api/v1/holdings`) keeps the symbol case it is given. Upper-casing it would change an existing test's expected value (a test-change). Imports and the form already upper-case, and imports match without regard to case.
+- Parked: closed positions (rows that net to exactly 0) are not imported for a new symbol, so their realized gain does not reach returns. Allowing it changes the reviewed test `test_net_zero_new_symbol_creates_no_holding` (a test-change, T2).
+- Parked: editing a stored transaction is not possible anywhere (admin is list and delete only since C5b). That is a new write path. Fix a row by deleting the later sells, then the row, and re-adding.
+- Already fixed elsewhere (this lane did not touch core admin): admin bulk delete sent string ids that Flask-Admin 2.2 with SQLAlchemy 2.1 binds as VARCHAR against an integer key, a 500 on Postgres. Fixed in core `OwnerModelView` by admin-bulk-delete-pg (T2): every admin view now gets int ids, a non-numeric id (`rowid=abc`) is refused with a flash instead of a 500, the portfolio `action_delete` override is gone, and pf transactions only set the row order (`bulk_delete_order`).
+- Already fixed elsewhere (this lane did not touch core admin): Reviewer Low 2 (C5b), a bulk delete of a buy with its own sell refused the buy because rows ran in id order. Fixed in admin-bulk-delete-pg: sells, dividends and fees go before buys, so both delete in one click; a buy that a remaining sell still needs is still refused.
+- Fixed: the holdings CSV import matches on symbol and account (case-insensitive). Two accounts stay two holdings; a blank account cell does not guess when the symbol is already held in a named account. Name, account and notes that look like formulas are stored with a leading quote, and a formula-like symbol is rejected.
+- Parked: returns load all of a workspace's transactions with no row limit. A limit would silently give wrong returns.
+- Parked: the home page runs extra queries (returns, macro tiles, today's Tiingo use; the quota tile opens a second short connection). Cutting them is not a correctness fix.
+- Fixed: the add-holding form and the edit-holding form pass `step='any'` on quantity, cost basis and target weight, so browsers accept decimals (the transaction form already did).
+- Parked as documented behavior, now locked by the unit test above: TWR values holdings at the stored close on flow dates; the trade price only sets the cash flow (README). The sample fixture still uses trade price = close.
