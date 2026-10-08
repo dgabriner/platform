@@ -104,3 +104,11 @@ fetched).
   hours); price drops and status changes are inbox only.
 - Dossier as-of dates for non-price fields are row level (the sheet's Updated date or the last
   edit), not per field.
+- Closed in `c7-lows`: the admin bulk delete sweep now has real rows for `admin_re_watch_areas` and
+  `admin_re_changes`; `/admin` watch area create and edit run `check_area` (radius above 0 and at
+  most 500 miles, refused with a flash) and show the number fields; a test asserts no
+  OwnerModelView sets `fast_mass_delete`.
+- Found in `c7-lows`, not fixed here (core): Flask-Admin 2.2 has no form converter for SQLAlchemy
+  2.1 `Float`, so Float columns are left off every other `/admin` create and edit form (products,
+  commodities, holdings, scenarios, properties, projects, tasks). Only the watch area form has the
+  override.
