@@ -114,10 +114,30 @@ class PlanEntryBriefSchema(Schema):
     notes = fields.String(allow_none=True)
 
 
+class IngredientRowBriefSchema(Schema):
+    id = fields.Integer()
+    food_id = fields.Integer()
+    food = fields.Function(lambda i: i.food.description if i.food else None)
+    grams = fields.Float()
+    quantity = fields.Float(allow_none=True)
+    unit = fields.String(allow_none=True)
+    note = fields.String(allow_none=True)
+
+
+class NutritionBriefSchema(Schema):
+    servings = fields.Integer()
+    complete = fields.Boolean()
+    totals = fields.Dict(keys=fields.String(), values=fields.Float())
+    per_serving = fields.Dict(keys=fields.String(), values=fields.Float())
+    missing = fields.Dict(keys=fields.String(), values=fields.List(fields.String()))
+
+
 class RecipeDetailSchema(Schema):
     recipe = fields.Nested(RecipeSchema)
     ingredients = fields.List(fields.String())
     plan_entries = fields.List(fields.Nested(PlanEntryBriefSchema))
+    ingredient_rows = fields.List(fields.Nested(IngredientRowBriefSchema))   # C8: grams from FDC foods
+    nutrition = fields.Nested(NutritionBriefSchema)                          # C8: FDC values, see /nutrition
 
 
 @blp.get("/<int:item_id>/detail")
@@ -126,7 +146,8 @@ class RecipeDetailSchema(Schema):
 @requires_role("viewer")
 @requires_scope("recipes:read")
 def get_recipe_detail(item_id):
-    """One recipe with parsed ingredient lines and plan entries that use it."""
+    """One recipe with parsed ingredient lines, plan entries that use it, and (C8) its
+    ingredients in grams with nutrition from FoodData Central."""
     from platform_app.apps.meals.detail import recipe_detail
     return recipe_detail(_get_or_404(item_id))
 
