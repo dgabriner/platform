@@ -188,3 +188,19 @@ def test_home_links_and_shopping_in_grams(client, db, login, member):
     html = client.get("/meals/").get_data(as_text=True)
     assert "data-meal-links" in html and "/meals/plan/" in html and "/meals/foods/" in html
     assert html.count('data-row="shopping-item"') == 4 and "384 g" in html
+
+
+def test_seed_adds_foods_and_ingredients_in_grams(client, db, login, viewer):
+    from platform_app.apps.meals import seed
+    from platform_app.apps.meals.models.recipe import Recipe
+    from platform_app.apps.meals.nutrition import recipe_nutrition
+    seed()
+    db.session.commit()
+    recipes = {r.name: r for r in db.session.execute(db.select(Recipe)).scalars()}
+    assert [len(r.ingredient_rows) for r in recipes.values()] == [4, 4, 2]
+    assert all(recipe_nutrition(r)["complete"] for r in recipes.values())
+    assert db.session.execute(db.select(db.func.count(Food.id))).scalar() == 33
+    assert db.session.execute(db.select(db.func.count(PantryItem.id))).scalar() == 1
+    login(viewer)
+    html = client.get("/meals/shopping").get_data(as_text=True)
+    assert 'data-shopping-print' in html and 'data-row="shop-item"' in html
