@@ -139,6 +139,14 @@ class MapPointSchema(Schema):
     lon = fields.Float()
 
 
+class ProvenanceSchema(Schema):
+    field = fields.String()
+    label = fields.String()
+    value = fields.Raw(allow_none=True)
+    source = fields.String(allow_none=True)
+    as_of = fields.Date(allow_none=True)
+
+
 class PropertyDetailSchema(Schema):
     property = fields.Nested(PropertySchema)
     deal = fields.Nested(DealDetailSchema)
@@ -146,6 +154,7 @@ class PropertyDetailSchema(Schema):
     shortlist_count = fields.Integer()
     on_shortlist = fields.Boolean()
     map_point = fields.Nested(MapPointSchema, allow_none=True)
+    provenance = fields.List(fields.Nested(ProvenanceSchema))
 
 
 @blp.get("/<int:item_id>/detail")

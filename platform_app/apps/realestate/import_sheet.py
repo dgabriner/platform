@@ -4,7 +4,8 @@ Danny (or the Real Estate bot) downloads the sheet as CSV and uploads it here.
 Headers are matched without regard to case, spaces, underscores or punctuation, through the
 aliases in HEADERS (for example "Asking Price", "List Price" or "price" all fill `price`).
 Unknown columns are ignored (nothing from them is stored), so a sheet with extra columns imports
-fine. `name` is the only required column. Computed columns such as "Price/Acre" are ignored: the
+fine. That is also how no Zillow or MLS data gets in: there is no alias for MLS numbers,
+Zestimates, descriptions, photos, days on market or broker remarks, so those columns are dropped. `name` is the only required column. Computed columns such as "Price/Acre" are ignored: the
 app computes price per acre itself.
 
 Cells:
@@ -59,7 +60,7 @@ HEADERS = {
     "price": ("price", "asking price", "list price", "asking"),
     "acreage": ("acres", "acreage", "lot acres", "lot size acres", "size acres"),
     "stage": ("stage", "shortlist", "shortlist status", "pipeline"),
-    "listing_status": ("listing status", "market status", "mls status"),
+    "listing_status": ("listing status", "market status"),
     "status": ("status",),
     "latitude": ("lat", "latitude"),
     "longitude": ("lon", "lng", "long", "longitude"),

@@ -90,6 +90,15 @@ active workspace member (kind `realestate`, link to the property) and marks the 
 app only: nothing is texted or emailed. `/admin` edits are delivered on the next run
 (`flask jobs enqueue realestate_change_alerts`).
 
+New watch-area matches also go to an SMS-shaped stub (`sms.py`): one 160-character text per
+match, rendered in the same job run and kept in the job result with `delivered: false`. Nothing
+is sent; a real channel (Twilio, tier 3) would replace `send_sms_stub` only.
+
+The detail page's Dossier card (and `provenance` in `/api/v1/properties/<id>/detail`) shows
+every field with its source and as-of date. No Zillow or MLS data is stored: the import drops
+MLS numbers, Zestimates, descriptions, photos, days on market and broker remarks, and links are
+never fetched.
+
 Fixture walk-through with hand-checked distances and expected alerts:
 `fixtures/c7_sheet/README.md`. Spec and Lows: `docs/specs/c7-real-estate.md`.
 

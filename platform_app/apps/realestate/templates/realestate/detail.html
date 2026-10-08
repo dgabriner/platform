@@ -66,6 +66,21 @@
 </section>
 {% endif %}
 
+<section class="card" style="margin-top:24px" data-dossier>
+  <h2>Dossier <span class="small">every field with its source and as-of date</span></h2>
+  <table class="data"><thead><tr><th>Field</th><th>Value</th><th>Source</th><th>As of</th></tr></thead><tbody>
+    {% for f in d.provenance %}
+    <tr data-provenance="{{ f.field }}">
+      <td>{{ f.label }}</td>
+      <td>{% if f.value is none %}<span class="small">not set</span>{% elif f.field in ("price", "price_per_acre") %}{{ "${:,.0f}".format(f.value) }}{% elif f.field == "listing_url" %}<span class="small">{{ f.value }}</span>{% else %}{{ f.value|string|replace("_", " ") if f.field in ("status", "listing_status") else f.value }}{% endif %}</td>
+      <td class="small">{{ f.source or "-" }}</td>
+      <td class="small" data-as-of>{{ f.as_of or "-" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody></table>
+  <p class="small" data-layers-gap>Land Intelligence Phase 1 layers (groundwater basin and GSA, water district, nearby wells, fire hazard and history, FEMA flood, farmland class, soils) are not loaded yet: they need the GIS layers and parcel geometry of a later phase. Nothing here comes from Zillow or an MLS.</p>
+</section>
+
 <div class="grid" style="margin-top:24px">
   <section class="card" data-price-history>
     <h2>Price history</h2>

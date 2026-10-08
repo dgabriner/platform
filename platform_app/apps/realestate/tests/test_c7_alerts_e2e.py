@@ -86,8 +86,10 @@ def test_notify_delivers_each_change_once(app, db, member, viewer):
     db.session.commit()
     p.price = 280000.0
     db.session.commit()
-    assert notify_pending_changes() == {"pending": 1, "delivered": 1, "notifications": 2, "skipped": 0}
-    assert notify_pending_changes() == {"pending": 0, "delivered": 0, "notifications": 0, "skipped": 0}
+    assert notify_pending_changes() == {"pending": 1, "delivered": 1, "notifications": 2, "skipped": 0,
+                                        "sms_stub": []}     # a price drop is inbox only
+    assert notify_pending_changes() == {"pending": 0, "delivered": 0, "notifications": 0, "skipped": 0,
+                                        "sms_stub": []}
     c = db.session.execute(db.select(Change).filter_by(kind="price_drop")).scalar_one()
     assert c.notified_at is not None
 

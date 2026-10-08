@@ -13,7 +13,9 @@ keeps its managed alert rules in sync:
 
 Alerting kinds (models.change.ALERT_KINDS) are delivered by the `realestate_change_alerts`
 job (jobs.py), the same in-app inbox as core alerts: one notification per active member of
-the workspace, nothing sent outside. Each change row is claimed once with a guarded UPDATE
+the workspace, nothing sent outside. New watch-area matches are also rendered as an SMS-sized
+text and handed to `sms.send_sms_stub`, which only logs it and returns it in the job result
+(delivered False): the seam for a later Twilio channel, with no real send. Each change row is claimed once with a guarded UPDATE
 (`notified_at IS NULL`), so two workers never notify the same change twice. The page, API and
 import paths queue the job after their commit (`queue_change_alerts`); a change made in /admin
 waits for the next run (`flask jobs enqueue realestate_change_alerts`).
@@ -220,7 +222,8 @@ def notify_pending_changes(*, limit: int = 500, now=None) -> dict:
     now = now or utcnow()
     ids = db.session.execute(pending_alerts_select().with_only_columns(Change.id)
                              .order_by(Change.id).limit(limit)).scalars().all()
-    out = {"pending": len(ids), "delivered": 0, "notifications": 0, "skipped": 0}
+    from platform_app.apps.realestate.sms import send_sms_stub, sms_text
+    out = {"pending": len(ids), "delivered": 0, "notifications": 0, "skipped": 0, "sms_stub": []}
     for cid in ids:
         claimed = db.session.execute(db.update(Change).where(
             Change.id == cid, Change.notified_at.is_(None)).values(notified_at=now)).rowcount
@@ -242,5 +245,7 @@ def notify_pending_changes(*, limit: int = 500, now=None) -> dict:
             out["notifications"] += 1
         db.session.commit()
         out["delivered"] += 1
+        if change.kind == "area_match":   # new-match alerts also go to the SMS stub (never sent)
+            out["sms_stub"].append(send_sms_stub(sms_text(title, body), change_id=change.id))
     log.info("realestate change alerts", extra=out)
     return out
