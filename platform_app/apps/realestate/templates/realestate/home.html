@@ -2,6 +2,7 @@
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
 {% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% from "macros/maps.html" import property_map %}
+{% from "realestate/_macros.html" import num %}
 {% block title %}Real Estate Watch &middot; Hello, DB{% endblock %}
 {% block head_extra %}
 {% if map_style_url and map_points %}
@@ -17,7 +18,82 @@
 <section class="hero" data-app-home="realestate">
   <h1>Real Estate Watch</h1>
   <p>Watch and plan land and property: a shortlist with price, acreage and location.</p>
+  <p>Listings and parcels, watch areas, a tracker-sheet CSV import, and inbox alerts on price drops, status changes and new matches in a watch area. In-app only: nothing is texted or emailed.</p>
 </section>
+
+<div class="grid" style="margin-top:28px">
+<section class="card" id="watch-areas" data-watch-areas>
+  <h2>Watch areas <span class="small">a circle around a point, with optional limits</span></h2>
+  {% if areas %}
+  <table class="data">
+    <thead><tr><th>Area</th><th>Radius</th><th>Limits</th><th>Matches</th><th></th></tr></thead>
+    <tbody>
+    {% for a in areas %}
+      <tr data-row="watch-area" data-id="{{ a.id }}">
+        <td><a href="{{ url_for('realestate.home', area=a.id) }}#property-table">{{ a.name }}</a>{% if not a.enabled %} <span class="badge">off</span>{% endif %}
+          <div class="meta">{{ "%.4f"|format(a.center_lat) }}, {{ "%.4f"|format(a.center_lon) }}</div></td>
+        <td>{{ "{:,.0f}".format(a.radius_miles) }} mi</td>
+        <td class="small">{% if a.max_price is not none %}&le; {{ "${:,.0f}".format(a.max_price) }} {% endif %}{% if a.min_acreage is not none %}&ge; {{ a.min_acreage }} ac {% endif %}{% if a.max_price_per_acre is not none %}&le; {{ "${:,.0f}".format(a.max_price_per_acre) }}/ac{% endif %}</td>
+        <td data-area-count="{{ area_counts[a.id] }}">{{ area_counts[a.id] }}</td>
+        <td>{% if can_write %}{{ row_actions(edit_url=url_for('realestate.edit_area_form', area_id=a.id),
+                           delete_url=url_for('realestate.delete_area', area_id=a.id),
+                           delete_confirm='Delete this watch area?') }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No watch areas yet. Add one to get an inbox alert when a new listing lands inside it.</p>
+  {% endif %}
+  {% if can_write %}
+  <details style="margin-top:12px"><summary>Add watch area</summary>
+  <form method="post" action="{{ url_for('realestate.create_area') }}" class="inline-form" data-create-form="watch-area"
+        hx-post="{{ url_for('realestate.create_area') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ num('center_lat', 'Center latitude', required=true) }}
+    {{ num('center_lon', 'Center longitude', required=true) }}
+    {{ num('radius_miles', 'Radius (miles)', required=true) }}
+    {{ num('max_price', 'Max price') }}
+    {{ num('min_acreage', 'Min acres') }}
+    {{ num('max_price_per_acre', 'Max $/acre') }}
+    <label class="check"><input type="checkbox" name="enabled" value="1" checked> Enabled</label>
+    {{ actions('Add area') }}
+  </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" data-recent-changes>
+  <h2>Recent changes</h2>
+  {% if changes %}
+  <table class="data">
+    <thead><tr><th>Date</th><th>Property</th><th>Change</th></tr></thead>
+    <tbody>
+    {% for c in changes %}
+      <tr data-row="change" data-kind="{{ c.kind }}">
+        <td class="small">{{ c.observed_on }}</td>
+        <td><a href="{{ url_for('realestate.detail', item_id=c.property_id) }}">{{ c.property.name }}</a></td>
+        <td>{% include "realestate/_change.html" %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No changes yet. Edits, API updates and sheet imports show up here.</p>
+  {% endif %}
+  {% if can_write %}
+  <h3 style="margin-top:16px">Import from the tracker sheet</h3>
+  <form method="post" action="{{ url_for('realestate.import_sheet') }}" enctype="multipart/form-data"
+        class="inline-form" data-import-form="sheet">
+    {{ csrf_field() }}
+    <input type="file" name="file" accept=".csv,text/csv" required>
+    <button type="submit">Import CSV</button>
+  </form>
+  <p class="small" data-import-caps="sheet">In Google Sheets: File, Download, CSV. Needs a Name column; Price, Acres, County, Status, Lat, Lon, URL, Notes, APN, Type, Updated and an ID column are read when present, other columns are ignored. Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-importing updates rows in place.</p>
+  {% endif %}
+</section>
+</div>
 
 <section class="card" style="margin-top:28px" data-deal-calculator>
   <h2>Deal calculator <span class="small">shortlist sorted by best value (lowest $/acre)
@@ -54,13 +130,15 @@
     {{ csrf_field() }}
     {{ field('name', 'Name', required=true) }}
     {{ field('status', 'Status', type='select', choices=status_choices, value='new') }}
+    {{ field('kind', 'Type', type='select', choices=kind_choices, value='listing') }}
+    {{ field('listing_status', 'Listing status', type='select', choices=listing_status_choices, value='') }}
     {{ field('address', 'Address') }}
     {{ field('county', 'County') }}
     {{ field('state', 'State') }}
-    {{ field('price', 'Price', type='number') }}
-    {{ field('acreage', 'Acreage', type='number') }}
-    {{ field('latitude', 'Latitude', type='number') }}
-    {{ field('longitude', 'Longitude', type='number') }}
+    {{ num('price', 'Price') }}
+    {{ num('acreage', 'Acreage') }}
+    {{ num('latitude', 'Latitude') }}
+    {{ num('longitude', 'Longitude') }}
     {{ actions('Add property') }}
   </form>
 </section>
@@ -70,19 +148,21 @@
 
 <section class="card" style="margin-top:28px" id="property-table">
   <h2>Shortlist <span class="small">{% for s, n in counts.items() %}{{ s }} {{ n }}{{ " &middot; "|safe if not loop.last }}{% endfor %}</span> {{ export_link(url_for('realestate.export_csv')) }}</h2>
+  {% if selected_area %}<p data-area-filter="{{ selected_area.id }}">In watch area <b>{{ selected_area.name }}</b>, nearest first ({{ properties|length }}). <a href="{{ url_for('realestate.home') }}#property-table">Show all</a></p>{% endif %}
   {{ property_map(map_points, map_style_url) }}
   {% if properties %}
   <table class="data">
-    <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Per acre</th><th></th></tr></thead>
+    <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Per acre</th>{% if selected_area %}<th>Miles</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for p in properties %}
       <tr data-row="property" data-id="{{ p.id }}">
         <td><a href="{{ url_for('realestate.detail', item_id=p.id) }}">{{ p.name }}</a>{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %} <span class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">listing</a></span>{% endif %}</td>
-        <td><span class="role">{{ p.status }}</span></td>
+        <td><span class="role">{{ p.status }}</span>{% if p.listing_status %} <span class="small" data-listing-status="{{ p.listing_status }}">{{ p.listing_status|replace("_", " ") }}</span>{% endif %}{% if p.kind == "parcel" %} <span class="badge">parcel</span>{% endif %}</td>
         <td>{{ [p.county, p.state]|select|join(", ") }}{% if p.latitude is not none and p.longitude is not none %}<div class="meta">{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}</div>{% endif %}</td>
         <td>{{ "${:,.0f}".format(p.price) if p.price is not none else "" }}</td>
         <td>{{ "{:,.2f}".format(p.acreage) if p.acreage is not none else "" }}</td>
         <td>{{ "${:,.0f}".format(p.price_per_acre) if p.price_per_acre is not none else "" }}</td>
+        {% if selected_area %}<td data-distance>{{ "%.1f"|format(distances[p.id]) }}</td>{% endif %}
         <td>{{ row_actions(edit_url=url_for('realestate.edit_form', item_id=p.id),
                            delete_url=url_for('realestate.delete', item_id=p.id),
                            delete_confirm='Delete this property?') }}</td>

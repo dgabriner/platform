@@ -1,0 +1,6 @@
+{# Real Estate form helpers (C7). num(): a decimal-friendly number input (step="any"), so
+   coordinates like 38.5012 and prices with cents are accepted by the browser. #}
+{% macro num(name, label, value='', required=false) -%}
+<label for="{{ name }}">{{ label }}{% if required %} <span class="req">*</span>{% endif %}</label>
+<input id="{{ name }}" name="{{ name }}" type="number" step="any" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %}>
+{%- endmacro %}
