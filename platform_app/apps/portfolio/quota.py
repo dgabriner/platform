@@ -73,6 +73,7 @@ def tiingo_quota(workspace_id: int | None = None, config: dict | None = None) ->
         "daily_budget": budget,
         "effective_budget": FREE_REQUESTS_PER_DAY if budget is None else min(budget, FREE_REQUESTS_PER_DAY),
         "rate_per_hour": rate_per_hour,
+        "hourly_limit": FREE_REQUESTS_PER_HOUR,
         "used_today": used_today("tiingo"),
         "workspace_linked": linked,
         "configured": connector.is_configured(),
