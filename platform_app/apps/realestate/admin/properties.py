@@ -1,9 +1,12 @@
-"""Admin views for Property and (C7) WatchArea and the change log (read-only)."""
+"""Admin views for Property and (C7) WatchArea and the change log (list and delete only)."""
+from wtforms import FloatField
+from wtforms.validators import ValidationError
+
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
 from platform_app.apps.realestate.models.change import Change
 from platform_app.apps.realestate.models.property import Property
-from platform_app.apps.realestate.models.watch_area import WatchArea
+from platform_app.apps.realestate.models.watch_area import WatchArea, check_area
 
 
 class PropertyAdmin(OwnerModelView):
@@ -22,6 +25,20 @@ class WatchAreaAdmin(OwnerModelView):
     column_list = ("id", "name", "center_lat", "center_lon", "radius_miles", "max_price", "min_acreage",
                    "max_price_per_acre", "enabled", "workspace", "created_at")
     column_default_sort = ("id", True)
+    # Flask-Admin 2.2 has no form converter for SQLAlchemy 2.1 Float (it no longer subclasses
+    # Numeric), so without these the number fields are left off the form and a new area cannot
+    # be saved at all
+    form_overrides = {k: FloatField for k in ("center_lat", "center_lon", "radius_miles", "max_price",
+                                              "min_acreage", "max_price_per_acre")}
+
+    def on_model_change(self, form, model, is_created):
+        # the same checks as the page and API (c7-lows): radius above 0 and at most 500 miles,
+        # center on the globe, limits 0 or more; a bad value refuses the save with a flash
+        try:
+            check_area(model.center_lat, model.center_lon, model.radius_miles, model.max_price,
+                       model.min_acreage, model.max_price_per_acre)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError(str(exc)) from None
 
 
 class ChangeAdmin(OwnerModelView):

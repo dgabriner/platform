@@ -121,3 +121,44 @@ def test_seed_adds_one_example_area_and_no_alerts(app, db):
     assert [a.name for a in areas] == ["Example 3 hour ring from SF (fake)"]
     assert db.session.execute(db.select(db.func.count(Change.id)).where(Change.alert.is_(True))).scalar() == 0
     assert db.session.execute(db.select(db.func.count(Change.id)).filter_by(kind="created")).scalar() == 3
+
+
+def test_admin_runs_the_same_area_checks(client, login, owner, db):
+    # c7-lows: /admin create and edit go through check_area like the page and API
+    import re
+    login(owner)
+    ws = _ws()
+
+    def csrf(url):
+        return re.search(r'name="csrf_token" type="hidden" value="([^"]+)"',
+                         client.get(url).get_data(as_text=True)).group(1)
+
+    def count():
+        return db.session.execute(db.select(db.func.count(WatchArea.id))).scalar()
+
+    new = "/admin/admin_re_watch_areas/new/"
+    form = {"name": "Admin ring (fake)", "center_lat": "37.7749", "center_lon": "-122.4194",
+            "radius_miles": "150", "workspace": str(ws), "enabled": "y"}
+    for bad in ("-1", "501", "0", "nan"):
+        r = client.post(new, data={**form, "radius_miles": bad, "csrf_token": csrf(new)}, follow_redirects=True)
+        assert r.status_code == 200, bad
+        assert "radius_miles must be" in r.get_data(as_text=True), bad
+        assert count() == 0, bad
+    for bad in ({"center_lat": "95"}, {"max_price": "-1"}):
+        r = client.post(new, data={**form, **bad, "csrf_token": csrf(new)}, follow_redirects=True)
+        assert r.status_code == 200 and count() == 0, bad
+    r = client.post(new, data={**form, "radius_miles": "500", "csrf_token": csrf(new)})
+    assert r.status_code == 302
+    area = db.session.execute(db.select(WatchArea)).scalar_one()
+    assert (area.radius_miles, area.center_lat, area.workspace_id) == (500.0, 37.7749, ws)
+
+    edit = f"/admin/admin_re_watch_areas/edit/?id={area.id}"
+    for bad in ("-1", "501"):
+        r = client.post(edit, data={**form, "radius_miles": bad, "csrf_token": csrf(edit)}, follow_redirects=True)
+        assert r.status_code == 200 and "radius_miles must be" in r.get_data(as_text=True), bad
+        db.session.expire_all()
+        assert db.session.get(WatchArea, area.id).radius_miles == 500.0, bad
+    r = client.post(edit, data={**form, "radius_miles": "40", "csrf_token": csrf(edit)})
+    assert r.status_code == 302
+    db.session.expire_all()
+    assert db.session.get(WatchArea, area.id).radius_miles == 40.0
