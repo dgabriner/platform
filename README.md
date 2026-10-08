@@ -526,6 +526,11 @@ operation's `x-required-scopes`. The legacy `GET /api/greetings` endpoint is kep
 Owners of the default workspace only (others get 403; anonymous → login). Views: Workspaces, Memberships, Invites, Service accounts, API tokens, Data (Connectors, Series, Series schedules, Observations, Ingest runs), Users (active filter, role in the default workspace, set password,
 hashes never shown or exported), Greetings, Jobs (re-queue action), plus generated resources.
 Every list has search, filters, and **Export → CSV**.
+The list page's bulk **Delete** action comes from core `OwnerModelView`: it turns the selected ids
+into the key's type (Flask-Admin sends strings, which Postgres refuses against an integer key),
+refuses the whole request with a flash if any id is not valid (`rowid=abc`), and deletes row by row
+through `delete_model`, so a view's `on_model_delete` guard runs on every row. A view can set the
+order with `bulk_delete_order(rows)` (portfolio transactions delete sells before buys).
 
 ### 8. Background jobs
 `platform_app/core/jobs`: `enqueue(name, run_at=None, dedupe_key=None, **payload)` writes a row to `jobs`;
