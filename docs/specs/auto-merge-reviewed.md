@@ -3,7 +3,7 @@
 - **Requested by:** Platform Base team (Handoff, Platform Reviewer, Skills, Prime)   **Owner (builder):** Coder
 - **App:** core tooling (`scripts/`)
 - **Risk tier:** T2 (merge rule change)   **Date:** 2026-10-08
-- **Lessons:** `docs/lessons/inbox/2026-10-08-strict-gap-and-merge-timing.md`, `docs/lessons/inbox/2026-10-08-relay-gap-auto-merge.md` (Handoff), `docs/lessons/inbox/2026-10-08-worktree-cleanup-after-merge.md` (Skills)
+- **Lessons:** `docs/lessons/inbox/2026-10-08-strict-gap-and-merge-timing.md`, `docs/lessons/inbox/2026-10-08-relay-gap-auto-merge.md` (Handoff), `docs/lessons/inbox/2026-10-08-worktree-cleanup-after-merge.md` (Skills), `docs/lessons/inbox/2026-10-08-red-main-hold.md` (Handoff)
 
 ## Outcome
 
@@ -26,6 +26,7 @@ Twice in under a day a STRICT run went green and nothing merged for hours (430d7
    - last line: `exit N end <date -Iseconds>`
 4. If the SQLite run fails, the Postgres run is not started. Its log still gets the header, a `not run:` line, and an `exit N end` line, so no stale green log is left for that branch.
 5. With `--merge` (branches only), when both runs exit 0 it moves out of the STRICT checkout and calls `merge_reviewed.sh <branch>`.
+6. Red main hold: when a `main` run ends non-zero (SQLite or Postgres), it appends one line to `/workspace/hello-db-status/HOLD_MERGES` (see the hold section). Branch runs never write the hold.
 
 `<name>` is the branch name with every `/` replaced by `__` (`eval/x` becomes `eval__x`). For `main` it is `main-<shortsha>`. Exit code: the failing run's code, else the merge script's code with `--merge`, else 0.
 
@@ -39,7 +40,7 @@ Runs every check, then merges only if all of them hold. If any fails it prints a
 | Pass file `proof/reviews/<name>@<full tip sha>.pass` exists | Merging on an expected or private PASS. No file means no merge. |
 | First line of the pass file is the full tip SHA | A commit landing after review. If only an older pass file exists the reason says "commit after review?". |
 | Both STRICT logs exist, header names this branch and this tip, line 2 is a `STRICT=1` run (Postgres with `ENV_FILE=.env.postgres`), last line starts with `exit 0 end` | Stale logs from an older tip, non-STRICT runs that hide skipped gates, a run that crashed before its exit line, a red run. |
-| `/workspace/hello-db-status/HOLD_MERGES` does not exist (checked again just before merging) | Moving `main` while Prime syncs Origin. |
+| `/workspace/hello-db-status/HOLD_MERGES` does not exist (checked again just before merging) | Moving `main` while Prime syncs Origin, or stacking branches on a main whose own STRICT went red. |
 | `/workspace/hello-db` is on `main`, has no tracked changes, no merge in progress, and the tip is not already on main | Merging onto someone's half-finished edit or a wrong branch. |
 | `git merge-tree --write-tree main <tip>` is clean | Leaving conflict markers in the shared main checkout. |
 
@@ -76,9 +77,20 @@ The path is absolute. The first line is the full 40 character SHA and nothing el
 
 The script does not check risk tiers, so the pass file is the only gate. On a T3 tip (deploy, secrets, money, outside sends), Reviewer writes the pass file only after Danny's go-ahead for that tip is posted in the room.
 
-## How Prime sets and clears the hold
+## The merge hold: who sets it and who clears it
 
-Before an Origin sync: `echo "Origin sync of <sha> by Prime, $(date -Iseconds)" > /workspace/hello-db-status/HOLD_MERGES`. The contents are the reason and show up in REFUSED lines. After the sync: `rm /workspace/hello-db-status/HOLD_MERGES`, then rerun `scripts/merge_reviewed.sh <branch>` for every branch refused with a HOLD reason while it was set. The STRICT logs stay valid, so no rerun of STRICT is needed.
+`/workspace/hello-db-status/HOLD_MERGES` stops every merge while it exists. Its contents are the reason and show up in REFUSED lines. Two things set it:
+
+| Set by | When | Line written | Cleared by |
+|---|---|---|---|
+| Prime | Before an Origin sync | `Origin sync of <sha> by Prime, <date -Iseconds>` | Prime, after the sync |
+| `scripts/strict_run.sh main` | A main run ends non-zero (SQLite or Postgres) | `red main <full sha>: <failing log path>, <date -Iseconds>; clear by hand after fix` | A person (Coder), by hand, once a fix has merged and main's STRICT is green again |
+
+**Prime's sync hold.** Before an Origin sync: `echo "Origin sync of <sha> by Prime, $(date -Iseconds)" > /workspace/hello-db-status/HOLD_MERGES`. After the sync, Prime removes the file only if it holds nothing but the sync line. If a `red main` line is in it, Prime deletes just the sync line and leaves the file in place.
+
+**Red main hold.** The script never overwrites an existing hold. It appends its line, so a sync reason and a red main reason can sit side by side. The failing log path in the line is where to start. A red main is not cleared by a sync step and not by a later green branch run. To clear it, Coder lands the fix, reruns `scripts/strict_run.sh main` until both logs end in `exit 0 end`, then removes the `red main` line (or the file, if nothing else is in it) and posts that in the room.
+
+After any hold is cleared, rerun `scripts/merge_reviewed.sh <branch>` for every branch refused with a HOLD reason while it was set. After a sync hold the STRICT logs stay valid, so no rerun of STRICT is needed. After a red main hold, the branch logs are also still valid for the tip check, but rerunning a branch whose files overlap the fix is the safer call.
 
 ## Cleanup after a merge
 
@@ -92,11 +104,11 @@ A skipped step is not an error. Each step's result ("removed", "kept (not clean:
 
 ## Tests
 
-`tests/test_merge_reviewed_script.py` builds a throwaway repo in `tmp_path` and points the scripts at it with `HELLO_DB_REPO`, `STATUS_DIR`, `PROOF_DIR` and `WORKTREES_DIR` (defaults are the real absolute paths). It covers a full merge with cleanup, each refusal (no pass file, commit after review, pass SHA not the tip, log not ending in exit 0, log for another tip or missing, HOLD set, dirty main, conflicting merge, backup branch), dry run, cleanup skipping a dirty and a busy worktree, and `strict_run.sh` end to end with a fake Makefile (green with `--merge`, and a failing SQLite run that never merges).
+`tests/test_merge_reviewed_script.py` builds a throwaway repo in `tmp_path` and points the scripts at it with `HELLO_DB_REPO`, `STATUS_DIR`, `PROOF_DIR` and `WORKTREES_DIR` (defaults are the real absolute paths). It covers a full merge with cleanup, each refusal (no pass file, commit after review, pass SHA not the tip, log not ending in exit 0, log for another tip or missing, HOLD set, dirty main, conflicting merge, backup branch), dry run, cleanup skipping a dirty and a busy worktree, and `strict_run.sh` end to end with a fake Makefile (green with `--merge`, and a failing SQLite run that never merges). The red main hold is covered too: a red main SQLite run and a red main Postgres run each write the hold with the full SHA and the failing log path (and `merge_reviewed.sh` then refuses), an existing hold gets the line appended rather than overwritten, a green main writes nothing, and a red branch run writes nothing.
 
 ## Known Lows
 
-1. A branch is tested alone, not as merged into the current main. Semantic conflicts with another branch merged meanwhile show up only in main's post-merge STRICT, which nothing starts automatically yet.
+1. A branch is tested alone, not as merged into the current main. Semantic conflicts with another branch merged meanwhile show up only in main's post-merge STRICT, which nothing starts automatically yet. When that main run goes red it now writes the red main hold, so no further branch stacks on the broken main (closed for "nothing reacts to a red main"; still open: starting the main run automatically).
 2. The pass file is trust based. Anyone on the box can write one; it is a record of the posted verdict, not a signature.
 3. A merge refused for HOLD_MERGES, or because the PASS came late, is not retried by itself. Someone has to rerun `merge_reviewed.sh` (see the hold section). A small watcher on `merge-results.log` could close this.
 4. Untracked files in `/workspace/hello-db` are not checked. `git merge` refuses on its own if one would be overwritten, and that is logged as FAILED.
