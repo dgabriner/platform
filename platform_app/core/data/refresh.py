@@ -2,7 +2,7 @@
 
     s, created = add_series("fred", "DGS10")             # metadata fetched if FRED_API_KEY is set
     run = refresh_series(s, trigger="cli")                 # returns the IngestRun
-    run.status  # "ok", "error", "not_configured" or "budget_exhausted"
+    run.status  # "ok", "error", "not_configured", "budget_exhausted" or "computed"
 
 An unconfigured connector never raises: the run is stored as not_configured with a message
 saying which variable to set. A connector whose daily request budget is spent (or would be by
@@ -16,6 +16,7 @@ from datetime import timedelta
 
 from platform_app.core.connectors import BudgetExhausted, NotConfigured, NotFound, PermanentError, get_connector
 from platform_app.core.connectors.budget import check_budget
+from platform_app.core.data.hooks import is_computed_series, run_post_refresh
 from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
@@ -75,10 +76,33 @@ def add_series(source: str, external_id: str, *, fetch_metadata: bool = True):
     return s, True, note
 
 
+def _computed_run(series, *, trigger: str, job_id: int | None):
+    """Store a non-error run for a series that is calculated, not fetched."""
+    from platform_app.core.models import IngestRun
+    now = utcnow()
+    run = IngestRun(
+        connector=series.source, series_id=series.id, series_key=series.key, trigger=trigger,
+        job_id=job_id, status="computed", started_at=now, finished_at=now,
+        error="computed, not fetched")
+    db.session.add(run)
+    db.session.commit()
+    log.info("ingest run finished", extra={
+        "ingest_run_id": run.id, "connector": run.connector, "series": run.series_key, "trigger": trigger,
+        "status": run.status, "rows_fetched": 0, "rows_upserted": 0, "http_requests": 0,
+        "cache_hits": 0, "duration_ms": run.duration_ms, "error": run.error})
+    return run
+
+
 def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None, full: bool = False,
                    raise_errors: bool = False):
-    """Fetch new observations for `series` (and metadata when missing or full=True)."""
+    """Fetch new observations for `series` (and metadata when missing or full=True).
+
+    A computed series (metadata ``computed`` true, or source ``derived``) is not fetched.
+    Its run is stored as ``computed`` with message ``computed, not fetched``.
+    """
     from platform_app.core.models import IngestRun
+    if is_computed_series(series):
+        return _computed_run(series, trigger=trigger, job_id=job_id)
     run = IngestRun(connector=series.source, series_id=series.id, series_key=series.key, trigger=trigger,
                     job_id=job_id, status="running", started_at=utcnow())
     db.session.add(run)
@@ -139,6 +163,8 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         "duration_ms": run.duration_ms, "error": run.error})
     if run.status == "ok" and run.rows_upserted:
         _queue_alert_evaluation(series_id, trigger)
+    if run.status == "ok":
+        run_post_refresh(series, run)
     if error is not None and raise_errors and not isinstance(error, NotFound):  # retrying cannot help
         failure = DataError(f"refresh of {run.series_key} failed (ingest run #{run.id}): {run.error}")
         failure.retryable = not isinstance(error, PermanentError)   # the job queue reads this

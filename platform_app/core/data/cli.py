@@ -100,6 +100,9 @@ def _report(run):
         click.echo(f"Run #{run.id} ok: {run.series_key} fetched={run.rows_fetched} "
                    f"upserted={run.rows_upserted} requests={run.http_requests} ({run.duration_ms} ms)")
         return True
+    if run.status == "computed":
+        click.echo(f"Run #{run.id} computed, not fetched: {run.series_key}")
+        return True
     label = {"not_configured": "not configured", "budget_exhausted": "budget exhausted"}.get(run.status, "failed")
     click.echo(f"Run #{run.id} {label}: {run.series_key}: {run.error}", err=True)
     return False

@@ -31,7 +31,7 @@ def test_seed_demo_feeds_and_news_once(app, db):
     assert sum(1 for f in feeds if f.kind == "browser_page") == 1
     assert {f.url for f in feeds} == {u for _n, _k, u, _p in DEMO_FEEDS}
     items = db.session.execute(db.select(NewsItem)).scalars().all()
-    # techmeme 2 + eia rss 3 + browser page 1
+    # Seeded inbox: techmeme 2, EIA RSS 3, browser page 1. Not a count of files on disk.
     assert len(items) == 6
     assert all(i.fingerprint for i in items)
     # oil thesis still seeded

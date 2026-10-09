@@ -125,10 +125,14 @@
     </tbody>
   </table>
   {% for link in series_links if link.series %}
+  {% if link.series.observations.count() %}
   <div style="margin-top:16px" data-linked-series="{{ link.series_id }}">
     {{ series_chart(link.series_id, url_for('series_api.get_observations', series_id=link.series_id),
          title=link.series.title or link.series.key) }}
   </div>
+  {% else %}
+  <p class="small" data-series-waiting="{{ link.series_id }}">{% if link.series.source == "derived" %}Waiting on source series{% else %}Waiting on a live fetch{% endif %}</p>
+  {% endif %}
   {% endfor %}
   {% else %}<p class="small">No series linked yet.</p>{% endif %}
 </section>

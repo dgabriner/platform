@@ -14,7 +14,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, related theses, linked series, evidence timeline (stance mix + claim jump links) |
 | API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
 | Scopes | `worlddata:read` / `worlddata:write` |
-| Seed | four theses (oil, rates, BTC, shipping): claims/falsifiers, series links when present, evidence notes, related-thesis edges |
+| Seed | four theses (oil, rates, BTC, shipping): claims/falsifiers, series links when present, evidence notes, related-thesis edges, fixture macro series |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
 | Related theses (W2.3) | `wd_related_theses` (migration `0028_wd_related_theses`); roles drives / driven_by / correlates / hedges |
@@ -53,12 +53,14 @@ Linked when the Series row already exists (never invents live connector keys):
 | `fake:FAKE-CRUDE-DEMO` | support | thesis-level and volatility claim |
 | `fake:FAKE-ENERGY-DEMO` | context | thesis-level |
 | `bls:CUUR0000SA0` | context | all-items CPI when BLS demo seed has run (often on a second `flask seed`) |
+| `fred:DCOILWTICO` | support | WTI definition only (no observations until a live refresh) |
+| `fred:DCOILBRENTEU` | support | Brent definition only (no observations until a live refresh) |
+| `fred:DHHNGSP` | context | Henry Hub definition only (no observations until a live refresh) |
 
-Not present in the offline demo seed (left out on purpose; add later if you ingest them):
+Not present in the offline demo seed (left out on purpose):
 
-- EIA diesel stocks / product supplied
-- Brent or WTI via EIA or FRED (`DCOILBRENTEU`, `DCOILWTICO`, `PET.RWTC.D`)
-- CPI energy subset (only all-items CPI is fixture-seeded)
+- EIA diesel stocks / product supplied (`PET.RWTC.D` is linked only if that series already exists)
+- CPI energy subset (all-items CPI and core PCE are the inflation pair)
 
 ## Feeds and news (W1.5)
 
@@ -74,8 +76,9 @@ RSS and browser_page feeds (FakeTransport in tests; no network).
 | EIA Today in Energy (demo fixture) | `https://www.eia.gov/rss/todayinenergy.xml` | `fixtures/rss/eia_today_in_energy.xml` (3 items) |
 | EIA Today in Energy page (browser fixture) | `https://www.eia.gov/todayinenergy/` | `fixtures/browser/eia_today_in_energy.html` (1 item) |
 
-PET weekly release RSS is not seeded (no stable official stub in this slice); EIA Today in
-Energy covers the energy news stub instead.
+PET weekly release RSS is not seeded. Example RSS files for the parser tests
+(`fixtures/rss/fed_press_all.xml`, `bls_latest.xml`, `bbc_business.xml`) are marked
+`example` and are not loaded by seed. Live browser fetch stays off.
 
 ## Browser allowlist (W1.6)
 
@@ -112,10 +115,10 @@ Demo seed shows four theses. Domain filter on home already works. Live browser f
 
 | Domain | Theme | Series prefs (skip if missing) |
 |---|---|---|
-| `oil_energy` | Scarcity / volatility (existing) | fake crude/energy, BLS CPI, optional EIA/FRED |
-| `rates` | Higher for longer vs cut cycle | FRED FEDFUNDS/DGS10/T10YIE/UNRATE, BLS CPI, fake bond |
-| `crypto` | BTC as leveraged liquidity/risk asset | fake SPY/bond, FRED DGS10/T10YIE if present; no exchange APIs |
-| `shipping` | Route-constrained containers | fake crude/diesel/energy, BLS CPI; share oil-linked bunker proxies |
+| `oil_energy` | Scarcity / volatility (existing) | fake crude/energy, BLS CPI, FRED WTI/Brent/Henry Hub |
+| `rates` | Higher for longer vs cut cycle | FRED Fed funds, 2y, 10y, computed 10y-2y spread, CPI, core PCE, unemployment, real GDP, industrial production, dollar index, BLS CPI, fake bond |
+| `crypto` | BTC as leveraged liquidity/risk asset | fake SPY/bond, FRED DGS10/DTWEXBGS/T10YIE if present; no exchange APIs |
+| `shipping` | Route-constrained containers | fake crude/diesel/energy, BLS CPI, FRED Brent and Henry Hub |
 
 ## Related theses (W2.3)
 
@@ -131,6 +134,36 @@ Home is the multi-macro board: theses grouped by domain (A-Z; empty domain last 
 `(none)`), each row showing the outgoing related-thesis count (same semantics as detail/API).
 Status and domain filters still apply. Create-thesis form unchanged. Live browser fetch stays off.
 No graph UI.
+
+## Macro series (definitions)
+
+`flask seed` registers this catalog: id, title, units, frequency, and source URL. It does not
+write observations. Portfolio and thesis detail show "Waiting on a live fetch" until
+`refresh_series` runs (FRED when `FRED_API_KEY` is set). The 10-year minus 2-year spread is
+computed from stored DGS10 and DGS2 values after seed and after any successful refresh of
+either yield. It is not fetched and not stored as a fake series. Refreshing the derived
+series records ingest status `computed` with message `computed, not fetched`.
+`fixtures/fred/macro_series.json` is example data (`example: true`) for tests of that refresh
+path. A second seed does not add rows or observations.
+
+| Series | Source | Units | Frequency | Source URL |
+|---|---|---|---|---|
+| CPI, all items | `fred:CPIAUCSL` | Index 1982-1984=100 | Monthly | https://fred.stlouisfed.org/series/CPIAUCSL |
+| Core PCE price index | `fred:PCEPILFE` | Index 2017=100 | Monthly | https://fred.stlouisfed.org/series/PCEPILFE |
+| Unemployment rate | `fred:UNRATE` | Percent | Monthly | https://fred.stlouisfed.org/series/UNRATE |
+| 2-year Treasury yield | `fred:DGS2` | Percent | Daily | https://fred.stlouisfed.org/series/DGS2 |
+| 10-year Treasury yield | `fred:DGS10` | Percent | Daily | https://fred.stlouisfed.org/series/DGS10 |
+| 10y minus 2y spread | `derived:DGS10_MINUS_DGS2` | Percent | Daily | computed from DGS10 and DGS2 (not a FRED series, not a fake source) |
+| Fed funds rate | `fred:FEDFUNDS` | Percent | Monthly | https://fred.stlouisfed.org/series/FEDFUNDS |
+| Real GDP growth | `fred:A191RL1Q225SBEA` | Percent Change from Preceding Period | Quarterly | https://fred.stlouisfed.org/series/A191RL1Q225SBEA |
+| Industrial production | `fred:INDPRO` | Index 2017=100 | Monthly | https://fred.stlouisfed.org/series/INDPRO |
+| Broad dollar index | `fred:DTWEXBGS` | Index Jan 2006=100 | Daily | https://fred.stlouisfed.org/series/DTWEXBGS |
+| WTI crude | `fred:DCOILWTICO` | Dollars per Barrel | Daily | https://fred.stlouisfed.org/series/DCOILWTICO |
+| Brent crude | `fred:DCOILBRENTEU` | Dollars per Barrel | Daily | https://fred.stlouisfed.org/series/DCOILBRENTEU |
+| Henry Hub gas | `fred:DHHNGSP` | Dollars per Million BTU | Daily | https://fred.stlouisfed.org/series/DHHNGSP |
+
+BLS CPI-U (`bls:CUUR0000SA0`) is still the separate demo fixture from `flask seed`, not this catalog.
+Portfolio tiles list the same ids. With no observations they say they are waiting on a live fetch.
 
 ## Next steps
 
