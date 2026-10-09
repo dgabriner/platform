@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Foods and pantry &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-foods>
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / foods</p>
+  <h1>Foods and pantry</h1>
+  <p>Foods come from USDA FoodData Central (public domain). Nutrients are per 100 g; amounts are kept in grams.</p>
+  <p class="small"><a href="{{ url_for('meals_plan.week_page') }}" style="color:inherit">Week plan</a> &middot;
+    <a href="{{ url_for('meals.shopping_print') }}" style="color:inherit">Shopping list</a></p>
+</section>
+
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-fdc-import>
+    <h2>Import from FoodData Central</h2>
+    <p class="small">Upload FDC JSON: one food, a list, a bulk download file (for example SR Legacy) or saved search
+      results. Up to {{ max_mib }} MiB and {{ max_foods }} foods per file; split bigger downloads. Search results carry
+      rounded values, so they never replace nutrients already loaded from a full record.</p>
+    {% if can_write %}
+    <form method="post" action="{{ url_for('meals_foods.import_file') }}" enctype="multipart/form-data">
+      {{ csrf_field() }}
+      <input type="file" name="file" accept=".json,application/json" required>
+      {{ actions('Import foods') }}
+    </form>
+    {% else %}{{ write_only() }}{% endif %}
+  </section>
+  <section class="card" data-fdc-live="{{ 'on' if live.live else 'off' }}">
+    <h2>Live lookup <span class="small">{{ "on" if live.live else "off" }}</span></h2>
+    {% if live.live and live.configured %}
+    <p class="small">Fetches one food from api.nal.usda.gov by FDC id (cached for a day, 1000 calls a day at most).</p>
+    {% if can_write %}
+    <form method="post" action="{{ url_for('meals_foods.lookup') }}" class="inline-form">
+      {{ csrf_field() }}
+      {{ field('fdc_id', 'FDC id', type='number', required=true) }}
+      {{ actions('Fetch food') }}
+    </form>
+    {% endif %}
+    {% else %}
+    <p class="small">The live FoodData Central lookup is off. An admin can turn it on with
+      <code>{{ live.flag }}=1</code> and an API key in <code>{{ live.env_key }}</code> (free from api.data.gov).
+      Tests and the import above never call the network.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card" style="margin-top:28px" data-pantry>
+  <h2>Pantry <span class="small">{{ pantry|length }} item{{ "s" if pantry|length != 1 }} at home, taken off the shopping list</span></h2>
+  {% if pantry %}
+  <table class="data">
+    <thead><tr><th>Food</th><th>At home</th><th></th><th>Note</th><th></th></tr></thead>
+    <tbody>{% for p in pantry %}
+      <tr data-row="pantry-item" data-id="{{ p.id }}"><td>{{ p.food.description }}</td><td>{{ p.grams|meal_grams }}</td>
+        <td class="small">{{ p.grams|meal_lb }}</td><td class="small">{{ p.note or "" }}</td>
+        <td>{% if can_write %}<form method="post" action="{{ url_for('meals_foods.pantry_delete', item_id=p.id) }}">
+          {{ csrf_field() }}<button type="submit" class="btn btn-sm btn-danger">Remove</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="small">Nothing in the pantry yet.</p>{% endif %}
+  {% if can_write and food_choices %}
+  <form method="post" action="{{ url_for('meals_foods.pantry_set') }}" class="inline-form" data-pantry-form style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('food_id', 'Food', type='select', choices=food_choices, required=true) }}
+    <label for="pantry_quantity">Quantity</label><input id="pantry_quantity" name="quantity" type="number" step="any" min="0">
+    <label for="pantry_unit">Unit</label>
+    <select id="pantry_unit" name="unit">{% for u in units %}<option value="{{ u }}">{{ u }}</option>{% endfor %}</select>
+    <label for="pantry_grams">or grams</label><input id="pantry_grams" name="grams" type="number" step="any" min="0">
+    {{ field('note', 'Note') }}
+    {{ actions('Set pantry amount') }}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-food-list>
+  <h2>Foods <span class="small">{{ foods|length }}</span></h2>
+  <form method="get" class="inline-form" style="margin-bottom:12px">
+    <input name="q" value="{{ q }}" placeholder="Search foods" style="width:auto"> <button type="submit">Search</button>
+  </form>
+  {% if foods %}
+  <table class="data">
+    <thead><tr><th>Food</th><th>FDC</th>{% for num, (label, unit) in tracked.items() if num in ("208", "203", "204", "205") %}<th>{{ label }} <span class="small">{{ unit }}/100 g</span></th>{% endfor %}<th>Portions</th><th>Section</th><th>Used</th><th></th></tr></thead>
+    <tbody>{% for f in foods %}{% set per = f.per_100g() %}
+      <tr data-row="food" data-id="{{ f.id }}">
+        <td>{{ f.description }}<div class="small">{{ f.data_type or "" }}{% if f.category %} &middot; {{ f.category }}{% endif %}{% if f.source == "fdc_live" %} &middot; live{% endif %}</div></td>
+        <td class="small">{{ f.fdc_id }}</td>
+        {% for num in ("208", "203", "204", "205") %}<td>{{ "%.1f"|format(per[num]) if num in per else "-" }}</td>{% endfor %}
+        <td class="small">{% for p in (f.portions or [])[:3] %}{{ p.label }} = {{ "%.0f"|format(p.grams) }} g{% if not loop.last %}; {% endif %}{% endfor %}{% if (f.portions or [])|length > 3 %} ...{% endif %}</td>
+        <td>{% if can_write %}
+          <form method="post" action="{{ url_for('meals_foods.update_section', item_id=f.id) }}" class="task-toggle">
+            {{ csrf_field() }}
+            <select name="store_section" style="width:auto;padding:4px">{% for s in sections %}<option value="{{ s }}" {% if s == f.store_section %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+            <button type="submit" class="btn btn-sm">Set</button>
+          </form>{% else %}{{ f.store_section }}{% endif %}</td>
+        <td class="small">{{ used.get(f.id, 0) }}</td>
+        <td>{% if can_delete and not used.get(f.id) %}<form method="post" action="{{ url_for('meals_foods.delete', item_id=f.id) }}">
+          {{ csrf_field() }}<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="small">No foods yet. Import a FoodData Central file above.</p>{% endif %}
+</section>
+{% endblock %}

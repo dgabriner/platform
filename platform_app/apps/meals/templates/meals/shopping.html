@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field %}
 {% block title %}Shopping list &middot; Meal Planner{% endblock %}
 {% block content %}
 <style>
@@ -8,22 +9,61 @@
   .card { box-shadow: none; border: none; }
 }
 </style>
-<section class="card" style="margin-top:28px" data-shopping-print>
+<section class="card" style="margin-top:28px" data-shopping-print data-saved="{{ 'yes' if saved else 'no' }}">
   <h1>Shopping list</h1>
   <p class="small">Week of {{ days[0].strftime("%b %d, %Y") }} &middot; {{ planned }} planned meals
+    {% if saved %} &middot; <span data-shop-progress>{{ checked }} of {{ total }} checked off</span> &middot; saved {{ saved.built_at.strftime("%b %d %H:%M") }} UTC{% endif %}
     <span class="no-print"> &middot; <a href="{{ url_for('meals.home', week=week) }}">back to meals</a>
+    &middot; <a href="{{ url_for('meals_plan.week_page', week=week) }}">week plan</a>
+    &middot; <a href="{{ url_for('meals_foods.list_page') }}">pantry</a>
     &middot; <a href="javascript:window.print()">print</a></span></p>
-  {% if shopping %}
+  {% if stale %}
+  <p class="flash error no-print" data-shop-stale>The plan or pantry changed since this list was saved. Rebuild it to update the amounts (checks stay unless an amount grew).</p>
+  {% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals.shopping_build') }}" class="no-print" style="margin:12px 0">
+    {{ csrf_field() }}<input type="hidden" name="week" value="{{ week }}">
+    <button type="submit" data-shop-build>{{ "Rebuild list" if saved else "Save list for check-off" }}</button>
+  </form>
+  {% endif %}
+  {% if not saved and sections %}<p class="small no-print">Preview of what the plan needs. Save the list to check items off in the store.</p>{% endif %}
+
+  {% for section, items in sections %}
+  <h3 data-shop-section="{{ section }}" style="margin-top:18px">{{ section|capitalize }}</h3>
+  <table class="data" style="table-layout:fixed;width:100%">
+    <colgroup><col style="width:6%"><col style="width:50%"><col style="width:18%"><col style="width:26%"></colgroup>
+    <thead><tr><th></th><th>Item</th><th>Buy</th><th>Sum</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      {% if saved %}{% include "meals/_shop_item.html" %}
+      {% else %}
+      <tr data-row="shop-item"><td>&#9744;</td><td>{{ i.name }}</td>
+        <td><b>{{ i.buy_grams|meal_grams }}</b> <span class="small">{{ i.buy_grams|meal_lb }}</span></td>
+        <td class="small">{{ i.needed_grams|meal_grams }} needed{% if i.pantry_grams %}, {{ i.pantry_grams|meal_grams }} at home{% endif %} &middot; {{ i["from"]|join(", ") }}</td></tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+
+  {% if covered %}
+  <h3 style="margin-top:18px" data-shop-covered>Covered by the pantry</h3>
+  <p class="small">{% for i in covered %}{{ i.name }} ({{ i.needed_grams|meal_grams }}){% if not loop.last %}; {% endif %}{% endfor %}</p>
+  {% endif %}
+
+  {% if text_items %}
+  <h3 style="margin-top:18px">From recipes without ingredients in grams</h3>
   <table class="data">
     <thead><tr><th></th><th>Item</th><th>Qty</th><th>From</th></tr></thead>
     <tbody>
-    {% for row in shopping %}
-      <tr><td>&#9744;</td><td>{{ row.item }}</td><td>{{ row.quantity }}</td>
+    {% for row in text_items %}
+      <tr data-row="shop-text-item"><td>&#9744;</td><td>{{ row.item }}</td><td>{{ row.quantity }}</td>
         <td class="small">{{ row.from|join(", ") }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
+  {% endif %}
+  {% if not sections and not covered and not text_items %}
   <p>No ingredients for this week.</p>
   {% endif %}
 </section>

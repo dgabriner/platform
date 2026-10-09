@@ -1,4 +1,8 @@
-"""Meal Planner pages: recipes and plan entries via HTMX; shopping list for the week."""
+"""Meal Planner pages: recipes and plan entries via HTMX; shopping list for the week.
+
+C8 adds ingredients in grams on the recipe page and the saved shopping list (grams summed across
+recipes, minus the pantry, grouped by store section, checked off in the store). Foods and the
+pantry live in ui/foods.py, the week plan and plan helper in ui/week.py."""
 from datetime import date, timedelta
 
 from flask import Blueprint, redirect, render_template, request, url_for
@@ -6,16 +10,31 @@ from flask import Blueprint, redirect, render_template, request, url_for
 from platform_app.apps.meals import MEALS, week_start
 from platform_app.apps.meals.models.plan_entry import PlanEntry
 from platform_app.apps.meals.models.recipe import Recipe
-from platform_app.apps.meals.shopping import shopping_list
+from platform_app.apps.meals import shopping as shop_lists
+from platform_app.apps.meals.edits import EditError, add_ingredient
+from platform_app.apps.meals.models.food import Food
+from platform_app.apps.meals.models.recipe_ingredient import RecipeIngredient
+from platform_app.apps.meals.models.shopping_list import ShoppingItem
+from platform_app.apps.meals.units import UNITS, format_grams, format_imperial
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
 from platform_app.core.ui import (
-    flash_error, flash_ok, form_str, htmx_redirect, optional_int, parse_date, require_write,
+    flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, parse_date, require_write,
 )
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.meals import export as csv_export
 
 bp = Blueprint("meals", __name__, url_prefix="/meals")
+
+
+@bp.app_template_filter("meal_grams")
+def _meal_grams(value):
+    return format_grams(value)
+
+
+@bp.app_template_filter("meal_lb")
+def _meal_lb(value):
+    return format_imperial(value)
 
 
 def _recipe_choices():
@@ -52,7 +71,7 @@ def home():
     for e in entries:
         grid.setdefault((e.day, e.meal), []).append(e)
     recipes = db.session.execute(Recipe.scoped().order_by(Recipe.name).limit(200)).scalars().all()
-    shop = shopping_list(entries)
+    shop = shop_lists.compute_shopping(current_workspace_id(), start)
     return render_template("meals/home.html", days=days, meals=MEALS, grid=grid, recipes=recipes,
                            planned=len(entries), prev_week=(start - timedelta(days=7)).isoformat(),
                            next_week=(start + timedelta(days=7)).isoformat(),
@@ -64,13 +83,47 @@ def home():
 @bp.get("/shopping")
 @requires_role("viewer")
 def shopping_print():
-    """Printable shopping list for the selected week (aggregated from planned recipes)."""
+    """The week's shopping list: the saved list (with check-off) when one was built, else what
+    the plan needs now. Printable."""
     start = _week_from_request()
     days = [start + timedelta(days=i) for i in range(7)]
-    entries = db.session.execute(PlanEntry.scoped().where(PlanEntry.day >= days[0], PlanEntry.day <= days[-1])
-                                 .order_by(PlanEntry.day, PlanEntry.id)).scalars().all()
-    return render_template("meals/shopping.html", days=days, shopping=shopping_list(entries),
-                           week=start.isoformat(), planned=len(entries))
+    ws = current_workspace_id()
+    computed = shop_lists.compute_shopping(ws, start)
+    saved = shop_lists.stored_list(ws, start)
+    items = list(saved.items) if saved is not None else computed["items"]
+    to_buy = [i for i in items if (i.buy_grams if saved is not None else i["buy_grams"]) > 0.05]
+    covered = [i for i in items if (i.buy_grams if saved is not None else i["buy_grams"]) <= 0.05]
+    return render_template("meals/shopping.html", days=days, week=start.isoformat(), planned=computed["planned"],
+                           saved=saved, stale=shop_lists.is_stale(saved, computed),
+                           sections=shop_lists.grouped(to_buy), covered=covered,
+                           text_items=computed["text_items"], can_write=require_write(),
+                           checked=sum(1 for i in to_buy if saved is not None and i.checked), total=len(to_buy))
+
+
+@bp.post("/shopping/build")
+@requires_role("member")
+def shopping_build():
+    """Save (or rebuild) the week's shopping list; a rebuilt item keeps its check unless it grew."""
+    try:
+        start = week_start(date.fromisoformat(request.form.get("week") or ""))
+    except ValueError:
+        start = week_start()
+    sl = shop_lists.build_list(current_workspace_id(), start)
+    db.session.commit()
+    flash_ok(f"Shopping list saved: {len(sl.items)} item(s) for the week of {start.isoformat()}.")
+    return redirect(url_for("meals.shopping_print", week=start.isoformat()))
+
+
+@bp.post("/shopping/items/<int:item_id>/check")
+@requires_role("member")
+def shopping_check(item_id):
+    item = ShoppingItem.get_scoped_or_404(item_id, f"Shopping item {item_id} not found")
+    shop_lists.set_checked(item, request.form.get("checked") == "1")
+    db.session.commit()
+    week = item.shopping_list.week_start.isoformat()
+    if request.headers.get("HX-Request", "").lower() == "true":
+        return render_template("meals/_shop_item.html", i=item, can_write=True)
+    return redirect(url_for("meals.shopping_print", week=week) + f"#item-{item.id}")
 
 
 @bp.post("/recipes")
@@ -94,9 +147,46 @@ def recipe_detail_page(item_id):
     """One recipe: fields, ingredients, plan slots, links to week grid and shopping list."""
     from platform_app.apps.meals.detail import recipe_detail
     from platform_app.apps.meals import week_start
+    from platform_app.apps.meals.fdc import TRACKED
     obj = Recipe.get_scoped_or_404(item_id, f"Recipe {item_id} not found")
     d = recipe_detail(obj)
-    return render_template("meals/recipe_detail.html", d=d, week=week_start().isoformat())
+    foods = db.session.execute(Food.scoped().order_by(Food.description).limit(500)).scalars().all()
+    return render_template("meals/recipe_detail.html", d=d, week=week_start().isoformat(), tracked=TRACKED,
+                           food_choices=[(str(f.id), f.description) for f in foods], units=UNITS,
+                           can_write=require_write())
+
+
+@bp.post("/recipes/<int:item_id>/ingredients")
+@requires_role("member")
+def add_ingredient_row(item_id):
+    """Add an ingredient in grams, or as a quantity and unit converted with the food's FDC portions."""
+    recipe = Recipe.get_scoped_or_404(item_id, f"Recipe {item_id} not found")
+    try:
+        grams, quantity = optional_float("grams"), optional_float("quantity")
+        ing = add_ingredient(recipe, optional_int("food_id"), grams=grams,
+                             quantity=quantity if grams is None else None,
+                             unit=form_str("unit", max_len=20), note=form_str("note"))
+    except (ValueError, TypeError, EditError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("meals.recipe_detail_page", item_id=recipe.id))
+    db.session.commit()
+    flash_ok(f"Added {ing.grams:.0f} g {ing.food.description}.")
+    return redirect(url_for("meals.recipe_detail_page", item_id=recipe.id) + "#ingredients")
+
+
+@bp.post("/recipes/<int:item_id>/ingredients/<int:ing_id>/delete")
+@requires_role("member")
+def delete_ingredient_row(item_id, ing_id):
+    recipe = Recipe.get_scoped_or_404(item_id, f"Recipe {item_id} not found")
+    ing = db.session.execute(RecipeIngredient.scoped().where(RecipeIngredient.id == ing_id,
+                                                             RecipeIngredient.recipe_id == recipe.id)).scalar()
+    if ing is None:
+        flash_error(f"Ingredient {ing_id} not found on this recipe.")
+    else:
+        db.session.delete(ing)
+        db.session.commit()
+        flash_ok("Removed the ingredient.")
+    return redirect(url_for("meals.recipe_detail_page", item_id=recipe.id) + "#ingredients")
 
 
 @bp.post("/recipes/<int:item_id>/delete")
