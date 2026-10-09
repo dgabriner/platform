@@ -108,7 +108,8 @@ fetched).
   `admin_re_changes`; `/admin` watch area create and edit run `check_area` (radius above 0 and at
   most 500 miles, refused with a flash) and show the number fields; a test asserts no
   OwnerModelView sets `fast_mass_delete`.
-- Found in `c7-lows`, not fixed here (core): Flask-Admin 2.2 has no form converter for SQLAlchemy
-  2.1 `Float`, so Float columns are left off every other `/admin` create and edit form (products,
-  commodities, holdings, scenarios, properties, projects, tasks). Only the watch area form has the
-  override.
+- Closed: Flask-Admin 2.2 had no form converter for SQLAlchemy 2.1 Float (Float no longer
+  subclasses Numeric), so Float columns were left off every `/admin` create and edit form except
+  watch areas, which carried a per-view FloatField override. Core `OwnerModelView` now supplies a
+  number field for Float, Double and REAL. A blank optional field saves None, and 0 stays 0. The
+  watch area override is removed. `check_area` still runs on that view.

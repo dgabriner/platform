@@ -1,0 +1,5 @@
+- **Date:** 2026-10-08
+- **Source:** cursor/admin-float-forms-f47e
+- **Observation:** Flask-Admin 2.2 matches form converters by class name, and SQLAlchemy 2.1 Float no longer subclasses Numeric, so Float columns vanished from every admin form until WatchAreaAdmin listed them in form_overrides
+- **Proposed lesson:** when a dependency type stops subclassing the class a converter names, fix the converter on the shared admin base and assert every registered view still has a field for that column type
+- **Seen before:** first time
