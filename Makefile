@@ -4,7 +4,7 @@ PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
-.PHONY: check test test-pg lint migrations-check secrets lessons
+.PHONY: check test test-pg lint migrations-check secrets lessons smoke
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
@@ -46,6 +46,11 @@ secrets:
 .PHONY: hooks-test
 hooks-test:
 	@$(PY) .cursor/hooks/test_guard.py
+
+# Playwright smoke only (pytest -m e2e). Skips when Playwright or a headless browser is missing,
+# so a machine without Chrome stays green. Screenshots: artifacts/smoke/ or $$SMOKE_ARTIFACTS.
+smoke:
+	$(VENV)/pytest -m e2e
 
 # Click-around demo for Danny. Port 5056+, DB outside the repo. Never touches :5055 or hello.db.
 DEMO_DIR  ?= /workspace/demo-data

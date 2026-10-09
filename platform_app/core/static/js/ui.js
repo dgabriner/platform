@@ -35,8 +35,11 @@
     if (typeof echarts === "undefined") return;
     document.querySelectorAll("[data-series-chart]").forEach(function (wrap) {
       if (wrap._chartInit) return;
-      wrap._chartInit = true;
       var url = wrap.getAttribute("data-url");
+      // A wrapper can carry data-series-chart without data-url (thesis detail).
+      // fetch(null) would request a relative URL "null" and 404 in the console.
+      if (!url) return;
+      wrap._chartInit = true;
       var title = wrap.getAttribute("data-title") || "";
       var canvas = wrap.querySelector(".chart-canvas");
       var status = wrap.querySelector(".chart-status");

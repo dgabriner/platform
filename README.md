@@ -467,10 +467,11 @@ gunicorn -c gunicorn.conf.py wsgi:app               # production server
 
 # --- tests ---
 make check                           # the merge gate: ruff, pytest, migrations check (see docs/branching.md)
+make smoke                           # Playwright e2e only (skips if no browser). Screenshots: artifacts/smoke/
 pytest                               # everything (e2e auto-skips if no browser)
 pytest -m "not e2e"                  # fast unit/API suite
 pytest platform_app/apps/demo        # one app's own tests (also: commodities, portfolio, realestate, meals, projects)
-pytest -m e2e                        # Playwright smoke test (uses system Chrome or `playwright install chromium`)
+pytest -m e2e                        # same as make smoke (system Chrome or `playwright install chromium`)
 
 # --- docker ---
 SECRET_KEY=… docker compose up -d --build                                   # web + worker, SQLite volume
@@ -612,7 +613,13 @@ left it (the revision runs in a transaction on SQLite and Postgres).
 ## Tests & CI
 `pytest` runs against in-memory SQLite (`TestingConfig`); `tests/test_migrations.py` runs the real
 Alembic chain (fresh DB + legacy hello.db upgrade + downgrade). `tests/test_smoke_e2e.py` boots a live
-server and drives it with Playwright (home → add greeting → login → admin → docs).
+server and drives the demo app with Playwright (home, add greeting, login, admin, docs).
+`tests/test_apps_smoke_e2e.py` logs in as the seeded owner and opens each other app home plus one
+key flow (commodities detail, portfolio holdings and returns, real estate watch areas and a
+property, a World Data thesis with linked series, a project with tasks). Meals is left out on
+purpose; add `("meals-home", "/meals/", "Meal Planner", "[data-app-home='meals']")` to
+`SMOKE_HOMES` when that app is on main. `make smoke` runs both files. Screenshots land in
+`artifacts/smoke/` (or `SMOKE_ARTIFACTS`).
 `.github/workflows/ci.yml` runs migrations on SQLite **and** Postgres, the unit suite, then the browser test.
 
 ## Deploy notes
