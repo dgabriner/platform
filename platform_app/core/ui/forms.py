@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from flask import flash, redirect, request
 from flask_login import current_user
 
+from platform_app.core.numbers import parse_finite
 from platform_app.core.workspaces import current_role, role_at_least
 
 
@@ -49,10 +50,11 @@ def optional_int(name: str) -> int | None:
 
 
 def optional_float(name: str) -> float | None:
+    """Blank is None. Otherwise a finite float; nan, inf and 1e400 raise NotFiniteError (a ValueError)."""
     raw = (request.form.get(name) or "").strip()
     if not raw:
         return None
-    return float(raw)
+    return parse_finite(raw, field=name)
 
 
 def parse_date(name: str, *, required: bool = False) -> date | None:

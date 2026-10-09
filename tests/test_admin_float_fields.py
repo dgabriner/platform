@@ -6,6 +6,8 @@ on every view. Nullable columns take a blank (the empty string a browser sends) 
 """
 import re
 
+import pytest
+
 from sqlalchemy import DOUBLE_PRECISION
 from sqlalchemy import REAL
 from sqlalchemy import Double
@@ -183,3 +185,55 @@ def test_watch_area_blank_limit_saves_none(client, login, owner, db):
     area = db.session.execute(db.select(WatchArea)).scalar_one()
     assert area.radius_miles == 150.0
     assert area.max_price is None and area.min_acreage is None and area.max_price_per_acre is None
+
+
+def test_converter_attaches_finite_to_every_number_field():
+    from sqlalchemy import Column
+    from platform_app.core.numbers import Finite
+    conv = FloatModelConverter(None, None)
+    for type_ in (Float, Double, REAL, DOUBLE_PRECISION, Numeric, lambda: Float(asdecimal=True)):
+        column = Column("n", type_())
+        args = {"validators": [], "filters": []}
+        field = conv.get_converter(column)(column=column, field_args=args)
+        assert field.field_class in (FloatField, DecimalField) or issubclass(field.field_class, FloatField)
+        finites = [v for v in field.kwargs["validators"] if isinstance(v, Finite)]
+        assert len(finites) == 1, type_
+
+
+def test_every_registered_admin_number_field_has_finite(app):
+    from platform_app.core.numbers import Finite
+    admin = app.extensions["admin"][0]
+    checked = 0
+    for view in (v for v in admin._views if isinstance(v, OwnerModelView)):
+        form = view.scaffold_form()
+        for name in dir(form):
+            unbound = getattr(form, name, None)
+            cls = getattr(unbound, "field_class", None)
+            if cls is None or not issubclass(cls, (FloatField, DecimalField)):
+                continue
+            checked += 1
+            assert any(isinstance(v, Finite) for v in unbound.kwargs.get("validators", [])), \
+                f"{view.endpoint}.{name}"
+    assert checked >= 18
+
+
+@pytest.mark.parametrize("bad", ["nan", "NaN", "inf", "-inf", "Infinity", "1e400"])
+def test_admin_refuses_non_finite_price(client, login, owner, db, bad):
+    login(owner)
+    new = "/admin/admin_products/new/"
+    resp = client.post(new, data={"csrf_token": _csrf(client, new)[0], "name": "Rye loaf", "price": bad,
+                                  "workspace": _ws()}, follow_redirects=True)
+    assert resp.status_code == 200
+    assert "must be a finite number" in resp.get_data(as_text=True)
+    assert db.session.execute(db.select(db.func.count(Product.id))).scalar() == 0
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "1e400"])
+def test_admin_refuses_non_finite_nullable_budget(client, login, owner, db, bad):
+    login(owner)
+    new = "/admin/admin_projects/new/"
+    resp = client.post(new, data={"csrf_token": _csrf(client, new)[0], "name": "Oven", "status": "idea",
+                                  "budget": bad, "budget_spent": "", "workspace": _ws()}, follow_redirects=True)
+    assert resp.status_code == 200
+    assert "must be a finite number" in resp.get_data(as_text=True)
+    assert db.session.execute(db.select(db.func.count(Project.id))).scalar() == 0

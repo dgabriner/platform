@@ -7,6 +7,14 @@ from platform_app.core.extensions import db
 PLACEHOLDERS = {str: "Sample", int: 1, float: 1.0, bool: False, Decimal: Decimal("1"),
                 date: date(2026, 1, 2), datetime: datetime(2026, 1, 2, 3, 4, 5)}
 
+# Inputs every number parser must refuse (docs/specs/finite-parse.md). Reuse in app tests:
+#   @pytest.mark.parametrize("bad", BAD_NUMBERS)
+# "1e400" overflows to inf, "" and "abc" are not numbers. Add "-1" yourself where negatives
+# are invalid; it is a valid number in general so it is not in this list.
+BAD_NUMBERS = ["nan", "NaN", "inf", "-inf", "Infinity", "-Infinity", "1e400", "-1e400", "", "  ", "abc", "1_000", "\u0661\u0662", "\uff11\uff12"]
+# JSON documents loads_finite must refuse (bare constants and float overflow).
+BAD_JSON = ["NaN", "Infinity", "-Infinity", "1e400", '{"price": NaN}', '[1, Infinity]', '{"q": -1e400}']
+
 
 def model_for_table(table):
     """Mapped class whose table is `table` (a Table or its name), or None."""
