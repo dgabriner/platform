@@ -55,14 +55,17 @@ def parse_tasks_csv(text: str) -> tuple[list[dict], list[str]]:
     if text.startswith("\ufeff"):
         text = text.lstrip("\ufeff")
     reader = csv.DictReader(io.StringIO(text))
-    if not reader.fieldnames:
-        return [], ["CSV has no header row"]
+    try:
+        if not reader.fieldnames:
+            return [], ["CSV has no header row"]
+        raw_rows = list(reader)
+    except csv.Error as exc:
+        return [], [f"CSV could not be read: {exc}"]
     headers = [_norm_header(h) for h in reader.fieldnames if h and h.strip()]
     missing = [c for c in REQUIRED if c not in headers]
     if missing:
         return [], [f"missing required column(s): {', '.join(missing)}"]
     unknown = [h for h in headers if h not in ALLOWED]
-    raw_rows = list(reader)
     if len(raw_rows) > MAX_IMPORT_ROWS:
         raise ImportLimitError(f"too many rows (max {MAX_IMPORT_ROWS}; got {len(raw_rows)})")
     rows, errors = [], []

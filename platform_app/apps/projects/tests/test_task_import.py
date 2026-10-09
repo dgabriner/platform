@@ -122,3 +122,8 @@ def test_member_imports_csv_page(client, login, member, viewer):
     )
     assert ok.status_code == 200 and "Import complete" in ok.get_data(as_text=True)
     assert "La Victoria Bookkeeping" in ok.get_data(as_text=True)
+
+
+def test_parse_oversized_cell_is_a_file_error_not_a_crash():
+    rows, errors = parse_tasks_csv("title,area\n" + "x" * (200 * 1024) + ",Personal\n")
+    assert rows == [] and errors and errors[0].startswith("CSV could not be read")

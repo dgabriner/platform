@@ -101,3 +101,44 @@ def test_home_filters_and_import_page(client, login, member, viewer):
     body = ok.get_data(as_text=True)
     assert ok.status_code == 200 and "Listings import" in body
     assert "Valley parcel (fake)" in body and "240 min" in body
+
+
+def _line_errors(errors):
+    return [e for e in errors if e.startswith("line")]
+
+
+def test_parse_rejects_non_finite_and_negative_price():
+    for bad in ("nan", "inf", "1e400", "-1"):
+        rows, errors = parse_listings_csv(f"name,price\nPrice check (fake),{bad}\n")
+        assert rows == [], bad
+        assert len(_line_errors(errors)) == 1 and "price" in errors[0], (bad, errors)
+
+
+def test_parse_rejects_non_finite_and_negative_acres():
+    for bad in ("nan", "inf", "1e400", "-1"):
+        rows, errors = parse_listings_csv(f"name,acres\nAcres check (fake),{bad}\n")
+        assert rows == [], bad
+        assert len(_line_errors(errors)) == 1 and "acres" in errors[0], (bad, errors)
+
+
+def test_parse_drive_time_forms():
+    good = {"240": 240, "0": 0, "1440": 1440, "90 min": 90, "4 hours": 240, "4h": 240,
+            "2 hrs": 120, "1.5 hrs": 90, "4h 30m": 270, "4h30m": 270}
+    for raw, minutes in good.items():
+        rows, errors = parse_listings_csv(f"name,drive\nDrive check (fake),{raw}\n")
+        assert rows and rows[0]["drive_minutes"] == minutes, (raw, rows, errors)
+    for bad in ("-30", "4h30", "1441", "25h", "4h 75m", "nan", "about 2", "2.5", "1e3"):
+        rows, errors = parse_listings_csv(f"name,drive\nDrive check (fake),{bad}\n")
+        assert rows == [] and len(_line_errors(errors)) == 1 and "drive" in errors[0], (bad, errors)
+
+
+def test_parse_oversized_cell_is_a_file_error_not_a_crash():
+    rows, errors = parse_listings_csv("name,notes\nBig (fake)," + "x" * (200 * 1024) + "\n")
+    assert rows == [] and errors and errors[0].startswith("CSV could not be read")
+
+
+def test_admin_drive_minutes_bounded():
+    from platform_app.apps.realestate.admin.properties import PropertyAdmin
+    ranges = [v for v in PropertyAdmin.form_args["drive_minutes"]["validators"]
+              if v.__class__.__name__ == "NumberRange"]
+    assert ranges and ranges[0].min == 0 and ranges[0].max == 1440

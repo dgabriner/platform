@@ -4,7 +4,9 @@ Columns, after lowercasing headers and turning spaces into underscores:
 name (required), price, acres or acreage, drive_minutes or drive_time or drive,
 notes, status, and optional address, county, state.
 
-Drive time is minutes ("240" or "240 min") or hours ("4 hours", "4h").
+Drive time is whole minutes ("240" or "240 min") or hours with optional minutes
+("4 hours", "4h", "1.5 hrs", "4h 30m"), from 0 to 1440 minutes. Anything else, such as
+"-30" or "4h30", is rejected for that line.
 Status is watching, visited, passed, or new. A blank status on a new row is watching.
 Re-import matches one property in the workspace by name, ignoring case, and updates
 only the cells that are filled in. Two properties with the same name are left alone
@@ -12,6 +14,7 @@ and the row is reported. Price and status changes still go through the change lo
 """
 import csv
 import io
+import math
 import re
 
 from platform_app.apps.realestate import STATUSES
@@ -69,6 +72,8 @@ def _money(raw: str):
         return None
     cleaned = raw.replace("$", "").replace(",", "").strip()
     value = float(cleaned)
+    if not math.isfinite(value):
+        raise ValueError("price must be a finite number")
     if value < 0:
         raise ValueError("price must be 0 or more")
     return value
@@ -79,20 +84,36 @@ def _acres(raw: str):
         return None
     cleaned = re.sub(r"(?i)\s*(acres|acre|ac)\s*$", "", raw).replace(",", "").strip()
     value = float(cleaned)
+    if not math.isfinite(value):
+        raise ValueError("acres must be a finite number")
     if value < 0:
         raise ValueError("acres must be 0 or more")
     return value
 
 
+_MINUTES_RE = re.compile(r"(\d{1,4})\s*(?:m|min|mins|minutes?)?")
+_HOURS_RE = re.compile(
+    r"(\d{1,2}(?:\.\d{1,2})?)\s*(?:h|hr|hrs|hours?)(?:\s*(\d{1,2})\s*(?:m|min|mins|minutes?))?"
+)
+DRIVE_FORMAT = 'drive time must be whole minutes ("240") or hours and minutes ("4h 30m")'
+
+
 def _drive(raw: str):
+    """Whole minutes, or hours with optional minutes. Anything else is a ValueError."""
     if not raw:
         return None
     text = raw.strip().lower()
-    number = float(re.sub(r"[^0-9.]+", "", text) or "nan")
-    if text.endswith("h") or "hour" in text:
-        minutes = int(round(number * 60))
+    match = _MINUTES_RE.fullmatch(text)
+    if match:
+        minutes = int(match.group(1))
     else:
-        minutes = int(round(number))
+        match = _HOURS_RE.fullmatch(text)
+        if not match:
+            raise ValueError(DRIVE_FORMAT)
+        extra = int(match.group(2) or 0)
+        if extra >= 60:
+            raise ValueError(DRIVE_FORMAT)
+        minutes = int(round(float(match.group(1)) * 60)) + extra
     if minutes < 0 or minutes > MAX_DRIVE:
         raise ValueError(f"drive time must be from 0 to {MAX_DRIVE} minutes")
     return minutes
@@ -103,13 +124,16 @@ def parse_listings_csv(text: str) -> tuple[list[dict], list[str]]:
     if text.startswith("\ufeff"):
         text = text.lstrip("\ufeff")
     reader = csv.DictReader(io.StringIO(text))
-    if not reader.fieldnames:
-        return [], ["CSV has no header row"]
+    try:
+        if not reader.fieldnames:
+            return [], ["CSV has no header row"]
+        raw_rows = list(reader)
+    except csv.Error as exc:
+        return [], [f"CSV could not be read: {exc}"]
     headers = [_norm_header(h) for h in reader.fieldnames if h and h.strip()]
     if "name" not in headers:
         return [], ["missing required column(s): name"]
     unknown = [h for h in headers if h not in ALLOWED]
-    raw_rows = list(reader)
     if len(raw_rows) > MAX_IMPORT_ROWS:
         raise ImportLimitError(f"too many rows (max {MAX_IMPORT_ROWS}; got {len(raw_rows)})")
     rows, errors = [], []

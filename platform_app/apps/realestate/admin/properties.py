@@ -1,6 +1,7 @@
 """Admin views for Property and (C7) WatchArea and the change log (read-only)."""
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
+from wtforms import validators
 from platform_app.apps.realestate.models.change import Change
 from platform_app.apps.realestate.models.property import Property
 from platform_app.apps.realestate.models.watch_area import WatchArea
@@ -12,6 +13,8 @@ class PropertyAdmin(OwnerModelView):
     column_filters = ("name", "status", "address", "county", "state", "price", "acreage", "latitude", "longitude", "listing_url", "workspace_id", "created_at")
     column_default_sort = ("id", True)
     form_excluded_columns = ("source_ref",)
+    form_args = {"drive_minutes": {"validators": [validators.Optional(),
+                                                  validators.NumberRange(min=0, max=24 * 60)]}}
     form_choices = {"status": [("new", "new"), ("watching", "watching"), ("visited", "visited"), ("passed", "passed")],
                     "kind": [("listing", "listing"), ("parcel", "parcel")],
                     "listing_status": [("active", "active"), ("pending", "pending"), ("sold", "sold"),
