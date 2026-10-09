@@ -1,0 +1,158 @@
+"""platform_app.core.numbers: parse_finite, Finite() and loads_finite refuse nan, inf and overflow."""
+import json
+import math
+from decimal import Decimal
+
+import pytest
+from werkzeug.datastructures import MultiDict
+from wtforms import DecimalField, FloatField, Form
+from wtforms.validators import Optional
+
+from platform_app.core.numbers import Finite, NotFiniteError, is_finite_number, loads_finite, parse_finite
+from platform_app.core.testing import BAD_JSON, BAD_NUMBERS
+
+
+@pytest.mark.parametrize("bad", BAD_NUMBERS)
+def test_parse_finite_refuses_bad_numbers(bad):
+    with pytest.raises(NotFiniteError) as err:
+        parse_finite(bad, field="price")
+    assert isinstance(err.value, ValueError)
+    assert str(err.value).startswith("price ")
+    assert err.value.field == "price"
+
+
+@pytest.mark.parametrize("raw, want", [("1.5", 1.5), (" 2 ", 2.0), ("-3", -3.0), ("0", 0.0), ("1e3", 1000.0),
+                                       (7, 7.0), (2.5, 2.5), (Decimal("4.25"), 4.25)])
+def test_parse_finite_accepts_finite_numbers(raw, want):
+    got = parse_finite(raw)
+    assert got == want and isinstance(got, float)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), Decimal("NaN"), Decimal("Infinity"),
+                                 Decimal("1e400"), 10 ** 400, None, True, [1], b"nan"])
+def test_parse_finite_refuses_non_finite_objects(bad):
+    with pytest.raises(NotFiniteError):
+        parse_finite(bad)
+
+
+def test_parse_finite_messages_name_the_field():
+    with pytest.raises(NotFiniteError, match="^acreage must be a finite number$"):
+        parse_finite("inf", field="acreage")
+    with pytest.raises(NotFiniteError, match="^acreage must be a number$"):
+        parse_finite("abc", field="acreage")
+    with pytest.raises(NotFiniteError, match="^acreage is required$"):
+        parse_finite("  ", field="acreage")
+    with pytest.raises(NotFiniteError, match="^value must be a finite number$"):
+        parse_finite("nan")
+
+
+def test_parse_finite_bounds():
+    assert parse_finite("0", allow_negative=False) == 0.0
+    with pytest.raises(NotFiniteError, match="^price must not be negative$"):
+        parse_finite("-1", allow_negative=False, field="price")
+    assert parse_finite("1440", min=0, max=1440) == 1440.0
+    with pytest.raises(NotFiniteError, match="^minutes must be at most 1440$"):
+        parse_finite("1441", min=0, max=1440, field="minutes")
+    with pytest.raises(NotFiniteError, match="^minutes must be at least 0$"):
+        parse_finite("-0.5", min=0, max=1440, field="minutes")
+    with pytest.raises(NotFiniteError, match="^pct must be at most 100.5$"):
+        parse_finite("101", max=100.5, field="pct")
+
+
+def test_is_finite_number():
+    assert is_finite_number(1) and is_finite_number(1.5) and is_finite_number(Decimal("2"))
+    for bad in (float("nan"), float("inf"), Decimal("sNaN"), Decimal("1e400"), True, "1", None):
+        assert not is_finite_number(bad), bad
+
+
+class _NumberForm(Form):
+    price = FloatField("Price", validators=[Optional(), Finite(allow_negative=False)])
+    pct = DecimalField("Pct", places=None, validators=[Optional(), Finite(min=0, max=100)])
+
+
+@pytest.mark.parametrize("bad", ["nan", "NaN", "inf", "-inf", "Infinity", "1e400"])
+@pytest.mark.parametrize("name", ["price", "pct"])
+def test_finite_validator_refuses_non_finite(name, bad):
+    form = _NumberForm(MultiDict({name: bad}))
+    assert not form.validate()
+    assert form.errors[name]
+
+
+@pytest.mark.parametrize("bad", ["", "  ", "abc"])
+@pytest.mark.parametrize("name", ["price", "pct"])
+def test_finite_validator_leaves_blank_to_optional_and_text_to_the_field(name, bad):
+    form = _NumberForm(MultiDict({name: bad}))
+    ok = form.validate()
+    if bad.strip():
+        assert not ok and form.errors[name]
+    else:
+        assert ok and getattr(form, name).data is None
+
+
+def test_finite_validator_bounds_and_good_values():
+    form = _NumberForm(MultiDict({"price": "12.5", "pct": "25"}))
+    assert form.validate(), form.errors
+    assert form.price.data == 12.5 and form.pct.data == Decimal("25")
+    form = _NumberForm(MultiDict({"price": "-1", "pct": "101"}))
+    assert not form.validate()
+    assert form.errors["price"] == ["Price must not be negative"]
+    assert form.errors["pct"] == ["Pct must be at most 100"]
+
+
+def test_finite_validator_custom_message():
+    class F(Form):
+        x = FloatField("X", validators=[Finite(message="pick a real number")])
+    form = F(MultiDict({"x": "inf"}))
+    assert not form.validate() and form.errors["x"] == ["pick a real number"]
+
+
+@pytest.mark.parametrize("bad", BAD_JSON)
+def test_loads_finite_refuses_nan_infinity_and_overflow(bad):
+    assert json.loads(bad) is not None  # plain json.loads lets every one of these in
+    with pytest.raises(NotFiniteError):
+        loads_finite(bad)
+
+
+def test_loads_finite_keeps_normal_json():
+    doc = loads_finite('{"a": 1, "b": 2.5, "c": [-1e10, 0.0], "d": "NaN", "e": null}')
+    assert doc == {"a": 1, "b": 2.5, "c": [-1e10, 0.0], "d": "NaN", "e": None}
+    assert all(math.isfinite(v) for v in doc["c"])
+
+
+def test_loads_finite_malformed_json_is_still_a_value_error():
+    with pytest.raises(ValueError):
+        loads_finite("{nope")
+
+
+def test_bad_numbers_list_is_what_plain_float_lets_through_or_rejects():
+    """Every BAD_NUMBERS entry either breaks float() or yields a non-finite float."""
+    for raw in BAD_NUMBERS:
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        assert not math.isfinite(value), raw
+
+
+@pytest.mark.parametrize("bad", BAD_NUMBERS)
+def test_optional_float_refuses_bad_numbers(app, bad):
+    from platform_app.core.ui.forms import optional_float
+    with app.test_request_context(method="POST", data={"budget": bad}):
+        if bad.strip():
+            with pytest.raises(ValueError, match="^budget "):
+                optional_float("budget")
+        else:
+            assert optional_float("budget") is None
+
+
+def test_optional_float_still_parses_numbers(app):
+    from platform_app.core.ui.forms import optional_float
+    with app.test_request_context(method="POST", data={"budget": " 40.5 "}):
+        assert optional_float("budget") == 40.5
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "1e400"])
+def test_alert_rule_threshold_refuses_non_finite(bad):
+    from platform_app.core.alerts.rules import validate_rule
+    with pytest.raises(ValueError, match="^threshold must be a finite number$"):
+        validate_rule("above", bad, None)

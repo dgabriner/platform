@@ -14,6 +14,7 @@ from datetime import date, timedelta
 
 from platform_app.core.extensions import db
 from platform_app.core.models.alert import ALERT_KINDS, KIND_LABELS, PCT_KINDS
+from platform_app.core.numbers import parse_finite
 
 MAX_WINDOW_DAYS = 3660
 
@@ -35,9 +36,7 @@ def validate_rule(kind: str, threshold, window_days) -> tuple[str, float, int | 
         raise ValueError(f"kind must be one of {', '.join(ALERT_KINDS)}")
     if threshold is None:
         raise ValueError("threshold is required")
-    threshold = float(threshold)
-    if threshold != threshold or threshold in (float("inf"), float("-inf")):
-        raise ValueError("threshold must be a finite number")
+    threshold = parse_finite(threshold, field="threshold")
     if kind in PCT_KINDS:
         if window_days is None:
             raise ValueError("window_days is required for percent change rules")
