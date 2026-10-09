@@ -1,4 +1,5 @@
-- **Date:** 2026-10-08 (credit: Handoff, Platform Base room, review of auto-merge-reviewed @ 0e2c2a0)
+- **Date:** 2026-10-08
+- **Source:** Handoff, Platform Base room, review of auto-merge-reviewed @ 0e2c2a0
 - **Observation:** With the "main unmoved" check dropped, main's post-merge STRICT was the only thing that catches a bad pair of branches, and nothing reacted when it went red; HOLD_MERGES was only ever set by Prime during syncs, so the next auto-merge would stack on a broken main.
 - **Proposed lesson:** A red gate must stop the line by itself, not wait for a bot to notice. `scripts/strict_run.sh main` now appends `red main <sha>: <log>, <date>; clear by hand after fix` to HOLD_MERGES on any non-zero exit (never overwriting), and a person clears it only after the fix merges and main's STRICT is green.
 - **Seen before:** same shape as the relay gap in 2026-10-08-relay-gap-auto-merge.md (a green or red result that depends on someone watching a log).
