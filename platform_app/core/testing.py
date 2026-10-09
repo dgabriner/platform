@@ -11,7 +11,7 @@ PLACEHOLDERS = {str: "Sample", int: 1, float: 1.0, bool: False, Decimal: Decimal
 #   @pytest.mark.parametrize("bad", BAD_NUMBERS)
 # "1e400" overflows to inf, "" and "abc" are not numbers. Add "-1" yourself where negatives
 # are invalid; it is a valid number in general so it is not in this list.
-BAD_NUMBERS = ["nan", "NaN", "inf", "-inf", "Infinity", "-Infinity", "1e400", "-1e400", "", "  ", "abc"]
+BAD_NUMBERS = ["nan", "NaN", "inf", "-inf", "Infinity", "-Infinity", "1e400", "-1e400", "", "  ", "abc", "1_000", "\u0661\u0662", "\uff11\uff12"]
 # JSON documents loads_finite must refuse (bare constants and float overflow).
 BAD_JSON = ["NaN", "Infinity", "-Infinity", "1e400", '{"price": NaN}', '[1, Infinity]', '{"q": -1e400}']
 

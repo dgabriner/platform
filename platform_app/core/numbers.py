@@ -13,6 +13,7 @@ with the helpers here (spec: docs/specs/finite-parse.md):
 """
 import json
 import math
+import re
 from decimal import Decimal
 
 from wtforms.validators import ValidationError
@@ -62,6 +63,10 @@ def is_finite_number(value) -> bool:
     return False
 
 
+# Plain ASCII decimal only: float() would also take '1_000' and non-ASCII digits like '١٢'.
+_NUMBER_RE = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+
+
 def parse_finite(value, *, min=None, max=None, allow_negative=True, field=None) -> float:
     """Return ``value`` as a finite float or raise NotFiniteError naming ``field``.
 
@@ -79,6 +84,10 @@ def parse_finite(value, *, min=None, max=None, allow_negative=True, field=None) 
         text = value.strip()
         if not text:
             raise NotFiniteError(f"{label} is required", field=label, value=value)
+        if not _NUMBER_RE.fullmatch(text):
+            bare = text.lstrip("+-").lower()
+            kind = "a finite number" if bare in ("nan", "inf", "infinity") else "a number"
+            raise NotFiniteError(f"{label} must be {kind}", field=label, value=value)
         try:
             number = float(text)  # finite-ok: checked with math.isfinite below
         except ValueError:

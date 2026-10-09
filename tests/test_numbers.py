@@ -125,8 +125,14 @@ def test_loads_finite_malformed_json_is_still_a_value_error():
 
 
 def test_bad_numbers_list_is_what_plain_float_lets_through_or_rejects():
-    """Every BAD_NUMBERS entry either breaks float() or yields a non-finite float."""
+    """Every BAD_NUMBERS entry breaks float(), yields a non-finite float, or is a form
+    float() wrongly accepts ('1_000', non-ASCII digits). parse_finite refuses all of them."""
+    loose = {"1_000", "\u0661\u0662", "\uff11\uff12"}
     for raw in BAD_NUMBERS:
+        with pytest.raises(NotFiniteError):
+            parse_finite(raw)
+        if raw in loose:
+            continue
         try:
             value = float(raw)
         except ValueError:
