@@ -22,6 +22,7 @@ class Property(WorkspaceScoped, db.Model):
     state = db.Column(db.String(200), nullable=True)
     price = db.Column(db.Float, nullable=True)
     acreage = db.Column(db.Float, nullable=True)
+    drive_minutes = db.Column(db.Integer, nullable=True)  # drive time from San Francisco
     latitude = db.Column(db.Float, nullable=True)
     longitude = db.Column(db.Float, nullable=True)
     listing_url = db.Column(db.String(1000), nullable=True)

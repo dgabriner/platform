@@ -17,9 +17,19 @@ plain latitude/longitude columns; distances are haversine in Python, PostGIS is 
 | Watch areas (C7) | `re_watch_areas`, card on the home page, `/realestate/?area=<id>`, `/api/v1/watch-areas` |
 | Change log (C7) | `re_changes`, recent changes card, detail page history, `/api/v1/properties/changes` |
 | Sheet import (C7) | `/realestate/import` (page), `POST /api/v1/properties/import`, `import_sheet.py` |
+| Listings CSV | `POST /realestate/listings/import`. Columns: name, price, acres, drive time, notes, status |
+| Shortlist filters | `/realestate/?status=&sort=&min_price=&max_price=&min_acres=&max_acres=&max_drive=` |
 | Alerts job (C7) | `realestate_change_alerts` (`jobs.py`, `changes.py`) |
 | Seed | three fake parcels with deal terms; one marked passed; one fake watch area (150 mi around SF) |
 | Migration | `0013_re_properties`, `0020_p25_first_feat`, `0030_re_watch_changes` |
+
+## Saved listings
+
+Each property can store drive time in minutes (`drive_minutes`). The shortlist filters by
+status (watching, visited, passed, new), price, acres, and max drive time, and sorts by name,
+price, acres, or drive time. The acreage hunt link applies 5 to 20 acres, $200,000 to $350,000,
+and at most 240 minutes, cheapest first. The listings CSV upserts by name in the workspace.
+The tracker sheet import is unchanged.
 
 ## First feature (P2.5)
 

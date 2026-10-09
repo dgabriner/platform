@@ -84,6 +84,7 @@ def field_provenance(prop) -> list[dict]:
         ("county", "County", prop.county, row_src),
         ("state", "State", prop.state, row_src),
         ("acreage", "Acreage (listed, not parcel geometry)", prop.acreage, row_src),
+        ("drive_minutes", "Drive time (minutes from San Francisco)", prop.drive_minutes, row_src),
         ("coordinates", "Coordinates", coords, row_src),
         ("price", "Price", prop.price, price_src),
         ("price_per_acre", "$/acre (derived)", None if ppa is None else round(ppa, 2), ("derived", ppa_asof)),

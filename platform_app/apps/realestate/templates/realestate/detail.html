@@ -33,6 +33,7 @@
       <tr><td>County / state</td><td>{{ [p.county, p.state]|select|join(", ") or "-" }}</td></tr>
       <tr><td>Price</td><td>{% if p.price is not none %}{{ "${:,.0f}".format(p.price) }}{% else %}-{% endif %}</td></tr>
       <tr><td>Acreage</td><td>{% if p.acreage is not none %}{{ p.acreage }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Drive time</td><td data-drive-minutes>{% if p.drive_minutes is not none %}{{ p.drive_minutes }} min{% else %}-{% endif %}</td></tr>
       <tr><td>$/acre</td><td>{% if p.price_per_acre is not none %}{{ "${:,.0f}".format(p.price_per_acre) }}{% else %}-{% endif %}</td></tr>
       <tr><td>Source</td><td data-detail-source>{% if p.source == "sheet" %}tracker sheet{% if p.source_updated_on %}, row dated {{ p.source_updated_on }}{% endif %}{% else %}added in the app{% endif %}</td></tr>
       <tr><td>Coordinates</td><td>{% if p.latitude is not none and p.longitude is not none %}{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}{% else %}-{% endif %}</td></tr>

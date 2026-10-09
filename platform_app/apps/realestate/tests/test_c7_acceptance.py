@@ -54,8 +54,9 @@ def test_dossier_every_field_has_source_and_as_of(client, login, db, viewer, mem
     p1 = db.session.execute(db.select(Property).filter_by(source_ref="ref:r-001")).scalar_one()
     d = client.get(f"/api/v1/properties/{p1.id}/detail", headers=token_for(viewer)).json
     prov = {f["field"]: f for f in d["provenance"]}
-    assert set(prov) == {"kind", "apn", "address", "county", "state", "acreage", "coordinates", "price",
-                         "price_per_acre", "status", "listing_status", "listing_url"}
+    assert set(prov) == {"kind", "apn", "address", "county", "state", "acreage", "drive_minutes",
+                         "coordinates", "price", "price_per_acre", "status", "listing_status", "listing_url"}
+    assert prov["drive_minutes"]["value"] is None  # the tracker sheet has no drive time
     for f in prov.values():                                     # set fields carry both, unset neither
         assert (f["value"] is None) == (f["source"] is None) == (f["as_of"] is None), f
     assert prov["price"] == {"field": "price", "label": "Price", "value": 455000.0,

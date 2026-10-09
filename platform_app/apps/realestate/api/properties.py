@@ -25,6 +25,7 @@ class PropertySchema(Schema):
     state = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
     price = fields.Float(allow_none=True, validate=validate.Range(min=0))
     acreage = fields.Float(allow_none=True, validate=validate.Range(min=0))
+    drive_minutes = fields.Integer(allow_none=True, validate=validate.Range(min=0, max=24 * 60))
     latitude = fields.Float(allow_none=True, validate=validate.Range(min=-90, max=90))
     longitude = fields.Float(allow_none=True, validate=validate.Range(min=-180, max=180))
     listing_url = fields.Url(allow_none=True, validate=validate.Length(max=1000))

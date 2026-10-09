@@ -83,6 +83,14 @@
   <p class="small">No changes yet. Edits, API updates and sheet imports show up here.</p>
   {% endif %}
   {% if can_write %}
+  <h3 style="margin-top:16px">Import saved listings</h3>
+  <form method="post" action="{{ url_for('realestate.import_listings') }}" enctype="multipart/form-data"
+        class="inline-form" data-import-form="listings">
+    {{ csrf_field() }}
+    <input type="file" name="file" accept=".csv,text/csv" required>
+    <button type="submit">Import listings CSV</button>
+  </form>
+  <p class="small" data-import-caps="listings">Columns: name, price, acres, drive_minutes (or drive_time), notes, status (watching, visited, passed). Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-import updates the same name.</p>
   <h3 style="margin-top:16px">Import from the tracker sheet</h3>
   <form method="post" action="{{ url_for('realestate.import_sheet') }}" enctype="multipart/form-data"
         class="inline-form" data-import-form="sheet">
@@ -137,6 +145,7 @@
     {{ field('state', 'State') }}
     {{ num('price', 'Price') }}
     {{ num('acreage', 'Acreage') }}
+    {{ num('drive_minutes', 'Drive time (minutes)') }}
     {{ num('latitude', 'Latitude') }}
     {{ num('longitude', 'Longitude') }}
     {{ actions('Add property') }}
@@ -148,19 +157,61 @@
 
 <section class="card" style="margin-top:28px" id="property-table">
   <h2>Shortlist <span class="small">{% for s, n in counts.items() %}{{ s }} {{ n }}{{ " &middot; "|safe if not loop.last }}{% endfor %}</span> {{ export_link(url_for('realestate.export_csv')) }}</h2>
-  {% if selected_area %}<p data-area-filter="{{ selected_area.id }}">In watch area <b>{{ selected_area.name }}</b>, nearest first ({{ properties|length }}). <a href="{{ url_for('realestate.home') }}#property-table">Show all</a></p>{% endif %}
+  <p class="pills" data-listing-filters>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('realestate.home', **hunt) }}#property-table">Acreage hunt: 5 to 20 acres, $200k to $350k, within 4 hours</a>
+    {% for s in ['', 'watching', 'visited', 'passed', 'new'] %}
+    <a class="btn btn-sm {% if filters.status == s %}{% else %}btn-ghost{% endif %}"
+       href="{{ url_for('realestate.home', status=s or none, sort=filters.sort or none, order=filters.order if filters.sort else none, area=selected_area.id if selected_area else none) }}#property-table">{{ s or 'Any status' }}</a>
+    {% endfor %}
+  </p>
+  <form method="get" action="{{ url_for('realestate.home') }}" class="inline-form" data-listing-filter-form>
+    {% if selected_area %}<input type="hidden" name="area" value="{{ selected_area.id }}">{% endif %}
+    <label for="filter-status">Status</label>
+    <select id="filter-status" name="status">
+      <option value="">Any status</option>
+      {% for s, label in status_choices %}
+      <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label for="filter-sort">Sort</label>
+    <select id="filter-sort" name="sort">
+      <option value="">Default</option>
+      {% for key, label in [('name', 'Name'), ('price', 'Price'), ('acres', 'Acres'), ('drive', 'Drive time')] %}
+      <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label for="filter-order">Order</label>
+    <select id="filter-order" name="order">
+      <option value="asc" {% if filters.order == 'asc' %}selected{% endif %}>Low to high</option>
+      <option value="desc" {% if filters.order == 'desc' %}selected{% endif %}>High to low</option>
+    </select>
+    <label for="min-price">Min price</label>
+    <input id="min-price" name="min_price" inputmode="decimal" value="{{ filters.min_price if filters.min_price is not none else '' }}">
+    <label for="max-price">Max price</label>
+    <input id="max-price" name="max_price" inputmode="decimal" value="{{ filters.max_price if filters.max_price is not none else '' }}">
+    <label for="min-acres">Min acres</label>
+    <input id="min-acres" name="min_acres" inputmode="decimal" value="{{ filters.min_acres if filters.min_acres is not none else '' }}">
+    <label for="max-acres">Max acres</label>
+    <input id="max-acres" name="max_acres" inputmode="decimal" value="{{ filters.max_acres if filters.max_acres is not none else '' }}">
+    <label for="max-drive">Max drive (minutes)</label>
+    <input id="max-drive" name="max_drive" inputmode="numeric" value="{{ filters.max_drive if filters.max_drive is not none else '' }}">
+    <div class="form-actions"><button type="submit">Apply</button></div>
+  </form>
+  {% if selected_area %}<p data-area-filter="{{ selected_area.id }}">In watch area <b>{{ selected_area.name }}</b>{% if not filters.sort %}, nearest first{% endif %} ({{ properties|length }}). <a href="{{ url_for('realestate.home') }}#property-table">Show all</a></p>{% endif %}
   {{ property_map(map_points, map_style_url) }}
   {% if properties %}
+  <div class="table-scroll">
   <table class="data">
-    <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Per acre</th>{% if selected_area %}<th>Miles</th>{% endif %}<th></th></tr></thead>
+    <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Drive</th><th>Per acre</th>{% if selected_area %}<th>Miles</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for p in properties %}
       <tr data-row="property" data-id="{{ p.id }}">
-        <td><a href="{{ url_for('realestate.detail', item_id=p.id) }}">{{ p.name }}</a>{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %} <span class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">listing</a></span>{% endif %}</td>
+        <td><a href="{{ url_for('realestate.detail', item_id=p.id) }}">{{ p.name }}</a>{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %} <span class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">listing</a></span>{% endif %}{% if p.notes %}<div class="meta">{{ p.notes }}</div>{% endif %}</td>
         <td><span class="role">{{ p.status }}</span>{% if p.listing_status %} <span class="small" data-listing-status="{{ p.listing_status }}">{{ p.listing_status|replace("_", " ") }}</span>{% endif %}{% if p.kind == "parcel" %} <span class="badge">parcel</span>{% endif %}</td>
         <td>{{ [p.county, p.state]|select|join(", ") }}{% if p.latitude is not none and p.longitude is not none %}<div class="meta">{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}</div>{% endif %}</td>
         <td>{{ "${:,.0f}".format(p.price) if p.price is not none else "" }}</td>
         <td>{{ "{:,.2f}".format(p.acreage) if p.acreage is not none else "" }}</td>
+        <td>{% if p.drive_minutes is not none %}{{ p.drive_minutes }} min{% endif %}</td>
         <td>{{ "${:,.0f}".format(p.price_per_acre) if p.price_per_acre is not none else "" }}</td>
         {% if selected_area %}<td data-distance>{{ "%.1f"|format(distances[p.id]) }}</td>{% endif %}
         <td>{{ row_actions(edit_url=url_for('realestate.edit_form', item_id=p.id),
@@ -170,6 +221,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   {{ empty_state('properties', 'Use the form above (member+) or the API.') }}
   {% endif %}
