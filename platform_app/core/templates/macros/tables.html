@@ -1,7 +1,11 @@
 {# Shared table helpers. {% from "macros/tables.html" import empty_state, row_actions, export_link %} #}
 
 {% macro empty_state(noun='rows', hint='') -%}
-<p class="small empty-state">No {{ noun }} in this workspace yet.{% if hint %} {{ hint }}{% endif %}</p>
+<p class="state state-empty small empty-state">No {{ noun }} in this workspace yet.{% if hint %} {{ hint }}{% endif %}</p>
+{%- endmacro %}
+
+{% macro example_badge() -%}
+<span class="badge example" data-meta="example">Example</span>
 {%- endmacro %}
 
 {% macro row_actions(edit_url=none, delete_url=none, delete_confirm='Delete this row?') -%}

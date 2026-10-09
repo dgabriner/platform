@@ -58,3 +58,9 @@ def seed():
         db.session.flush()
     if not db.session.execute(db.select(WatchArea.id).filter_by(workspace_id=ws.id).limit(1)).first():
         db.session.add(WatchArea(workspace_id=ws.id, **EXAMPLE_AREA))
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.realestate.home_card import build_home_card
+    return build_home_card(user)

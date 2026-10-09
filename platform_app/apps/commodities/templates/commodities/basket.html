@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/tables.html" import empty_state %}
+{% from "macros/tables.html" import empty_state, example_badge %}
 {% block title %}Bakery basket &middot; Commodities &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-commodities-basket>
@@ -24,19 +24,19 @@
     {% for row in summaries %}
       {% set c = row.commodity %}
       {% set s = row.summary %}
-      <tr data-row="basket-summary" data-id="{{ c.id }}" data-category="{{ c.category }}">
-        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td>
+      <tr data-row="basket-summary" data-id="{{ c.id }}" data-category="{{ c.category }}"{% if is_example(c.name, c.notes) %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if is_example(c.name, c.notes) %} {{ example_badge() }}{% endif %}</td>
         <td>{{ c.category }}</td>
-        <td>{% if s %}{{ s.latest }}{% else %}<span class="small">no series</span>{% endif %}</td>
-        <td>{% if s and s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}&mdash;{% endif %}</td>
-        <td>{% if s and s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}&mdash;{% endif %}</td>
-        <td>{% if row.alert %}{{ row.alert }} {{ row.alert_threshold }}{% else %}&mdash;{% endif %}</td>
+        <td {% if is_example(c.name, c.notes) %}data-meta="example"{% endif %}>{% if s %}{{ s.latest }}{% else %}<span class="small">no series</span>{% endif %}</td>
+        <td>{% if s and s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td>
+        <td>{% if s and s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}-{% endif %}</td>
+        <td>{% if row.alert %}{{ row.alert }} {{ row.alert_threshold }}{% else %}-{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  {{ empty_state('No watched basket rows with linked series yet. Run flask seed.') }}
+  {{ empty_state('watched basket rows with a linked series', 'Run flask seed or link a series.') }}
   {% endif %}
 </section>
 
@@ -48,10 +48,10 @@
     <tbody>
     {% for c in rows %}
       <tr data-row="basket-commodity" data-id="{{ c.id }}" data-category="{{ c.category }}">
-        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if is_example(c.name, c.notes) %} {{ example_badge() }}{% endif %}</td>
         <td>{{ c.unit }}</td>
         <td>{{ "yes" if c.watching else "no" }}</td>
-        <td class="small">{{ c.series_key or "—" }}</td>
+        <td class="small">{{ c.series_key or "-" }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -59,7 +59,7 @@
 </section>
 {% else %}
 <section class="card" style="margin-top:28px">
-  {{ empty_state('No bakery-basket commodities yet. Run flask seed.') }}
+  {{ empty_state('bakery-basket commodities', 'Run flask seed or add a row in one of those categories.') }}
 </section>
 {% endfor %}
 {% endblock %}

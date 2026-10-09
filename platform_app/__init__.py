@@ -77,6 +77,8 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     app.register_blueprint(notify_bp)   # in-app inbox
     from platform_app.core.search.views import bp as search_bp
     app.register_blueprint(search_bp)   # /search across enabled apps (P3.5)
+    from platform_app.core.home_view import bp as home_bp
+    app.register_blueprint(home_bp)     # /home dashboard (not named "core": that name stays free)
     init_notify(app)
     for bp in registry.collect("views", "bp", enabled):  # enabled apps' views.py pages
         app.register_blueprint(bp)
@@ -107,7 +109,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
         from flask_login import current_user
         return registry.nav_items(current_user)
 
-    app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav, data_badge=data_badge_markup)
+    from platform_app.core.example import looks_like_example
+    app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav, data_badge=data_badge_markup,
+                                 is_example=looks_like_example)
 
     from platform_app.core.api import init_api
     init_api(app)

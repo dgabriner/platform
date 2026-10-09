@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions, export_link %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link, example_badge %}
 {% from "macros/charts.html" import series_chart %}
 {% block title %}Macro Portfolio Planner &middot; Hello, DB{% endblock %}
 {% block scripts %}
@@ -47,6 +47,7 @@
 
 <section class="card" style="margin-top:28px" data-allocation>
   <h2>Allocation <span class="small">current value {{ "${:,.2f}".format(allocation.total) }}</span></h2>
+  <p class="small">A value marked Example comes from demo seed or a fixture series. It is not a live brokerage balance.</p>
   {% if allocation.rows %}
   {% if allocation.targets_ok is sameas false %}
   <p class="flash error" data-target-warning>Target weights add up to {{ "%.2f"|format(allocation.target_sum) }}%, not 100%.
@@ -63,9 +64,9 @@
     <tbody>
     {% for r in allocation.rows %}
       {% set h = r.holding %}
-      <tr data-row="allocation" data-id="{{ h.id }}" data-price-source="{{ r.price_source or 'none' }}">
-        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a></td>
-        <td>{% if r.price is not none %}{{ "{:,.2f}".format(r.price) }}{% else %}-{% endif %}
+      <tr data-row="allocation" data-id="{{ h.id }}" data-price-source="{{ r.price_source or 'none' }}"{% if is_example(h.name, h.notes, h.symbol) %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a>{% if is_example(h.name, h.notes, h.symbol) %} {{ example_badge() }}{% endif %}</td>
+        <td {% if is_example(h.name, h.notes, h.symbol) %}data-meta="example"{% endif %}>{% if r.price is not none %}{{ "{:,.2f}".format(r.price) }}{% else %}-{% endif %}
             {% if r.price_source == 'cost_basis' %}<br><span class="badge" data-cost-basis-badge>{{ r.price_note }}</span>{% endif %}</td>
         <td>{% if r.value is not none %}{{ "${:,.2f}".format(r.value) }}{% else %}-{% endif %}</td>
         <td>{% if r.weight is not none %}{{ "%.2f"|format(r.weight) }}{% else %}-{% endif %}</td>
@@ -120,7 +121,7 @@
     <tbody>
     {% for h in holdings %}
       <tr data-row="holding" data-id="{{ h.id }}">
-        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a></td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
+        <td><a href="{{ url_for('portfolio.detail', item_id=h.id) }}">{{ h.symbol }}</a>{% if is_example(h.name, h.notes, h.symbol) %} {{ example_badge() }}{% endif %}</td><td>{{ h.name or "" }}</td><td>{{ h.account or "" }}</td>
         <td>{{ h.quantity }}</td>
         <td>{{ "${:,.2f}".format(h.cost_basis) if h.cost_basis is not none else "" }}</td>
         <td>{{ h.target_weight if h.target_weight is not none else "-" }}</td>

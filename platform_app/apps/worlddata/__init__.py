@@ -206,3 +206,9 @@ def seed():
 # Known before features land (W1.2+); endpoints will re-declare via @requires_scope.
 declare_scope("worlddata:read", __name__)
 declare_scope("worlddata:write", __name__)
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.worlddata.home_card import build_home_card
+    return build_home_card(user)

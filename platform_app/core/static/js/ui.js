@@ -64,7 +64,10 @@
           window.addEventListener("resize", function () { chart.resize(); });
         })
         .catch(function (err) {
-          if (status) status.textContent = "Chart unavailable: " + err.message;
+          if (status) {
+            status.className = "state state-error small chart-status";
+            status.textContent = "The chart did not load. Refresh the page and try again.";
+          }
         });
     });
   }

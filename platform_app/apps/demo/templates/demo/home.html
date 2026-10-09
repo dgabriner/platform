@@ -5,7 +5,7 @@
 {% block content %}
 <section class="hero">
   <h1>{{ featured.message if featured else "Hello, world!" }}</h1>
-  <p>&mdash; {{ featured.name if featured else "World" }}{% if featured %} &middot; greeting #{{ featured.id }} from the database{% endif %}</p>
+  <p>{{ featured.name if featured else "World" }}{% if featured %} &middot; greeting #{{ featured.id }} from the database{% endif %}</p>
 </section>
 <div class="grid">
   <section class="card">

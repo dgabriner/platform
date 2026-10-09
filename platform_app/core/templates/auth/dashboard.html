@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · Hello, DB{% endblock %}
 {% block content %}
+<section class="hero">
+  <h1>Your account</h1>
+  <p>Summary of this workspace, then your sign-in details.</p>
+</section>
+{% include "core/_home_cards.html" %}
 <div class="grid">
   <section class="card">
     <h2>Hi, {{ current_user.name or current_user.email }}</h2>

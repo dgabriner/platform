@@ -1,20 +1,24 @@
-{% for item in app_nav() %}<a href="{{ item.url }}" data-app="{{ item.app }}">{{ item.label }}</a>{% endfor %}
+<div class="nav-group nav-primary">
+  <a href="{{ url_for('platform_home.home') }}" data-core-nav="home">Home</a>
+  {% for item in app_nav() %}<a href="{{ item.url }}" data-app="{{ item.app }}">{{ item.label }}</a>{% endfor %}
+</div>
+<div class="nav-group nav-account">
 {% if current_user.is_authenticated %}
   {% set ws = current_workspace() %}{% set mems = user_workspaces() %}
   {% if mems|length > 1 %}
-  <form method="post" action="{{ url_for('auth.switch_workspace') }}" class="ws-switch" style="display:inline;margin:0">
+  <form method="post" action="{{ url_for('auth.switch_workspace') }}" class="ws-switch">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.path }}">
-    <select name="workspace" aria-label="Workspace" onchange="this.form.submit()" style="width:auto;margin:0;padding:6px">
+    <select name="workspace" aria-label="Workspace" onchange="this.form.submit()">
       {% for m in mems %}<option value="{{ m.workspace_id }}"{% if ws and m.workspace_id == ws.id %} selected{% endif %}>{{ m.workspace.name }}</option>{% endfor %}
     </select>
-    <noscript><button type="submit" style="width:auto;margin:0;padding:7px 14px;font-size:14px">Switch</button></noscript>
+    <noscript><button type="submit">Switch</button></noscript>
   </form>
   {% elif ws %}<span class="small" data-workspace="{{ ws.slug }}">{{ ws.name }}</span>{% endif %}
   {% if ws %}
-  <form method="get" action="{{ url_for('search.results') }}" class="nav-search" role="search" style="display:inline;margin:0" data-core-nav="search">
+  <form method="get" action="{{ url_for('search.results') }}" class="nav-search" role="search" data-core-nav="search">
     <input type="search" name="q" aria-label="Search this workspace" placeholder="Search" minlength="2" maxlength="100"
-           value="{{ request.args.get('q', '') if request.endpoint == 'search.results' else '' }}" style="width:9em;margin:0;padding:6px">
+           value="{{ request.args.get('q', '') if request.endpoint == 'search.results' else '' }}">
   </form>
   <a href="{{ url_for('alerts.watchlists') }}" data-core-nav="watchlists">Watchlists</a>
   <a href="{{ url_for('alerts.rules') }}" data-core-nav="alerts">Alerts</a>
@@ -25,12 +29,13 @@
   {% if role_at_least('member') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}
   {% if current_user.is_platform_owner %}<a href="/admin/">Admin</a>{% endif %}
   <a href="/docs">API docs</a>
-  <form method="post" action="{{ url_for('auth.logout') }}" style="display:inline;margin:0">
+  <form method="post" action="{{ url_for('auth.logout') }}" class="nav-signout">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" style="width:auto;margin:0;padding:7px 14px;font-size:14px">Sign out</button>
+    <button type="submit" class="btn btn-ghost">Sign out</button>
   </form>
 {% else %}
   <a href="/docs">API docs</a>
   <a href="{{ url_for('auth.login') }}">Sign in</a>
   {% if signup_open() %}<a href="{{ url_for('auth.signup') }}">Sign up</a>{% endif %}
 {% endif %}
+</div>

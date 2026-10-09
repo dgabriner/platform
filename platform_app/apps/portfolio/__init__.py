@@ -94,3 +94,9 @@ def _seed_transactions(ws):
             price = round(float(price if price is not None else h.cost_basis), 4)
         db.session.add(Transaction(workspace_id=ws.id, holding=h, date=d, kind=kind, quantity=qty,
                                    price=price, amount=amount, notes=FAKE_NOTE))
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.portfolio.home_card import build_home_card
+    return build_home_card(user)

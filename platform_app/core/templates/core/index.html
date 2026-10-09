@@ -3,6 +3,7 @@
 <section class="hero">
   <h1>Welcome</h1>
   <p>{% if apps %}{{ apps|length }} app{{ "s" if apps|length != 1 }} enabled{% else %}No apps are enabled (ENABLED_APPS){% endif %}</p>
+  <p class="small"><a href="{{ url_for('platform_home.home') }}">Open the home dashboard</a> for a summary of each app.</p>
 </section>
 <div class="grid">
   {% for m in apps %}
