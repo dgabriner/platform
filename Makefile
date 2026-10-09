@@ -4,12 +4,12 @@ PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
-.PHONY: check test test-pg lint migrations-check secrets lessons smoke
+.PHONY: check test test-pg lint finite-check migrations-check secrets lessons smoke
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
 	@f=$$(mktemp /tmp/hello-db-skips.XXXXXX); \
-	$(MAKE) --no-print-directory lint hooks-test test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
+	$(MAKE) --no-print-directory lint finite-check hooks-test test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
 	if [ -s $$f ]; then \
 	  s=$$(paste -sd, $$f); rm -f $$f; \
 	  if [ -n "$(STRICT)" ]; then echo "make check: FAILED in STRICT mode, skipped gates: $$s"; exit 1; fi; \
@@ -18,6 +18,11 @@ check:
 
 lint:
 	$(VENV)/ruff check .
+
+# Fails on a new bare float(), a FloatField/DecimalField without Finite(), or json.loads in apps.
+# Known hits live in scripts/finite_baseline.txt (shrink only). Spec: docs/specs/finite-parse.md.
+finite-check:
+	@$(PY) scripts/check_finite.py
 
 test:
 	$(VENV)/pytest -q
