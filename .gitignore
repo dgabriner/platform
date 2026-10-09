@@ -19,3 +19,6 @@ backups/
 !.env.example
 # Local demo DB/password (make demo); lives under /workspace/demo-data by default
 /demo-data/
+
+# UI screenshot output (scripts/ui_screenshots.py). Proof copies live outside the repo.
+docs/screenshots/

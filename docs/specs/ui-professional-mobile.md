@@ -20,7 +20,7 @@ The shared pages still looked like a bakery sketch: a long nav, wide tables, and
 - `platform_app/core/` templates, CSS, JS, `home_cards.py`, `home_view.py`, `example.py`
 - `platform_app/apps/*/home_card.py` and `home_summary` hooks
 - App templates for badges and the duplicate task due-date field
-- `docs/specs/ui-professional-mobile.md`, `docs/screenshots/`, `tests/test_ui_home.py`
+- `docs/specs/ui-professional-mobile.md`, `tests/test_ui_home.py`
 
 ## Forbidden
 - Cross-app imports, live API calls in tests, schema changes
@@ -40,7 +40,7 @@ The shared pages still looked like a bakery sketch: a long nav, wide tables, and
 ## Test plan
 - Unit: `tests/test_ui_home.py`
 - E2E: existing Playwright smoke stays green
-- Screenshots: `scripts/ui_screenshots.py` writes `docs/screenshots/` at 390px and 1280px
+- Screenshots: `scripts/ui_screenshots.py` writes local PNGs at 390px and 1280px. They are git-ignored and not committed. Proof copies are on the shared box at `/workspace/hello-db-status/proof/screenshots/ui-pro/`.
 
 ## Rollout
 - Feature flag: none. The home page is additive. The brand link is unchanged.
