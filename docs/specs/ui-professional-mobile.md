@@ -63,10 +63,11 @@ The assistant may:
 Push is requested by the task (open a PR, do not merge).
 
 ## Verification evidence
-- Baseline command and result (`make check` or `STRICT=1 make check`): filled in the PR
-- Focused test command and result: `pytest tests/test_ui_home.py`
-- Lint / type / migrations / secrets: `make check`
-- Manual / user-path check: Playwright screenshots in `docs/screenshots/`
+- Base: Origin main `b215dd5202418e4ca62bee21b44883b24e215c7d` (past `0c60db8`).
+- Baseline command and result: `make check` on this rebased tip passed on SQLite (exit 0). SKIPPED: test-pg (no .env.postgres), secrets (gitleaks not installed). Postgres is not installed on this box.
+- Focused test command and result: `pytest tests/test_ui_home.py` passed before the full suite. The full SQLite pytest run inside `make check` reached 100% with no failures.
+- Lint / type / migrations / secrets: ruff passed, hooks-test 113/113, `flask db check` reported no new upgrade operations, gitleaks skipped.
+- Manual / user-path check: `python scripts/ui_screenshots.py` wrote 20 shots and reported no sideways scroll at 390px. The PNGs are not committed. Copies are on the shared box at `/workspace/hello-db-status/proof/screenshots/ui-pro/`.
 
 ## AI contract pointer
 For the fuller AI change-contract template (team corpus, not in this repo) see `/workspace/ai-development-upgrade/11-templates/change-contract.md`.
