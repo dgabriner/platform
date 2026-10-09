@@ -9,6 +9,7 @@ class Project(WorkspaceScoped, db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(200), nullable=False)
+    area = db.Column(db.String(80), nullable=True)
     status = db.Column(db.String(40), nullable=False, default="idea")
     description = db.Column(db.Text, nullable=True)
     target_date = db.Column(db.Date, nullable=True)

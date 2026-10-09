@@ -5,8 +5,72 @@
 {% block content %}
 <section class="hero" data-app-home="projects">
   <h1>Project Builder</h1>
-  <p>Plan things to build: projects, tasks, and later materials, budgets and timelines.</p>
+  <p>Tasks by area, with what is due soon, overdue, or sitting untouched.</p>
 </section>
+
+<section class="card" style="margin-top:28px" data-task-inbox>
+  <h2>Open tasks</h2>
+  <p class="pills">
+    <a class="btn btn-sm {% if focus == 'due_soon' %}{% else %}btn-ghost{% endif %}" href="{{ url_for('projects.home', focus='due_soon') }}">Due soon {{ task_buckets.due_soon|length }}</a>
+    <a class="btn btn-sm {% if focus == 'overdue' %}{% else %}btn-ghost{% endif %}" href="{{ url_for('projects.home', focus='overdue') }}">Overdue {{ task_buckets.overdue|length }}</a>
+    <a class="btn btn-sm {% if focus == 'stale' %}{% else %}btn-ghost{% endif %}" href="{{ url_for('projects.home', focus='stale') }}">Stale {{ task_buckets.stale|length }}</a>
+    {% if focus %}<a class="btn btn-sm btn-ghost" href="{{ url_for('projects.home') }}">All projects</a>{% endif %}
+  </p>
+  <p class="small">Due soon is the next 7 days. Overdue is a past due date still open. Stale is open, not due in that window, and untouched for 14 days.</p>
+  {% if focus %}
+  {% if focus_tasks %}
+  <ul class="list" data-inbox="{{ focus }}">
+    {% for t in focus_tasks %}
+    <li data-row="inbox-task" data-id="{{ t.id }}" data-bucket="{{ focus }}">
+      <div class="msg task-toggle">
+        {% if can_write %}
+        <form method="post" action="{{ url_for('projects.toggle_task', item_id=t.id) }}" style="display:inline"
+              hx-post="{{ url_for('projects.toggle_task', item_id=t.id) }}" hx-swap="none">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-sm">Done</button>
+        </form>
+        {% endif %}
+        {{ t.title }}
+        <span class="role">{{ t.priority }}</span>
+      </div>
+      <div class="meta">{{ t.project.area or "No area" }} &middot; {{ t.project.name }}
+        {% if t.due_date %} &middot; due {{ t.due_date.isoformat() }}{% endif %} &middot; {{ t.status }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="small">Nothing in this list.</p>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="quick-task">
+  <h2>Quick add</h2>
+  <form method="post" action="{{ url_for('projects.quick_add') }}" class="inline-form"
+        hx-post="{{ url_for('projects.quick_add') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', required=true, placeholder='Call the mill') }}
+    <label for="quick-area">Area</label>
+    <input id="quick-area" name="area" list="area-list" placeholder="SF/LV">
+    <datalist id="area-list">{% for name in suggested_areas %}<option value="{{ name }}">{% endfor %}</datalist>
+    {{ field('project', 'Project', placeholder='Inbox') }}
+    {{ field('due_date', 'Due date', type='date') }}
+    {{ field('priority', 'Priority', type='select', choices=priority_choices, value='normal') }}
+    {{ field('status', 'Status', type='select', choices=task_status_choices, value='todo') }}
+    {{ actions('Add task') }}
+  </form>
+  <p class="small">A new project name is created in that area. Leave project blank to use Inbox.</p>
+  <h3 style="margin-top:16px">Import tasks</h3>
+  <form method="post" action="{{ url_for('projects.import_tasks') }}" enctype="multipart/form-data"
+        class="inline-form" data-import-form="tasks">
+    {{ csrf_field() }}
+    <input type="file" name="file" accept=".csv,text/csv" required>
+    <button type="submit">Import CSV</button>
+  </form>
+  <p class="small" data-import-caps="tasks">Columns: title, area, project, due_date, priority, status. Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-import updates the same project and title.</p>
+</section>
+{% endif %}
 
 <section class="card" style="margin-top:28px" data-progress-tracking>
   <h2>Progress and budget <span class="small">sorted by urgency</span></h2>
@@ -43,6 +107,7 @@
         hx-post="{{ url_for('projects.create_project') }}" hx-swap="none">
     {{ csrf_field() }}
     {{ field('name', 'Name', required=true) }}
+    {{ field('area', 'Area', placeholder='SF/LV') }}
     {{ field('status', 'Status', type='select', choices=project_status_choices, value='idea') }}
     {{ field('budget', 'Budget', type='number') }}
     {{ actions('Add project') }}
@@ -52,14 +117,17 @@
 <section class="card" style="margin-top:28px">{{ write_only() }}</section>
 {% endif %}
 
-<section class="card" style="margin-top:28px">
+<section class="card" style="margin-top:28px" data-projects-by-area>
   <h2>Projects <span class="small">{{ projects|length }}</span> {{ export_link(url_for('projects.export_csv')) }}</h2>
-  {% if projects %}
+  {% if area_groups %}
+  {% for area_name, group in area_groups %}
+  <h3 data-area="{{ area_name }}">{{ area_name }} <span class="small">{{ group|length }}</span></h3>
+  <div class="table-scroll">
   <table class="data">
     <thead><tr><th>Project</th><th>Status</th><th>Target</th><th>Budget</th><th>Tasks done</th><th></th></tr></thead>
     <tbody>
-    {% for p in projects %}
-      <tr data-row="project" data-id="{{ p.id }}">
+    {% for p in group %}
+      <tr data-row="project" data-id="{{ p.id }}" data-area="{{ p.area or '' }}">
         <td><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a></td><td><span class="role">{{ p.status }}</span></td>
         <td>{{ p.target_date.strftime("%b %d, %Y") if p.target_date else "" }}</td>
         <td>{{ "${:,.0f}".format(p.budget) if p.budget is not none else "" }}</td>
@@ -76,6 +144,8 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
+  {% endfor %}
   {% else %}
   {{ empty_state('projects', 'Use the form above (member+) or the API.') }}
   {% endif %}
@@ -90,10 +160,10 @@
     {{ field('project_id', 'Project', type='select', choices=project_choices, required=true) }}
     {{ field('title', 'Title', required=true) }}
     {{ field('status', 'Status', type='select', choices=task_status_choices, value='todo') }}
+    {{ field('priority', 'Priority', type='select', choices=priority_choices, value='normal') }}
     {{ field('due_date', 'Due date', type='date') }}
     {{ field('estimate_hours', 'Estimate hours', type='number') }}
-      {{ field('hours_spent', 'Hours spent', type='number') }}
-      {{ field('due_date', 'Due date', type='date') }}
+    {{ field('hours_spent', 'Hours spent', type='number') }}
     {{ actions('Add task') }}
   </form>
 </section>
@@ -117,7 +187,7 @@
             {% endif %}
             {{ t.title }}
           </div>
-          <div class="meta">{{ t.project.name }}{% if t.due_date %} &middot; due {{ t.due_date.strftime("%b %d") }}{% endif %}{% if t.estimate_hours %} &middot; {{ "%g"|format(t.estimate_hours) }} h{% endif %}</div>
+          <div class="meta">{{ t.project.name }} &middot; {{ t.priority }}{% if t.due_date %} &middot; due {{ t.due_date.strftime("%b %d") }}{% endif %}{% if t.estimate_hours %} &middot; {{ "%g"|format(t.estimate_hours) }} h{% endif %}</div>
         </div>
       {% else %}<span class="small">none</span>{% endfor %}</td>
       {% endfor %}

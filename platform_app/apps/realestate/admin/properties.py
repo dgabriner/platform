@@ -3,17 +3,20 @@ from wtforms.validators import ValidationError
 
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
+from wtforms import validators
 from platform_app.apps.realestate.models.change import Change
 from platform_app.apps.realestate.models.property import Property
 from platform_app.apps.realestate.models.watch_area import WatchArea, check_area
 
 
 class PropertyAdmin(OwnerModelView):
-    column_list = ("id", "name", "kind", "status", "listing_status", "apn", "address", "county", "state", "price", "acreage", "latitude", "longitude", "listing_url", "down_payment_pct", "loan_rate_pct", "loan_term_years", "notes", "source", "source_updated_on", "workspace", "created_at", "updated_at")
+    column_list = ("id", "name", "kind", "status", "listing_status", "apn", "address", "county", "state", "price", "acreage", "drive_minutes", "latitude", "longitude", "listing_url", "down_payment_pct", "loan_rate_pct", "loan_term_years", "notes", "source", "source_updated_on", "workspace", "created_at", "updated_at")
     column_searchable_list = ("name", "address", "county", "state", "listing_url", "notes", "apn")
     column_filters = ("name", "status", "address", "county", "state", "price", "acreage", "latitude", "longitude", "listing_url", "workspace_id", "created_at")
     column_default_sort = ("id", True)
     form_excluded_columns = ("source_ref",)
+    form_args = {"drive_minutes": {"validators": [validators.Optional(),
+                                                  validators.NumberRange(min=0, max=24 * 60)]}}
     form_choices = {"status": [("new", "new"), ("watching", "watching"), ("visited", "visited"), ("passed", "passed")],
                     "kind": [("listing", "listing"), ("parcel", "parcel")],
                     "listing_status": [("active", "active"), ("pending", "pending"), ("sold", "sold"),

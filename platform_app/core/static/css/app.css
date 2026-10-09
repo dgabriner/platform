@@ -78,3 +78,16 @@ tr.htmx-swapping { opacity: 0; }
 .week-add select, .week-add button { width: auto; padding: 6px 8px; font-size: 12px; margin-top: 0; }
 .task-toggle { display: inline-flex; gap: 6px; align-items: center; }
 .wrap { max-width: 1100px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pills .btn { width: auto; margin-top: 0; }
+.table-scroll { overflow-x: auto; }
+.meal-label { display: none; }
+@media (max-width: 760px) {
+  .wrap { padding: 20px 14px 48px; }
+  .hero { padding: 28px 16px; border-radius: 16px; }
+  .card { padding: 16px; }
+  .week-grid thead { display: none; }
+  .week-grid, .week-grid tbody, .week-grid tr, .week-grid td { display: block; width: 100%; }
+  .week-grid tr { margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--butter); }
+  .meal-label { display: block; }
+}

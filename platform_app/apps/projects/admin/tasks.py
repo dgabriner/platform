@@ -5,11 +5,12 @@ from platform_app.apps.projects.models.task import Task
 
 
 class TaskAdmin(OwnerModelView):
-    column_list = ("id", "project", "title", "status", "due_date", "estimate_hours", "hours_spent", "notes", "workspace", "created_at", "updated_at")
+    column_list = ("id", "project", "title", "status", "priority", "due_date", "estimate_hours", "hours_spent", "notes", "workspace", "created_at", "updated_at")
     column_searchable_list = ("title", "notes")
     column_filters = ("project_id", "title", "status", "due_date", "estimate_hours", "workspace_id", "created_at")
     column_default_sort = ("id", True)
-    form_choices = {"status": [("todo", "todo"), ("doing", "doing"), ("done", "done")]}
+    form_choices = {"status": [("todo", "todo"), ("doing", "doing"), ("done", "done")],
+                    "priority": [("low", "low"), ("normal", "normal"), ("high", "high")]}
 
 
 def register(admin):

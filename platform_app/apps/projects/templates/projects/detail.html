@@ -26,6 +26,7 @@
     <h2>Project</h2>
     <table class="data"><tbody>
       <tr><td>Name</td><td>{{ p.name }}</td></tr>
+      <tr><td>Area</td><td>{{ p.area or "-" }}</td></tr>
       <tr><td>Status</td><td>{{ p.status }}</td></tr>
       <tr><td>Target date</td><td>{{ p.target_date.isoformat() if p.target_date else "-" }}</td></tr>
       <tr><td>Budget</td><td>{% if p.budget is not none %}{{ "${:,.0f}".format(p.budget) }}{% else %}-{% endif %}</td></tr>
@@ -43,6 +44,7 @@
       {% if d.board[status] %}
       <ul class="list">{% for t in d.board[status] %}
         <li data-row="task" data-id="{{ t.id }}" data-status="{{ t.status }}">{{ t.title }}
+          <span class="role">{{ t.priority }}</span>
           <span class="small">{% if t.due_date %}due {{ t.due_date.isoformat() }}{% endif %}
             {% if t.estimate_hours is not none %} &middot; {{ t.estimate_hours }}h est{% endif %}
             {% if t.hours_spent is not none %} &middot; {{ t.hours_spent }}h spent{% endif %}</span>

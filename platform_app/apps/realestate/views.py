@@ -5,6 +5,7 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 from platform_app.apps.realestate import STATUSES
 from platform_app.apps.realestate.changes import queue_change_alerts
 from platform_app.apps.realestate.deals import shortlist_deals
+from platform_app.apps.realestate.listings import HUNT_QUERY, apply_listing_query, listing_filters
 from platform_app.apps.realestate.models.change import Change
 from platform_app.apps.realestate.models.property import KINDS, LISTING_STATUSES, Property
 from platform_app.apps.realestate.models.watch_area import WatchArea, check_area
@@ -58,6 +59,11 @@ def _parse_property():
         data["listing_status"] = ls
     if "apn" in request.form:
         data["apn"] = form_str("apn", max_len=40)
+    if "drive_minutes" in request.form:
+        drive_minutes = optional_int("drive_minutes")
+        if drive_minutes is not None and (drive_minutes < 0 or drive_minutes > 24 * 60):
+            raise ValueError("drive time must be from 0 to 1440 minutes")
+        data["drive_minutes"] = drive_minutes
     return data
 
 
@@ -88,6 +94,8 @@ def home():
     else:
         order = {s: i for i, s in enumerate(STATUSES)}
         listed = sorted(rows, key=lambda p: order.get(p.status, len(order)))
+    filters = listing_filters(request.args)
+    listed = apply_listing_query(listed, filters)
     counts = {s: sum(1 for p in rows if p.status == s) for s in STATUSES}
     map_style = current_app.config.get("MAP_STYLE_URL")
     points = [{"name": p.name, "lat": p.latitude, "lon": p.longitude}
@@ -101,7 +109,7 @@ def home():
                            map_style_url=map_style, map_points=points, deals=deals, areas=areas,
                            area_counts=area_counts, selected_area=selected, distances=distances,
                            changes=changes, import_max_kib=MAX_UPLOAD_BYTES // 1024,
-                           import_max_rows=MAX_IMPORT_ROWS)
+                           import_max_rows=MAX_IMPORT_ROWS, filters=filters, hunt=HUNT_QUERY)
 
 
 @bp.post("/")
@@ -170,6 +178,38 @@ def delete(item_id):
     flash_ok(f"Deleted {name}.")
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200
+    return redirect(url_for("realestate.home"))
+
+
+@bp.post("/listings/import")
+@requires_role("member")
+def import_listings():
+    """Upload a listings CSV: name, price, acres, drive time, notes, status."""
+    from platform_app.apps.realestate.import_listings import (
+        ImportLimitError, decode_upload, import_listings_csv,
+    )
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        flash_error("Choose a CSV file to import")
+        return redirect(url_for("realestate.home"))
+    try:
+        result = import_listings_csv(decode_upload(f.read()))
+    except ImportLimitError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("realestate.home")), 400
+    except UnicodeDecodeError:
+        flash_error("CSV must be UTF-8")
+        return redirect(url_for("realestate.home"))
+    queue_change_alerts("import")
+    parts = []
+    if result["added"]:
+        parts.append(f"{result['added']} added")
+    if result["updated"]:
+        parts.append(f"{result['updated']} updated")
+    if parts:
+        flash_ok("Listings import: " + ", ".join(parts) + ".")
+    if result["errors"]:
+        flash_error("; ".join(result["errors"][:5]))
     return redirect(url_for("realestate.home"))
 
 

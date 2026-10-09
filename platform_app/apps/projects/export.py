@@ -6,7 +6,7 @@ from platform_app.core.export import export_csv
 
 TABLE = "projects"
 COLUMNS = (
-    "id", "name", "status", "description", "target_date", "budget", "budget_spent",
+    "id", "name", "area", "status", "description", "target_date", "budget", "budget_spent",
     "created_at", "updated_at",
 )
 

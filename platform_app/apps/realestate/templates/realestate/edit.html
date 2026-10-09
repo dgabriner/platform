@@ -17,6 +17,7 @@
     {{ field('state', 'State', value=item.state or '') }}
     {{ num('price', 'Price', value=item.price if item.price is not none else '') }}
     {{ num('acreage', 'Acreage', value=item.acreage if item.acreage is not none else '') }}
+    {{ num('drive_minutes', 'Drive time (minutes)', value=item.drive_minutes if item.drive_minutes is not none else '') }}
     {{ num('latitude', 'Latitude', value=item.latitude if item.latitude is not none else '') }}
     {{ num('longitude', 'Longitude', value=item.longitude if item.longitude is not none else '') }}
     {{ num('down_payment_pct', 'Down payment %', value=item.down_payment_pct if item.down_payment_pct is not none else '') }}

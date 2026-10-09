@@ -6,7 +6,7 @@ from platform_app.core.export import export_csv
 
 TABLE = "properties"
 COLUMNS = (
-    "id", "name", "status", "address", "county", "state", "price", "acreage", "latitude",
+    "id", "name", "status", "address", "county", "state", "price", "acreage", "drive_minutes", "latitude",
     "longitude", "listing_url", "down_payment_pct", "loan_rate_pct", "loan_term_years",
     "notes", "created_at", "updated_at",
 )

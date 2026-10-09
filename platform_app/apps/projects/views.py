@@ -3,7 +3,9 @@ from datetime import date
 
 from flask import Blueprint, redirect, render_template, request, url_for
 
-from platform_app.apps.projects import TASK_STATUSES
+from platform_app.apps.projects import DEFAULT_PROJECT, PRIORITIES, SUGGESTED_AREAS, TASK_STATUSES
+from platform_app.apps.projects.inbox import buckets, group_by_area
+from platform_app.apps.projects.import_tasks import MAX_IMPORT_ROWS, MAX_UPLOAD_BYTES
 from platform_app.apps.projects.models.project import Project
 from platform_app.apps.projects.models.task import Task
 from platform_app.apps.projects.progress import projects_by_urgency
@@ -35,8 +37,9 @@ def _parse_project():
     target_date = parse_date("target_date")
     budget = optional_float("budget")
     budget_spent = optional_float("budget_spent")
+    area = form_str("area", max_len=80) if "area" in request.form else None
     return dict(name=name, status=status, description=description, target_date=target_date,
-                budget=budget, budget_spent=budget_spent)
+                budget=budget, budget_spent=budget_spent, area=area)
 
 
 def _parse_task():
@@ -47,11 +50,14 @@ def _parse_task():
     status = form_str("status") or "todo"
     if status not in TASK_STATUSES:
         raise ValueError("invalid status")
+    priority = form_str("priority") or "normal"
+    if priority not in PRIORITIES:
+        raise ValueError("invalid priority")
     due_date = parse_date("due_date")
     estimate_hours = optional_float("estimate_hours")
     hours_spent = optional_float("hours_spent")
     notes = form_str("notes", max_len=5000)
-    return dict(project_id=project_id, title=title, status=status, due_date=due_date,
+    return dict(project_id=project_id, title=title, status=status, priority=priority, due_date=due_date,
                 estimate_hours=estimate_hours, hours_spent=hours_spent, notes=notes)
 
 
@@ -71,11 +77,23 @@ def home():
             progress[t.project_id][1] += 1
             progress[t.project_id][0] += t.status == "done"
     board = {s: [t for t in tasks if t.status == s] for s in TASK_STATUSES}
+    today = date.today()
+    task_buckets = buckets(tasks, today=today)
+    focus = request.args.get("focus") or ""
+    if focus not in task_buckets:
+        focus = ""
     return render_template("projects/home.html", projects=projects, progress=progress, board=board,
-                           progress_rows=progress_rows, today=date.today(),
+                           progress_rows=progress_rows, today=today,
                            can_write=require_write(), project_choices=_project_choices(),
                            project_status_choices=[(s, s) for s in PROJECT_STATUSES],
-                           task_status_choices=[(s, s) for s in TASK_STATUSES])
+                           task_status_choices=[(s, s) for s in TASK_STATUSES],
+                           priority_choices=[(p, p) for p in PRIORITIES],
+                           suggested_areas=SUGGESTED_AREAS,
+                           area_groups=group_by_area(projects),
+                           task_buckets=task_buckets, focus=focus,
+                           focus_tasks=task_buckets.get(focus, []),
+                           import_max_kib=MAX_UPLOAD_BYTES // 1024,
+                           import_max_rows=MAX_IMPORT_ROWS)
 
 
 @bp.post("/projects")
@@ -155,6 +173,75 @@ def delete_task(item_id):
     flash_ok(f"Deleted {title}.")
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200
+    return redirect(url_for("projects.home"))
+
+
+def _project_for_quick(name: str, area: str | None) -> Project:
+    """Find a project by name in this workspace, or create an active one."""
+    name = (name or DEFAULT_PROJECT).strip()[:200] or DEFAULT_PROJECT
+    row = db.session.execute(Project.scoped().where(Project.name == name)).scalar()
+    if row is None:
+        row = Project(workspace_id=current_workspace_id(), name=name, status="active", area=area)
+        db.session.add(row)
+        db.session.flush()
+    elif area and not row.area:
+        row.area = area
+    return row
+
+
+@bp.post("/quick")
+@requires_role("member")
+def quick_add():
+    """Add a task from a title. Area and project are created when they are new."""
+    try:
+        title = form_str("title", required=True)
+        priority = form_str("priority") or "normal"
+        status = form_str("status") or "todo"
+        if priority not in PRIORITIES:
+            raise ValueError("invalid priority")
+        if status not in TASK_STATUSES:
+            raise ValueError("invalid status")
+        due_date = parse_date("due_date")
+        area = form_str("area", max_len=80)
+        project_name = form_str("project") or DEFAULT_PROJECT
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("projects.home"))
+    project = _project_for_quick(project_name, area)
+    task = Task(workspace_id=current_workspace_id(), project_id=project.id, title=title,
+                status=status, priority=priority, due_date=due_date)
+    db.session.add(task)
+    db.session.commit()
+    flash_ok(f"Added {task.title} to {project.name}.")
+    return htmx_redirect(url_for("projects.home"))
+
+
+@bp.post("/tasks/import")
+@requires_role("member")
+def import_tasks():
+    """Upload a task CSV: title, area, project, due_date, priority, status."""
+    from platform_app.apps.projects.import_tasks import ImportLimitError, decode_upload, import_tasks_csv
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        flash_error("Choose a CSV file to import")
+        return redirect(url_for("projects.home"))
+    try:
+        result = import_tasks_csv(decode_upload(f.read()))
+    except ImportLimitError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("projects.home")), 400
+    except UnicodeDecodeError:
+        flash_error("CSV must be UTF-8")
+        return redirect(url_for("projects.home"))
+    parts = []
+    if result["added"]:
+        parts.append(f"{result['added']} added")
+    if result["updated"]:
+        parts.append(f"{result['updated']} updated")
+    if parts:
+        flash_ok("Import complete: " + ", ".join(parts) + ".")
+    if result["errors"]:
+        flash_error("; ".join(result["errors"][:5]))
     return redirect(url_for("projects.home"))
 
 
