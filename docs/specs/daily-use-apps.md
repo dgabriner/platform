@@ -41,7 +41,7 @@ The three apps were shells. The task list, the acreage hunt, and the week of mea
 
 ## Rollout
 - Feature flag: none (the pages are the apps themselves)
-- Migration plan: 0032 adds nullable `pb_projects.area` and `pb_tasks.priority` default `normal`. 0033 adds nullable `re_properties.drive_minutes`. The files are numbered after C8's 0031. Origin main `b215dd5` (box `1aab932`) still ends at `0030_re_watch_changes`, so 0032 revises 0030 until 0031 is in the tree.
+- Migration plan: 0032 adds nullable `pb_projects.area` and `pb_tasks.priority` default `normal`. 0033 adds nullable `re_properties.drive_minutes`. The files are numbered after C8's 0031. On the box the lane is stacked on `c8-meals`, so 0032 revises `0031_meal_c8_foods_plan_shop`.
 
 ## Open questions
 None. Area is free text with the five suggested labels. Drive time is minutes from San Francisco. The hunt bounds are a labeled preset, not the default list.

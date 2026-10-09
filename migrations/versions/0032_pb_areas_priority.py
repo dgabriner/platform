@@ -1,20 +1,19 @@
 """projects: area on projects, priority on tasks
 
 Revision ID: 0032_pb_areas_priority
-Revises: 0030_re_watch_changes
+Revises: 0031_meal_c8_foods_plan_shop
 Create Date: 2026-10-09
 
 Additive only. `area` is nullable. `priority` defaults to 'normal' for existing tasks.
-C8 meals is migration 0031 on the box. This file is numbered 0032 so it follows that
-change. down_revision stays on 0030 until 0031 is in this tree; retarget it onto the
-0031 revision id when that migration lands, before applying the patch on the box.
+C8 meals is migration 0031 on the box. This file is numbered 0032 and revises that
+change (retargeted from 0030 when the lane was stacked on c8-meals).
 """
 from alembic import op
 import sqlalchemy as sa
 
 
 revision = "0032_pb_areas_priority"
-down_revision = "0030_re_watch_changes"
+down_revision = "0031_meal_c8_foods_plan_shop"
 branch_labels = None
 depends_on = None
 

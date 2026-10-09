@@ -10,13 +10,13 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0030_re_watch_changes"
+PREV = "0031_meal_c8_foods_plan_shop"
 MID = "0032_pb_areas_priority"
 HEAD = "0033_re_drive_minutes"
 
 
 @pytest.fixture()
-def app_at_0030(tmp_path):
+def app_at_0031(tmp_path):
     app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'daily.db'}"})
     with app.app_context():
         flask_migrate.upgrade(revision=PREV)
@@ -33,7 +33,7 @@ def _fk_ok():
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_0032_keeps_tasks_and_adds_priority(app_at_0030):
+def test_0032_keeps_tasks_and_adds_priority(app_at_0031):
     ws = _ws()
     db.session.execute(text(
         "INSERT INTO pb_projects (workspace_id, name, status, created_at) "
@@ -67,7 +67,7 @@ def test_0032_keeps_tasks_and_adds_priority(app_at_0030):
     assert db.session.execute(text("SELECT project_id FROM pb_tasks")).scalar() == pid
 
 
-def test_0033_keeps_change_rows_and_adds_drive_minutes(app_at_0030):
+def test_0033_keeps_change_rows_and_adds_drive_minutes(app_at_0031):
     flask_migrate.upgrade(revision=MID)
     ws = _ws()
     db.session.execute(text(

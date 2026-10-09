@@ -128,5 +128,5 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     assert script.get_revision("0029_pf_transactions").down_revision == "0028_wd_related_theses"
     assert script.get_revision("0030_re_watch_changes").down_revision == "0029_pf_transactions"
     assert script.get_revision("0031_meal_c8_foods_plan_shop").down_revision == "0030_re_watch_changes"
-    assert script.get_revision("0032_pb_areas_priority").down_revision == "0030_re_watch_changes"
+    assert script.get_revision("0032_pb_areas_priority").down_revision == "0031_meal_c8_foods_plan_shop"
     assert script.get_revision("0033_re_drive_minutes").down_revision == "0032_pb_areas_priority"
