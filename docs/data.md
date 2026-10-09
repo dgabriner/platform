@@ -379,7 +379,9 @@ first successful refresh: `flask data refresh DGS10`.
 ## Tests
 
 No test touches the network. `TestingConfig` sets `FRED_API_KEY=None` and
-`CONNECTOR_ALLOW_NETWORK=False` (the real transport refuses to connect). Tests replay responses
+`CONNECTOR_ALLOW_NETWORK=False` (the real transport refuses to connect). `BaseConfig`
+defaults that flag to false as well, so a process opens connections only when the
+environment sets `CONNECTOR_ALLOW_NETWORK` true. Tests replay responses
 with `platform_app.core.connectors.testing.FakeTransport` set as
 `app.extensions["connector_transport"]` (`connector_sleep` skips backoff waits). FRED fixtures
 live in `tests/fixtures/fred/` (see the README there for how to re-record them with a real key).

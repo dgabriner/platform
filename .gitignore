@@ -9,6 +9,9 @@ server.log
 .pytest_cache/
 # Playwright smoke screenshots from `make smoke` (local artifacts, not source)
 /artifacts/
+# Root demo screenshots. Smoke shots stay under /artifacts/.
+/screenshot.png
+/screenshots/
 instance/
 backups/
 .env.*

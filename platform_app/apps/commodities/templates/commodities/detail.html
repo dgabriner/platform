@@ -24,7 +24,7 @@
 {% else %}
 <div class="grid" style="margin-top:28px">
   <section class="card" data-detail-summary>
-    <h2>Latest <span class="small">{{ d.series.key }}{% if d.series.units %} &middot; {{ d.series.units }}{% endif %}</span></h2>
+    <h2>Latest <span class="small">{{ d.series.key }}{% if d.series.units %} &middot; {{ d.series.units }}{% endif %} {{ data_badge(d.series) }}</span></h2>
     {% if s %}
     <p style="font-size:28px;margin:6px 0"><b>{{ "%.4g"|format(s.latest) }}</b> <span class="small">on {{ s.latest_date }}</span></p>
     <table class="data"><tbody>

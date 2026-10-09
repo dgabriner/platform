@@ -73,7 +73,7 @@ for s in $(flask data series --source pinksheet | awk '{print $2}'); do flask da
 **Placeholder mappings.** Flour, butter, milk, eggs, diesel, lumber, yeast and salt have no Pink Sheet series, so they point at a stand-in (for example Lumber -> IRON_ORE, Butter -> PALM_OIL, Eggs -> SOYBEANS) only to exercise refresh and alerts. They are listed in `PLACEHOLDER_PROXIES` in `sources.py` and the detail page says so. Replace them with USDA, BLS or EIA series when those are wired up.
 
 `flask data refresh pinksheet:COCOA` runs one refresh by hand. Live calls need
-`CONNECTOR_ALLOW_NETWORK` on (the default outside tests). Units and thresholds in the catalog
+`CONNECTOR_ALLOW_NETWORK=true`. The default is false. Units and thresholds in the catalog
 are on the Pink Sheet's own scale (cocoa $/kg, copper $/mt, iron ore $/dmtu).
 
 **Thresholds are parked.** The catalog thresholds were set against the synthetic fixture.

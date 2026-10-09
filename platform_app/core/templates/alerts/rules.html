@@ -39,7 +39,7 @@
     {% for r in rules %}
       <tr data-row="alert-rule" data-id="{{ r.id }}">
         <td>{{ r.name or "-" }}{% if r.is_managed %} <span class="small" data-managed="{{ r.managed_by }}">managed by {{ r.managed_by }}</span>{% endif %}</td>
-        <td><code>{{ r.series.key }}</code></td>
+        <td><code>{{ r.series.key }}</code> {{ data_badge(r.series) }}</td>
         <td>{{ r.condition_text }}</td>
         <td>{% if not r.enabled %}<span class="small">disabled</span>{% elif r.armed %}armed{% else %}<b>firing</b>{% endif %}</td>
         <td class="small">{{ r.last_fired_at|localtime if r.last_fired_at else "never" }}</td>

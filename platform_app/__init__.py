@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 from flask import Flask
 
+from platform_app.core.badges import data_badge_markup
 from platform_app.core.extensions import db, migrate
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,7 +107,7 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
         from flask_login import current_user
         return registry.nav_items(current_user)
 
-    app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav)
+    app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav, data_badge=data_badge_markup)
 
     from platform_app.core.api import init_api
     init_api(app)

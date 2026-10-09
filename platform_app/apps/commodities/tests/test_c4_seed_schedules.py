@@ -1,5 +1,5 @@
 """flask seed creates the catalog schedules paused and never touches the network, even with
-CONNECTOR_ALLOW_NETWORK on (its default outside tests)."""
+CONNECTOR_ALLOW_NETWORK on."""
 import urllib.request
 
 import pytest

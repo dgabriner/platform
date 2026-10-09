@@ -46,7 +46,7 @@
       <tr><td>Account</td><td>{{ h.account or "-" }}</td></tr>
       <tr><td>Quantity</td><td>{{ h.quantity }}</td></tr>
       <tr><td>Cost basis</td><td>{% if h.cost_basis is not none %}{{ "${:,.2f}".format(h.cost_basis) }}{% else %}-{% endif %}</td></tr>
-      <tr><td>Series</td><td>{% if d.series %}{{ d.series.key }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Series</td><td>{% if d.series %}{{ d.series.key }} {{ data_badge(d.series) }}{% else %}-{% endif %}</td></tr>
     </tbody></table>
   </section>
 </div>

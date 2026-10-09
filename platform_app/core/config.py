@@ -122,7 +122,8 @@ class BaseConfig:
     BLS_API_KEY = os.environ.get("BLS_API_KEY") or None   # optional: bls works without it (v1)
     # Optional override for the World Bank Pink Sheet monthly workbook URL (no key).
     PINKSHEET_WORKBOOK_URL = os.environ.get("PINKSHEET_WORKBOOK_URL") or None
-    CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", True)
+    # False until the environment opts in, so a process stays offline by default.
+    CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", False)
     CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
     CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
     # Per-connector daily request budgets, shared by every process through the database
