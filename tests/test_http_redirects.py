@@ -54,14 +54,14 @@ def test_https_to_http_redirect_is_refused_by_default(web):
     fake = web({"https://a.example/x": (302, "http://a.example/y"),
                 "http://a.example/y": (200, b"plain")})
     with pytest.raises(RedirectRefused, match="downgrades https to http"):
-        UrllibTransport()("GET", "https://a.example/x?api_key=secret", {}, 5)
+        UrllibTransport(allow_network=True)("GET", "https://a.example/x?api_key=secret", {}, 5)
     assert fake.seen == ["https://a.example/x?api_key=secret"]     # the http URL was never requested
 
 
 def test_refusal_is_permanent_and_message_has_no_query(web):
     web({"https://a.example/x": (302, "http://a.example/y?token=t")})
     with pytest.raises(RedirectRefused) as exc:
-        UrllibTransport()("GET", "https://a.example/x?api_key=secret", {}, 5)
+        UrllibTransport(allow_network=True)("GET", "https://a.example/x?api_key=secret", {}, 5)
     assert isinstance(exc.value, PermanentError) and not isinstance(exc.value, RetryableError)
     assert "secret" not in str(exc.value) and "token" not in str(exc.value)
 
@@ -72,16 +72,16 @@ def test_without_allowlist_other_redirects_keep_default_behavior(web):
                 "https://b.example/z": (200, b"done"),
                 "http://plain.example/p": (302, "http://other.example/q"),
                 "http://other.example/q": (200, b"ok")})
-    r = UrllibTransport()("GET", "https://a.example/x", {}, 5)
+    r = UrllibTransport(allow_network=True)("GET", "https://a.example/x", {}, 5)
     assert r.status == 200 and r.body == b"done"
     assert fake.seen[-1] == "https://b.example/z"
-    assert UrllibTransport()("GET", "http://plain.example/p", {}, 5).body == b"ok"
+    assert UrllibTransport(allow_network=True)("GET", "http://plain.example/p", {}, 5).body == b"ok"
 
 
 def test_allowlist_refuses_cross_host_redirect(web):
     fake = web({"https://thedocs.worldbank.org/a.xlsx": (302, "https://evil.example/a.xlsx"),
                 "https://evil.example/a.xlsx": (200, b"bad")})
-    t = UrllibTransport(allowed_hosts=ALLOWED_HOSTS)
+    t = UrllibTransport(allow_network=True, allowed_hosts=ALLOWED_HOSTS)
     with pytest.raises(RedirectRefused, match="leaves the allowed hosts"):
         t("GET", "https://thedocs.worldbank.org/a.xlsx", {}, 5)
     assert fake.seen == ["https://thedocs.worldbank.org/a.xlsx"]
@@ -90,7 +90,7 @@ def test_allowlist_refuses_cross_host_redirect(web):
 def test_allowlist_permits_same_host_redirect(web):
     web({"https://thedocs.worldbank.org/a.xlsx": (302, "/en/doc/b.xlsx"),
          "https://thedocs.worldbank.org/en/doc/b.xlsx": (200, b"PK workbook")})
-    r = UrllibTransport(allowed_hosts=ALLOWED_HOSTS)("GET", "https://thedocs.worldbank.org/a.xlsx", {}, 5)
+    r = UrllibTransport(allow_network=True, allowed_hosts=ALLOWED_HOSTS)("GET", "https://thedocs.worldbank.org/a.xlsx", {}, 5)
     assert r.status == 200 and r.body == b"PK workbook"
 
 

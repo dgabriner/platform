@@ -64,3 +64,19 @@ def test_http_client_refuses_when_network_flag_missing(app):
     app.extensions.pop("connector_transport", None)
     with pytest.raises(NetworkDisabled):
         HttpClient(_Bare()).get("https://example.invalid/missing")
+
+
+def test_bare_urllib_transport_refuses_network(monkeypatch):
+    from platform_app.core.connectors.http import UrllibTransport
+
+    def boom(*a, **k):
+        raise AssertionError("urlopen must not be called")
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    with pytest.raises(NetworkDisabled):
+        UrllibTransport()("GET", "https://example.com/x", {}, 5.0)
+
+
+def test_no_app_context_settings_refuse_network():
+    from platform_app.core.connectors.http import _app_settings
+    _transport, _sleep, allow_network, _timeout, _retries = _app_settings()
+    assert allow_network is False

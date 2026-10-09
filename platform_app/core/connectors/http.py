@@ -107,7 +107,7 @@ class RedirectGuard(urllib.request.HTTPRedirectHandler):
 class UrllibTransport:
     """The real network transport. Redirects go through RedirectGuard (see its docstring)."""
 
-    def __init__(self, allow_network: bool = True, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES,
+    def __init__(self, allow_network: bool = False, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES,
                  allowed_hosts=None):
         self.allow_network = allow_network
         self.max_bytes = max_bytes
@@ -145,7 +145,7 @@ def _spend_budget(connector) -> None:
 def _app_settings():
     from flask import current_app, has_app_context
     if not has_app_context():
-        return None, None, True, 30.0, 3
+        return None, None, False, 30.0, 3
     cfg, ext = current_app.config, current_app.extensions
     return (ext.get("connector_transport"), ext.get("connector_sleep"), cfg.get("CONNECTOR_ALLOW_NETWORK", False),
             float(cfg.get("CONNECTOR_HTTP_TIMEOUT", 30)), int(cfg.get("CONNECTOR_MAX_RETRIES", 3)))
