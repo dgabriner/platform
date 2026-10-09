@@ -8,7 +8,7 @@ and a shopping list you check off. Spec: `docs/specs/c8-meals.md`.
 
 | Piece | Where |
 |---|---|
-| Home page | `/meals/` (week grid + recipes + shopping list in grams, links to the C8 pages) |
+| Home page | `/meals/` (week grid + recipes + shopping list in grams, links to the C8 pages; the week stacks on a narrow screen) |
 | Detail page (P4.5) | `/meals/recipes/<id>` and `/api/v1/recipes/<id>/detail`: fields, ingredients, plan slots, shopping/week links |
 | Shopping list (C8) | `/meals/shopping?week=YYYY-MM-DD`: grouped by store section, save, check off, printable |
 | Foods and pantry (C8) | `/meals/foods/`: FDC import, live lookup status, store sections, pantry |

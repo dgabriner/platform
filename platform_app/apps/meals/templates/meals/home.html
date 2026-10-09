@@ -15,13 +15,14 @@
 <section class="card" style="margin-top:28px">
   <h2>Week of {{ days[0].strftime("%b %d, %Y") }} <span class="small">{{ planned }} planned</span></h2>
   <p class="small"><a href="?week={{ prev_week }}">&larr; previous week</a> &middot; <a href="{{ url_for('meals.home') }}">this week</a> &middot; <a href="?week={{ next_week }}">next week &rarr;</a></p>
-  <table class="data">
+  <div class="table-scroll">
+  <table class="data week-grid">
     <thead><tr><th>Day</th>{% for m in meals %}<th>{{ m|capitalize }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for d in days %}
       <tr><td><b>{{ d.strftime("%a") }}</b> <span class="small">{{ d.strftime("%b %d") }}</span></td>
         {% for m in meals %}
-        <td data-slot="{{ d.isoformat() }}-{{ m }}">
+        <td data-slot="{{ d.isoformat() }}-{{ m }}"><span class="meal-label">{{ m|capitalize }}</span>
           {% for e in grid[(d, m)] %}
           <div data-row="plan-entry" data-id="{{ e.id }}"><a href="{{ url_for('meals.recipe_detail_page', item_id=e.recipe_id) }}">{{ e.recipe.name }}</a>{% if e.servings %} <span class="small">x{{ e.servings }}</span>{% endif %}
             {% if can_write %}
@@ -56,6 +57,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section class="card" style="margin-top:28px" data-shopping-list>
