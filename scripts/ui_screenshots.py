@@ -5,13 +5,14 @@ scrolls sideways at 390px. Does not call live APIs (testing config, flask seed).
 """
 import os
 import shutil
+import sys
 import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "screenshots"
 DB = Path("/tmp/hello-ui-shots.db")
-PORT = 5061
+PORT = 5088  # 5060 and 5061 are blocked by Chromium as SIP ports
 
 PAGES = (
     ("home", "/home"),
@@ -31,17 +32,31 @@ def _overflow(page):
     return page.evaluate(
         """() => {
           const de = document.documentElement;
+          const view = de.clientWidth;
+          function contained(el) {
+            let p = el.parentElement;
+            while (p && p !== document.body) {
+              const s = getComputedStyle(p);
+              const clips = ["auto", "scroll", "hidden", "clip"].indexOf(s.overflowX) !== -1;
+              const box = p.getBoundingClientRect();
+              if (clips && box.right <= view + 1 && box.left >= -1) return true;
+              p = p.parentElement;
+            }
+            return false;
+          }
           let right = 0;
           let label = "";
           document.querySelectorAll("body *").forEach((el) => {
             const r = el.getBoundingClientRect();
             if (r.width < 2 || r.height < 2) return;
+            if (r.right <= view + 1) return;
+            if (contained(el)) return;
             if (r.right > right) {
               right = r.right;
               label = el.tagName + "." + (el.className || "").toString().slice(0, 80);
             }
           });
-          return {scroll: de.scrollWidth - de.clientWidth, right: right - de.clientWidth, label: label};
+          return {scroll: de.scrollWidth - view, right: right ? right - view : 0, label: label};
         }"""
     )
 
@@ -50,6 +65,8 @@ def main():
     if DB.exists():
         DB.unlink()
     os.environ["TEST_DATABASE_URL"] = f"sqlite:///{DB}"
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
     from playwright.sync_api import sync_playwright
     from werkzeug.serving import make_server
 

@@ -1,0 +1,5 @@
+- **Date:** 2026-10-09
+- **Source:** cursor/ui-professional-mobile-fb72
+- **Observation:** Demo seed prices and fixture headlines look like live data once the page uses a normal product layout, unless the series row has meta.example and the page shows an Example badge.
+- **Proposed lesson:** Any value that comes from a fixture or flask seed must set series meta.example and render a visible Example badge, and the surrounding sentence must not call it a live reading.
+- **Seen before:** first time
