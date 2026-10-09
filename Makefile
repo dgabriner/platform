@@ -4,12 +4,12 @@ PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
-.PHONY: check test test-pg lint finite-check migrations-check secrets lessons smoke
+.PHONY: check test test-pg lint finite-check binary-size migrations-check secrets lessons smoke
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
 	@f=$$(mktemp /tmp/hello-db-skips.XXXXXX); \
-	$(MAKE) --no-print-directory lint finite-check hooks-test test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
+	$(MAKE) --no-print-directory lint finite-check binary-size hooks-test test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
 	if [ -s $$f ]; then \
 	  s=$$(paste -sd, $$f); rm -f $$f; \
 	  if [ -n "$(STRICT)" ]; then echo "make check: FAILED in STRICT mode, skipped gates: $$s"; exit 1; fi; \
@@ -23,6 +23,11 @@ lint:
 # Known hits live in scripts/finite_baseline.txt (shrink only). Spec: docs/specs/finite-parse.md.
 finite-check:
 	@$(PY) scripts/check_finite.py
+
+# Fails on a tracked binary over 1 MiB or a docs/ image over 200 KiB.
+# Known violators live in scripts/binary_size_baseline.txt (shrink only).
+binary-size:
+	@$(PY) scripts/check_binary_size.py
 
 test:
 	$(VENV)/pytest -q

@@ -1,0 +1,3 @@
+# Baseline for scripts/check_binary_size.py (docs/specs/finite-parse.md, "Binary size gate").
+# One line per known oversized file: path<TAB>rule<TAB>bytes. The file passes while it stays at or
+# under that size. Shrink only: compress or remove the file, then delete its line.
