@@ -1,0 +1,5 @@
+- **Date:** 2026-10-08
+- **Source:** Skills, Platform Base room (after the c-agents-c7lows merge at a65f29c)
+- **Observation:** docs/branching.md says one task, one branch, one worktree, but nothing removed the worktree after the merge. By Oct 8, 78 merged worktrees and 83 merged branches had piled up under /workspace/worktrees (about 548 MB on the shared box), including three detached main-strict checkouts. Cleaning up by hand after each merge kept getting skipped, the same way relaying a green STRICT result did.
+- **Proposed lesson:** Cleanup is part of the merge, not a follow-up chore. After a successful `--no-ff` merge, scripts/merge_reviewed.sh runs `git worktree remove` on the branch worktree and on the main-strict checkout it used, then `git branch -d` (never `-D`). It skips and logs any worktree with changes or untracked files other than the `.venv` and `.env.postgres` symlinks, or one a running process is using (`readlink /proc/*/cwd`). backup/* and eval/* branches are never touched. Each cleanup result goes on the same line in proof/merge-results.log.
+- **Seen before:** first time

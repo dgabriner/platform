@@ -21,6 +21,7 @@ Local git only until Danny says otherwise. Nothing is pushed.
 1. Author runs `make check` and posts the branch and SHA in the team channel.
 2. Platform Reviewer runs the checks independently and passes or fails.
 3. Coder merges into `main` with `git merge --no-ff`. Nobody merges their own unreviewed work.
+   Or `scripts/strict_run.sh <branch> --merge` merges by itself once Reviewer's pass file and both green STRICT logs are on disk (`docs/specs/auto-merge-reviewed.md`).
 4. Handoff posts the eight-field handoff for the merged SHA.
 
 ## Eight-field handoff (local form)
