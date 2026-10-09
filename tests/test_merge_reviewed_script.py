@@ -258,6 +258,77 @@ def test_strict_run_stops_after_failing_sqlite_and_never_merges(box):
     assert box.tip("main") == main_before and box.results_lines() == []
 
 
+FAIL_ALWAYS = "check:\n\t@echo boom; exit 3\n"
+FAIL_ON_PG = "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE\"; test -z \"$$ENV_FILE\"\n"
+
+
+def break_main(box, makefile):
+    (box.repo / "Makefile").write_text(makefile)
+    box.git("commit", "-qam", "break check on main")
+    return box.tip("main")
+
+
+def hold_lines(box):
+    hold = box.status / "HOLD_MERGES"
+    return hold.read_text().splitlines() if hold.exists() else None
+
+
+def test_red_main_sqlite_writes_hold_with_sha_and_log(box):
+    sha = break_main(box, FAIL_ALWAYS)
+    r = box.run(STRICT, "main")
+    assert r.returncode != 0
+    log = box.proof / f"main-{sha[:7]}-strict-sqlite.log"
+    [line] = hold_lines(box)
+    assert line.startswith(f"red main {sha}: {log}, 20")
+    assert line.endswith("; clear by hand after fix")
+    assert "wrote merge hold" in r.stderr
+    # merge_reviewed.sh now refuses on the red main reason
+    box.evidence()
+    assert_refused(box, box.merge(), f"HOLD_MERGES is set: red main {sha}")
+
+
+def test_red_main_pg_writes_hold_naming_the_pg_log(box):
+    sha = break_main(box, FAIL_ON_PG)
+    r = box.run(STRICT, "main")
+    assert r.returncode != 0
+    sqlite = (box.proof / f"main-{sha[:7]}-strict-sqlite.log").read_text().splitlines()
+    assert sqlite[-1].startswith("exit 0 end ")
+    [line] = hold_lines(box)
+    assert line.startswith(f"red main {sha}: {box.proof / f'main-{sha[:7]}-strict-pg.log'}, ")
+
+
+def test_red_main_appends_to_an_existing_hold(box):
+    sha = break_main(box, FAIL_ALWAYS)
+    prime = "Origin sync of a65f29c by Prime"
+    (box.status / "HOLD_MERGES").write_text(prime)  # no trailing newline on purpose
+    r = box.run(STRICT, "main")
+    assert r.returncode != 0
+    lines = hold_lines(box)
+    assert lines[0] == prime
+    assert len(lines) == 2 and lines[1].startswith(f"red main {sha}: ")
+
+
+def test_green_main_writes_no_hold(box):
+    sha = box.tip("main")
+    r = box.run(STRICT, "main")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (box.proof / f"main-{sha[:7]}-strict-pg.log").read_text().splitlines()[-1].startswith("exit 0 end ")
+    assert hold_lines(box) is None
+
+
+def test_red_branch_run_writes_no_hold(box):
+    (box.wt / "Makefile").write_text(FAIL_ALWAYS)
+    box.git("commit", "-qam", "break check", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode != 0
+    assert hold_lines(box) is None
+    (box.wt / "Makefile").write_text(FAIL_ON_PG)
+    box.git("commit", "-qam", "break pg only", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode != 0
+    assert hold_lines(box) is None
+
+
 def test_defaults_are_the_real_absolute_paths():
     text = MERGE.read_text()
     assert 'REPO="${HELLO_DB_REPO:-/workspace/hello-db}"' in text

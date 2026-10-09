@@ -13,6 +13,10 @@
 #    line 2 "cmd: ...", optional "waiting on this: ...", output, last line "exit N end <date>".
 #    If SQLite fails, the Postgres run is skipped and its log says so (same exit code).
 # 3. With --merge (branches only), when both runs exit 0 it calls merge_reviewed.sh.
+# 4. Red main hold: when a `main` run ends non-zero (SQLite or PG), it appends one line
+#    "red main <full sha>: <failing log>, <date -Iseconds>; clear by hand after fix"
+#    to $STATUS_DIR/HOLD_MERGES (created if missing, never overwritten), so
+#    merge_reviewed.sh refuses to stack branches on a broken main. A person clears it.
 #
 # Exit code: the first failing run's code, else merge_reviewed.sh's code with --merge, else 0.
 set -uo pipefail
@@ -31,7 +35,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --merge) MERGE=1 ;;
     --waiting) [ $# -ge 2 ] || usage; WAITING="$2"; shift ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     -*) usage ;;
     *) [ -z "$BRANCH" ] || usage; BRANCH="$1" ;;
   esac
@@ -82,6 +86,16 @@ run() {  # run <kind> <cmd text> <command...>
   return $rc
 }
 
+hold_red_main() {  # hold_red_main <failing log>; main runs only, appends, never overwrites
+  [ "$BRANCH" = main ] || return 0
+  local hold="$STATUS_DIR/HOLD_MERGES"
+  mkdir -p "$STATUS_DIR"
+  # keep an existing reason on its own line if it lacks a trailing newline
+  if [ -s "$hold" ] && [ -n "$(tail -c 1 "$hold")" ]; then echo >> "$hold"; fi
+  echo "red main $TIP: $1, $(date -Iseconds); clear by hand after fix" >> "$hold"
+  echo "strict_run: main $SHORT is red; wrote merge hold $hold" >&2
+}
+
 run sqlite "STRICT=1 make check" env -u ENV_FILE STRICT=1 make check
 rc=$?
 if [ "$rc" != 0 ]; then
@@ -89,11 +103,15 @@ if [ "$rc" != 0 ]; then
   header "$pglog" "ENV_FILE=.env.postgres STRICT=1 make check"
   { echo "not run: the SQLite STRICT run failed (exit $rc), see $NAME-strict-sqlite.log"
     echo "exit $rc end $(date -Iseconds)"; } >> "$pglog"
+  hold_red_main "$PROOF_DIR/$NAME-strict-sqlite.log"
   exit "$rc"
 fi
 run pg "ENV_FILE=.env.postgres STRICT=1 make check" env ENV_FILE=.env.postgres STRICT=1 make check
 rc=$?
-[ "$rc" = 0 ] || exit "$rc"
+if [ "$rc" != 0 ]; then
+  hold_red_main "$PROOF_DIR/$NAME-strict-pg.log"
+  exit "$rc"
+fi
 
 if [ "$MERGE" = 1 ]; then
   cd "$REPO" || exit 1   # leave the STRICT checkout so cleanup can remove it
