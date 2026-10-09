@@ -1,0 +1,5 @@
+- **Date:** 2026-10-09
+- **Source:** Handoff, from Reviewer findings on L1, L4, C8 and PR #7 (addendum from Reviewer, Prime agreed)
+- **Observation:** Plain float() let nan, inf or 1e400 through four times in two days: admin Float fields (L1 Low), portfolio CSV quantity (L4 Low), meals fdc.py:118 via json.loads accepting NaN/Infinity (C8 Low 1), and realestate import_listings _money/_acres (PR #7 blocker); each was found by hand in review, and the check should also cover WTForms FloatField/DecimalField without a finite validator and uploaded JSON.
+- **Proposed lesson:** Parse every number from user, CSV or JSON input with parse_finite() / Finite() / loads_finite() from platform_app/core/numbers.py, never a bare float(), and test with BAD_NUMBERS; make finite-check enforces it (built on branch finite-parse, spec docs/specs/finite-parse.md; Skills mirrors the rule into AGENTS.md and .cursor/rules once it lands).
+- **Seen before:** yes, 2026-10-08 to 2026-10-09 (4 times)
