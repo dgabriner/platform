@@ -5,7 +5,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from platform_app.apps.portfolio.models.transaction import Transaction
-from platform_app.apps.portfolio.returns import PriceBook, compute_returns
+from platform_app.apps.portfolio.returns import PriceBook, compute_returns, load_price_book
+from platform_app.core.data.observations import upsert_observations
+from platform_app.core.models import Series
 
 
 def _h(hid, symbol, qty, series_id=None, cost_basis=None):
@@ -67,3 +69,52 @@ def test_transactions_after_as_of_are_ignored():
 def test_empty_portfolio():
     out = compute_returns([], [], date(2025, 1, 1), book=PriceBook({}, {}))
     assert out["rows"] == [] and out["total"] is None
+
+
+def test_twr_values_flow_dates_at_close_not_trade_price():
+    """Buy 10 at a trade price of 100 while the stored close is 110, and the close is still
+    110 on as_of. Simple return uses the trade cash (10%). TWR marks the buy date at the close,
+    so it stays 0. Marking the flow date at the trade price would make TWR 10%."""
+    h = _h(1, "X", 10, series_id=9)
+    book = PriceBook(
+        {9: [(date(2025, 1, 2), 110.0), (date(2025, 1, 3), 110.0)]},
+        {1: [(date(2025, 1, 2), 100.0)]},
+    )
+    txns = [_t(1, 1, "2025-01-02", "buy", 10, 100.0)]
+    r = compute_returns([h], txns, date(2025, 1, 3), book=book)["rows"][0]
+    assert r["price_source"] == "series" and r["price"] == 110.0
+    assert r["bought"] == 1000.0 and r["market_value"] == 1100.0
+    assert r["simple"] == pytest.approx(0.1)
+    assert r["twr"] == pytest.approx(0.0)
+
+
+def test_load_price_book_bounds_observations_at_first_trade(app, db):
+    """Each series is read from its first trade through as_of, plus the latest close before
+    that trade. Older rows are not loaded. The pre-trade close still prices the trade date,
+    so a trade price that differs from the close does not replace the series."""
+    def add_series(ext, points):
+        s = Series(source="fake", external_id=ext, title=ext, units="USD", frequency="daily")
+        db.session.add(s)
+        db.session.flush()
+        upsert_observations(s.id, points, commit=False)
+        return s
+
+    early = date(2010, 1, 1)
+    series_a = add_series("PF-BOUND-A", [(early, 1.0), (date(2020, 6, 1), 20.0)])
+    series_b = add_series("PF-BOUND-B", [
+        (early, 1.0), (date(2023, 5, 1), 50.0), (date(2024, 8, 1), 80.0)])
+    db.session.commit()
+    holding_a = NS(id=1, series_id=series_a.id, symbol="A", quantity=1, cost_basis=None)
+    holding_b = NS(id=2, series_id=series_b.id, symbol="B", quantity=1, cost_basis=None)
+    txns = [
+        NS(id=1, holding_id=1, date=date(2020, 1, 15), kind="buy", price=9.0),
+        NS(id=2, holding_id=2, date=date(2024, 6, 1), kind="buy", price=10.0),
+    ]
+    book = load_price_book([holding_a, holding_b], txns, date(2024, 8, 15))
+    assert book.price(holding_a, date(2020, 1, 15)) == (1.0, "series")
+    assert book.price(holding_b, date(2024, 6, 1)) == (50.0, "series")
+    assert book.price(holding_b, date(2024, 8, 15)) == (80.0, "series")
+    assert early in book._series[series_a.id][0]
+    assert date(2020, 6, 1) in book._series[series_a.id][0]
+    assert date(2023, 5, 1) in book._series[series_b.id][0]
+    assert early not in book._series[series_b.id][0]

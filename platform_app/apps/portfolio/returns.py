@@ -24,9 +24,12 @@ from bisect import bisect_right
 from collections import defaultdict
 from datetime import date
 
+from sqlalchemy import and_, or_
+
 from platform_app.apps.portfolio.models.holding import Holding
 from platform_app.apps.portfolio.models.transaction import Transaction
 from platform_app.core.extensions import db
+from platform_app.core.models import Observation
 
 QUANTITY_TOLERANCE = 1e-6
 
@@ -61,18 +64,75 @@ class PriceBook:
         return None, None
 
 
+def _first_trade_dates(holdings, txns, as_of: date) -> dict:
+    """Earliest transaction on or before as_of, per linked series."""
+    series_of = {h.id: h.series_id for h in holdings if h.series_id is not None}
+    first = {}
+    for t in txns:
+        if t.date > as_of:
+            continue
+        sid = series_of.get(t.holding_id)
+        if sid is None:
+            continue
+        prev = first.get(sid)
+        if prev is None or t.date < prev:
+            first[sid] = t.date
+    return first
+
+
 def load_price_book(holdings, txns, as_of: date) -> PriceBook:
-    """One query for every linked series' observations up to as_of, plus trade prices."""
-    from platform_app.core.models import Observation
+    """Linked series' observations up to as_of, from each series' first trade, plus trade prices.
+
+    The latest close before that first trade is kept, because price-on-a-date is the last
+    observation on or before the date. Older rows are not loaded. A series with no trade on
+    or before as_of is still read in full up to as_of.
+    """
     ids = sorted({h.series_id for h in holdings if h.series_id is not None})
     points = defaultdict(list)
     if ids:
+        first = _first_trade_dates(holdings, txns, as_of)
+        window = []
+        anchors = []
+        for sid in ids:
+            start = first.get(sid)
+            if start is None:
+                window.append(and_(Observation.series_id == sid, Observation.date <= as_of))
+            else:
+                window.append(and_(
+                    Observation.series_id == sid,
+                    Observation.date <= as_of,
+                    Observation.date >= start,
+                ))
+                anchors.append((sid, start))
         rows = db.session.execute(
             db.select(Observation.series_id, Observation.date, Observation.value)
-            .where(Observation.series_id.in_(ids), Observation.date <= as_of)
+            .where(or_(*window))
             .order_by(Observation.series_id, Observation.date)).all()
         for sid, d, v in rows:
             points[sid].append((d, float(v)))
+        if anchors:
+            anchor_filter = or_(*[
+                and_(Observation.series_id == sid, Observation.date < start)
+                for sid, start in anchors
+            ])
+            latest = (
+                db.select(
+                    Observation.series_id.label("sid"),
+                    db.func.max(Observation.date).label("max_date"),
+                )
+                .where(anchor_filter)
+                .group_by(Observation.series_id)
+                .subquery()
+            )
+            for sid, d, v in db.session.execute(
+                    db.select(Observation.series_id, Observation.date, Observation.value)
+                    .join(latest, and_(
+                        Observation.series_id == latest.c.sid,
+                        Observation.date == latest.c.max_date,
+                    ))).all():
+                points[sid].append((d, float(v)))
+            for sid in points:
+                points[sid].sort(key=lambda pair: pair[0])
     trades = defaultdict(list)
     for t in sorted(txns, key=lambda t: (t.date, t.id or 0)):
         if t.kind in ("buy", "sell"):

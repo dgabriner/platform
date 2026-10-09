@@ -59,7 +59,7 @@ Members can import holdings from a UTF-8 CSV using the same column names as expo
 
 Caps (hard reject with flash and HTTP 400): max upload **256 KiB** (`MAX_UPLOAD_BYTES`) and max **500** data rows (`MAX_IMPORT_ROWS`). Both are shown on the import form.
 
-Re-import is idempotent: holdings are matched by exact **symbol** within the current workspace. New symbols are inserted; existing symbols are updated in place (quantity, name, account, cost basis, target weight, notes, series_id). Within one file, the last row for a symbol wins. Account is not part of the match key.
+Re-import is idempotent: holdings are matched by **symbol and account** within the current workspace (both case-insensitive; a blank account matches only a holding with no account). A different account inserts another holding for that symbol. A blank account cell does not guess when that symbol is already held in a named account. Existing rows are updated in place (quantity, name, account, cost basis, target weight, notes, series_id). Within one file, the last row for a symbol and account wins. Name, account and notes that look like a spreadsheet formula are stored with a leading single quote; a formula-like symbol is rejected.
 
 Each scenario name (and Run stress) on the home page links to `/portfolio/scenarios/<id>`, which shows a heuristic stressed allocation on the current workspace holdings (bond-like names use `rate_change_pct`; others use `inflation_pct`). Offline only; not advice.
 
@@ -111,7 +111,9 @@ negative data never gets worse. Sells, dividends and fees always delete.
 
 * **Price on a date**: the last stored observation of the linked series on or before that date.
   Without one, the last buy or sell price on or before it ("trade price" badge); without that,
-  the cost basis. Prices after `as_of` are ignored. No network.
+  the cost basis. Prices after `as_of` are ignored. `load_price_book` reads each series from its
+  first trade through `as_of`, and keeps the latest close before that trade so this rule does not
+  change. No network.
 * **Gain** = market value at `as_of` + sale proceeds + dividends - total bought - fees.
 * **Simple return** = gain / total bought.
 * **Time-weighted return (TWR)** = product of sub-period factors - 1. Each transaction date `d`
@@ -146,7 +148,8 @@ and 500 unique symbols a month. The watchlist is every `tiingo` series in the st
 daily refresh costs 1 request per symbol, so the scheduled load is the sum over enabled
 schedules of ceil(86400 / interval). The tile shows symbols / 500, scheduled requests / effective
 budget (connector budget with any `CONNECTOR_DAILY_BUDGETS` override, never above 1,000), today's
-use from `connector_budgets`, and a red line for each limit a plan breaks.
+use from `connector_budgets`, the connector hourly limit (40) and the free-tier hourly limit (50),
+and a red line for each limit a plan breaks.
 `tests/test_tiingo_quota.py` also checks that the largest portfolio the holdings import accepts
 (500 symbols, refreshed daily) fits: 500 requests a day, 500 symbols, drained in 12.5 hours at the
 connector's 40 an hour. Keep schedules at `1d` for Tiingo; an hourly schedule for 50 symbols

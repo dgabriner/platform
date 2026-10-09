@@ -4,7 +4,7 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {%- endmacro %}
 
-{% macro field(name, label, value='', type='text', required=false, placeholder='', choices=none, rows=3) -%}
+{% macro field(name, label, value='', type='text', required=false, placeholder='', choices=none, rows=3, step=none) -%}
 {% if type == 'checkbox' -%}
 <label class="check"><input id="{{ name }}" name="{{ name }}" type="checkbox" value="1" {% if value %}checked{% endif %}> {{ label }}</label>
 {%- else -%}
@@ -18,7 +18,7 @@
   {% endfor %}
 </select>
 {%- else -%}
-<input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
+<input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if step %} step="{{ step }}"{% endif %}>
 {%- endif %}
 {%- endif %}
 {%- endmacro %}

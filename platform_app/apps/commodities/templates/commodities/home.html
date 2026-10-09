@@ -26,8 +26,8 @@
     {{ field('series_source', 'Series source') }}
     {{ field('series_key', 'Series key') }}
     {{ field('series_id', 'Core series', type='select', choices=series_choices) }}
-    {{ field('alert_above', 'Alert above', type='number') }}
-    {{ field('alert_below', 'Alert below', type='number') }}
+    {{ field('alert_above', 'Alert above', type='number', step='any') }}
+    {{ field('alert_below', 'Alert below', type='number', step='any') }}
     <div>{{ field('watching', 'Watching', type='checkbox', value=true) }}</div>
     {{ actions('Add commodity') }}
   </form>

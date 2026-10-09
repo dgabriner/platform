@@ -17,7 +17,7 @@
       <p style="margin:4px 0" data-tiingo-quota="{{ 'ok' if quota.ok else 'over' }}">
         <b>{{ quota.symbols }} / {{ quota.symbol_limit }}</b> symbols &middot;
         <b>{{ quota.requests_per_day }} / {{ quota.effective_budget }}</b> scheduled requests a day</p>
-      <p class="small">{{ quota.used_today }} used today (UTC) &middot; {{ quota.rate_per_hour }} an hour max &middot;
+      <p class="small">{{ quota.used_today }} used today (UTC) &middot; {{ quota.rate_per_hour }} an hour connector limit (free tier {{ quota.hourly_limit }} an hour) &middot;
         {{ quota.workspace_linked }} holding{{ "s" if quota.workspace_linked != 1 }} linked here{% if not quota.configured %} &middot; TIINGO_API_KEY not set{% endif %}</p>
       {% for p in quota.problems %}<p class="flash error small" data-quota-problem>{{ p }}</p>{% endfor %}</div>
   </div>

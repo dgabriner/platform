@@ -1,0 +1,5 @@
+- **Date:** 2026-10-08
+- **Source:** cursor/portfolio-commodities-lows-8913 (parked C5 Known Lows, commodities form analog)
+- **Observation:** type=number without step blocks decimals in the browser even when the column is a float; holdings CSV text cells did not share the transactions import formula quote; a price-book date lower bound drops the close that prices the first trade unless the latest observation before that date is kept.
+- **Proposed lesson:** float inputs pass step=any, CSV text imports call is_formula_like, and an observation lower bound keeps the previous close.
+- **Seen before:** transactions import formula quote (C5); P3.6 CSV formula escaping

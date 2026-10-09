@@ -168,6 +168,57 @@ def test_import_holdings_csv_upsert_unit(client, login, member, db):
     ).scalars().all()) == 2
 
 
+def test_parse_holdings_quotes_formula_text_and_rejects_formula_symbol():
+    """Text cells get the same formula quote as the transactions import. A formula-like
+    symbol is rejected (it is not a text note). A formula in a number still fails to parse."""
+    text = (
+        "symbol,name,account,quantity,notes\n"
+        "=CMD,Safe,IRA,1,note\n"
+        "OK,=HYPERLINK(x),@acct,2, =SUM(1)\n"
+        "NUM,Name,IRA,=1+1,note\n"
+    )
+    rows, errors = parse_holdings_csv(text)
+    assert [r["symbol"] for r in rows] == ["OK"]
+    assert rows[0]["name"] == "'=HYPERLINK(x)"
+    assert rows[0]["account"] == "'@acct"
+    assert rows[0]["notes"] == "'=SUM(1)"
+    joined = " | ".join(errors)
+    assert "line 2: symbol" in joined
+    assert "line 3: name looked like a formula" in joined
+    assert "line 3: account looked like a formula" in joined
+    assert "line 3: notes looked like a formula" in joined
+    assert "line 4: quantity" in joined
+
+
+def test_import_holdings_matches_account_not_symbol_alone(app, db):
+    """Same symbol in two accounts stays two holdings. A later row with the same account
+    (any case) updates that one only. A row with no account does not pick between them."""
+    with app.test_request_context("/"):
+        first = import_holdings_csv(
+            "symbol,account,quantity\nAAPL,IRA,1\nAAPL,Brokerage,2\nAAPL,ira,5\n", commit=True)
+    assert first["added"] == 2 and first["updated"] == 1 and not first["errors"]
+    rows = db.session.execute(db.select(Holding).where(Holding.symbol == "AAPL")).scalars().all()
+    assert {(h.account, h.quantity) for h in rows} == {("Brokerage", 2.0), ("ira", 5.0)}
+    with app.test_request_context("/"):
+        again = import_holdings_csv("symbol,account,quantity\nAAPL,Brokerage,9\n", commit=True)
+        missing = import_holdings_csv("symbol,quantity\nAAPL,7\n", commit=True)
+    assert again["added"] == 0 and again["updated"] == 1 and not again["errors"]
+    assert missing["added"] == 0 and missing["updated"] == 0
+    assert any("add an account column" in e for e in missing["errors"])
+    db.session.expire_all()
+    rows = db.session.execute(db.select(Holding).where(Holding.symbol == "AAPL")).scalars().all()
+    assert {(h.account, h.quantity) for h in rows} == {("Brokerage", 9.0), ("ira", 5.0)}
+
+
+def test_import_holdings_new_account_does_not_overwrite(app, db):
+    with app.test_request_context("/"):
+        import_holdings_csv("symbol,account,quantity\nMSFT,IRA,1\n", commit=True)
+        added = import_holdings_csv("symbol,account,quantity\nMSFT,Brokerage,4\n", commit=True)
+    assert added["added"] == 1 and added["updated"] == 0 and not added["errors"]
+    rows = db.session.execute(db.select(Holding).where(Holding.symbol == "MSFT")).scalars().all()
+    assert {(h.account, h.quantity) for h in rows} == {("IRA", 1.0), ("Brokerage", 4.0)}
+
+
 def test_import_holdings_csv_function_upsert(app, db):
     """Call import_holdings_csv directly with anonymous default workspace."""
     with app.test_request_context("/"):

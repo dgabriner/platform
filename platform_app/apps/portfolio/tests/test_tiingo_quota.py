@@ -69,6 +69,7 @@ def test_home_shows_quota_and_macro_tiles(client, login, viewer, db):
     html = client.get("/portfolio/").get_data(as_text=True)
     assert "data-macro-dashboard" in html and 'data-tiingo-quota="ok"' in html
     assert "<b>2 / 500</b> symbols" in html and "<b>2 / 1000</b> scheduled requests a day" in html
+    assert "40 an hour connector limit" in html and "free tier 50 an hour" in html
     assert 'data-series-key="fake:FAKE-CRUDE-DEMO"' in html
 
 
