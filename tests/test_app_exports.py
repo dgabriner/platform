@@ -43,7 +43,7 @@ SPECS = [
           "created_at", "updated_at")),
     Spec("projects", "/projects/", "/projects/projects/export", "/api/v1/projects/export",
          "projects:read", "projects", "platform_app.apps.projects.models.project:Project", "name",
-         ("id", "name", "status", "description", "target_date", "budget", "budget_spent",
+         ("id", "name", "area", "status", "description", "target_date", "budget", "budget_spent",
           "created_at", "updated_at")),
     Spec("demo", "/", "/greetings/export", "/api/v1/greetings/export",
          "greetings:read", "greetings", "platform_app.apps.demo.models.greeting:Greeting", "name",

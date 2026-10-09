@@ -17,6 +17,18 @@ APP = AppManifest(
 )
 
 TASK_STATUSES = ("todo", "doing", "done")
+PRIORITIES = ("low", "normal", "high")
+# Labels Danny already uses. Free text is allowed; these are the suggested areas.
+SUGGESTED_AREAS = (
+    "SF/LV",
+    "SF State",
+    "Farm Land & Real Estate",
+    "Personal",
+    "Technology",
+)
+DUE_SOON_DAYS = 7
+STALE_DAYS = 14
+DEFAULT_PROJECT = "Inbox"
 FAKE_NOTE = "Fake example row from flask seed. Replace with real data."
 # (name, status, budget, budget_spent, target_offset_days,
 #  [(title, status, estimate_hours, hours_spent, due_offset_days)])

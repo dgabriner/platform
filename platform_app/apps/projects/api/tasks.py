@@ -6,6 +6,7 @@ from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
+from platform_app.apps.projects import PRIORITIES
 from platform_app.apps.projects.models.task import Task
 from platform_app.apps.projects.models.project import Project
 
@@ -20,6 +21,7 @@ class TaskSchema(Schema):
     project_id = fields.Integer(required=True)
     title = fields.String(required=True, validate=validate.Length(min=1, max=200))
     status = fields.String(load_default="todo", validate=validate.OneOf(["todo", "doing", "done"]))
+    priority = fields.String(load_default="normal", validate=validate.OneOf(PRIORITIES))
     due_date = fields.Date(allow_none=True)
     estimate_hours = fields.Float(allow_none=True, validate=validate.Range(min=0))
     hours_spent = fields.Float(allow_none=True, validate=validate.Range(min=0))

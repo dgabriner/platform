@@ -13,6 +13,7 @@ class Task(WorkspaceScoped, db.Model):
     project = db.relationship(Project, backref=db.backref("tasks", cascade="all, delete-orphan"))
     title = db.Column(db.String(200), nullable=False)
     status = db.Column(db.String(40), nullable=False, default="todo")
+    priority = db.Column(db.String(20), nullable=False, default="normal", server_default="normal")
     due_date = db.Column(db.Date, nullable=True)
     estimate_hours = db.Column(db.Float, nullable=True)
     hours_spent = db.Column(db.Float, nullable=True)
