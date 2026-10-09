@@ -142,7 +142,9 @@ def test_admin_runs_the_same_area_checks(client, login, owner, db):
     for bad in ("-1", "501", "0", "nan"):
         r = client.post(new, data={**form, "radius_miles": bad, "csrf_token": csrf(new)}, follow_redirects=True)
         assert r.status_code == 200, bad
-        assert "radius_miles must be" in r.get_data(as_text=True), bad
+        # nan now stops at the admin Finite() validator (finite-parse), before check_area runs
+        want = "must be a finite number" if bad == "nan" else "radius_miles must be"
+        assert want in r.get_data(as_text=True), bad
         assert count() == 0, bad
     for bad in ({"center_lat": "95"}, {"max_price": "-1"}):
         r = client.post(new, data={**form, **bad, "csrf_token": csrf(new)}, follow_redirects=True)
