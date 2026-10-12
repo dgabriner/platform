@@ -2,7 +2,9 @@
 
 Members upload a UTF-8 CSV. Required columns: symbol, quantity. Optional: name, account,
 cost_basis, target_weight, notes, series_id (must exist). Rows missing symbol or quantity
-are skipped with an error note. Target weights are validated 0..100. No network.
+are skipped with an error note. quantity, cost_basis and target_weight
+must be finite and not negative (core parse_finite: nan, inf and overflow are refused);
+series_id must be a whole number of at least 1 (parse_int). Target weights are validated 0..100. No network.
 
 Formula safety matches the transactions import for text cells: name, account and notes that a
 spreadsheet would read as a formula (core.export.is_formula_like) are stored with a leading
@@ -19,14 +21,20 @@ import csv
 import io
 from collections import defaultdict
 
-from platform_app.apps.portfolio.models.holding import Holding, check_target_weight
+from platform_app.apps.portfolio.models.holding import (
+    Holding, check_asset_class, check_label, check_target_weight,
+)
 from platform_app.core.export import is_formula_like
 from platform_app.core.extensions import db
+from platform_app.core.numbers import parse_finite, parse_int
 from platform_app.core.models import Series
 from platform_app.core.workspaces import current_workspace_id
 
 REQUIRED = ("symbol", "quantity")
-OPTIONAL = ("name", "account", "cost_basis", "target_weight", "notes", "series_id")
+OPTIONAL = (
+    "name", "account", "cost_basis", "target_weight", "notes", "series_id",
+    "asset_class", "thesis_label",
+)
 ALLOWED = set(REQUIRED) | set(OPTIONAL)
 
 # Fixture-friendly defaults (sample fixture is tiny; 500 rows / 256 KiB covers broker exports).
@@ -54,10 +62,11 @@ def _cell(row: dict, key: str) -> str:
     return str(raw).strip()
 
 
-def _float_or_none(raw: str):
+def _finite_or_none(raw: str, field: str, *, allow_negative: bool = True):
+    """Blank is None. Otherwise a finite number; nan, inf and overflow raise NotFiniteError."""
     if raw == "":
         return None
-    return float(raw)
+    return parse_finite(raw, field=field, allow_negative=allow_negative)
 
 
 def _account_key(account) -> str:
@@ -142,19 +151,20 @@ def parse_holdings_csv(text: str) -> tuple[list[dict], list[str]]:
             errors.append(f"line {i}: symbol and quantity are required")
             continue
         try:
-            quantity = float(qty_s)
-        except ValueError:
-            errors.append(f"line {i}: quantity must be a number")
-            continue
-        try:
-            cost_basis = _float_or_none(_cell(raw, "cost_basis"))
-            target_weight = check_target_weight(_float_or_none(_cell(raw, "target_weight")))
-            series_raw = _cell(raw, "series_id")
-            series_id = int(series_raw) if series_raw else None
+            quantity = parse_finite(qty_s, field="quantity", allow_negative=False)
         except ValueError as exc:
             errors.append(f"line {i}: {exc}")
             continue
-        rows.append({
+        try:
+            cost_basis = _finite_or_none(_cell(raw, "cost_basis"), "cost_basis", allow_negative=False)
+            target_weight = check_target_weight(
+                _finite_or_none(_cell(raw, "target_weight"), "target_weight", allow_negative=False))
+            series_raw = _cell(raw, "series_id")
+            series_id = parse_int(series_raw, field="series_id", min=1) if series_raw else None
+        except ValueError as exc:
+            errors.append(f"line {i}: {exc}")
+            continue
+        row = {
             "line": i,
             "symbol": symbol,
             "name": _as_text(_cell(raw, "name"), "name", i, errors, 200),
@@ -164,7 +174,17 @@ def parse_holdings_csv(text: str) -> tuple[list[dict], list[str]]:
             "target_weight": target_weight,
             "notes": _as_text(_cell(raw, "notes"), "notes", i, errors),
             "series_id": series_id,
-        })
+        }
+        try:
+            # Only when the header is present, so an older file does not clear labels.
+            if "asset_class" in headers:
+                row["asset_class"] = check_asset_class(_cell(raw, "asset_class") or None)
+            if "thesis_label" in headers:
+                row["thesis_label"] = check_label(_cell(raw, "thesis_label") or None, "thesis label")
+        except ValueError as exc:
+            errors.append(f"line {i}: {exc}")
+            continue
+        rows.append(row)
     if unknown:
         errors.append(f"ignored unknown column(s): {', '.join(sorted(unknown))}")
     return rows, errors

@@ -25,7 +25,7 @@ from decimal import Decimal
 from wtforms.validators import ValidationError
 
 __all__ = ["NotFiniteError", "parse_finite", "parse_int", "is_finite_number", "Finite",
-           "loads_finite", "finite_or_skip"]
+           "loads_finite", "finite_or_skip", "finite"]
 
 log = logging.getLogger("platform.numbers")
 # JSON integers at or under this absolute value are kept. One past it is refused.
@@ -250,3 +250,14 @@ def loads_finite(text, **kwargs):
     kwargs.setdefault("parse_float", _finite_float)
     kwargs.setdefault("parse_int", _finite_int)
     return json.loads(text, **kwargs)
+
+
+def finite(value):
+    """A finite float, or None. NaN, infinities, blanks and text are refused (no raise).
+
+    For app calculations that read already stored values and want to skip bad ones.
+    """
+    try:
+        return parse_finite(value)
+    except NotFiniteError:
+        return None

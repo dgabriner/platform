@@ -5,10 +5,10 @@ Prime puts the reserved number in each lane's prompt. A lane uses only its numbe
 | No. | Name | Branch / lane | Revises | State |
 |-----|------|---------------|---------|-------|
 | 0030 | re_watch_changes | C7 | 0029 | on main |
-| 0031 | meals (C8) | c8-meals | 0030 | PASS, STRICT running |
-| 0032 | pb_areas_priority | pr7-daily-use (PR #7) | 0031 | review |
-| 0033 | re_drive_minutes | pr7-daily-use (PR #7) | 0032 | review |
-| 0034 | pf_cmd_pro (was 0031) | PR #9 Portfolio+Commodities pro | 0033 | to import |
+| 0031 | meals (C8) | c8-meals | 0030 | on main |
+| 0032 | pb_areas_priority | pr7-daily-use (PR #7) | 0031 | on main |
+| 0033 | re_drive_minutes | pr7-daily-use (PR #7) | 0032 | on main |
+| 0034 | pf_cmd_pro (was 0031) | pr9 (PR #9 Portfolio+Commodities pro, bc-ff92b68d) | 0033 | review |
 | 0035 | PR #12 search-alerts-inbox (bc-4d9d8bca, was 0031_subject_alerts_signal) | pr12-search-alerts | 0034 | reserved |
 | 0036 | PR #13 hardening-settings-selfhost (bc-f94ece93, was 0031_user_settings) | pr13-hardening | 0035 | reserved |
 | 0037 | next free | (unassigned) | 0036 | free |

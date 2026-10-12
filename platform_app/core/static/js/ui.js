@@ -94,14 +94,56 @@
     });
   }
 
+  function loadLineCharts() {
+    if (typeof echarts === "undefined") return;
+    document.querySelectorAll("[data-line-chart]").forEach(function (wrap) {
+      if (wrap._chartInit) return;
+      wrap._chartInit = true;
+      var canvas = wrap.querySelector(".chart-canvas");
+      var lines = [];
+      try { lines = JSON.parse(wrap.getAttribute("data-lines") || "[]"); } catch (e) { lines = []; }
+      if (!lines.length || !canvas) return;
+      var labels = [];
+      lines.forEach(function (line) {
+        (line.points || []).forEach(function (point) {
+          if (labels.indexOf(point.date) === -1) labels.push(point.date);
+        });
+      });
+      labels.sort();
+      var chart = echarts.init(canvas);
+      chart.setOption({
+        tooltip: { trigger: "axis" },
+        legend: { bottom: 0, type: "scroll" },
+        grid: { left: 48, right: 16, top: 16, bottom: 48 },
+        xAxis: { type: "category", data: labels },
+        yAxis: { type: "value", scale: true },
+        series: lines.map(function (line) {
+          var byDate = {};
+          (line.points || []).forEach(function (point) { byDate[point.date] = point.value; });
+          return {
+            name: line.name,
+            type: "line",
+            showSymbol: labels.length < 40,
+            data: labels.map(function (label) {
+              return Object.prototype.hasOwnProperty.call(byDate, label) ? byDate[label] : null;
+            })
+          };
+        })
+      });
+      window.addEventListener("resize", function () { chart.resize(); });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     loadCharts();
     loadPieCharts();
+    loadLineCharts();
     loadMaps();
   });
   document.body.addEventListener("htmx:afterSettle", function () {
     loadCharts();
     loadPieCharts();
+    loadLineCharts();
     loadMaps();
   });
 })();

@@ -17,8 +17,6 @@ platform_app/apps/portfolio/allocation.py	float	pool_target = sum(float(r["targe
 platform_app/apps/portfolio/allocation.py	float	share = float(r["target_weight"]) / pool_target
 platform_app/apps/portfolio/allocation.py	float	"value": None if price is None else float(h.quantity) * price,
 platform_app/apps/portfolio/allocation.py	float	targets = [float(r["target_weight"]) for r in rows if r["target_weight"] is not None]
-platform_app/apps/portfolio/import_csv.py	float	return float(raw)
-platform_app/apps/portfolio/import_csv.py	float	quantity = float(qty_s)
 platform_app/apps/portfolio/import_transactions.py	float	return float(raw)
 platform_app/apps/portfolio/import_transactions.py	float	r = lambda v: None if v is None else round(float(v), 6)  # noqa: E731
 platform_app/apps/portfolio/ledger.py	float	shares += float(t.quantity)
@@ -27,7 +25,6 @@ platform_app/apps/portfolio/ledger.py	float	deltas[t.date] = deltas.get(t.date, 
 platform_app/apps/portfolio/ledger.py	float	deltas[t.date] = deltas.get(t.date, 0.0) - float(t.quantity)
 platform_app/apps/portfolio/ledger.py	float	return (f"deleting the buy of {float(txn.quantity):g} {symbol} on {txn.date.isoformat()} would take "
 platform_app/apps/portfolio/ledger.py	float	return (f"sell of {float(t.quantity):g} {symbol} on {t.date.isoformat()} would take the holding "
-platform_app/apps/portfolio/models/holding.py	float	value = float(value)
 platform_app/apps/portfolio/models/transaction.py	float	value = float(value)
 platform_app/apps/portfolio/models/transaction.py	float	return float(self.quantity or 0) * float(self.price or 0)
 platform_app/apps/portfolio/models/transaction.py	float	return float(self.quantity or 0) * float(self.price or 0)
@@ -41,6 +38,3 @@ platform_app/apps/portfolio/returns.py	float	trades[t.holding_id].append((t.date
 platform_app/apps/portfolio/returns.py	float	shares[t.holding_id] += float(t.quantity)
 platform_app/apps/portfolio/returns.py	float	shares[t.holding_id] -= float(t.quantity)
 platform_app/apps/portfolio/returns.py	float	"quantity_mismatch": abs(net - float(h.quantity)) > QUANTITY_TOLERANCE,
-platform_app/apps/portfolio/scenario_stress.py	float	rate = float(scenario.rate_change_pct or 0.0)
-platform_app/apps/portfolio/scenario_stress.py	float	infl = float(scenario.inflation_pct or 0.0)
-platform_app/apps/portfolio/scenario_stress.py	float	stressed_value = float(h.quantity) * stressed_price

@@ -17,11 +17,11 @@ APP = AppManifest(
 )
 
 FAKE_NOTE = "Fake example row from flask seed. Replace with real data."
-# (symbol, name, account, quantity, cost_basis, fake_series_id, target_weight pct)
+# (symbol, name, account, quantity, cost_basis, fake_series_id, target_weight pct, asset_class, thesis)
 HOLDINGS = [
-    ("FAKE-A", "Example Total Market Fund (fake)", "Example brokerage (fake)", 10.0, 100.0, "FAKE-SPY-DEMO", 60.0),
-    ("FAKE-B", "Example Bond Fund (fake)", "Example brokerage (fake)", 25.0, 40.0, "FAKE-BOND-DEMO", 30.0),
-    ("FAKE-C", "Example Energy Stock (fake)", "Example IRA (fake)", 5.0, 80.0, "FAKE-ENERGY-DEMO", 10.0),
+    ("FAKE-A", "Example Total Market Fund (fake)", "Example brokerage (fake)", 10.0, 100.0, "FAKE-SPY-DEMO", 60.0, "equity", None),
+    ("FAKE-B", "Example Bond Fund (fake)", "Example brokerage (fake)", 25.0, 40.0, "FAKE-BOND-DEMO", 30.0, "bond", "rates"),
+    ("FAKE-C", "Example Energy Stock (fake)", "Example IRA (fake)", 5.0, 80.0, "FAKE-ENERGY-DEMO", 10.0, "equity", "oil"),
 ]
 # C5 demo transactions for the fake holdings: (symbol, days before today, kind, quantity, amount).
 # Buy and sell prices are the linked fake series' close on that day (cost basis if none), so the
@@ -53,17 +53,19 @@ def seed():
     ws = ensure_default_workspace()
     fake = fake_series_by_key()
     if not db.session.execute(db.select(Holding.id).filter_by(workspace_id=ws.id).limit(1)).first():
-        for symbol, name, account, qty, cost, fake_id, target in HOLDINGS:
+        for symbol, name, account, qty, cost, fake_id, target, asset_class, thesis in HOLDINGS:
             series = fake.get(fake_id)
             db.session.add(Holding(
                 workspace_id=ws.id, symbol=symbol, name=name, account=account,
                 quantity=qty, cost_basis=cost, series_id=series.id if series else None,
-                target_weight=target, notes=FAKE_NOTE))
+                target_weight=target, asset_class=asset_class, thesis_label=thesis,
+                notes=FAKE_NOTE))
     _seed_transactions(ws)
     if not db.session.execute(db.select(Scenario.id).filter_by(workspace_id=ws.id).limit(1)).first():
         for name, months, rate, inflation in SCENARIOS:
             db.session.add(Scenario(workspace_id=ws.id, name=name, horizon_months=months,
                                     rate_change_pct=rate, inflation_pct=inflation, notes=FAKE_NOTE))
+    _seed_shocks(ws)
 
 
 def _seed_transactions(ws):
@@ -100,3 +102,24 @@ def home_summary(user):
     """Card for /home. Imported lazily so package load does not pull the card module."""
     from platform_app.apps.portfolio.home_card import build_home_card
     return build_home_card(user)
+
+
+def _seed_shocks(ws):
+    """Oil +30 and rates +1 on the sticky-inflation scenario only, once per workspace."""
+    from platform_app.apps.portfolio.models.scenario import Scenario
+    from platform_app.apps.portfolio.models.shock import ScenarioShock
+    from platform_app.core.extensions import db
+
+    if db.session.execute(db.select(ScenarioShock.id).filter_by(workspace_id=ws.id).limit(1)).first():
+        return
+    scenario = db.session.execute(
+        db.select(Scenario).filter_by(workspace_id=ws.id).where(
+            Scenario.name.contains("sticky inflation"))).scalar()
+    if scenario is None:
+        return
+    db.session.add(ScenarioShock(
+        workspace_id=ws.id, scenario=scenario, factor="oil", change_pct=30.0,
+        thesis_label="oil_energy", notes=FAKE_NOTE))
+    db.session.add(ScenarioShock(
+        workspace_id=ws.id, scenario=scenario, factor="rates", change_pct=1.0,
+        thesis_label="rates", notes=FAKE_NOTE))

@@ -1,5 +1,6 @@
-{# ECharts line chart of a core series. {% from "macros/charts.html" import series_chart %}
-   observations_url should be the JSON endpoint (session cookie is enough for viewers). #}
+{# ECharts charts. {% from "macros/charts.html" import series_chart, line_chart %}
+   observations_url should be the JSON endpoint (session cookie is enough for viewers).
+   line_chart takes chart_json() output for a single-quoted data-lines attribute. #}
 
 {% macro series_chart(series_id, observations_url, title='', height='280px') -%}
 {% if series_id %}
@@ -10,5 +11,13 @@
 </div>
 {% else %}
 <p class="small">No series linked.</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro line_chart(lines_json, height='240px') -%}
+{% if lines_json %}
+<div class="chart-wrap" data-line-chart data-lines='{{ lines_json|safe }}' style="height:{{ height }}">
+  <div class="chart-canvas" style="width:100%;height:100%"></div>
+</div>
 {% endif %}
 {%- endmacro %}

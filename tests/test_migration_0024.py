@@ -120,7 +120,7 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0033_re_drive_minutes"]  # daily-use columns on top of C8 meals
+    assert script.get_heads() == ["0034_pf_cmd_pro"]  # portfolio and commodities pro on top of daily-use
     assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD
     assert script.get_revision("0026_wd_worlddata").down_revision == "0025_p31_managed_rules_armed"
     assert script.get_revision("0027_wd_feeds_news").down_revision == "0026_wd_worlddata"
@@ -130,3 +130,4 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     assert script.get_revision("0031_meal_c8_foods_plan_shop").down_revision == "0030_re_watch_changes"
     assert script.get_revision("0032_pb_areas_priority").down_revision == "0031_meal_c8_foods_plan_shop"
     assert script.get_revision("0033_re_drive_minutes").down_revision == "0032_pb_areas_priority"
+    assert script.get_revision("0034_pf_cmd_pro").down_revision == "0033_re_drive_minutes"

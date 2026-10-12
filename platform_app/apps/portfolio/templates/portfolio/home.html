@@ -13,6 +13,7 @@
 </section>
 
 {% include "portfolio/_dashboard.html" %}
+{% include "portfolio/_pro.html" %}
 
 <section class="card" style="margin-top:28px" data-portfolio-hub>
   <h2>Quick links</h2>
@@ -22,6 +23,7 @@
     <li><a href="#scenarios" data-hub-link="scenarios">Scenario stress (what-if)</a>
       <span class="small">offline heuristic on your holdings; not advice</span></li>
     <li><a href="{{ url_for('portfolio.export_csv') }}" data-hub-link="export">Export holdings CSV</a></li>
+    <li><a href="{{ url_for('portfolio.export_snapshot') }}" data-hub-link="snapshot">Export performance snapshot CSV</a></li>
   </ul>
 </section>
 
@@ -37,6 +39,8 @@
     {{ field('quantity', 'Quantity', type='number', required=true, step='any') }}
     {{ field('cost_basis', 'Cost basis', type='number', step='any') }}
     {{ field('target_weight', 'Target weight % (0 to 100)', type='number', step='any') }}
+    {{ field('asset_class', 'Asset class', type='select', choices=asset_choices) }}
+    {{ field('thesis_label', 'Macro thesis', placeholder='oil, rates, shipping') }}
     {{ field('series_id', 'Core series', type='select', choices=series_choices) }}
     {{ actions('Add holding') }}
   </form>

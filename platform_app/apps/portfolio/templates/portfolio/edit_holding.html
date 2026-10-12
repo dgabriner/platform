@@ -12,6 +12,8 @@
     {{ field('quantity', 'Quantity', type='number', value=item.quantity, required=true, step='any') }}
     {{ field('cost_basis', 'Cost basis', type='number', value=item.cost_basis if item.cost_basis is not none else '', step='any') }}
     {{ field('target_weight', 'Target weight % (0 to 100)', type='number', value=item.target_weight if item.target_weight is not none else '', step='any') }}
+    {{ field('asset_class', 'Asset class', type='select', value=item.asset_class or '', choices=asset_choices) }}
+    {{ field('thesis_label', 'Macro thesis', value=item.thesis_label or '') }}
     {{ field('series_id', 'Core series', type='select', value=(item.series_id|string if item.series_id else ''), choices=series_choices) }}
     {{ field('notes', 'Notes', value=item.notes or '', type='textarea') }}
     {{ actions('Save', cancel_url=url_for('portfolio.home')) }}

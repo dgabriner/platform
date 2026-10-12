@@ -16,8 +16,8 @@ Workspace-scoped holdings and scenarios with a page, API, admin, seed and tests.
 | Returns (C5) | `#returns` on the home page and `GET /api/v1/portfolio/returns?as_of=YYYY-MM-DD` |
 | Allocation | Current value from linked series latest price times quantity, weights, ECharts pie, target weight and buy/sell suggestions |
 | API | `/api/v1/holdings`, `/api/v1/scenarios` |
-| Seed | three fake holdings with target weights 60/30/10 linked to fake series; nine fake transactions over the last year (C5) so `make demo` shows returns; two scenarios |
-| Migration | `0011`/`0012`, `0019_app_ui_series`, `0020_p25_first_feat`, `0029_pf_transactions` (C5) |
+| Seed | three fake holdings (equity, bond/rates, equity/oil) with target weights 60/30/10 linked to fake series; nine fake transactions over the last year (C5) so `make demo` shows returns; two scenarios; oil +30 and rates +1 shocks on the sticky inflation scenario only |
+| Migration | `0011`/`0012`, `0019_app_ui_series`, `0020_p25_first_feat`, `0029_pf_transactions` (C5), `0034_pf_cmd_pro` |
 
 ## First feature (P2.5)
 
@@ -158,6 +158,28 @@ and a red line for each limit a plan breaks.
 (500 symbols, refreshed daily) fits: 500 requests a day, 500 symbols, drained in 12.5 hours at the
 connector's 40 an hour. Keep schedules at `1d` for Tiingo; an hourly schedule for 50 symbols
 already needs 1,200 requests a day.
+
+## Pro features
+
+The home page adds a performance chart (value, remaining cost basis, and unrealized gain),
+allocation by asset class and by macro thesis, and a split of realized gain, unrealized gain,
+dividends, and fees. Chart gain is value minus remaining cost basis. A holding with no
+transactions uses quantity times price; once it has transactions, the ledger wins.
+
+`GET /portfolio/snapshot/export` downloads that snapshot for the current workspace. In that file,
+`cost_basis` is the remaining total cost. In the holdings CSV, `cost_basis` is still per share.
+The holdings CSV keeps its existing column list. Import of `asset_class` and `thesis_label`
+happens only when the header contains them, so an older file does not clear labels.
+
+Scenario pages take factor shocks (`pf_scenario_shocks`). Oil +30 means the oil price is 30
+percent higher. Rates +1 means yields are 1 point higher, and bond prices move about 3 percent
+the other way per point. A matching shock replaces the old rate/inflation heuristic for that
+holding. Several matches are added. The thesis label is text (`oil`, `rates`, `oil_energy`);
+this app does not import World Data. Seed attaches oil +30 and rates +1 to the sticky inflation
+scenario only, so the rates-fall example stays on the heuristic.
+
+Migration `0034_pf_cmd_pro` adds nullable `asset_class` and `thesis_label` with `ADD COLUMN`
+(not a table rebuild) plus `pf_scenario_shocks`.
 
 ## Next steps
 

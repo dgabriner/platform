@@ -407,3 +407,7 @@ tr.htmx-swapping { opacity: 0; }
   .week-grid tr { margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .meal-label { display: block; }
 }
+.pro-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) {
+  .pro-split { grid-template-columns: 1fr; }
+}
