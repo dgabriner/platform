@@ -7,6 +7,7 @@ from platform_app.apps.meals.models.pantry_item import PantryItem
 from platform_app.apps.meals.models.recipe_ingredient import RecipeIngredient
 from platform_app.apps.meals.units import UnitError, normalize_unit, to_grams
 from platform_app.core.extensions import db
+from platform_app.core.numbers import parse_finite
 from platform_app.core.workspaces import current_workspace_id
 
 MAX_GRAMS = 100_000.0     # 100 kg: the most one ingredient or pantry row can hold
@@ -32,13 +33,14 @@ def amount_in_grams(food, grams=None, quantity=None, unit=None, allow_zero=False
     food's FDC portions). Raises EditError."""
     try:
         if grams is not None:
-            g = float(grams)
-            if g != g or (g < 0 if allow_zero else g <= 0):
+            g = parse_finite(grams, field="grams")
+            if g < 0 if allow_zero else g <= 0:
                 raise EditError("grams must be more than 0" if not allow_zero else "grams cannot be negative")
-            q, u = (float(quantity), normalize_unit(unit)) if quantity is not None else (g, "g")
+            q = parse_finite(quantity, field="quantity") if quantity is not None else g
+            u = normalize_unit(unit) if quantity is not None else "g"
         elif quantity is not None:
             g = to_grams(quantity, unit, food.portions)
-            q, u = float(quantity), normalize_unit(unit)
+            q, u = parse_finite(quantity, field="quantity"), normalize_unit(unit)
         else:
             raise EditError("give grams, or a quantity and a unit")
     except UnitError as exc:

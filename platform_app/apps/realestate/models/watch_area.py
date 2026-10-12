@@ -6,6 +6,7 @@ inside it, or a price cut that brings it under the limit) records an `area_match
 becomes an inbox alert (changes.py)."""
 from platform_app.core.extensions import db
 from platform_app.core.models.workspace import WorkspaceScoped
+from platform_app.core.numbers import parse_finite
 from platform_app.core.utils import utcnow
 
 MAX_RADIUS_MILES = 500.0
@@ -37,7 +38,6 @@ class WatchArea(WorkspaceScoped, db.Model):
 def check_area(center_lat, center_lon, radius_miles, max_price=None, min_acreage=None,
                max_price_per_acre=None):
     """Validate area numbers; returns them as floats or raises ValueError."""
-    import math
     vals = {"center_lat": center_lat, "center_lon": center_lon, "radius_miles": radius_miles}
     for k, v in vals.items():
         if v is None:
@@ -48,10 +48,7 @@ def check_area(center_lat, center_lon, radius_miles, max_price=None, min_acreage
         if v is None:
             out[k] = None
             continue
-        v = float(v)
-        if not math.isfinite(v):
-            raise ValueError(f"{k} must be a finite number")
-        out[k] = v
+        out[k] = parse_finite(v, field=k)
     if not -90 <= out["center_lat"] <= 90:
         raise ValueError("center_lat must be between -90 and 90")
     if not -180 <= out["center_lon"] <= 180:

@@ -164,7 +164,7 @@ def fetch_browser_body(url: str, *, allow_fixture: bool = True) -> bytes:
         "User-Agent": "hello-db-worlddata/1 (allowlist; +https://example.invalid/bot)",
         "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
     }
-    timeout = float(current_app.config.get("CONNECTOR_HTTP_TIMEOUT", 30))
+    timeout = float(current_app.config.get("CONNECTOR_HTTP_TIMEOUT", 30))  # finite-ok: config timeout, default 30
     resp = transport("GET", url, headers, timeout)
     status = getattr(resp, "status", 200)
     if status >= 400:

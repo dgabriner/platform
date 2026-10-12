@@ -6,6 +6,7 @@ pantry live in ui/foods.py, the week plan and plan helper in ui/week.py."""
 from datetime import date, timedelta
 
 from flask import Blueprint, redirect, render_template, request, url_for
+from sqlalchemy.orm import selectinload
 
 from platform_app.apps.meals import MEALS, week_start
 from platform_app.apps.meals.models.plan_entry import PlanEntry
@@ -65,8 +66,8 @@ def _week_from_request():
 def home():
     start = _week_from_request()
     days = [start + timedelta(days=i) for i in range(7)]
-    entries = db.session.execute(PlanEntry.scoped().where(PlanEntry.day >= days[0], PlanEntry.day <= days[-1])
-                                 .order_by(PlanEntry.day, PlanEntry.id)).scalars().all()
+    entries = db.session.execute(PlanEntry.scoped().options(selectinload(PlanEntry.recipe)).where(
+        PlanEntry.day >= days[0], PlanEntry.day <= days[-1]).order_by(PlanEntry.day, PlanEntry.id)).scalars().all()
     grid = {(d, m): [] for d in days for m in MEALS}
     for e in entries:
         grid.setdefault((e.day, e.meal), []).append(e)

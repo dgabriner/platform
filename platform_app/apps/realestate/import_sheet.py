@@ -35,7 +35,6 @@ Caps: MAX_UPLOAD_BYTES and MAX_IMPORT_ROWS (same as the portfolio imports).
 """
 import csv
 import io
-import math
 import re
 from datetime import date, datetime
 
@@ -43,6 +42,7 @@ from platform_app.apps.realestate.changes import change_context, set_observed_on
 from platform_app.apps.realestate.models.change import Change
 from platform_app.apps.realestate.models.property import KINDS, Property
 from platform_app.core.export import is_formula_like
+from platform_app.core.numbers import NotFiniteError, parse_finite
 from platform_app.core.extensions import db
 from platform_app.core.workspaces import current_workspace_id
 
@@ -110,13 +110,14 @@ def _number(v: str, field: str, *, suffixes=()) -> float:
         if s.endswith(suf):
             s = s[: -len(suf)].strip()
             break
+    allow_negative = field in ("latitude", "longitude")
     try:
-        n = float(s)
-    except ValueError:
+        return parse_finite(s, field=field, allow_negative=allow_negative)
+    except NotFiniteError as exc:
+        text = str(exc)
+        if "finite" in text or "must not be negative" in text:
+            raise ValueError(f"{field} must be a finite number of 0 or more") from None
         raise ValueError(f"{field} must be a number (got {v[:40]!r})") from None
-    if not math.isfinite(n) or (n < 0 and field not in ("latitude", "longitude")):
-        raise ValueError(f"{field} must be a finite number of 0 or more")
-    return n
 
 
 def _date(v: str) -> date:

@@ -5,9 +5,11 @@ from wtforms import validators
 
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
+from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.meals.models.food import STORE_SECTIONS, Food, Nutrient
 from platform_app.apps.meals.models.meal_plan import MealPlan
 from platform_app.apps.meals.models.pantry_item import PantryItem
+from platform_app.apps.meals.models.recipe import Recipe
 from platform_app.apps.meals.models.recipe_ingredient import RecipeIngredient
 from platform_app.apps.meals.models.shopping_list import ShoppingItem, ShoppingList
 
@@ -18,6 +20,44 @@ def food_in_use(food_id) -> int:
     """Recipe ingredients that use this food (a used food cannot be deleted)."""
     return db.session.execute(db.select(db.func.count(RecipeIngredient.id))
                               .where(RecipeIngredient.food_id == food_id)).scalar()
+
+
+def _rows_in_workspace(model, workspace_id):
+    return db.session.scalars(
+        db.select(model).where(model.workspace_id == workspace_id).order_by(model.id)).all()
+
+
+def _limit_related(field, model, workspace_id):
+    """Edit form options stay inside the row's workspace. Create still lists every workspace
+    so a posted id is a real choice, then on_model_change refuses a mismatch."""
+    field.query = _rows_in_workspace(model, workspace_id)
+    field._object_list = None
+
+
+def _workspace_id(model):
+    if model.workspace_id is not None:
+        return model.workspace_id
+    workspace = getattr(model, "workspace", None)
+    return getattr(workspace, "id", None)
+
+
+def _target_workspace_id(model):
+    """The workspace the row will be saved in. On create the id is still empty until flush,
+    and the column default uses the request's current workspace. no_autoflush: resolving the
+    workspace queries memberships, and a flush here would run the cross-workspace guard first."""
+    ws = _workspace_id(model)
+    if ws is not None:
+        return ws
+    with db.session.no_autoflush:
+        return current_workspace_id()
+
+
+def _refuse_other_workspace(row, model, label):
+    ws = _target_workspace_id(model)
+    if row is None or ws is None:
+        return
+    if row.workspace_id != ws:
+        raise validators.ValidationError(f"{label} must belong to the same workspace")
 
 
 class FoodAdmin(OwnerModelView):
@@ -51,6 +91,17 @@ class RecipeIngredientAdmin(OwnerModelView):
     form_columns = ("recipe", "food", "grams", "quantity", "unit", "note", "position")
     form_args = {"grams": {"validators": [validators.DataRequired(), validators.NumberRange(min=0.001)]}}
 
+    def edit_form(self, obj=None):
+        form = super().edit_form(obj)
+        if obj is not None:
+            _limit_related(form.food, Food, obj.workspace_id)
+            _limit_related(form.recipe, Recipe, obj.workspace_id)
+        return form
+
+    def on_model_change(self, form, model, is_created):
+        _refuse_other_workspace(model.food, model, "Food")
+        _refuse_other_workspace(model.recipe, model, "Recipe")
+
 
 class PantryItemAdmin(OwnerModelView):
     column_list = ("id", "food", "grams", "note", "workspace", "updated_at")
@@ -58,6 +109,15 @@ class PantryItemAdmin(OwnerModelView):
     column_default_sort = ("id", True)
     form_columns = ("food", "grams", "note")
     form_args = {"grams": {"validators": [validators.InputRequired(), validators.NumberRange(min=0)]}}
+
+    def edit_form(self, obj=None):
+        form = super().edit_form(obj)
+        if obj is not None:
+            _limit_related(form.food, Food, obj.workspace_id)
+        return form
+
+    def on_model_change(self, form, model, is_created):
+        _refuse_other_workspace(model.food, model, "Food")
 
 
 class MealPlanAdmin(OwnerModelView):

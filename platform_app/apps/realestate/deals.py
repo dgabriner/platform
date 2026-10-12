@@ -25,8 +25,8 @@ def deal_row(prop, *, median_ppa: float | None) -> dict:
     loan = None
     payment = None
     if prop.price is not None and prop.price > 0:
-        loan = prop.price * (1.0 - float(down_pct) / 100.0)
-        payment = monthly_payment(loan, float(rate), int(term))
+        loan = prop.price * (1.0 - float(down_pct) / 100.0)  # finite-ok: down_payment_pct column or default 20.0
+        payment = monthly_payment(loan, float(rate), int(term))  # finite-ok: loan_rate_pct column or default 6.5
     vs_median = None
     if ppa is not None and median_ppa is not None and median_ppa > 0:
         vs_median = round((ppa - median_ppa) / median_ppa * 100.0, 2)

@@ -3,6 +3,7 @@ grams, or a quantity and a unit converted with the food's FDC portions) and its 
 FDC values. Uses the recipe token scopes (recipes:read, recipes:write)."""
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
+from sqlalchemy.orm import selectinload
 
 from platform_app.apps.meals.edits import EditError, add_ingredient
 from platform_app.apps.meals.models.recipe import Recipe
@@ -63,7 +64,11 @@ def nutrition_payload(recipe) -> dict:
 @requires_scope("recipes:read")
 def list_ingredients(recipe_id):
     """The recipe's ingredients in grams, in order."""
-    return list(_recipe(recipe_id).ingredient_rows)
+    recipe = _recipe(recipe_id)
+    return db.session.execute(db.select(RecipeIngredient).where(
+        RecipeIngredient.recipe_id == recipe.id, RecipeIngredient.workspace_id == recipe.workspace_id,
+    ).options(selectinload(RecipeIngredient.food)).order_by(
+        RecipeIngredient.position, RecipeIngredient.id)).scalars().all()
 
 
 @blp.post("/<int:recipe_id>/ingredients")

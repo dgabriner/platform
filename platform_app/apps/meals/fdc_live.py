@@ -24,7 +24,7 @@ ALLOWED_HOSTS = frozenset({"api.nal.usda.gov"})
 class FdcConnector(Connector):
     name = "fdc"
     title = "USDA FoodData Central"
-    description = "Food nutrients per 100 g (SR Legacy, Foundation, Survey, Branded)."
+    description = "Food nutrients from FDC. Foundation, SR Legacy and Survey are per 100 g; branded is per labeled serving."
     env_key = KEY
     base_url = "https://api.nal.usda.gov/fdc/v1"
     auth = "query:api_key"

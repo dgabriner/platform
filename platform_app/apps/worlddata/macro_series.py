@@ -8,7 +8,6 @@ not a FRED series and not a fake source.
 """
 from __future__ import annotations
 
-import json
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from platform_app.core.data.hooks import register_post_refresh
 from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.data.refresh import add_series
 from platform_app.core.extensions import db
+from platform_app.core.numbers import loads_finite
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "fred" / "macro_series.json"
 # Not a credential. Present only while a test installs fixture routes.
@@ -73,7 +73,7 @@ def load_bundle() -> dict:
     if not FIXTURE_PATH.is_file():
         raise FileNotFoundError(f"macro fixture missing: {FIXTURE_PATH}")
     with open(FIXTURE_PATH, encoding="utf-8") as fh:
-        data = json.load(fh)
+        data = loads_finite(fh.read())
     if data.get("example") is not True:
         raise ValueError(f"{FIXTURE_PATH.name} must set example to true")
     series = data.get("series")
@@ -93,7 +93,7 @@ def _obs_map(series_id: int) -> dict:
     rows = db.session.execute(
         db.select(Observation.date, Observation.value).where(Observation.series_id == series_id)
     ).all()
-    return {row[0]: float(row[1]) for row in rows}
+    return {row[0]: float(row[1]) for row in rows}  # finite-ok: Observation.value is a Float column
 
 
 def _apply_definition(series, title: str, units: str, frequency: str, source_url: str) -> None:

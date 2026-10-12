@@ -27,7 +27,7 @@ def shopping_list(entries) -> list[dict]:
             continue
         scale = 1.0
         if entry.servings and recipe.servings and recipe.servings > 0:
-            scale = float(entry.servings) / float(recipe.servings)
+            scale = float(entry.servings) / float(recipe.servings)  # finite-ok: servings are Integer columns
         label_scale = f"x{scale:g}" if scale != 1.0 else None
         for item in items:
             counts[item] = counts.get(item, 0) + scale
@@ -51,9 +51,17 @@ def week_entries(workspace_id: int, week_start):
     """Plan entries of the workspace in the week starting `week_start` (a Monday)."""
     from datetime import timedelta
 
+    from sqlalchemy.orm import selectinload
+
+    from platform_app.apps.meals.models.food import Food
     from platform_app.apps.meals.models.plan_entry import PlanEntry
+    from platform_app.apps.meals.models.recipe import Recipe
+    from platform_app.apps.meals.models.recipe_ingredient import RecipeIngredient
     from platform_app.core.extensions import db
-    return db.session.execute(db.select(PlanEntry).filter(
+    return db.session.execute(db.select(PlanEntry).options(
+        selectinload(PlanEntry.recipe).selectinload(Recipe.ingredient_rows)
+        .selectinload(RecipeIngredient.food).selectinload(Food.nutrients)
+    ).filter(
         PlanEntry.workspace_id == workspace_id, PlanEntry.day >= week_start,
         PlanEntry.day <= week_start + timedelta(days=6)).order_by(PlanEntry.day, PlanEntry.id)).scalars().all()
 
