@@ -14,7 +14,6 @@ and the row is reported. Price and status changes still go through the change lo
 """
 import csv
 import io
-import math
 import re
 
 from platform_app.apps.realestate import STATUSES
@@ -22,6 +21,7 @@ from platform_app.apps.realestate.changes import change_context
 from platform_app.apps.realestate.models.property import Property
 from platform_app.core.export import is_formula_like
 from platform_app.core.extensions import db
+from platform_app.core.numbers import NotFiniteError, parse_finite
 from platform_app.core.workspaces import current_workspace_id
 
 MAX_UPLOAD_BYTES = 256 * 1024
@@ -67,28 +67,32 @@ def _text(raw: str, limit: int):
     return raw[:limit]
 
 
+def _non_negative(cleaned: str, field: str, *, negative_message: str, finite_message: str):
+    try:
+        return parse_finite(cleaned, field=field, allow_negative=False)
+    except NotFiniteError as exc:
+        text = str(exc)
+        if "must not be negative" in text:
+            raise ValueError(negative_message) from None
+        if "finite" in text:
+            raise ValueError(finite_message) from None
+        raise ValueError(f"{field} must be a number") from None
+
+
 def _money(raw: str):
     if not raw:
         return None
     cleaned = raw.replace("$", "").replace(",", "").strip()
-    value = float(cleaned)
-    if not math.isfinite(value):
-        raise ValueError("price must be a finite number")
-    if value < 0:
-        raise ValueError("price must be 0 or more")
-    return value
+    return _non_negative(cleaned, "price", negative_message="price must be 0 or more",
+                         finite_message="price must be a finite number")
 
 
 def _acres(raw: str):
     if not raw:
         return None
     cleaned = re.sub(r"(?i)\s*(acres|acre|ac)\s*$", "", raw).replace(",", "").strip()
-    value = float(cleaned)
-    if not math.isfinite(value):
-        raise ValueError("acres must be a finite number")
-    if value < 0:
-        raise ValueError("acres must be 0 or more")
-    return value
+    return _non_negative(cleaned, "acres", negative_message="acres must be 0 or more",
+                         finite_message="acres must be a finite number")
 
 
 _MINUTES_RE = re.compile(r"(\d{1,4})\s*(?:m|min|mins|minutes?)?")
@@ -113,7 +117,7 @@ def _drive(raw: str):
         extra = int(match.group(2) or 0)
         if extra >= 60:
             raise ValueError(DRIVE_FORMAT)
-        minutes = int(round(float(match.group(1)) * 60)) + extra
+        minutes = int(round(parse_finite(match.group(1), field="drive") * 60)) + extra
     if minutes < 0 or minutes > MAX_DRIVE:
         raise ValueError(f"drive time must be from 0 to {MAX_DRIVE} minutes")
     return minutes

@@ -1,8 +1,9 @@
-"""C8 foods from USDA FoodData Central (meal_foods) and their nutrients per 100 g (meal_nutrients).
+"""C8 foods from USDA FoodData Central (meal_foods) and their tracked nutrients (meal_nutrients).
 
 A food is loaded from FDC JSON (a checked-in or downloaded file, or the live lookup when it is
-switched on). Nutrient amounts are stored exactly as FDC gives them, per 100 g of the food, so
-recipe totals can be checked against FDC. `portions` keeps FDC's household measures (label,
+switched on). Foundation, SR Legacy and Survey amounts are FDC's per 100 g values. Branded
+amounts are per the labeled serving and are not rescaled to 100 g. When 208 is missing, the
+loader stores an Atwater kcal factor as 208. `portions` keeps FDC's household measures (label,
 amount, gram weight) for converting cups, spoons and pieces to grams at the edge.
 """
 from platform_app.core.extensions import db
@@ -34,7 +35,8 @@ class Food(WorkspaceScoped, db.Model):
                                 passive_deletes=True, order_by="Nutrient.number")
 
     def per_100g(self) -> dict:
-        """{FDC nutrient number: amount per 100 g} for the nutrients stored."""
+        """{FDC nutrient number: stored amount}. Per 100 g for Foundation, SR Legacy and Survey;
+        per labeled serving for branded foods."""
         return {n.number: n.amount for n in self.nutrients}
 
     def __str__(self):
@@ -55,7 +57,7 @@ class Nutrient(WorkspaceScoped, db.Model):
     fdc_nutrient_id = db.Column(db.Integer, nullable=True)   # FDC nutrient id, e.g. 1008
     name = db.Column(db.String(120), nullable=False)
     unit = db.Column(db.String(20), nullable=False)          # kcal, g, mg
-    amount = db.Column(db.Float, nullable=False)             # per 100 g of the food
+    amount = db.Column(db.Float, nullable=False)             # per 100 g, or per serving when branded
 
     def __str__(self):
         return f"{self.name} {self.amount:g} {self.unit}/100 g"

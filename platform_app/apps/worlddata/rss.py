@@ -110,7 +110,7 @@ def fetch_feed_body(url: str, *, allow_fixture: bool = True) -> bytes:
         "User-Agent": "hello-db-worlddata/1",
         "Accept": "application/rss+xml, application/xml, text/xml, */*",
     }
-    timeout = float(current_app.config.get("CONNECTOR_HTTP_TIMEOUT", 30))
+    timeout = float(current_app.config.get("CONNECTOR_HTTP_TIMEOUT", 30))  # finite-ok: config timeout, default 30
     resp = transport("GET", url, headers, timeout)
     if getattr(resp, "status", 200) >= 400:
         raise RuntimeError(f"HTTP {resp.status} fetching feed")

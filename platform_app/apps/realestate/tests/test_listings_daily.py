@@ -2,10 +2,12 @@
 from io import BytesIO
 from types import SimpleNamespace
 
+import pytest
+
 from platform_app.apps.realestate.import_listings import import_listings_csv, parse_listings_csv
 from platform_app.apps.realestate.listings import HUNT_QUERY, apply_listing_query, listing_filters
 from platform_app.apps.realestate.models.property import Property
-from platform_app.core.testing import make_row
+from platform_app.core.testing import BAD_NUMBERS, make_row
 
 CSV = (
     "name,price,acres,drive_time,notes,status\n"
@@ -105,6 +107,14 @@ def test_home_filters_and_import_page(client, login, member, viewer):
 
 def _line_errors(errors):
     return [e for e in errors if e.startswith("line")]
+
+
+@pytest.mark.parametrize("bad", [b for b in BAD_NUMBERS if str(b).strip()])
+def test_listings_price_rejects_bad_numbers(bad):
+    """A blank price cell is optional. Every other BAD_NUMBERS token is a line error."""
+    rows, errors = parse_listings_csv(f"name,price\nPrice check (fake),{bad}\n")
+    assert rows == [], bad
+    assert len(_line_errors(errors)) == 1 and "price" in errors[0], (bad, errors)
 
 
 def test_parse_rejects_non_finite_and_negative_price():

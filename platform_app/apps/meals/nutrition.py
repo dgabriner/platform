@@ -1,6 +1,8 @@
 """Nutrition math for the Meal Planner (C8): recipe totals from FoodData Central values.
 
-An ingredient's nutrient amount is grams / 100 x the food's FDC amount per 100 g. A recipe's
+An ingredient's nutrient amount is grams / 100 x the food's stored FDC amount. Foundation,
+SR Legacy and Survey amounts are per 100 g. Branded amounts are per the labeled serving and
+are not rescaled, so this scale is exact only for the per 100 g foods. A recipe's
 total is the sum over its ingredients; per serving divides by the recipe's servings (1 when
 unset). Values are not rounded here (pages and the API round for display), so tests can compare
 them with FDC exactly. A nutrient FDC does not list for a food is unknown, not zero: the total
@@ -56,8 +58,8 @@ def eaten_servings(entry) -> float:
     """Servings a plan entry stands for: its own servings, else the recipe's, else 1 (the same
     rule the shopping list scales by)."""
     if entry.servings and entry.servings > 0:
-        return float(entry.servings)
-    return float(recipe_servings(entry.recipe))
+        return float(entry.servings)  # finite-ok: servings is an Integer column
+    return float(recipe_servings(entry.recipe))  # finite-ok: servings is an Integer column
 
 
 def entry_kcal(entry, people: int = 1) -> float | None:

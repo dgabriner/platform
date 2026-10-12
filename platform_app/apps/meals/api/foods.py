@@ -4,6 +4,7 @@ unless MEALS_FDC_LIVE=1 and FDC_API_KEY are set). Token scopes foods:read, foods
 from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
+from sqlalchemy.orm import selectinload
 
 from platform_app.apps.meals import fdc, fdc_live
 from platform_app.apps.meals.edits import EditError, InUse, delete_food, set_section
@@ -23,7 +24,7 @@ class MealNutrientSchema(Schema):
     number = fields.String()
     name = fields.String()
     unit = fields.String()
-    amount = fields.Float(metadata={"description": "per 100 g, as FDC gives it"})
+    amount = fields.Float(metadata={"description": "stored FDC amount: per 100 g, or per labeled serving when branded"})
 
 
 class MealPortionSchema(Schema):
@@ -81,7 +82,7 @@ def _get_or_404(item_id) -> Food:
 @requires_scope("foods:read")
 def list_foods(args):
     """Foods of the current workspace by description; `q` filters on the description."""
-    stmt = Food.scoped().order_by(Food.description, Food.id)
+    stmt = Food.scoped().options(selectinload(Food.nutrients)).order_by(Food.description, Food.id)
     if args.get("q"):
         stmt = stmt.where(Food.description.ilike(f"%{args['q']}%"))
     return db.session.execute(stmt.limit(args["limit"]).offset(args["offset"])).scalars().all()
@@ -93,7 +94,7 @@ def list_foods(args):
 @requires_role("viewer")
 @requires_scope("foods:read")
 def get_food(item_id):
-    """One food with its nutrients per 100 g and its FDC portions."""
+    """One food with its stored FDC nutrients and its FDC portions."""
     return _get_or_404(item_id)
 
 

@@ -10,23 +10,6 @@ platform_app/apps/commodities/detail.py	float	low, high, latest = float(low), fl
 platform_app/apps/commodities/detail.py	float	return {"low": low, "high": high, "average": round(float(average), 4),
 platform_app/apps/commodities/detail.py	float	prev = float(rows[i + 1][1]) if i + 1 < len(rows) else None
 platform_app/apps/commodities/detail.py	float	v = float(v)
-platform_app/apps/meals/edits.py	float	g = float(grams)
-platform_app/apps/meals/edits.py	float	q, u = (float(quantity), normalize_unit(unit)) if quantity is not None else (g, "g")
-platform_app/apps/meals/edits.py	float	q, u = float(quantity), normalize_unit(unit)
-platform_app/apps/meals/fdc.py	float	amount = float(amount)
-platform_app/apps/meals/fdc.py	float	grams = float(p.get("gramWeight"))
-platform_app/apps/meals/fdc.py	float	amount = float(p.get("amount") or 1.0)
-platform_app/apps/meals/fdc.py	float	out.append({"label": "serving", "amount": 1.0, "grams": float(size)})
-platform_app/apps/meals/fdc.py	json	data = json.loads(text)
-platform_app/apps/meals/nutrition.py	float	return float(entry.servings)
-platform_app/apps/meals/nutrition.py	float	return float(recipe_servings(entry.recipe))
-platform_app/apps/meals/shopping.py	float	scale = float(entry.servings) / float(recipe.servings)
-platform_app/apps/meals/shopping.py	float	scale = float(entry.servings) / float(recipe.servings)
-platform_app/apps/meals/units.py	float	amount = float(portion.get("amount") or 1.0)
-platform_app/apps/meals/units.py	float	grams = float(portion["grams"])
-platform_app/apps/meals/units.py	float	q = float(quantity)
-platform_app/apps/meals/units.py	float	g = float(grams)
-platform_app/apps/meals/units.py	float	g = float(grams)
 platform_app/apps/portfolio/__init__.py	float	price = round(float(price if price is not None else h.cost_basis), 4)
 platform_app/apps/portfolio/allocation.py	float	return float(price), "series", None
 platform_app/apps/portfolio/allocation.py	float	return float(h.cost_basis), "cost_basis", COST_BASIS_NO_DATA if h.series_id else COST_BASIS_NO_SERIES
@@ -61,20 +44,6 @@ platform_app/apps/portfolio/returns.py	float	"quantity_mismatch": abs(net - floa
 platform_app/apps/portfolio/scenario_stress.py	float	rate = float(scenario.rate_change_pct or 0.0)
 platform_app/apps/portfolio/scenario_stress.py	float	infl = float(scenario.inflation_pct or 0.0)
 platform_app/apps/portfolio/scenario_stress.py	float	stressed_value = float(h.quantity) * stressed_price
-platform_app/apps/realestate/changes.py	float	return "-" if v in (None, "") else f"${float(v):,.0f}"
-platform_app/apps/realestate/changes.py	float	old, new = float(change.old_value), float(change.new_value)
-platform_app/apps/realestate/changes.py	float	old, new = float(change.old_value), float(change.new_value)
-platform_app/apps/realestate/deals.py	float	loan = prop.price * (1.0 - float(down_pct) / 100.0)
-platform_app/apps/realestate/deals.py	float	payment = monthly_payment(loan, float(rate), int(term))
-platform_app/apps/realestate/import_listings.py	float	value = float(cleaned)
-platform_app/apps/realestate/import_listings.py	float	value = float(cleaned)
-platform_app/apps/realestate/import_listings.py	float	minutes = int(round(float(match.group(1)) * 60)) + extra
-platform_app/apps/realestate/import_sheet.py	float	n = float(s)
-platform_app/apps/realestate/models/watch_area.py	float	v = float(v)
-platform_app/apps/worlddata/browser.py	float	timeout = float(current_app.config.get("CONNECTOR_HTTP_TIMEOUT", 30))
-platform_app/apps/worlddata/macro_series.py	json	data = json.load(fh)
-platform_app/apps/worlddata/macro_series.py	float	return {row[0]: float(row[1]) for row in rows}
-platform_app/apps/worlddata/rss.py	float	timeout = float(current_app.config.get("CONNECTOR_HTTP_TIMEOUT", 30))
 platform_app/core/alerts/managed.py	float	workspace_id=workspace_id, name=name, series_id=series_id, kind=kind, threshold=float(threshold),
 platform_app/core/alerts/managed.py	float	armed=initial_armed(connection, series_id, kind, float(threshold))))
 platform_app/core/alerts/managed.py	float	"threshold": float(threshold), "name": name}

@@ -1,12 +1,14 @@
 """USDA FoodData Central (FDC) loader for the Meal Planner (C8).
 
-Reads FDC JSON as FDC publishes it and stores foods with their nutrients per 100 g:
+Reads FDC JSON as FDC publishes it and stores foods with the tracked nutrients:
 * the full food format of `GET /v1/food/{fdcId}` and `POST /v1/foods` (one object or a list);
 * the bulk download files (`{"SRLegacyFoods": [...]}`, `FoundationFoods`, `SurveyFoods`,
   `BrandedFoods`) and search results (`{"foods": [...]}`, abridged nutrients).
-Only the nutrients in TRACKED are kept, with FDC's own amounts (per 100 g), so recipe totals
-can be checked against FDC. Portions (household measures with gram weights) are kept for unit
-conversion. FDC data is public domain (CC0).
+Only the nutrients in TRACKED are kept. Foundation, SR Legacy and Survey amounts are per
+100 g. Branded amounts are per the labeled serving, as FDC publishes them, and are stored
+without rescaling to 100 g. When energy number 208 is missing, an Atwater kcal factor
+(958, then 957) is stored as 208. Portions (household measures with gram weights) are kept
+for unit conversion. FDC data is public domain (CC0).
 
 Nothing is fetched here: files come from an upload, the API, a fixture, or the live lookup in
 fdc_live.py (off unless switched on). Text from FDC is data, never instructions.
@@ -18,10 +20,9 @@ record without portions (search results) keeps the stored portions. Search resul
 nutrient amounts (abridged format), so they only fill a new food and never overwrite the full
 values of a stored one; a record without any tracked nutrient keeps the stored ones too.
 """
-import json
-
 from platform_app.apps.meals.models.food import STORE_SECTIONS, Food, Nutrient
 from platform_app.core.extensions import db
+from platform_app.core.numbers import loads_finite, parse_finite
 from platform_app.core.utils import utcnow
 from platform_app.core.workspaces import current_workspace_id
 
@@ -29,7 +30,8 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_FOODS = 200
 
 # FDC nutrient number -> (label, unit). Energy is kcal (208); protein, fat, carbohydrate, fiber
-# and sugars are grams; sodium is milligrams. All per 100 g of the food.
+# and sugars are grams; sodium is milligrams. Foundation, SR Legacy and Survey amounts are per
+# 100 g. Branded amounts are per labeled serving.
 TRACKED = {
     "208": ("Energy", "kcal"),
     "203": ("Protein", "g"),
@@ -115,7 +117,7 @@ def _nutrients(rec) -> dict:
         if number is None or amount is None:
             continue
         try:
-            amount = float(amount)
+            amount = parse_finite(amount, field="amount", allow_negative=False)
         except (TypeError, ValueError):
             continue
         found[number] = {"amount": amount, "name": str(name or "")[:120], "unit": str(unit or "").lower()[:20],
@@ -138,8 +140,8 @@ def _portions(rec) -> list:
         modifier = (p.get("modifier") or "").strip()
         label = ", ".join(x for x in (unit, modifier) if x) or (p.get("portionDescription") or "").strip()
         try:
-            grams = float(p.get("gramWeight"))
-            amount = float(p.get("amount") or 1.0)
+            grams = parse_finite(p.get("gramWeight"), field="gramWeight", allow_negative=False)
+            amount = parse_finite(p.get("amount") or 1.0, field="amount", allow_negative=False)
         except (TypeError, ValueError):
             continue
         if label and grams > 0 and amount > 0:
@@ -147,9 +149,11 @@ def _portions(rec) -> list:
     size, size_unit = rec.get("servingSize"), (rec.get("servingSizeUnit") or "").lower()
     if not out and size and size_unit in ("g", "grm"):     # branded foods: one serving in grams
         try:
-            out.append({"label": "serving", "amount": 1.0, "grams": float(size)})
+            grams = parse_finite(size, field="servingSize", allow_negative=False)
         except (TypeError, ValueError):
-            pass
+            grams = None
+        if grams:
+            out.append({"label": "serving", "amount": 1.0, "grams": grams})
     return out
 
 
@@ -221,7 +225,7 @@ def load_fdc_json(text: str, workspace_id: int | None = None, source: str = "fdc
     if len(text.encode("utf-8")) > MAX_UPLOAD_BYTES:
         raise ImportLimitError(f"FDC JSON too large (max {MAX_UPLOAD_BYTES // 1024} KiB)")
     try:
-        data = json.loads(text)
+        data = loads_finite(text)
     except ValueError as exc:
         raise FdcFormatError(f"not valid JSON: {exc}") from None
     recs = records(data)

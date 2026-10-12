@@ -1,7 +1,9 @@
 """Foods and pantry pages (C8): import FoodData Central JSON (2 MiB / 200 food cap), the live
 FDC lookup (off unless MEALS_FDC_LIVE=1 and FDC_API_KEY are set), store sections, and what is
-already at home. Values are per 100 g as FDC gives them; amounts are stored in grams."""
+already at home. Foundation, SR Legacy and Survey nutrients are per 100 g. Branded nutrients
+are per the labeled serving and are not rescaled. Amounts are stored in grams."""
 from flask import Blueprint, redirect, render_template, request, url_for
+from sqlalchemy.orm import selectinload
 
 from platform_app.apps.meals import fdc, fdc_live
 from platform_app.apps.meals.edits import EditError, InUse, delete_food, set_section, upsert_pantry
@@ -35,7 +37,7 @@ def _import_summary(result) -> str:
 @requires_role("viewer")
 def list_page():
     q = (request.args.get("q") or "").strip()[:100]
-    stmt = Food.scoped().order_by(Food.description, Food.id)
+    stmt = Food.scoped().options(selectinload(Food.nutrients)).order_by(Food.description, Food.id)
     if q:
         stmt = stmt.where(Food.description.ilike(f"%{q}%"))
     foods = db.session.execute(stmt.limit(300)).scalars().all()
@@ -43,8 +45,8 @@ def list_page():
         db.select(RecipeIngredient.food_id, db.func.count(RecipeIngredient.id))
         .where(RecipeIngredient.workspace_id == current_workspace_id())
         .group_by(RecipeIngredient.food_id)).all())
-    pantry = db.session.execute(PantryItem.scoped().join(PantryItem.food)
-                                .order_by(Food.description)).scalars().all()
+    pantry = db.session.execute(PantryItem.scoped().options(selectinload(PantryItem.food))
+                                .join(PantryItem.food).order_by(Food.description)).scalars().all()
     all_foods = db.session.execute(Food.scoped().order_by(Food.description).limit(500)).scalars().all()
     return render_template("meals/foods.html", foods=foods, used=used, pantry=pantry, q=q,
                            food_choices=[(str(f.id), f.description) for f in all_foods],

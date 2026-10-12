@@ -189,6 +189,7 @@ def _member_user_ids(workspace_id: int) -> list[int]:
 
 
 def _money(v):
+    # finite-ok: price already stored on a Float column, or a string written from one
     return "-" if v in (None, "") else f"${float(v):,.0f}"
 
 
@@ -198,6 +199,7 @@ def change_message(change: Change, prop: Property) -> tuple[str, str]:
     ppa = prop.price_per_acre
     ppa_txt = f", {_money(ppa)}/acre" if ppa is not None else ""
     if change.kind == "price_drop":
+        # finite-ok: price strings written by _fmt_money from Float columns
         old, new = float(change.old_value), float(change.new_value)
         pct = (new - old) / old * 100 if old else 0.0
         return (f"Price drop: {name}",

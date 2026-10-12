@@ -2,6 +2,7 @@
 Token scopes pantry:read, pantry:write."""
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
+from sqlalchemy.orm import selectinload
 
 from platform_app.apps.meals.edits import EditError, upsert_pantry
 from platform_app.apps.meals.models.pantry_item import PantryItem
@@ -10,7 +11,7 @@ from platform_app.core.auth.decorators import requires_role, requires_scope
 from platform_app.core.extensions import db
 
 blp = Blueprint("meal_pantry_api", __name__, url_prefix="/api/v1/pantry",
-                description="Meal Planner pantry in grams (read: viewer, write: member, delete: admin; "
+                description="Meal Planner pantry in grams (read: viewer, write and delete: member; "
                             "token scopes: pantry:read, pantry:write)")
 
 
@@ -33,7 +34,8 @@ class MealPantrySchema(Schema):
 @requires_scope("pantry:read")
 def list_pantry():
     """Pantry rows of the current workspace."""
-    return db.session.execute(PantryItem.scoped().order_by(PantryItem.id)).scalars().all()
+    return db.session.execute(PantryItem.scoped().options(selectinload(PantryItem.food))
+                              .order_by(PantryItem.id)).scalars().all()
 
 
 @blp.post("")
@@ -56,10 +58,10 @@ def set_pantry(data):
 @blp.delete("/<int:item_id>")
 @blp.doc(security=BEARER)
 @blp.response(204)
-@requires_role("admin")
+@requires_role("member")
 @requires_scope("pantry:write")
 def delete_pantry(item_id):
-    """Delete a pantry row (admin and above)."""
+    """Delete a pantry row (member and above, same as the page)."""
     row = PantryItem.get_scoped_or_404(item_id, f"Pantry item {item_id} not found")
     db.session.delete(row)
     db.session.commit()

@@ -9,6 +9,8 @@ caller asks for grams instead. Nothing is guessed.
 """
 import re
 
+from platform_app.core.numbers import NotFiniteError, parse_finite
+
 MASS_G = {"g": 1.0, "kg": 1000.0, "mg": 0.001, "oz": 28.349523125, "lb": 453.59237}
 VOLUME_ML = {"ml": 1.0, "l": 1000.0, "cup": 236.5882365, "tbsp": 14.78676478125, "tsp": 4.92892159375,
              "floz": 29.5735295625, "quart": 946.352946, "pint": 473.176473}
@@ -53,8 +55,9 @@ def _label_unit(label: str) -> str | None:
 
 def _portion_grams(portion) -> float | None:
     try:
+        # finite-ok: portion amount and grams were stored by the finite FDC import
         amount = float(portion.get("amount") or 1.0)
-        grams = float(portion["grams"])
+        grams = float(portion["grams"])  # finite-ok: portion grams stored by the finite FDC import
     except (KeyError, TypeError, ValueError):
         return None
     if amount <= 0 or grams <= 0:
@@ -105,10 +108,13 @@ def _count_portion(portions, unit):
 def to_grams(quantity, unit: str | None, portions=None) -> float:
     """`quantity` of `unit` as grams for a food with these FDC `portions`. Raises UnitError."""
     try:
-        q = float(quantity)
-    except (TypeError, ValueError):
+        q = parse_finite(quantity, field="quantity", allow_negative=False)
+    except NotFiniteError as exc:
+        text = str(exc)
+        if "finite" in text or "must not be negative" in text:
+            raise UnitError("quantity must be more than 0") from None
         raise UnitError("quantity must be a number") from None
-    if not q > 0 or q != q or q == float("inf"):
+    if q <= 0:
         raise UnitError("quantity must be more than 0")
     u = normalize_unit(unit)
     if u in MASS_G:
@@ -131,7 +137,7 @@ def format_grams(grams) -> str:
     """Display edge: grams as "450 g" or "1.25 kg"."""
     if grams is None:
         return "-"
-    g = float(grams)
+    g = float(grams)  # finite-ok: display of grams already stored on a finite column
     if abs(g) >= 1000:
         return f"{g / 1000:.2f} kg"
     if abs(g) < 10 and g != int(g):
@@ -143,7 +149,7 @@ def format_imperial(grams) -> str:
     """Display edge: grams as pounds (half a pound and up) or ounces, for the store."""
     if grams is None:
         return ""
-    g = float(grams)
+    g = float(grams)  # finite-ok: display of grams already stored on a finite column
     if g >= MASS_G["lb"] / 2:
         return f"{g / MASS_G['lb']:.2f} lb"
     return f"{g / MASS_G['oz']:.1f} oz"

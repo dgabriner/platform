@@ -27,8 +27,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Callable
 
+from sqlalchemy.orm import selectinload
+
+from platform_app.apps.meals.models.food import Food
 from platform_app.apps.meals.models.plan_entry import PlanEntry
 from platform_app.apps.meals.models.recipe import Recipe
+from platform_app.apps.meals.models.recipe_ingredient import RecipeIngredient
 from platform_app.apps.meals.nutrition import entry_kcal, kcal_per_serving
 from platform_app.core.extensions import db
 
@@ -101,8 +105,9 @@ def build_payload(workspace_id: int, week_start: date, c: Constraints) -> dict:
     """Pure data for the planner (and for an AI client later): days, open slots, kcal already
     planned per day, and candidate recipes with kcal per serving."""
     days = [week_start + timedelta(days=i) for i in range(7)]
-    recipes = db.session.execute(db.select(Recipe).filter_by(workspace_id=workspace_id)
-                                 .order_by(Recipe.id)).scalars().all()
+    recipes = db.session.execute(db.select(Recipe).filter_by(workspace_id=workspace_id).options(
+        selectinload(Recipe.ingredient_rows).selectinload(RecipeIngredient.food).selectinload(Food.nutrients)
+    ).order_by(Recipe.id)).scalars().all()
     candidates, skipped = [], []
     for r in recipes:
         hit = excluded_by(r, c.exclusions)
@@ -116,8 +121,12 @@ def build_payload(workspace_id: int, week_start: date, c: Constraints) -> dict:
             continue
         candidates.append({"recipe_id": r.id, "name": r.name, "kcal_per_serving": kcal,
                            "fits": sorted(_fits(r.tags))})
-    entries = db.session.execute(db.select(PlanEntry).filter(
-        PlanEntry.workspace_id == workspace_id, PlanEntry.day >= days[0], PlanEntry.day <= days[-1])).scalars().all()
+    entries = db.session.execute(db.select(PlanEntry).options(
+        selectinload(PlanEntry.recipe).selectinload(Recipe.ingredient_rows)
+        .selectinload(RecipeIngredient.food).selectinload(Food.nutrients)
+    ).filter(
+        PlanEntry.workspace_id == workspace_id, PlanEntry.day >= days[0],
+        PlanEntry.day <= days[-1])).scalars().all()
     fixed = {d.isoformat(): 0.0 for d in days}
     unknown = {d.isoformat(): [] for d in days}
     filled = {d.isoformat(): set() for d in days}
