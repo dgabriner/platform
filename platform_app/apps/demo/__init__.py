@@ -34,3 +34,9 @@ def dashboard_panel(user):
     mine = db.session.execute(db.select(Greeting).filter_by(author_id=user.id)
                               .order_by(Greeting.id.desc())).scalars().all()
     return render_template("demo/_dashboard_panel.html", mine=mine)
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.demo.home_card import build_home_card
+    return build_home_card(user)

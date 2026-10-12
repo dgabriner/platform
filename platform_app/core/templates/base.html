@@ -11,16 +11,25 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="brand" href="{{ home_url() }}">&#127838; Hello, DB</a>
-    <nav class="links">
+    <a class="brand" href="{{ home_url() }}">Hello DB</a>
+    <input type="checkbox" id="nav-toggle" class="nav-toggle-input" aria-controls="site-nav">
+    <label class="nav-toggle" for="nav-toggle">
+      <span class="nav-open-label">Menu</span>
+      <span class="nav-close-label">Close</span>
+    </label>
+    <nav class="links" id="site-nav">
       {% block nav %}{% include "_nav.html" ignore missing %}{% endblock %}
     </nav>
   </header>
+  <main id="content">
   {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for cat, m in messages %}<div class="flash {{ cat }}" {% if is_htmx is defined %}{% endif %}>{{ m }}</div>{% endfor %}
+    {% for cat, m in messages %}
+    <div class="flash {{ cat }}" role="{{ 'alert' if cat == 'error' else 'status' }}">{{ m }}</div>
+    {% endfor %}
   {% endwith %}
   {% block content %}{% endblock %}
-  <footer>Flask + SQLAlchemy &middot; <a href="/docs">API docs</a>{% block footer_links %}{% endblock %}</footer>
+  </main>
+  <footer>Hello DB &middot; <a href="/docs">API docs</a>{% block footer_links %}{% endblock %}</footer>
 </div>
 <script src="{{ url_for('static', filename='vendor/htmx.min.js') }}"></script>
 {% block scripts %}{% endblock %}

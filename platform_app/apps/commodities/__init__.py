@@ -80,3 +80,9 @@ def seed():
     from platform_app.apps.commodities.sources import ensure_catalog_series, link_commodity_source_keys
     ensure_catalog_series(with_schedules=True, enabled=False, commit=False)   # paused: no live fetch
     link_commodity_source_keys(commit=False)
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.commodities.home_card import build_home_card
+    return build_home_card(user)

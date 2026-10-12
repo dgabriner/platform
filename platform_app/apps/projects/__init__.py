@@ -68,3 +68,9 @@ def seed():
                 workspace_id=ws.id, project=p, title=title, status=task_status,
                 estimate_hours=hours, hours_spent=spent_h,
                 due_date=today + timedelta(days=due_off), notes=FAKE_NOTE))
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.projects.home_card import build_home_card
+    return build_home_card(user)

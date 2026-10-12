@@ -107,3 +107,9 @@ def week_start(day=None):
         from platform_app.core.utils import to_local, utcnow
         day = to_local(utcnow(), current_app.config.get("DISPLAY_TZ", "America/Los_Angeles")).date()
     return day - timedelta(days=day.weekday())
+
+
+def home_summary(user):
+    """Card for /home. Imported lazily so package load does not pull the card module."""
+    from platform_app.apps.meals.home_card import build_home_card
+    return build_home_card(user)

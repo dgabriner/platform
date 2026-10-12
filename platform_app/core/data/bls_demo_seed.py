@@ -15,6 +15,7 @@ from flask import current_app
 from platform_app.core.connectors.bls import parse_points
 from platform_app.core.connectors.testing import FakeTransport
 from platform_app.core.data.observations import latest_date, upsert_observations
+from platform_app.core.example import mark_example_meta
 from platform_app.core.data.refresh import add_series, refresh_series
 from platform_app.core.extensions import db
 
@@ -34,11 +35,19 @@ def _fixture_points() -> list:
 
 
 def _apply_demo_label(series) -> None:
-    """v1 has no catalog title; give the demo a readable label for /watchlists/."""
+    """v1 has no catalog title; give the demo a readable label for /watchlists/.
+
+    Fixture observations are tagged meta.example so pages can badge them.
+    """
+    changed = False
     if series.title in ("", CPI):
         series.title = DEMO_TITLE
         series.units = series.units or "index"
         series.frequency = series.frequency or "Monthly"
+        changed = True
+    if mark_example_meta(series, note="BLS demo fixture values. Not a live reading."):
+        changed = True
+    if changed:
         db.session.commit()
 
 

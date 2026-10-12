@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import math
 
 from platform_app.core.data.observations import upsert_observations
+from platform_app.core.example import mark_example_meta
 from platform_app.core.extensions import db
 
 FAKE_SOURCE = "fake"
@@ -47,9 +48,12 @@ def ensure_fake_series(*, commit: bool = False) -> list:
             db.select(Series).filter_by(source=FAKE_SOURCE, external_id=external_id)).scalar()
         if s is None:
             s = Series(source=FAKE_SOURCE, external_id=external_id, title=title, units=units,
-                       frequency=frequency, meta={"fake": True, "note": "Synthetic demo series"})
+                       frequency=frequency, meta={"fake": True, "example": True,
+                                                  "note": "Synthetic demo series"})
             db.session.add(s)
             db.session.flush()
+        else:
+            mark_example_meta(s, note="Synthetic demo series")
         # Always upsert observations so a partial seed still fills the chart
         points = []
         for i in range(days):

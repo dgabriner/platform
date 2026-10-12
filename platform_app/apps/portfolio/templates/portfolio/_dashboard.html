@@ -26,12 +26,13 @@
     <thead><tr><th>Macro series</th><th>Latest</th><th>Date</th><th>1y change</th></tr></thead>
     <tbody>
     {% for m in macro_tiles %}
-      <tr data-row="macro" data-series-key="{{ m.series.key }}"{% if m.waiting %} data-macro-waiting{% endif %}>
-        <td>{{ m.label }} {{ data_badge(m.series) }}</td>
+      {% set mb = none if m.waiting else row_badge(m.series) %}
+      <tr data-row="macro" data-series-key="{{ m.series.key }}"{% if m.waiting %} data-macro-waiting{% elif mb and mb.state == "example data" %} data-meta="example"{% endif %}>
+        <td>{{ m.label }}{% if mb %} {{ mb }}{% endif %}</td>
         {% if m.waiting %}
         <td colspan="3">{{ m.waiting }}</td>
         {% else %}
-        <td>{{ "{:,.2f}".format(m.latest) }} <span class="small">{{ m.units }}</span></td>
+        <td {% if mb and mb.state == "example data" %}data-meta="example"{% endif %}>{{ "{:,.2f}".format(m.latest) }} <span class="small">{{ m.units }}</span></td>
         <td>{{ m.latest_date }}</td>
         <td>{% if m.change_1y_pct is not none %}{{ "%+.2f"|format(m.change_1y_pct) }}%{% else %}-{% endif %}</td>
         {% endif %}

@@ -1,0 +1,12 @@
+<section class="home-grid" data-home-dashboard>
+  {% for card in cards %}
+  <a class="home-card{% if card.empty %} is-empty{% endif %}" href="{{ card.href }}"
+     data-home-card="{{ card.app }}"{% if card.example %} data-meta="example"{% endif %}>
+    <p class="home-card-kicker">{{ card.title }}{% if card.example %} {{ data_badge({"meta": {"example": true}}) }}{% endif %}</p>
+    <p class="home-card-metric">{{ card.metric }}</p>
+    <p class="home-card-detail">{{ card.detail }}</p>
+  </a>
+  {% else %}
+  <p class="state state-empty">No apps are turned on. Set ENABLED_APPS to show them here.</p>
+  {% endfor %}
+</section>
