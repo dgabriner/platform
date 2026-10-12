@@ -17,6 +17,7 @@ from urllib.parse import parse_qsl, urlencode
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
+from platform_app.core.numbers import NotFiniteError, finite_or_skip
 
 _MONTHS = {
     "JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
@@ -112,8 +113,8 @@ def _parse_value(raw) -> float | None:
     if text in ("", "(D)", "(Z)", "(NA)", "(X)", "(S)"):
         return None
     try:
-        return float(text)
-    except ValueError:
+        return finite_or_skip(text, field="value", source="usda")
+    except NotFiniteError:
         return None
 
 

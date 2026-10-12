@@ -20,6 +20,7 @@ import logging
 import urllib.parse
 from datetime import timedelta
 
+from platform_app.core.numbers import parse_finite, parse_int
 from platform_app.core.utils import utcnow
 
 log = logging.getLogger("platform.connectors")
@@ -69,8 +70,8 @@ class HttpCache:
     def __init__(self, engine, connector_name: str, ttl_seconds: float, max_bytes: int, connector=None):
         self.engine = engine
         self.connector = connector_name
-        self.ttl = float(ttl_seconds)
-        self.max_bytes = int(max_bytes)
+        self.ttl = parse_finite(ttl_seconds, field="cache_ttl", min=0, max=86400 * 366)
+        self.max_bytes = parse_int(max_bytes, field="cache_max_bytes", min=1, max=500_000_000)
         self.source = connector   # the Connector: its redact() and api_key guard every write
 
     @classmethod

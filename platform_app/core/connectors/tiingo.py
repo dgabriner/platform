@@ -14,6 +14,7 @@ from urllib.parse import quote
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
+from platform_app.core.numbers import NotFiniteError, finite_or_skip
 
 _TICKER_RE = re.compile(r"^[A-Z0-9.\-]{1,12}$")
 
@@ -99,8 +100,11 @@ class TiingoConnector(Connector):
                 continue
             text = str(row.get("date") or "")[:10]
             try:
-                points.append(Point(date.fromisoformat(text), float(raw)))
-            except (TypeError, ValueError):
+                value = finite_or_skip(raw, field="value", source="tiingo")
+                if value is None:
+                    continue
+                points.append(Point(date.fromisoformat(text), value))
+            except (TypeError, NotFiniteError, ValueError):
                 raise ConnectorError(f"Tiingo: unreadable observation {row!r}") from None
         points.sort(key=lambda p: p.date)
         return points

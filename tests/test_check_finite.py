@@ -141,3 +141,63 @@ def test_repo_files_this_branch_cleaned_have_no_hits(rel):
 
 def test_repo_tree_passes_with_its_baseline():
     assert cf.main(["--root", str(REPO)]) == 0
+
+
+def test_flags_float_and_json_import_aliases(tmp_path):
+    _tree(tmp_path, {
+        "platform_app/apps/x/alias.py": """\
+            import builtins
+            import json as j
+            from json import loads
+            from builtins import float as to_float
+            a = builtins.float(raw)
+            b = to_float(raw)
+            c = j.loads(body)
+            d = loads(body)
+            e = builtins.float("inf")
+            """,
+        "platform_app/core/alias.py": """\
+            import builtins
+            import json as j
+            from json import loads
+            a = builtins.float(raw)
+            b = j.loads(body)
+            c = loads(body)
+            """,
+    })
+    assert _rules(tmp_path) == [
+        ("alias.py", 5, "float"), ("alias.py", 6, "float"), ("alias.py", 7, "json"), ("alias.py", 8, "json"),
+        ("alias.py", 4, "float"),
+    ]
+
+
+def test_flags_decimal_of_non_literal_input(tmp_path):
+    _tree(tmp_path, {"platform_app/core/money.py": """\
+        import decimal
+        from decimal import Decimal
+        from decimal import Decimal as D
+        a = Decimal("1")
+        b = Decimal(1)
+        c = Decimal(-2)
+        d = Decimal(raw)
+        e = decimal.Decimal(raw)
+        f = D(raw)
+        g = D("1.5")
+        """})
+    assert [(h[1], h[2]) for h in cf.scan(tmp_path)] == [(7, "decimal"), (8, "decimal"), (9, "decimal")]
+
+
+def test_pragma_inside_a_string_does_not_count(tmp_path):
+    _tree(tmp_path, {"platform_app/apps/x/a.py": """\
+        note = " # finite-ok: not a comment"
+        a = float(raw)
+        b = float(raw + " # finite-ok: still a call")
+        c = "# finite-ok: nope"; d = float(raw)
+        def f(raw):
+            \"\"\"
+            # finite-ok: inside a docstring
+            \"\"\"
+            return float(raw)
+        e = float(db)  # finite-ok: real comment
+        """})
+    assert [h[1] for h in cf.scan(tmp_path)] == [2, 3, 4, 9]

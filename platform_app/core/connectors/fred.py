@@ -11,6 +11,7 @@ from datetime import date
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
+from platform_app.core.numbers import NotFiniteError, finite_or_skip
 
 
 @register
@@ -76,8 +77,11 @@ class FredConnector(Connector):
                 if raw in ("", "."):
                     continue
                 try:
-                    points.append(Point(date.fromisoformat(o["date"]), float(raw)))
-                except (KeyError, ValueError):
+                    value = finite_or_skip(raw, field="value", source="fred")
+                    if value is None:
+                        continue
+                    points.append(Point(date.fromisoformat(o["date"]), value))
+                except (KeyError, NotFiniteError, ValueError):
                     raise ConnectorError(f"FRED: unreadable observation {o!r}") from None
             offset += len(batch)
             if not batch or offset >= int(data.get("count") or 0):

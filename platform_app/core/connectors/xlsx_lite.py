@@ -15,9 +15,14 @@ last column) are refused. Any malformed or oversized workbook raises ValueError.
 from __future__ import annotations
 
 import io
+import logging
 import re
 import zipfile
 from xml.etree import ElementTree as ET
+
+from platform_app.core.numbers import NotFiniteError, parse_finite
+
+log = logging.getLogger("platform.connectors")
 
 MAX_BODY_BYTES = 20 * 1024 * 1024          # downloaded workbook (compressed)
 MAX_MEMBER_BYTES = 64 * 1024 * 1024        # one uncompressed zip member
@@ -131,11 +136,18 @@ def _cell_value(cell, shared: list[str]):
             return None
     if ctype == "b":
         return v.text == "1"
-    # number or general
+    # number or general. nan, inf and 1e400 are not returned as floats.
     text = v.text.strip()
+    lower = text.lstrip("+-").lower()
+    if "." in text or "e" in lower or lower in ("nan", "inf", "infinity"):
+        try:
+            return parse_finite(text, field="cell")
+        except NotFiniteError as err:
+            if err.kind == "nonfinite":
+                log.warning("xlsx: skipped non-finite cell")
+                return None
+            return text
     try:
-        if "." in text or "e" in text.lower():
-            return float(text)
         return int(text)
     except ValueError:
         return text

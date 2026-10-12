@@ -13,6 +13,7 @@ where adding ORM objects to the session is not allowed.
 from sqlalchemy import select
 
 from platform_app.core.extensions import db
+from platform_app.core.numbers import parse_finite
 from platform_app.core.utils import utcnow
 
 
@@ -39,20 +40,21 @@ def sync_managed_rule(connection, *, managed_by: str, managed_ref: str, workspac
         return "deleted"
     name = (name or "")[:200]
     now = utcnow()
+    threshold = parse_finite(threshold, field="threshold")
     if row is None:
         connection.execute(t.insert().values(
-            workspace_id=workspace_id, name=name, series_id=series_id, kind=kind, threshold=float(threshold),
+            workspace_id=workspace_id, name=name, series_id=series_id, kind=kind, threshold=threshold,
             window_days=None, enabled=True, managed_by=managed_by, managed_ref=managed_ref, created_at=now,
-            armed=initial_armed(connection, series_id, kind, float(threshold))))
+            armed=initial_armed(connection, series_id, kind, threshold)))
         return "created"
     want = {"workspace_id": workspace_id, "series_id": series_id, "kind": kind,
-            "threshold": float(threshold), "name": name}
+            "threshold": threshold, "name": name}
     if all(getattr(row, k) == v for k, v in want.items()):
         return "unchanged"
     values = dict(want, updated_at=now)
-    if row.series_id != series_id or row.threshold != float(threshold) or row.kind != kind:
+    if row.series_id != series_id or row.threshold != threshold or row.kind != kind:
         # a changed condition starts over exactly like a new rule: disarmed when it already holds
-        values["armed"] = initial_armed(connection, series_id, kind, float(threshold))
+        values["armed"] = initial_armed(connection, series_id, kind, threshold)
     connection.execute(t.update().where(t.c.id == row.id).values(**values))
     return "updated"
 
@@ -81,8 +83,8 @@ def initial_armed(connection, series_id: int, kind: str, threshold: float, windo
     base = None
     if kind in ("pct_up", "pct_down"):
         b = point(latest.date - timedelta(days=window_days or 0))
-        base = float(b.value) if b is not None else None
-    return condition_met(kind, threshold, float(latest.value), base) is not True
+        base = float(b.value) if b is not None else None  # finite-ok: observation column stored finite
+    return condition_met(kind, threshold, float(latest.value), base) is not True  # finite-ok: observation column stored finite
 
 
 def delete_managed_rules(connection, managed_refs) -> int:

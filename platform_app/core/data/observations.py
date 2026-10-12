@@ -1,11 +1,15 @@
 """Idempotent observation writes that behave the same on SQLite and Postgres."""
+import logging
 from datetime import date as date_type
 from datetime import datetime
 
 from sqlalchemy.dialects import postgresql, sqlite
 
 from platform_app.core.extensions import db
+from platform_app.core.numbers import NotFiniteError, parse_finite
 from platform_app.core.utils import utcnow
+
+log = logging.getLogger("platform.data")
 
 CHUNK = 500  # rows per INSERT; keeps SQLite under its bound-parameter limit
 
@@ -26,7 +30,14 @@ def normalize_points(points) -> list[dict]:
         d, v = (p["date"], p["value"]) if isinstance(p, dict) else (p[0], p[1])
         if v is None:
             continue
-        by_date[_as_date(d)] = float(v)
+        try:
+            number = parse_finite(v, field="value")
+        except NotFiniteError as err:
+            if err.kind != "nonfinite":
+                raise
+            log.warning("observations: skipped non-finite value")
+            continue
+        by_date[_as_date(d)] = number
     return [{"date": d, "value": v} for d, v in sorted(by_date.items())]
 
 

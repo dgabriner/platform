@@ -59,6 +59,15 @@ def test_upsert_handles_many_rows_in_chunks(db, series):
     assert latest_date(series.id) == start + timedelta(days=1233)
 
 
+def test_normalize_skips_non_finite_and_keeps_the_good_row():
+    rows = normalize_points([
+        ("2020-01-01", "nan"), ("2020-01-02", "inf"), ("2020-01-03", "1e400"),
+        ("2020-01-04", 1.25), ("2020-01-05", "1e-400"),
+    ])
+    assert rows == [{"date": date(2020, 1, 4), "value": 1.25}, {"date": date(2020, 1, 5), "value": 0.0}]
+    assert all(isinstance(r["value"], float) for r in rows)
+
+
 def test_normalize_drops_missing_and_keeps_last_duplicate():
     rows = normalize_points([("2026-01-02", None), {"date": "2026-01-01", "value": "1.5"},
                              ("2026-01-01", 2), ("2026-01-03T00:00:00", 3)])

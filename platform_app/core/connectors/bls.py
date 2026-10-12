@@ -33,6 +33,7 @@ from platform_app.core.connectors.base import (
 )
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
+from platform_app.core.numbers import NotFiniteError, finite_or_skip
 from platform_app.core.utils import utcnow
 
 SERIES_ID_RE = re.compile(r"[A-Z0-9_#-]{1,64}")   # BLS: no lower case, no other special characters
@@ -92,9 +93,11 @@ def parse_points(rows) -> list[Point]:
         if raw in MISSING_VALUES:
             continue
         try:
-            value = float(raw)
-        except ValueError:
+            value = finite_or_skip(raw, field="value", source="bls")
+        except NotFiniteError:
             raise ConnectorError(f"BLS: unreadable observation {row!r}") from None
+        if value is None:
+            continue
         if d in by_date and by_date[d].value != value:
             raise ConnectorError(f"BLS: two different values for {d.isoformat()} ({by_date[d].value} vs {value})")
         by_date[d] = Point(d, value)
