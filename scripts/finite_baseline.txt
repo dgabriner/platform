@@ -44,32 +44,3 @@ platform_app/apps/portfolio/returns.py	float	"quantity_mismatch": abs(net - floa
 platform_app/apps/portfolio/scenario_stress.py	float	rate = float(scenario.rate_change_pct or 0.0)
 platform_app/apps/portfolio/scenario_stress.py	float	infl = float(scenario.inflation_pct or 0.0)
 platform_app/apps/portfolio/scenario_stress.py	float	stressed_value = float(h.quantity) * stressed_price
-platform_app/core/alerts/managed.py	float	workspace_id=workspace_id, name=name, series_id=series_id, kind=kind, threshold=float(threshold),
-platform_app/core/alerts/managed.py	float	armed=initial_armed(connection, series_id, kind, float(threshold))))
-platform_app/core/alerts/managed.py	float	"threshold": float(threshold), "name": name}
-platform_app/core/alerts/managed.py	float	if row.series_id != series_id or row.threshold != float(threshold) or row.kind != kind:
-platform_app/core/alerts/managed.py	float	values["armed"] = initial_armed(connection, series_id, kind, float(threshold))
-platform_app/core/alerts/managed.py	float	base = float(b.value) if b is not None else None
-platform_app/core/alerts/managed.py	float	return condition_met(kind, threshold, float(latest.value), base) is not True
-platform_app/core/alerts/rules.py	float	return (row[0], float(row[1])) if row else None
-platform_app/core/alerts/rules.py	float	return (row[0], float(row[1])) if row else None
-platform_app/core/config.py	float	CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
-platform_app/core/config.py	float	CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS = float(os.environ.get("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30))
-platform_app/core/config.py	float	CONNECTOR_RAW_ARCHIVE_MAX_MB = float(os.environ.get("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024))
-platform_app/core/connectors/archive.py	float	max_age_days = float(cfg.get("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30) or 0)
-platform_app/core/connectors/archive.py	float	max_mb = float(cfg.get("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024) or 0)
-platform_app/core/connectors/bls.py	float	value = float(raw)
-platform_app/core/connectors/cache.py	float	self.ttl = float(ttl_seconds)
-platform_app/core/connectors/eia.py	float	points.append(Point(d, float(raw)))
-platform_app/core/connectors/fred.py	float	points.append(Point(date.fromisoformat(o["date"]), float(raw)))
-platform_app/core/connectors/http.py	float	float(cfg.get("CONNECTOR_HTTP_TIMEOUT", 30)), int(cfg.get("CONNECTOR_MAX_RETRIES", 3)))
-platform_app/core/connectors/http.py	float	raise RetryableError(f"HTTP {resp.status}", retry_after=float(ra) if ra and ra.isdigit() else None)
-platform_app/core/connectors/pinksheet.py	float	serial = float(raw)
-platform_app/core/connectors/pinksheet.py	float	val = float(row[idx])
-platform_app/core/connectors/ratelimit.py	float	window = sorted(float(c) for c in calls if now - float(c) < per)
-platform_app/core/connectors/ratelimit.py	float	window = sorted(float(c) for c in calls if now - float(c) < per)
-platform_app/core/connectors/tiingo.py	float	points.append(Point(date.fromisoformat(text), float(raw)))
-platform_app/core/connectors/usda.py	float	return float(text)
-platform_app/core/connectors/xlsx_lite.py	float	return float(text)
-platform_app/core/data/observations.py	float	by_date[_as_date(d)] = float(v)
-platform_app/core/data/summary.py	float	values = [float(r[1]) for r in rows]

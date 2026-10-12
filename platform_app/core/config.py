@@ -1,10 +1,27 @@
 """Per-environment configuration. Select with APP_ENV=development|staging|production|testing.
 
 All secrets come from environment variables (optionally loaded from a local .env file).
+Numeric settings are parsed with bounds so nan, inf and overflow never become config.
 """
 import os
 
+from platform_app.core.numbers import parse_finite, parse_int
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def env_float(name, default, *, min=None, max=None, allow_negative=True) -> float:
+    """Environment number, or ``default`` when unset. Inclusive bounds. Raises NotFiniteError."""
+    raw = os.environ.get(name)
+    return parse_finite(default if raw is None else raw, field=name, min=min, max=max,
+                        allow_negative=allow_negative)
+
+
+def env_int(name, default, *, min=None, max=None, allow_negative=True) -> int:
+    """Environment whole number, or ``default`` when unset. Inclusive bounds. Raises NotFiniteError."""
+    raw = os.environ.get(name)
+    return parse_int(default if raw is None else raw, field=name, min=min, max=max,
+                     allow_negative=allow_negative)
 
 
 def _bool(name: str, default: bool = False) -> bool:
@@ -29,7 +46,12 @@ def parse_daily_budgets(raw: str | None) -> dict:
             continue
         if not value.isdigit():
             raise RuntimeError(f"CONNECTOR_DAILY_BUDGETS: {name} needs a whole number >= 0 or 'none', got {value!r}")
-        out[name] = int(value)
+        try:
+            out[name] = parse_int(value, field=name, min=0, max=10_000_000)
+        except ValueError as err:
+            raise RuntimeError(
+                f"CONNECTOR_DAILY_BUDGETS: {name} needs a whole number >= 0 or 'none', got {value!r}"
+            ) from err
     return out
 
 
@@ -82,7 +104,7 @@ class BaseConfig:
     SESSION_COOKIE_SECURE = False
     REMEMBER_COOKIE_HTTPONLY = True
     CSRF_ENABLED = True
-    PASSWORD_RESET_MAX_AGE = int(os.environ.get("PASSWORD_RESET_MAX_AGE", 3600))
+    PASSWORD_RESET_MAX_AGE = env_int("PASSWORD_RESET_MAX_AGE", 3600, min=60, max=60 * 60 * 24 * 30)
     # "invite" (default, every environment): accounts come only from `flask create-user` or an
     # owner's invite (/invite/<token>); /signup answers 404. "open": anyone may sign up.
     SIGNUP_MODE = os.environ.get("SIGNUP_MODE", "invite").strip().lower() or "invite"
@@ -110,8 +132,8 @@ class BaseConfig:
 
     # Background jobs
     SCHEDULER_ENABLED = _bool("SCHEDULER_ENABLED", False)
-    JOB_POLL_SECONDS = int(os.environ.get("JOB_POLL_SECONDS", 5))
-    NIGHTLY_HOUR = int(os.environ.get("NIGHTLY_HOUR", 2))  # in DISPLAY_TZ
+    JOB_POLL_SECONDS = env_int("JOB_POLL_SECONDS", 5, min=1, max=3600)
+    NIGHTLY_HOUR = env_int("NIGHTLY_HOUR", 2, min=0, max=23)  # in DISPLAY_TZ
 
     # Data connectors (platform_app/core/connectors). Keys come only from the environment;
     # an unset key leaves that connector "not configured" and the app still starts.
@@ -124,8 +146,8 @@ class BaseConfig:
     PINKSHEET_WORKBOOK_URL = os.environ.get("PINKSHEET_WORKBOOK_URL") or None
     # False until the environment opts in, so a process stays offline by default.
     CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", False)
-    CONNECTOR_HTTP_TIMEOUT = float(os.environ.get("CONNECTOR_HTTP_TIMEOUT", 30))
-    CONNECTOR_MAX_RETRIES = int(os.environ.get("CONNECTOR_MAX_RETRIES", 3))
+    CONNECTOR_HTTP_TIMEOUT = env_float("CONNECTOR_HTTP_TIMEOUT", 30, min=0.1, max=300)
+    CONNECTOR_MAX_RETRIES = env_int("CONNECTOR_MAX_RETRIES", 3, min=0, max=10)
     # Per-connector daily request budgets, shared by every process through the database
     # (table connector_budgets). Unset connectors use their vendor free-tier default
     # (Connector.daily_budget, e.g. tiingo 1000). Example: "tiingo=500,fred=2000,eia=none".
@@ -137,8 +159,8 @@ class BaseConfig:
     # Raw archive retention: delete files older than MAX_AGE_DAYS, then the oldest files until the
     # archive fits in MAX_MB (0 turns a limit off). Runs nightly when PRUNE_NIGHTLY is on, or by
     # hand with `flask data prune-archive`.
-    CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS = float(os.environ.get("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30))
-    CONNECTOR_RAW_ARCHIVE_MAX_MB = float(os.environ.get("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024))
+    CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS = env_float("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30, min=0, max=36500)
+    CONNECTOR_RAW_ARCHIVE_MAX_MB = env_float("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024, min=0, max=1_000_000)
     CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY = _bool("CONNECTOR_RAW_ARCHIVE_PRUNE_NIGHTLY", True)
     # Short-window rate limits (Connector.rate_limit). "db": one window per connector shared by
     # every process (connector_rate_limits); "memory": per-process windows (N processes may
@@ -146,9 +168,9 @@ class BaseConfig:
     CONNECTOR_RATE_LIMIT_BACKEND = os.environ.get("CONNECTOR_RATE_LIMIT_BACKEND", "db").strip().lower()
     # Shared HTTP response cache (connector_http_cache); TTL comes from each connector's cache_ttl
     CONNECTOR_HTTP_CACHE = _bool("CONNECTOR_HTTP_CACHE", True)
-    CONNECTOR_HTTP_CACHE_MAX_BYTES = int(os.environ.get("CONNECTOR_HTTP_CACHE_MAX_BYTES", 5_000_000))
+    CONNECTOR_HTTP_CACHE_MAX_BYTES = env_int("CONNECTOR_HTTP_CACHE_MAX_BYTES", 5_000_000, min=1, max=100_000_000)
     # How often the scheduler looks for due series_schedules rows (seconds)
-    DATA_SCHEDULE_SECONDS = int(os.environ.get("DATA_SCHEDULE_SECONDS", 60))
+    DATA_SCHEDULE_SECONDS = env_int("DATA_SCHEDULE_SECONDS", 60, min=1, max=86400)
 
     # Optional MapLibre style URL for Real Estate maps. Unset => table-only fallback (no paid key).
     MAP_STYLE_URL = os.environ.get("MAP_STYLE_URL") or None

@@ -77,7 +77,7 @@ def latest_point(series_id: int) -> tuple[date, float] | None:
     row = db.session.execute(
         db.select(Observation.date, Observation.value).where(Observation.series_id == series_id)
         .order_by(Observation.date.desc()).limit(1)).first()
-    return (row[0], float(row[1])) if row else None
+    return (row[0], float(row[1])) if row else None  # finite-ok: observation column stored finite
 
 
 def point_on_or_before(series_id: int, day: date) -> tuple[date, float] | None:
@@ -86,7 +86,7 @@ def point_on_or_before(series_id: int, day: date) -> tuple[date, float] | None:
         db.select(Observation.date, Observation.value)
         .where(Observation.series_id == series_id, Observation.date <= day)
         .order_by(Observation.date.desc()).limit(1)).first()
-    return (row[0], float(row[1])) if row else None
+    return (row[0], float(row[1])) if row else None  # finite-ok: observation column stored finite
 
 
 def check_rule(rule, latest: tuple[date, float] | None = None) -> dict | None:

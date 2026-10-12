@@ -24,6 +24,7 @@ from platform_app.core.connectors.archive import archive_response
 from platform_app.core.connectors.base import ConnectorError, PermanentError, RetryableError
 from platform_app.core.connectors.cache import HttpCache, cache_key
 from platform_app.core.connectors.ratelimit import shared_limiter_for
+from platform_app.core.numbers import NotFiniteError, parse_finite, parse_int
 from platform_app.core.utils import utcnow
 
 log = logging.getLogger("platform.connectors")
@@ -131,6 +132,23 @@ class UrllibTransport:
             raise RetryableError(f"network error: {getattr(exc, 'reason', exc)}") from None
 
 
+def _retry_after(ra):
+    """Seconds from a Retry-After header, or None when it is missing or not a finite whole number.
+
+    ``nan``, ``inf`` and ``1e400`` are not digit strings, so they are ignored and the client
+    uses its own backoff instead of sleeping a non-finite delay.
+    """
+    if ra is None:
+        return None
+    text = str(ra).strip()
+    if not text.isdigit():
+        return None
+    try:
+        return parse_finite(text, field="retry_after", min=0, max=86400)
+    except NotFiniteError:
+        return None
+
+
 def _spend_budget(connector) -> None:
     """Claim one request from the connector's daily budget (raises BudgetExhausted). Needs the
     database, so outside an app context (plain unit use) there is nothing to count against."""
@@ -148,7 +166,8 @@ def _app_settings():
         return None, None, False, 30.0, 3
     cfg, ext = current_app.config, current_app.extensions
     return (ext.get("connector_transport"), ext.get("connector_sleep"), cfg.get("CONNECTOR_ALLOW_NETWORK", False),
-            float(cfg.get("CONNECTOR_HTTP_TIMEOUT", 30)), int(cfg.get("CONNECTOR_MAX_RETRIES", 3)))
+            parse_finite(cfg.get("CONNECTOR_HTTP_TIMEOUT", 30), field="CONNECTOR_HTTP_TIMEOUT", min=0.1, max=300),
+            parse_int(cfg.get("CONNECTOR_MAX_RETRIES", 3), field="CONNECTOR_MAX_RETRIES", min=0, max=10))
 
 
 class HttpClient:
@@ -231,7 +250,7 @@ class HttpClient:
                     self.archived.append(path)
                 if resp.status in RETRY_STATUSES:
                     ra = resp.headers.get("retry-after")
-                    raise RetryableError(f"HTTP {resp.status}", retry_after=float(ra) if ra and ra.isdigit() else None)
+                    raise RetryableError(f"HTTP {resp.status}", retry_after=_retry_after(ra))
                 if cache is not None:
                     cache.put(key, safe, resp)
                 self.fetched_times.append(resp.fetched_at)

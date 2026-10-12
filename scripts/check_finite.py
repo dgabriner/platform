@@ -3,16 +3,21 @@
 
 Rules (Python files under platform_app/, tests and core/numbers.py excluded):
 
-  float       a bare ``float(x)`` call in platform_app/apps/** or platform_app/core/**.
+  float       a ``float(x)`` call in platform_app/apps/** or platform_app/core/**, including
+              aliases such as ``builtins.float`` and ``from builtins import float as f``.
               ``float("inf")`` style string literals and ``float()`` are not flagged.
+  decimal     ``Decimal(x)`` (or ``decimal.Decimal(x)``) when the argument is not a literal.
+              ``Decimal("1")`` and ``Decimal(1)`` are fine.
   field       a WTForms ``FloatField(...)`` or ``DecimalField(...)`` whose ``validators=``
               has no ``Finite(...)`` (apps and core).
-  json        ``json.loads(`` or ``json.load(`` in platform_app/apps/** (use loads_finite).
+  json        ``json.loads`` or ``json.load`` in platform_app/apps/** (use loads_finite),
+              including ``import json as j`` then ``j.loads`` and ``from json import loads``.
 
-A hit is allowed when its line, or a comment-only line right above it, carries
-``# finite-ok: <reason>`` (the reason is required). Every other hit must be listed in the
-baseline (scripts/finite_baseline.txt, one ``path<TAB>rule<TAB>code`` line per hit, matched
-by content so line numbers can move). The gate fails on any hit not in the baseline.
+A hit is allowed when a real comment on its line, or a comment-only line right above it,
+carries ``# finite-ok: <reason>`` (the reason is required). The same text inside a string
+does not count. Every other hit must be listed in the baseline (scripts/finite_baseline.txt,
+one ``path<TAB>rule<TAB>code`` line per hit, matched by content so line numbers can move).
+The gate fails on any hit not in the baseline.
 
   python scripts/check_finite.py                    # the gate (make finite-check)
   python scripts/check_finite.py --list             # every hit, baseline or not
@@ -23,8 +28,10 @@ line, or by running --write-baseline after the fix. Never add lines by hand to h
 """
 import argparse
 import ast
+import io
 import re
 import sys
+import tokenize
 from collections import Counter
 from pathlib import Path
 
@@ -58,13 +65,97 @@ def _scope(rel):
     return None
 
 
-def _allowed(lines, node):
+def _pragma_lines(source):
+    """1-based line numbers whose real comment (not a string) carries the finite-ok pragma."""
+    found = set()
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.COMMENT and ALLOW.search(tok.string):
+                found.add(tok.start[0])
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return found
+    return found
+
+
+def _allowed(lines, node, pragmas):
     end = getattr(node, "end_lineno", node.lineno) or node.lineno
     for n in range(node.lineno, end + 1):
-        if ALLOW.search(lines[n - 1]):
+        if n in pragmas:
             return True
-    above = node.lineno - 2
-    return above >= 0 and lines[above].lstrip().startswith("#") and bool(ALLOW.search(lines[above]))
+    above = node.lineno - 1
+    return above in pragmas and lines[above - 1].lstrip().startswith("#")
+
+
+def _imports(tree):
+    """Local name -> imported module, and local name -> (module, attribute) for from-imports."""
+    modules = {}
+    names = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                modules[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                names[alias.asname or alias.name] = (node.module, alias.name)
+    return modules, names
+
+
+def _is_literal(node):
+    if isinstance(node, ast.Constant):
+        return True
+    return isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)) \
+        and isinstance(node.operand, ast.Constant)
+
+
+def _float_call(node, modules, names):
+    """True for builtins.float and its aliases, except a string literal or no arguments."""
+    func = node.func
+    matched = False
+    if isinstance(func, ast.Name):
+        if func.id == "float":
+            matched = True
+        else:
+            matched = names.get(func.id) == ("builtins", "float")
+    elif isinstance(func, ast.Attribute) and func.attr == "float" and isinstance(func.value, ast.Name):
+        vid = func.value.id
+        matched = vid == "builtins" or modules.get(vid) == "builtins"
+    if not matched or not node.args:
+        return False
+    literal = len(node.args) == 1 and isinstance(node.args[0], ast.Constant) \
+        and isinstance(node.args[0].value, str)
+    return not literal
+
+
+def _decimal_call(node, modules, names):
+    """True for Decimal(x) when x is not a literal."""
+    func = node.func
+    matched = False
+    if isinstance(func, ast.Name):
+        if func.id == "Decimal":
+            matched = True
+        else:
+            matched = names.get(func.id) == ("decimal", "Decimal")
+    elif isinstance(func, ast.Attribute) and func.attr == "Decimal" and isinstance(func.value, ast.Name):
+        vid = func.value.id
+        matched = vid == "decimal" or modules.get(vid) == "decimal"
+    if not matched:
+        return False
+    if len(node.args) == 1 and _is_literal(node.args[0]):
+        return False
+    return True
+
+
+def _json_load_call(node, modules, names):
+    """True for json.loads / json.load and import aliases of those names."""
+    func = node.func
+    if isinstance(func, ast.Attribute) and func.attr in ("loads", "load") and isinstance(func.value, ast.Name):
+        vid = func.value.id
+        return vid == "json" or modules.get(vid) == "json"
+    if isinstance(func, ast.Name):
+        return names.get(func.id) in (("json", "loads"), ("json", "load"))
+    return False
 
 
 def _has_finite(call):
@@ -81,23 +172,23 @@ def scan_source(rel, source):
         return []
     tree = ast.parse(source, filename=rel)
     lines = source.splitlines()
+    pragmas = _pragma_lines(source)
+    modules, names = _imports(tree)
     hits = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         name = _name(node.func)
         rule = None
-        if isinstance(node.func, ast.Name) and name == "float":
-            literal = len(node.args) == 1 and isinstance(node.args[0], ast.Constant) \
-                and isinstance(node.args[0].value, str)
-            if node.args and not literal:
-                rule = "float"
+        if _float_call(node, modules, names):
+            rule = "float"
+        elif _decimal_call(node, modules, names):
+            rule = "decimal"
         elif name in FIELD_NAMES and not _has_finite(node):
             rule = "field"
-        elif scope == "apps" and isinstance(node.func, ast.Attribute) and name in ("loads", "load") \
-                and isinstance(node.func.value, ast.Name) and node.func.value.id == "json":
+        elif scope == "apps" and _json_load_call(node, modules, names):
             rule = "json"
-        if rule and not _allowed(lines, node):
+        if rule and not _allowed(lines, node, pragmas):
             hits.append((rel, node.lineno, rule, lines[node.lineno - 1].strip()))
     return sorted(hits, key=lambda h: (h[0], h[1], h[2]))
 

@@ -162,3 +162,53 @@ def test_alert_rule_threshold_refuses_non_finite(bad):
     from platform_app.core.alerts.rules import validate_rule
     with pytest.raises(ValueError, match="^threshold must be a finite number$"):
         validate_rule("above", bad, None)
+
+
+def test_underflow_1e_400_becomes_zero():
+    """'1e-400' is too small for a float, so it becomes 0.0. That result is finite and kept."""
+    assert parse_finite("1e-400") == 0.0
+    assert parse_finite("-1e-400") == 0.0
+    assert loads_finite("1e-400") == 0.0
+    assert loads_finite("-1e-400") == 0.0
+    assert math.isfinite(parse_finite("1e-400"))
+
+
+def test_parse_int_bounds_and_whole_numbers():
+    from platform_app.core.numbers import parse_int
+    assert parse_int(" 7 ", min=0, max=23) == 7
+    assert parse_int(2, min=0, max=23) == 2
+    assert parse_int("0", min=0, max=10, allow_negative=False) == 0
+    with pytest.raises(NotFiniteError, match="^hour must be at most 23$"):
+        parse_int("24", min=0, max=23, field="hour")
+    with pytest.raises(NotFiniteError, match="^hour must be at least 0$"):
+        parse_int("-1", min=0, max=23, field="hour")
+    for bad in ("nan", "inf", "1e400", "1.5", "1_000", True, None, ""):
+        with pytest.raises(NotFiniteError):
+            parse_int(bad, field="hour")
+
+
+def test_loads_finite_refuses_ints_over_2_to_63():
+    limit = 2 ** 63
+    assert loads_finite(str(limit)) == limit
+    assert loads_finite(str(-limit)) == -limit
+    assert loads_finite('{"n": 5}') == {"n": 5}
+    for raw in (str(limit + 1), str(-limit - 1), "9" * 40):
+        with pytest.raises(NotFiniteError, match="2\\*\\*63"):
+            loads_finite(raw)
+
+
+def test_finite_or_skip_drops_bad_numbers_and_logs(caplog):
+    from platform_app.core.numbers import finite_or_skip
+    from platform_app.core.testing import BAD_NUMBERS
+    with caplog.at_level("WARNING", logger="platform.numbers"):
+        assert finite_or_skip("2.5", source="fred") == 2.5
+        assert finite_or_skip("1e-400", source="fred") == 0.0
+        for bad in ("nan", "inf", "-inf", "Infinity", "1e400", "-1e400"):
+            assert finite_or_skip(bad, source="fred") is None
+        with pytest.raises(NotFiniteError):
+            finite_or_skip("abc", source="fred")
+    assert "fred: skipped non-finite value" in caplog.text
+    # the list the connectors are tested against still refuses through parse_finite
+    for bad in BAD_NUMBERS:
+        with pytest.raises(NotFiniteError):
+            parse_finite(bad)

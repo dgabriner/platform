@@ -12,6 +12,7 @@ Terms: World Bank open data; cite the Pink Sheet and retrieval date
 """
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date
 
@@ -19,6 +20,9 @@ from platform_app.core.connectors.base import Connector, ConnectorError, NotFoun
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
 from platform_app.core.connectors.xlsx_lite import MAX_BODY_BYTES, read_sheet_rows
+from platform_app.core.numbers import NotFiniteError, parse_finite
+
+log = logging.getLogger("platform.connectors")
 
 # Stable short ids used as series.external_id. Titles and units follow the Pink Sheet's own
 # labels ($/kg for cocoa, coffee, sugar, cotton; $/dmtu for iron ore; $/mt for metals, grains).
@@ -117,8 +121,8 @@ def _parse_period(raw) -> date | None:
     # Excel serial (days since 1899-12-30); Pink Sheet sometimes stores dates as numbers
     if isinstance(raw, (int, float)) or text.replace(".", "", 1).isdigit():
         try:
-            serial = float(raw)
-        except (TypeError, ValueError):
+            serial = parse_finite(raw, field="period", min=0, max=200000)
+        except (TypeError, NotFiniteError):
             return None
         # 1899-12-30 epoch used by Excel
         from datetime import datetime, timedelta
@@ -158,9 +162,11 @@ def parse_rows(rows: list[list]) -> dict[str, list[Point]]:
             if idx >= len(row) or row[idx] is None or row[idx] == "":
                 continue
             try:
-                val = float(row[idx])
-            except (TypeError, ValueError):
-                continue   # "..", "n.a." and similar markers
+                val = parse_finite(row[idx], field=ext_id)
+            except NotFiniteError as err:
+                if err.kind == "nonfinite":
+                    log.warning("pinksheet: skipped non-finite observation")
+                continue   # "..", "n.a.", nan, inf, 1e400 and similar markers
             by_id[ext_id].append(Point(d, val))
     for pts in by_id.values():
         pts.sort(key=lambda p: p.date)

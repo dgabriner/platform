@@ -24,6 +24,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+from platform_app.core.numbers import loads_finite, parse_finite
+
 log = logging.getLogger("platform.connectors")
 
 
@@ -58,7 +60,9 @@ def archive_response(connector, safe_url: str, resp, *, ingest_run_id: int | Non
     now = datetime.now(timezone.utc)
     text = connector.redact((resp.body or b"").decode("utf-8", errors="replace"))
     try:
-        body = json.loads(text) if text.strip() else None
+        # loads_finite refuses nan, inf and 1e400. Those bodies stay text, so a non-finite
+        # number is never stored as a JSON number in the archive.
+        body = loads_finite(text) if text.strip() else None
     except ValueError:
         body = text
     record = {
@@ -137,9 +141,11 @@ def prune_archive(root: str | None = None, *, max_age_days: float | None = None,
     cfg = current_app.config if has_app_context() else {}
     root = root or archive_root()
     if max_age_days is None:
-        max_age_days = float(cfg.get("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30) or 0)
+        max_age_days = cfg.get("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", 30) or 0
     if max_mb is None:
-        max_mb = float(cfg.get("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024) or 0)
+        max_mb = cfg.get("CONNECTOR_RAW_ARCHIVE_MAX_MB", 1024) or 0
+    max_age_days = parse_finite(max_age_days, field="CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS", min=0, max=36500)
+    max_mb = parse_finite(max_mb, field="CONNECTOR_RAW_ARCHIVE_MAX_MB", min=0, max=1_000_000)
     result = {"root": root, "deleted_files": 0, "deleted_bytes": 0, "kept_files": 0, "kept_bytes": 0,
               "max_age_days": max_age_days or None, "max_mb": max_mb or None, "dry_run": dry_run}
     if not root or not os.path.isdir(root):

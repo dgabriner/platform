@@ -11,11 +11,18 @@ code from skipping it.
     `NotFiniteError`, a `ValueError` subclass whose message names the field, for example
     "price must be a finite number", "acreage must be at least 0", "budget is required".
     Accepts str, int, float and Decimal (a Decimal that overflows a float is refused).
+    '1e-400' underflows to 0.0 and is returned, because 0.0 is finite.
   - `Finite(min=None, max=None, allow_negative=True, message=None)`: WTForms validator for
     FloatField and DecimalField. Blank data is left to `Optional()` or `InputRequired()`.
+  - `parse_int(value, *, min=None, max=None, allow_negative=True, field=None) -> int`.
+    Whole numbers only, with the same inclusive bounds. Refuses bool, floats, nan and inf.
   - `loads_finite(text)`: `json.loads` with `parse_constant` refusing NaN, Infinity and
-    -Infinity and `parse_float` refusing overflow. Malformed JSON still raises
-    `json.JSONDecodeError`, also a `ValueError`.
+    -Infinity, `parse_float` refusing overflow, and `parse_int` refusing integers whose
+    absolute value is over 2**63. `1e-400` underflows to 0.0 and is kept, because 0.0 is
+    finite. Malformed JSON still raises `json.JSONDecodeError`, also a `ValueError`.
+  - `finite_or_skip(value)`: `parse_finite`, or None when the value is nan, inf or overflow,
+    after a log line. Other bad text still raises. Connectors use this so one bad row is
+    not stored and the rest of the response is kept.
 - Core callers moved onto it in this branch: `core/ui/forms.optional_float` (every HTML form
   number in projects, realestate, commodities, demo, portfolio and alerts) and
   `core/alerts/rules.validate_rule`. The admin converter (`core/admin/converter.py`) attaches
@@ -24,15 +31,18 @@ code from skipping it.
 - `platform_app/core/testing.py`: `BAD_NUMBERS` (nan, NaN, inf, -inf, Infinity, -Infinity,
   1e400, -1e400, "", "  ", abc) and `BAD_JSON` for parametrized tests in any app.
 - `scripts/check_finite.py`, run by `make finite-check` and by `make check`. It flags:
-  1. `float` rule: a bare `float(x)` in `platform_app/apps/**` or `platform_app/core/**`
-     (tests, conftest.py and `core/numbers.py` excluded; `float("inf")` style literals and
-     `float()` are fine).
-  2. `field` rule: a `FloatField(...)` or `DecimalField(...)` call whose `validators=` has no
+  1. `float` rule: `float(x)` in `platform_app/apps/**` or `platform_app/core/**`, including
+     aliases (`builtins.float`, `from builtins import float as f`). Tests, conftest.py and
+     `core/numbers.py` are excluded. `float("inf")` style literals and `float()` are fine.
+  2. `decimal` rule: `Decimal(x)` or `decimal.Decimal(x)` when the argument is not a literal.
+     `Decimal("1")` and `Decimal(1)` are fine.
+  3. `field` rule: a `FloatField(...)` or `DecimalField(...)` call whose `validators=` has no
      `Finite(...)`.
-  3. `json` rule: `json.loads(` or `json.load(` in `platform_app/apps/**`.
-  A hit is allowed when its line, or a comment-only line right above it, has
-  `# finite-ok: <reason>`. The reason is required. Every other hit must be in
-  `scripts/finite_baseline.txt`.
+  4. `json` rule: `json.loads` or `json.load` in `platform_app/apps/**`, including
+     `import json as j` then `j.loads` and `from json import loads`.
+  A hit is allowed when a real comment on its line, or a comment-only line right above it, has
+  `# finite-ok: <reason>`. The reason is required. The same text inside a string does not count.
+  Every other hit must be in `scripts/finite_baseline.txt`.
 
 ## Why
 A bare `float()` let nan, inf or 1e400 into stored numbers four times in two days, each one
@@ -64,15 +74,17 @@ gets `# finite-ok: <reason>` instead. Skills mirrors this paragraph into AGENTS.
 - Tests: `@pytest.mark.parametrize("bad", BAD_NUMBERS)` against every parser and form route.
 
 ## Baseline (shrink only)
-`scripts/finite_baseline.txt` holds the 82 hits on main at 1aab932 (53 in apps, 29 in core), one
-`path<TAB>rule<TAB>stripped line` per hit, matched by content so line moves do not matter and
-each entry covers one occurrence. Most are `float()` on values already read from Float columns,
-not raw input; some are real input paths (portfolio `import_csv.py`, `import_transactions.py`,
-realestate `import_sheet.py`, the connectors). To shrink it, fix one hit (parse_finite,
-Finite(), loads_finite, or `# finite-ok: <reason>` when the value is not input), then delete
-its line or run `python scripts/check_finite.py --write-baseline` and check the diff only
-removes lines. A fixed entry is reported as "no longer match" but does not fail the gate.
-`--list` prints every hit with line numbers. Never add lines to let new code through.
+`scripts/finite_baseline.txt` holds one `path<TAB>rule<TAB>stripped line` per known hit, matched
+by content so line moves do not matter and each entry covers one occurrence. finite-core removed
+every `platform_app/core/` line: connector observations go through `parse_finite` /
+`finite_or_skip` (a nan, inf or 1e400 row is logged and skipped, never stored), config env
+numbers use `parse_finite` / `parse_int` with bounds, and numbers read back from our own
+observation columns keep `# finite-ok: <reason>`. The lines that remain are in apps, which
+other lanes own. To shrink it, fix one hit (parse_finite, Finite(), loads_finite, or
+`# finite-ok: <reason>` when the value is not input), then delete its line or run
+`python scripts/check_finite.py --write-baseline` and check the diff only removes lines. A
+fixed entry is reported as "no longer match" but does not fail the gate. `--list` prints every
+hit with line numbers. Never add lines to let new code through.
 
 ## Binary size gate
 `scripts/check_binary_size.py` (`make binary-size`, part of `make check`) fails when a file

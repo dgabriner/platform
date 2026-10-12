@@ -19,6 +19,8 @@ import time
 from collections import deque
 from dataclasses import dataclass
 
+from platform_app.core.numbers import NotFiniteError, parse_finite
+
 
 @dataclass(frozen=True)
 class RateLimit:
@@ -139,7 +141,16 @@ class DbRateLimiter:
         calls = conn.execute(select(t.c.calls).where(t.c.connector == self.name)).scalar() or []
         now = self.clock()   # read after taking the lock, so time spent waiting for it counts
         per = self.limit.per_seconds
-        window = sorted(float(c) for c in calls if now - float(c) < per)
+        window = []
+        for c in calls:
+            try:
+                stamp = parse_finite(c, field="call")
+            except NotFiniteError:
+                log.warning("rate limit: skipped non-finite timestamp")
+                continue
+            if now - stamp < per:
+                window.append(stamp)
+        window.sort()
         if len(window) < self.limit.max_calls:
             window.append(now)
             conn.execute(update(t).where(t.c.connector == self.name)

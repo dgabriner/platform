@@ -13,6 +13,7 @@ from urllib.parse import quote
 from platform_app.core.connectors.base import Connector, ConnectorError, NotFound, Point, SeriesMeta
 from platform_app.core.connectors.ratelimit import RateLimit
 from platform_app.core.connectors.registry import register
+from platform_app.core.numbers import NotFiniteError, finite_or_skip
 
 
 @register
@@ -114,8 +115,11 @@ class EiaConnector(Connector):
                         d = date(int(y), int(m), 1)
                     else:
                         d = date.fromisoformat(text[:10])
-                    points.append(Point(d, float(raw)))
-                except (TypeError, ValueError):
+                    value = finite_or_skip(raw, field="value", source="eia")
+                    if value is None:
+                        continue
+                    points.append(Point(d, value))
+                except (TypeError, NotFiniteError, ValueError):
                     raise ConnectorError(f"EIA: unreadable observation {o!r}") from None
             total = int(resp.get("total") or 0)
             offset += len(batch)

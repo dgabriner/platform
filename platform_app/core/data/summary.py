@@ -23,7 +23,7 @@ def series_price_summary(series_id: int, *, today: date | None = None) -> dict |
     if not rows:
         return None
     dates = [r[0] for r in rows]
-    values = [float(r[1]) for r in rows]
+    values = [float(r[1]) for r in rows]  # finite-ok: observation column stored finite
     latest_date, latest = dates[-1], values[-1]
 
     def value_on_or_before(target: date):

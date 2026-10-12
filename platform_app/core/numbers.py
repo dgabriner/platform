@@ -6,19 +6,30 @@ and charts. Parse every number that comes from a person, a file or an outside se
 with the helpers here (spec: docs/specs/finite-parse.md):
 
 - ``parse_finite(value, field=...)`` for form fields, CSV cells and query strings.
+- ``parse_int(value, field=...)`` for whole numbers with inclusive bounds.
 - ``Finite()`` as a WTForms validator on every FloatField and DecimalField.
 - ``loads_finite(text)`` instead of ``json.loads`` on uploaded or external JSON.
+- ``finite_or_skip(value)`` when one bad observation should be dropped, not stored.
+
+``'1e-400'`` underflows to 0.0. That result is finite, so ``parse_finite`` and
+``loads_finite`` return 0.0. They refuse nan, inf and overflow such as ``'1e400'``.
 
 ``scripts/check_finite.py`` (``make finite-check``) flags new bare ``float(`` calls.
 """
 import json
+import logging
 import math
 import re
 from decimal import Decimal
 
 from wtforms.validators import ValidationError
 
-__all__ = ["NotFiniteError", "parse_finite", "is_finite_number", "Finite", "loads_finite"]
+__all__ = ["NotFiniteError", "parse_finite", "parse_int", "is_finite_number", "Finite",
+           "loads_finite", "finite_or_skip"]
+
+log = logging.getLogger("platform.numbers")
+# JSON integers at or under this absolute value are kept. One past it is refused.
+_MAX_JSON_INT = 2 ** 63
 
 
 class NotFiniteError(ValueError):
@@ -28,10 +39,25 @@ class NotFiniteError(ValueError):
     ``str(err)`` is a plain sentence that names the field, fit for a flash or a CSV line error.
     """
 
-    def __init__(self, message, *, field=None, value=None):
+    def __init__(self, message, *, field=None, value=None, kind=None):
         super().__init__(message)
         self.field = field
         self.value = value
+        self._kind = kind
+
+    @property
+    def kind(self):
+        """``nonfinite`` (nan, inf, overflow), ``bounds``, ``required`` or ``invalid``."""
+        if self._kind:
+            return self._kind
+        msg = str(self)
+        if "finite" in msg or "2**63" in msg:
+            return "nonfinite"
+        if "required" in msg:
+            return "required"
+        if "at least" in msg or "at most" in msg or "negative" in msg:
+            return "bounds"
+        return "invalid"
 
 
 def _fmt(bound):
@@ -72,6 +98,7 @@ def parse_finite(value, *, min=None, max=None, allow_negative=True, field=None) 
 
     Accepts str (whitespace stripped), int, float and Decimal. Refuses None, "", text that is
     not a number, nan, inf, -inf, Infinity and anything that overflows a float (1e400).
+    ``'1e-400'`` underflows and becomes 0.0. That result is finite, so it is returned.
     ``min``/``max`` are inclusive. ``allow_negative=False`` refuses values below 0.
     """
     label = field or "value"
@@ -107,6 +134,53 @@ def parse_finite(value, *, min=None, max=None, allow_negative=True, field=None) 
         raise NotFiniteError(f"{label} must be a finite number", field=label, value=value)
     _check_bounds(number, min=min, max=max, allow_negative=allow_negative, label=label, value=value)
     return number
+
+
+_WHOLE_RE = re.compile(r"[+-]?\d+", re.ASCII)
+
+
+def parse_int(value, *, min=None, max=None, allow_negative=True, field=None) -> int:
+    """Return ``value`` as a whole number inside inclusive bounds, or raise NotFiniteError.
+
+    Accepts str (whitespace stripped, optional sign, digits only) and int. Refuses bool,
+    floats, empty text, decimals, exponents, nan and inf. ``min`` and ``max`` are inclusive.
+    """
+    label = field or "value"
+    if value is None or isinstance(value, bool):
+        raise NotFiniteError(f"{label} is required" if value is None else f"{label} must be a whole number",
+                             field=label, value=value)
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            raise NotFiniteError(f"{label} is required", field=label, value=value)
+        if not _WHOLE_RE.fullmatch(text):
+            bare = text.lstrip("+-").lower()
+            if bare in ("nan", "inf", "infinity"):
+                raise NotFiniteError(f"{label} must be a finite number", field=label, value=value)
+            raise NotFiniteError(f"{label} must be a whole number", field=label, value=value)
+        number = int(text)
+    else:
+        raise NotFiniteError(f"{label} must be a whole number", field=label, value=value)
+    _check_bounds(number, min=min, max=max, allow_negative=allow_negative, label=label, value=value)
+    return number
+
+
+def finite_or_skip(value, *, field="value", source=""):
+    """``parse_finite(value)``, or None when the value is nan, inf or overflow.
+
+    The skip is logged and the value is not returned, so a caller can drop that row and
+    keep the rest. Text that is not a number still raises NotFiniteError. ``'1e-400'``
+    becomes 0.0 and is kept.
+    """
+    try:
+        return parse_finite(value, field=field)
+    except NotFiniteError as err:
+        if err.kind != "nonfinite":
+            raise
+        log.warning("%s: skipped non-finite value", source or field)
+        return None
 
 
 class Finite:
@@ -145,17 +219,34 @@ def _refuse_constant(name):
 
 def _finite_float(text):
     number = float(text)  # finite-ok: checked with math.isfinite below
+    # '1e-400' underflows to 0.0. 0.0 is finite, so it is kept.
     if not math.isfinite(number):
         raise NotFiniteError(f"JSON number {text[:40]} is too large to be finite")
     return number
 
 
-def loads_finite(text, **kwargs):
-    """``json.loads`` that refuses NaN, Infinity, -Infinity and float overflow (1e400).
+def _finite_int(text):
+    """Refuse a JSON integer whose absolute value is over 2**63."""
+    if len(text) > 20:
+        raise NotFiniteError("JSON integer is over 2**63")
+    try:
+        number = int(text)
+    except ValueError:
+        raise NotFiniteError("JSON integer is not a whole number") from None
+    if number > _MAX_JSON_INT or number < -_MAX_JSON_INT:
+        raise NotFiniteError("JSON integer is over 2**63")
+    return number
 
-    Raises NotFiniteError (a ValueError). Malformed JSON still raises json.JSONDecodeError,
-    which is also a ValueError, so one ``except ValueError`` handles both.
+
+def loads_finite(text, **kwargs):
+    """``json.loads`` that refuses NaN, Infinity, -Infinity, float overflow and huge ints.
+
+    Refuses integers whose absolute value is over 2**63. ``1e-400`` underflows to 0.0 and
+    is kept, because 0.0 is finite. 1e400 is refused. Raises NotFiniteError (a ValueError).
+    Malformed JSON still raises json.JSONDecodeError, which is also a ValueError, so one
+    ``except ValueError`` handles both.
     """
     kwargs.setdefault("parse_constant", _refuse_constant)
     kwargs.setdefault("parse_float", _finite_float)
+    kwargs.setdefault("parse_int", _finite_int)
     return json.loads(text, **kwargs)
