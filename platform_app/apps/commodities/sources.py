@@ -67,7 +67,7 @@ def ensure_catalog_series(*, with_schedules: bool = True, interval: str = "1d",
     """Create (source, external_id) series for every catalog entry, plus a daily schedule.
 
     Schedules are created DISABLED by default, so `flask seed` never starts live refreshes
-    (CONNECTOR_ALLOW_NETWORK defaults to true outside tests). An existing schedule is left
+    (CONNECTOR_ALLOW_NETWORK defaults to false). An existing schedule is left
     as it is, so an operator who resumed one keeps it. Turn one on with
     `flask data schedule pinksheet:COCOA --resume`. Never fetches from the network.
     Returns the Series rows (deduped by source+external_id).

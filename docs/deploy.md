@@ -103,7 +103,7 @@ Set by `render.yaml` (no secrets):
 | `LOG_JSON`, `LOG_LEVEL` | group | `true`, `INFO` | Structured logs in the Render log viewer |
 | `SIGNUP_MODE` | group | `invite` | No open sign up |
 | `RUN_MIGRATIONS` | group | `0` | The entrypoint does not migrate; the pre deploy step does |
-| `CONNECTOR_ALLOW_NETWORK` | group | `false` | Staging makes no outbound connector, RSS or browser request |
+| `CONNECTOR_ALLOW_NETWORK` | group | `false` | Staging makes no outbound connector, RSS or browser request. The app default is false too. |
 | `WORLDDATA_BROWSER_LIVE_FETCH` | group | `0` | World Data browser feeds read fixtures only |
 | `CONNECTOR_RAW_ARCHIVE` | group | `false` | Render disks are wiped on each deploy |
 | `REQUIRE_DB_ENGINE` | group | `postgresql` | The pre deploy step refuses SQLite |

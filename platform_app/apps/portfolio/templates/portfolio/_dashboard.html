@@ -27,7 +27,7 @@
     <tbody>
     {% for m in macro_tiles %}
       <tr data-row="macro" data-series-key="{{ m.series.key }}"{% if m.waiting %} data-macro-waiting{% endif %}>
-        <td>{{ m.label }}</td>
+        <td>{{ m.label }} {{ data_badge(m.series) }}</td>
         {% if m.waiting %}
         <td colspan="3">{{ m.waiting }}</td>
         {% else %}

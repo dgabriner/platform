@@ -36,7 +36,7 @@
     {% for r in rows %}
       {% set it = r.item %}
       <tr data-row="watchlist-item" data-id="{{ it.id }}">
-        <td><code>{{ it.series.key }}</code></td>
+        <td><code>{{ it.series.key }}</code> {{ data_badge(it.series) }}</td>
         <td>{{ it.series.title }}</td>
         <td>{% if r.latest %}{{ "%.4g"|format(r.latest[1]) }} <span class="small">{{ r.latest[0] }}</span>{% else %}<span class="small">no data</span>{% endif %}</td>
         <td class="small">{{ it.note or "" }}</td>

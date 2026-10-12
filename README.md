@@ -383,7 +383,7 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 | `FRED_API_KEY` | unset | FRED connector key; unset = "not configured" (the app still starts) |
 | `DATA_SCHEDULE_SECONDS` | `60` | how often the scheduler enqueues due series refreshes |
 | `CONNECTOR_HTTP_TIMEOUT` / `CONNECTOR_MAX_RETRIES` | `30` / `3` | connector HTTP timeout (s) and retries on 429/5xx/network |
-| `CONNECTOR_ALLOW_NETWORK` | `true` (`false` in tests) | `false` makes connectors refuse to open connections |
+| `CONNECTOR_ALLOW_NETWORK` | `false` | `false` refuses connector, RSS and browser connections. Set `true` for live fetches. Tests force `false`. |
 
 ---
 

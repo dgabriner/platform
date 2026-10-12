@@ -1,8 +1,9 @@
 """Browser-page fetch for World Data feeds: allowlist only, fixtures first, live off by default.
 
-Live network fetch requires WORLDDATA_BROWSER_LIVE_FETCH=1 (or app config True). Tests keep
-CONNECTOR_ALLOW_NETWORK false and use fixtures or FakeTransport; a test that needs live
-network must be marked @pytest.mark.network.
+Live network fetch requires WORLDDATA_BROWSER_LIVE_FETCH=1 (or app config True) and
+CONNECTOR_ALLOW_NETWORK true. That network flag defaults to false. Tests keep it false
+and use fixtures or FakeTransport; a test that needs live network must be marked
+@pytest.mark.network.
 """
 from __future__ import annotations
 
@@ -137,7 +138,7 @@ def fetch_browser_body(url: str, *, allow_fixture: bool = True) -> bytes:
 
     path = fixture_path_for_url(url) if allow_fixture else None
     live = browser_live_fetch_enabled()
-    network_ok = bool(current_app.config.get("CONNECTOR_ALLOW_NETWORK", True))
+    network_ok = bool(current_app.config.get("CONNECTOR_ALLOW_NETWORK", False))
 
     # Prefer fixture unless live fetch is explicitly on AND network is allowed.
     if path is not None and not (live and network_ok):

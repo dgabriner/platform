@@ -4,8 +4,10 @@ a hit costs nothing below), the shared daily request budget (connectors/budget.p
 short-window rate limit (connectors/ratelimit.py), the raw archive, and retries with
 exponential backoff on 429, 5xx and network errors (honouring Retry-After).
 
-Network is off in TestingConfig (CONNECTOR_ALLOW_NETWORK=False): the default transport
-refuses to connect, so a test that forgot its fake transport fails instead of calling an API.
+Network stays off unless CONNECTOR_ALLOW_NETWORK is true. BaseConfig defaults that
+flag to false, and a missing config value is treated as false. TestingConfig forces
+false too: the default transport refuses to connect, so a test that forgot its fake
+transport fails instead of calling an API.
 Tests set `app.extensions["connector_transport"] = FakeTransport(...)` (and
 `app.extensions["connector_sleep"]` to skip real backoff waits).
 """
@@ -105,7 +107,7 @@ class RedirectGuard(urllib.request.HTTPRedirectHandler):
 class UrllibTransport:
     """The real network transport. Redirects go through RedirectGuard (see its docstring)."""
 
-    def __init__(self, allow_network: bool = True, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES,
+    def __init__(self, allow_network: bool = False, max_bytes: int | None = DEFAULT_MAX_BODY_BYTES,
                  allowed_hosts=None):
         self.allow_network = allow_network
         self.max_bytes = max_bytes
@@ -143,9 +145,9 @@ def _spend_budget(connector) -> None:
 def _app_settings():
     from flask import current_app, has_app_context
     if not has_app_context():
-        return None, None, True, 30.0, 3
+        return None, None, False, 30.0, 3
     cfg, ext = current_app.config, current_app.extensions
-    return (ext.get("connector_transport"), ext.get("connector_sleep"), cfg.get("CONNECTOR_ALLOW_NETWORK", True),
+    return (ext.get("connector_transport"), ext.get("connector_sleep"), cfg.get("CONNECTOR_ALLOW_NETWORK", False),
             float(cfg.get("CONNECTOR_HTTP_TIMEOUT", 30)), int(cfg.get("CONNECTOR_MAX_RETRIES", 3)))
 
 

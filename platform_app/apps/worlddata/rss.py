@@ -99,13 +99,13 @@ def fetch_feed_body(url: str, *, allow_fixture: bool = True) -> bytes:
         if path is not None:
             from flask import current_app
             # Prefer fixture when network is off (tests / demo without live fetch).
-            if not current_app.config.get("CONNECTOR_ALLOW_NETWORK", True):
+            if not current_app.config.get("CONNECTOR_ALLOW_NETWORK", False):
                 return path.read_bytes()
     from flask import current_app
     transport = current_app.extensions.get("connector_transport")
     if transport is None:
         from platform_app.core.connectors.http import UrllibTransport
-        transport = UrllibTransport(allow_network=current_app.config.get("CONNECTOR_ALLOW_NETWORK", True))
+        transport = UrllibTransport(allow_network=current_app.config.get("CONNECTOR_ALLOW_NETWORK", False))
     headers = {
         "User-Agent": "hello-db-worlddata/1",
         "Accept": "application/rss+xml, application/xml, text/xml, */*",
