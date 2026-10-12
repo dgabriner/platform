@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} &middot; Opportunities{% endblock %}
+{% block content %}
+<section class="card" style="margin-top:28px" data-opportunity="{{ item.id }}">
+  <h1>{{ item.name }}</h1>
+  <p><a href="{{ url_for('opportunities.home') }}">All opportunities</a></p>
+  <table class="data">
+    <tbody>
+      <tr><th>Type</th><td>{{ kind_labels[item.kind] }}</td></tr>
+      <tr><th>Status</th><td>{{ status_labels[item.status] }}</td></tr>
+      <tr><th>Owner area</th><td data-owner-area="{{ item.owner_area }}">{{ owner_labels[item.owner_area] }}</td></tr>
+      <tr><th>Amount</th><td>{% if item.amount_min is not none %}{{ item.amount_min }}{% else %}-{% endif %}
+        to {% if item.amount_max is not none %}{{ item.amount_max }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Deadline</th><td>{% if item.deadline %}{{ item.deadline.isoformat() }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Source</th><td>{% set href = item.source_url|safe_http_url %}{% if href %}<a href="{{ href }}" rel="noopener noreferrer">{{ href }}</a>{% elif item.source_url %}{{ item.source_url }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Notes</th><td>{{ item.notes or "" }}</td></tr>
+    </tbody>
+  </table>
+</section>
+{% endblock %}

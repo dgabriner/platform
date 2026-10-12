@@ -117,7 +117,7 @@ Every package in `platform_app/apps/` is an app. Nothing is registered by hand; 
 Only **enabled** apps take part (see `ENABLED_APPS` below), except for models: models of every
 discovered app are always imported, so the schema and the single Alembic history never depend on
 which apps are enabled. The demo tables keep their names (`greetings`, `products`); every other
-app prefixes its tables with the manifest's `table_prefix` (`cmd_`, `pf_`, `re_`, `meal_`, `pb_`).
+app prefixes its tables with the manifest's `table_prefix` (`cmd_`, `pf_`, `re_`, `meal_`, `pb_`, `opp_`).
 
 #### The apps
 
@@ -133,6 +133,7 @@ They import only core and work alone (`ENABLED_APPS=meals`) or together.
 | Commodities Tracker (`commodities`) | `/commodities/` | `cmd_commodities` | `/api/v1/commodities` (`commodities:*`) |
 | Macro Portfolio Planner (`portfolio`) | `/portfolio/` | `pf_holdings`, `pf_scenarios` | `/api/v1/holdings` (`holdings:*`), `/api/v1/scenarios` (`scenarios:*`) |
 | Real Estate Watch (`realestate`) | `/realestate/` | `re_properties` | `/api/v1/properties` (`properties:*`) |
+| Opportunities (`opportunities`) | `/opportunities/` | `opp_opportunities` | `/api/v1/opportunities` (`opportunities:*`) |
 | Meal Planner (`meals`) | `/meals/` | `meal_recipes`, `meal_plan_entries` | `/api/v1/recipes` (`recipes:*`), `/api/v1/plan-entries` (`plan_entries:*`) |
 | Project Builder (`projects`) | `/projects/` | `pb_projects`, `pb_tasks` | `/api/v1/projects` (`projects:*`), `/api/v1/tasks` (`tasks:*`) |
 

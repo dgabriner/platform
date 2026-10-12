@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Opportunities &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="opportunities">
+  <h1>Opportunities</h1>
+  <p>Track grants, loans and business leads alongside Real Estate Watch.</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-ui-ready="1" data-upcoming-deadlines
+         data-upcoming-count="{{ summary.upcoming_count }}">
+  <h2>Deadlines in the next {{ summary.window_days }} days
+    <span class="small">{{ summary.today.isoformat() }} to {{ summary.window_end.isoformat() }}</span></h2>
+  {% if summary.upcoming %}
+  <table class="data">
+    <thead><tr><th>Name</th><th>Deadline</th><th>Type</th><th>Status</th><th>Owner area</th></tr></thead>
+    <tbody>
+    {% for row in summary.upcoming %}
+      <tr data-upcoming="{{ row.id }}" data-deadline="{{ row.deadline.isoformat() }}">
+        <td><a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a>{% set b = row_badge(none, row.notes) %}{% if b %} {{ b }}{% endif %}</td>
+        <td>{{ row.deadline.isoformat() }}</td>
+        <td>{{ kind_labels[row.kind] }}</td>
+        <td>{{ status_labels[row.status] }}</td>
+        <td>{{ owner_labels[row.owner_area] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No deadlines in the next {{ summary.window_days }} days.</p>
+  {% endif %}
+</section>
+
+{% for kind in kinds %}
+<section class="card" style="margin-top:28px" data-type-group="{{ kind }}">
+  <h2>{{ kind_labels[kind] }} <span class="small">{{ groups[kind]|length }}</span></h2>
+  {% if groups[kind] %}
+  <table class="data">
+    <thead><tr><th>Name</th><th>Amount</th><th>Deadline</th><th>Status</th><th>Owner area</th><th>Source</th><th></th></tr></thead>
+    <tbody>
+    {% for row in groups[kind] %}
+      <tr data-row="opportunity" data-id="{{ row.id }}" data-owner-area="{{ row.owner_area }}"{% if is_example_row(none, row.notes) %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a>{% set b = row_badge(none, row.notes) %}{% if b %} {{ b }}{% endif %}</td>
+        <td>{% if row.amount_min is not none or row.amount_max is not none %}{{ row.amount_min if row.amount_min is not none else "" }}{% if row.amount_max is not none %} to {{ row.amount_max }}{% endif %}{% else %}-{% endif %}</td>
+        <td>{% if row.deadline %}{{ row.deadline.isoformat() }}{% else %}-{% endif %}</td>
+        <td>{{ status_labels[row.status] }}</td>
+        <td>{{ owner_labels[row.owner_area] }}</td>
+        <td>{% set href = row.source_url|safe_http_url %}{% if href %}<a href="{{ href }}" rel="noopener noreferrer">source</a>{% else %}-{% endif %}</td>
+        <td>{{ row_actions(edit_url=url_for('opportunities_ui.edit_form', item_id=row.id),
+                           delete_url=url_for('opportunities_ui.delete', item_id=row.id)) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}{{ empty_state('opportunities') }}{% endif %}
+</section>
+{% endfor %}
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="opportunity">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('opportunities.create') }}" class="inline-form"
+        hx-post="{{ url_for('opportunities.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('kind', 'Type', type='select', choices=kind_choices, value='grant') }}
+    {{ field('source_url', 'Source URL', placeholder='https://') }}
+    {{ field('amount_min', 'Amount min', type='number', step='0.01') }}
+    {{ field('amount_max', 'Amount max', type='number', step='0.01') }}
+    {{ field('deadline', 'Deadline', type='date') }}
+    {{ field('status', 'Status', type='select', choices=status_choices, value='new') }}
+    {{ field('owner_area', 'Owner area', type='select', choices=owner_choices, value='sf_lv') }}
+    {{ field('notes', 'Notes', type='textarea') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px" id="import" data-import-section>
+  <h2>Import CSV</h2>
+  <form method="post" action="{{ url_for('opportunities.import_csv') }}" enctype="multipart/form-data"
+        class="inline-form" data-import-form="opportunities">
+    {{ csrf_field() }}
+    <label for="file">CSV file</label>
+    <input id="file" name="file" type="file" accept=".csv,text/csv" required>
+    {{ actions('Import') }}
+  </form>
+  <p class="small" data-import-caps>UTF-8. Columns: name (required), type, source_url, amount_min, amount_max,
+    deadline, status, notes, owner_area. Owner area is SF/LV, SF State, Farm or Personal.
+    Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. A bad line is reported and skipped.
+    Re-import updates the same name in this workspace. Source URLs are stored and never fetched.
+    Fixture files use meta.example.</p>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+<p class="small" data-import-caps>Members can import a UTF-8 CSV (max {{ import_max_kib }} KiB and {{ import_max_rows }} rows).</p>
+{% endif %}
+{% endblock %}

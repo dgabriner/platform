@@ -1,0 +1,4 @@
+name,type,source_url,amount_min,amount_max,deadline,status,owner_area,notes
+Example bakery grant (fake),grant,https://meta.example/grants/bakery,"5,000",25000,2026-11-01,researching,Farm,Fixture row. meta.example
+Example packing loan (fake),loan,https://meta.example/loans/packing,$10000,$40000,11/15/2026,applying,SF/LV,Fixture row. meta.example
+Example buyer lead (fake),business,https://meta.example/leads/buyer,1000,8000,2026-12-01,new,Personal,Fixture row. meta.example
