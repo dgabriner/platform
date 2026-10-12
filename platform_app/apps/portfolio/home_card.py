@@ -3,7 +3,7 @@ from flask import url_for
 
 from platform_app.apps.portfolio.allocation import holding_allocation
 from platform_app.apps.portfolio.models.holding import Holding
-from platform_app.core.example import looks_like_example
+from platform_app.core.example import is_example_row
 from platform_app.core.extensions import db
 from platform_app.core.home_cards import card
 
@@ -15,7 +15,7 @@ def build_home_card(user):
         return card("portfolio", "Portfolio", href, "No holdings yet",
                     "Add a holding to see a value.", empty=True)
     total = holding_allocation(rows)["total"]
-    example = any(looks_like_example(h.name, h.notes, h.symbol) for h in rows)
+    example = any(is_example_row(h, h.notes) for h in rows)
     noun = "holding" if len(rows) == 1 else "holdings"
     detail = f"{len(rows)} {noun}"
     if example:

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions, export_link, example_badge %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% block title %}Project Builder &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="projects">
@@ -128,7 +128,7 @@
     <tbody>
     {% for p in group %}
       <tr data-row="project" data-id="{{ p.id }}" data-area="{{ p.area or '' }}">
-        <td><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a>{% if is_example(p.name, p.description) %} {{ example_badge() }}{% endif %}</td><td><span class="role">{{ p.status }}</span></td>
+        <td><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a>{% set b = row_badge(none, p.description) %}{% if b %} {{ b }}{% endif %}</td><td><span class="role">{{ p.status }}</span></td>
         <td>{{ p.target_date.strftime("%b %d, %Y") if p.target_date else "" }}</td>
         <td>{{ "${:,.0f}".format(p.budget) if p.budget is not none else "" }}</td>
         <td>{{ progress[p.id][0] }} / {{ progress[p.id][1] }}</td>

@@ -2,7 +2,7 @@
 from flask import url_for
 
 from platform_app.apps.worlddata.models.news_item import NewsItem
-from platform_app.core.example import looks_like_example
+from platform_app.core.example import is_seed_text
 from platform_app.core.extensions import db
 from platform_app.core.home_cards import card
 
@@ -14,7 +14,7 @@ def build_home_card(user):
         return card("worlddata", "World Data", url_for("worlddata.home"), "No news yet",
                     "Feed items show up here after a poll or flask seed.", empty=True)
     feed_name = item.feed.name if item.feed is not None else ""
-    example = looks_like_example(item.title, item.summary, feed_name)
+    example = is_seed_text(feed_name)
     title = (item.title or "").strip()
     metric = title if len(title) <= 80 else title[:77] + "..."
     if example:

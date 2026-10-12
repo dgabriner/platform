@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/tables.html" import empty_state, example_badge %}
+{% from "macros/tables.html" import empty_state %}
 {% block title %}Weekly movers &middot; Commodities &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-commodities-weekly>
@@ -24,10 +24,12 @@
     <thead><tr><th>Name</th><th>Category</th><th>Latest</th><th>Change</th></tr></thead>
     <tbody>
     {% for m in summary.movers %}
-      <tr data-row="weekly-mover" data-id="{{ m.commodity_id }}"{% if is_example(m.name) %} data-meta="example"{% endif %}>
-        <td><a href="{{ url_for('commodities.detail', item_id=m.commodity_id) }}">{{ m.name }}</a>{% if is_example(m.name) %} {{ example_badge() }}{% endif %}</td>
+      {% set b = row_badge(m) %}
+      {% set ex = b and b.state == "example data" %}
+      <tr data-row="weekly-mover" data-id="{{ m.commodity_id }}"{% if ex %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('commodities.detail', item_id=m.commodity_id) }}">{{ m.name }}</a>{% if b %} {{ b }}{% endif %}</td>
         <td>{{ m.category }}</td>
-        <td {% if is_example(m.name) %}data-meta="example"{% endif %}>{{ m.latest }}</td>
+        <td {% if ex %}data-meta="example"{% endif %}>{{ m.latest }}</td>
         <td>{% if m.change_pct is not none %}{{ "%+.2f"|format(m.change_pct) }}%{% else %}-{% endif %}</td>
       </tr>
     {% endfor %}

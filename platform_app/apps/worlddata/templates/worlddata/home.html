@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import example_badge %}
 {% block title %}World Data &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-app-home="worlddata">
@@ -59,7 +58,7 @@
     <tbody>
     {% for t in rows %}
       <tr data-row="thesis" data-id="{{ t.id }}" data-domain="{{ t.domain or '' }}">
-        <td><a href="{{ url_for('worlddata.thesis_detail', item_id=t.id) }}">{{ t.title }}</a>{% if is_example(t.title, t.summary) %} {{ example_badge() }}{% endif %}</td>
+        <td><a href="{{ url_for('worlddata.thesis_detail', item_id=t.id) }}">{{ t.title }}</a>{% set b = row_badge(none, t.title) %}{% if b %} {{ b }}{% endif %}</td>
         <td><span class="role">{{ t.status }}</span></td>
         <td data-related-count="{{ related_counts.get(t.id, 0) }}">{{ related_counts.get(t.id, 0) }}</td>
       </tr>

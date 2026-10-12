@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import example_badge %}
 {% block title %}News &middot; World Data{% endblock %}
 {% block content %}
 <section class="hero" data-news-inbox>
@@ -29,9 +28,9 @@
   {% if items %}
   <ul class="list">
   {% for item in items %}
-    <li data-row="news-item" data-id="{{ item.id }}"{% if is_example(item.title, item.feed.name if item.feed else '') %} data-meta="example"{% endif %}>
+    <li data-row="news-item" data-id="{{ item.id }}"{% if is_example_row(none, item.feed.name if item.feed else '') %} data-meta="example"{% endif %}>
       <strong>{{ item.title }}</strong>
-      {% if is_example(item.title, item.feed.name if item.feed else '') %}{{ example_badge() }}{% endif %}
+      {% set b = row_badge(none, item.feed.name if item.feed else '') %}{% if b %}{{ b }}{% endif %}
       <span class="small">feed #{{ item.feed_id }}
         {% if item.published_at %} &middot; {{ item.published_at.strftime('%Y-%m-%d') }}{% endif %}
         {% if item.url and item.url.startswith(("https://", "http://")) %}

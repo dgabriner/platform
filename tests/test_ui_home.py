@@ -4,8 +4,10 @@ from pathlib import Path
 
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.apps.portfolio.models.holding import Holding
-from platform_app.core.example import looks_like_example
+from platform_app.core.example import SEED_NOTE, is_seed_text, row_badge
 from platform_app.core.workspaces import ensure_default_workspace
+
+BADGE = 'data-data-badge="example data"'
 
 
 def _card(html, app):
@@ -53,7 +55,7 @@ def test_example_holding_is_badged_and_plain_holding_is_not(client, login, owner
         notes="Fake example row from flask seed. Replace with real data."))
     db.session.commit()
     mixed = _card(client.get("/home").data.decode(), "portfolio")
-    assert 'data-meta="example"' in mixed and ">Example<" in mixed
+    assert 'data-meta="example"' in mixed and BADGE in mixed
     assert "not live prices" in mixed
 
 
@@ -66,18 +68,19 @@ def test_commodity_fixture_row_carries_visible_example_badge(client, login, owne
     db.session.commit()
     html = client.get("/commodities/").data.decode()
     wheat = html.split('data-row="commodity"', 1)[1]
-    assert "Example Wheat (fake)" in wheat and 'data-meta="example"' in wheat and ">Example<" in wheat
-    honey = html.split("Local honey", 1)[1][:400]
-    assert 'data-meta="example"' not in honey and ">Example<" not in honey
+    assert "Example Wheat (fake)" in wheat and BADGE in wheat.split("</tr>", 1)[0]
+    honey = html.split("Local honey", 1)[1].split("</tr>", 1)[0]
+    assert BADGE not in honey
 
 
 def test_fake_series_meta_example(app, db):
     from platform_app.core.data.fake_seed import ensure_fake_series
     rows = ensure_fake_series(commit=True)
     assert rows and all((s.meta or {}).get("example") is True for s in rows)
-    assert looks_like_example(series=rows[0])
-    assert not looks_like_example("Office fund", "desk")
-    assert looks_like_example("Example Wheat (fake)")
+    assert row_badge(rows[0]).state == "example data"
+    assert not is_seed_text("Office fund", "desk")
+    assert not is_seed_text("Example Wheat (fake)")
+    assert is_seed_text(SEED_NOTE)
 
 
 def test_bls_demo_label_sets_meta_example(app, db):
@@ -96,3 +99,81 @@ def test_phone_nav_css_keeps_tap_targets(app):
     assert "overflow-x: clip" in css
     assert "@media (max-width: 800px)" in css
     assert ".nav-toggle-input:checked ~ nav.links" in css
+
+
+def _fixture_series(db, ext="FAKE-WHEAT-TEST"):
+    from platform_app.core.models import Series
+    s = Series(source="fake", external_id=ext, title="Wheat fixture", meta={"example": True})
+    db.session.add(s)
+    db.session.commit()
+    return s
+
+
+def _commodity_row(html, name):
+    part = html.split('id="commodities-table"', 1)[1]
+    return part.split(name, 1)[1].split("</tr>", 1)[0]
+
+
+def test_own_wheat_without_series_gets_no_badge(client, login, owner, db):
+    login(owner)
+    ws = ensure_default_workspace()
+    db.session.add(Commodity(workspace_id=ws.id, name="Wheat", category="grains", unit="bushel",
+                             notes="my own contract"))
+    db.session.commit()
+    html = client.get("/commodities/").data.decode()
+    assert BADGE not in _commodity_row(html, "Wheat")
+
+
+def test_own_wheat_linked_to_fixture_series_gets_badge(client, login, owner, db):
+    login(owner)
+    ws = ensure_default_workspace()
+    s = _fixture_series(db)
+    db.session.add(Commodity(workspace_id=ws.id, name="Wheat", category="grains", unit="bushel",
+                             notes="my own contract", series_id=s.id))
+    db.session.commit()
+    html = client.get("/commodities/").data.decode()
+    assert BADGE in _commodity_row(html, "Wheat")
+    basket = client.get("/commodities/basket").data.decode()
+    row = basket.split('data-row="basket-commodity"', 1)[1].split("</tr>", 1)[0]
+    assert ">Wheat<" in row and BADGE in row
+
+
+def test_note_with_fake_text_gets_no_badge(client, login, owner, db):
+    login(owner)
+    ws = ensure_default_workspace()
+    db.session.add(Commodity(workspace_id=ws.id, name="Rye", category="grains", unit="bushel",
+                             notes="real price (fake news said otherwise) demo fixture"))
+    db.session.add(Holding(workspace_id=ws.id, symbol="REAL", name="Real fund (fake",
+                           quantity=1, cost_basis=5, notes="(fake"))
+    db.session.commit()
+    html = client.get("/commodities/").data.decode()
+    assert BADGE not in _commodity_row(html, "Rye")
+    port = client.get("/portfolio/").data.decode()
+    assert BADGE not in port.split(">REAL<", 1)[1].split("</tr>", 1)[0]
+    assert 'data-meta="example"' not in _card(client.get("/home").data.decode(), "portfolio")
+
+
+def test_waiting_macro_row_gets_no_badge(client, login, owner, db):
+    from platform_app.core.models import Series
+    login(owner)
+    db.session.add(Series(source="fake", external_id="FAKE-CRUDE-DEMO", title="Crude",
+                          meta={"example": True}))
+    db.session.commit()
+    html = client.get("/portfolio/").data.decode()
+    row = html.split('data-series-key', 1)[1].split("</tr>", 1)[0]
+    assert "data-macro-waiting" in row and "Waiting" in row
+    assert BADGE not in row and 'data-meta="example"' not in row
+
+
+def test_failing_home_summary_still_renders_home(client, login, owner, monkeypatch):
+    from platform_app.core import registry
+
+    def boom(user):
+        raise RuntimeError("card broke")
+
+    monkeypatch.setattr(registry.app_package("projects"), "home_summary", boom, raising=False)
+    login(owner)
+    r = client.get("/home")
+    assert r.status_code == 200
+    html = r.data.decode()
+    assert 'data-home-card="projects"' in html and 'data-home-card="portfolio"' in html

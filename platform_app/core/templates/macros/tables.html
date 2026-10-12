@@ -4,10 +4,6 @@
 <p class="state state-empty small empty-state">No {{ noun }} in this workspace yet.{% if hint %} {{ hint }}{% endif %}</p>
 {%- endmacro %}
 
-{% macro example_badge() -%}
-<span class="badge example" data-meta="example">Example</span>
-{%- endmacro %}
-
 {% macro row_actions(edit_url=none, delete_url=none, delete_confirm='Delete this row?') -%}
 {% if role_at_least('member') %}
 <span class="row-actions">

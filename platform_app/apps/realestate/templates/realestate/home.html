@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions, export_link, example_badge %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% from "macros/maps.html" import property_map %}
 {% from "realestate/_macros.html" import num %}
 {% block title %}Real Estate Watch &middot; Hello, DB{% endblock %}
@@ -205,8 +205,8 @@
     <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Drive</th><th>Per acre</th>{% if selected_area %}<th>Miles</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for p in properties %}
-      <tr data-row="property" data-id="{{ p.id }}"{% if is_example(p.name, p.notes, p.address) %} data-meta="example"{% endif %}>
-        <td><a href="{{ url_for('realestate.detail', item_id=p.id) }}">{{ p.name }}</a>{% if is_example(p.name, p.notes, p.address) %} {{ example_badge() }}{% endif %}{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %} <span class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">listing</a></span>{% endif %}{% if p.notes %}<div class="meta">{{ p.notes }}</div>{% endif %}</td>
+      <tr data-row="property" data-id="{{ p.id }}"{% if is_example_row(none, p.notes) %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('realestate.detail', item_id=p.id) }}">{{ p.name }}</a>{% set b = row_badge(none, p.notes) %}{% if b %} {{ b }}{% endif %}{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %} <span class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">listing</a></span>{% endif %}{% if p.notes %}<div class="meta">{{ p.notes }}</div>{% endif %}</td>
         <td><span class="role">{{ p.status }}</span>{% if p.listing_status %} <span class="small" data-listing-status="{{ p.listing_status }}">{{ p.listing_status|replace("_", " ") }}</span>{% endif %}{% if p.kind == "parcel" %} <span class="badge">parcel</span>{% endif %}</td>
         <td>{{ [p.county, p.state]|select|join(", ") }}{% if p.latitude is not none and p.longitude is not none %}<div class="meta">{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}</div>{% endif %}</td>
         <td>{{ "${:,.0f}".format(p.price) if p.price is not none else "" }}</td>

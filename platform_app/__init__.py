@@ -109,9 +109,9 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
         from flask_login import current_user
         return registry.nav_items(current_user)
 
-    from platform_app.core.example import looks_like_example
+    from platform_app.core.example import is_example_row, row_badge
     app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav, data_badge=data_badge_markup,
-                                 is_example=looks_like_example)
+                                 row_badge=row_badge, is_example_row=is_example_row)
 
     from platform_app.core.api import init_api
     init_api(app)

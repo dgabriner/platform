@@ -3,10 +3,14 @@
 Core does not import app modules. It calls the hook on the package the registry
 already loaded, then adds watchlists, alerts, and the inbox.
 """
+import logging
+
 from flask import url_for
 from werkzeug.routing import BuildError
 
 from platform_app.core import registry
+
+log = logging.getLogger(__name__)
 
 
 def card(app, title, href, metric, detail, *, example=False, empty=False):
@@ -102,7 +106,13 @@ def home_cards(user):
     for manifest in registry.manifests(registry.enabled_names()):
         pkg = registry.app_package(manifest.name)
         fn = getattr(pkg, "home_summary", None)
-        built = fn(user) if signed_in and callable(fn) else None
+        built = None
+        if signed_in and callable(fn):
+            try:
+                built = fn(user)
+            except Exception:  # one broken card must not take down /home
+                log.exception("home_summary failed for app %s", manifest.name)
+                built = None
         cards.append(built if built else _directory_card(manifest))
     cards.extend(_core_cards(user, signed_in))
     return cards

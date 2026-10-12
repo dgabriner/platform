@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/tables.html" import empty_state, example_badge %}
+{% from "macros/tables.html" import empty_state %}
 {% block title %}Bakery basket &middot; Commodities &middot; Hello, DB{% endblock %}
 {% block content %}
 <section class="hero" data-commodities-basket>
@@ -24,10 +24,12 @@
     {% for row in summaries %}
       {% set c = row.commodity %}
       {% set s = row.summary %}
-      <tr data-row="basket-summary" data-id="{{ c.id }}" data-category="{{ c.category }}"{% if is_example(c.name, c.notes) %} data-meta="example"{% endif %}>
-        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if is_example(c.name, c.notes) %} {{ example_badge() }}{% endif %}</td>
+      {% set b = row_badge(c, c.notes) %}
+      {% set ex = b and b.state == "example data" %}
+      <tr data-row="basket-summary" data-id="{{ c.id }}" data-category="{{ c.category }}"{% if ex %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% set b = row_badge(c, c.notes) %}{% if b %} {{ b }}{% endif %}</td>
         <td>{{ c.category }}</td>
-        <td {% if is_example(c.name, c.notes) %}data-meta="example"{% endif %}>{% if s %}{{ s.latest }}{% else %}<span class="small">no series</span>{% endif %}</td>
+        <td {% if ex %}data-meta="example"{% endif %}>{% if s %}{{ s.latest }}{% else %}<span class="small">no series</span>{% endif %}</td>
         <td>{% if s and s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td>
         <td>{% if s and s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}-{% endif %}</td>
         <td>{% if row.alert %}{{ row.alert }} {{ row.alert_threshold }}{% else %}-{% endif %}</td>
@@ -48,7 +50,7 @@
     <tbody>
     {% for c in rows %}
       <tr data-row="basket-commodity" data-id="{{ c.id }}" data-category="{{ c.category }}">
-        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if is_example(c.name, c.notes) %} {{ example_badge() }}{% endif %}</td>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% set b = row_badge(c, c.notes) %}{% if b %} {{ b }}{% endif %}</td>
         <td>{{ c.unit }}</td>
         <td>{{ "yes" if c.watching else "no" }}</td>
         <td class="small">{{ c.series_key or "-" }}</td>

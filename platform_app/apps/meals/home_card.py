@@ -5,7 +5,7 @@ from flask import url_for
 
 from platform_app.apps.meals import week_start
 from platform_app.apps.meals.models.plan_entry import PlanEntry
-from platform_app.core.example import looks_like_example
+from platform_app.core.example import is_seed_text
 from platform_app.core.extensions import db
 from platform_app.core.home_cards import card
 
@@ -20,7 +20,7 @@ def build_home_card(user):
         return card("meals", "Meals", href, "Nothing planned",
                     "Add recipes to this week to build a shopping list.", empty=True)
     example = any(
-        looks_like_example(e.recipe.name if e.recipe is not None else "", e.notes) for e in rows)
+        is_seed_text(e.notes, e.recipe.instructions if e.recipe is not None else None) for e in rows)
     noun = "meal" if len(rows) == 1 else "meals"
     detail = f"Week of {start.strftime('%b %d')}."
     if example:

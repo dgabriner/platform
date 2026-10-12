@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import csrf_field, field, actions, write_only %}
-{% from "macros/tables.html" import empty_state, row_actions, export_link, example_badge %}
+{% from "macros/tables.html" import empty_state, row_actions, export_link %}
 {% from "macros/charts.html" import series_chart %}
 {% block title %}Commodities Tracker &middot; Hello, DB{% endblock %}
 {% block scripts %}
@@ -46,10 +46,12 @@
     {% for row in summaries %}
       {% set c = row.commodity %}
       {% set s = row.summary %}
-      <tr data-row="commodity-summary" data-id="{{ c.id }}" {% if row.alert %}class="alert-{{ row.alert }}"{% endif %}{% if is_example(c.name, c.notes) %} data-meta="example"{% endif %}>
-        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if is_example(c.name, c.notes) %} {{ example_badge() }}{% endif %}</td>
+      {% set b = row_badge(c, c.notes) %}
+      {% set ex = b and b.state == "example data" %}
+      <tr data-row="commodity-summary" data-id="{{ c.id }}" {% if row.alert %}class="alert-{{ row.alert }}"{% endif %}{% if ex %} data-meta="example"{% endif %}>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if b %} {{ b }}{% endif %}</td>
         {% if s %}
-        <td {% if is_example(c.name, c.notes) %}data-meta="example"{% endif %}>{{ "%.4g"|format(s.latest) }} <span class="small">{{ s.latest_date }}</span></td>
+        <td {% if ex %}data-meta="example"{% endif %}>{{ "%.4g"|format(s.latest) }} <span class="small">{{ s.latest_date }}</span></td>
         <td>{% if s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td>
         <td>{% if s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}-{% endif %}</td>
         <td>{% if s.change_1y_pct is not none %}{{ "%+.2f"|format(s.change_1y_pct) }}%{% else %}-{% endif %}</td>
@@ -78,7 +80,7 @@
     <tbody>
     {% for c in commodities %}
       <tr data-row="commodity" data-id="{{ c.id }}">
-        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% if is_example(c.name, c.notes) %} {{ example_badge() }}{% endif %}</td><td>{{ c.category }}</td><td>{{ c.unit }}</td>
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a>{% set b = row_badge(c, c.notes) %}{% if b %} {{ b }}{% endif %}</td><td>{{ c.category }}</td><td>{{ c.unit }}</td>
         <td>{% if c.series_id %}<span class="small">#{{ c.series_id }}</span>
             {% elif c.series_key %}{{ c.series_source or "?" }} {{ c.series_key }}
             {% else %}<span class="small">not linked</span>{% endif %}</td>
