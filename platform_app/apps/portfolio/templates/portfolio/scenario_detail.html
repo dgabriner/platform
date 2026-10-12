@@ -9,7 +9,49 @@
      &middot; inflation {{ d.scenario.inflation_pct }}%
      &middot; <a href="{{ url_for('portfolio.home') }}">Back to portfolio</a></p>
   <p>Offline what-if on the current workspace holdings (heuristic; not advice). Bond-like
-     names use rate shock; others use inflation shock.</p>
+     names use rate shock; others use inflation shock. A matching factor shock replaces
+     that heuristic for the holding it matches.</p>
+  <p class="small">Oil +30 means the oil price is 30 percent higher. Rates +1 means yields are 1 point higher. Bond prices move about 3 percent the other way per rates point.</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-scenario-shocks>
+  <h2>Factor shocks</h2>
+  {% if d.shocks %}
+  <table class="data">
+    <thead><tr><th>Factor</th><th>Change</th><th>Thesis</th><th></th></tr></thead>
+    <tbody>
+    {% for shock in d.shocks %}
+      <tr data-row="shock" data-id="{{ shock.id }}">
+        <td>{{ shock.factor }}</td>
+        <td>{{ "%+.2f"|format(shock.change_pct) }}</td>
+        <td>{{ shock.thesis_label or "-" }}</td>
+        <td>
+          {% if can_write %}
+          <form method="post" action="{{ url_for('portfolio.delete_shock', item_id=d.scenario.id, shock_id=shock.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-sm btn-ghost">Remove</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small">No factor shocks. The table below uses the rate and inflation heuristic.</p>
+  {% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('portfolio.create_shock', item_id=d.scenario.id) }}" class="inline-form" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="factor">Factor</label>
+    <input id="factor" name="factor" placeholder="oil or rates" required>
+    <label for="change_pct">Change</label>
+    <input id="change_pct" name="change_pct" type="number" step="any" required>
+    <label for="thesis_label">Thesis label</label>
+    <input id="thesis_label" name="thesis_label" placeholder="oil_energy">
+    <div class="form-actions"><button type="submit">Add shock</button></div>
+  </form>
+  {% endif %}
 </section>
 
 <section class="card" style="margin-top:28px" data-scenario-stress>

@@ -19,7 +19,7 @@
   <h2>Price changes <span class="small">watched with linked series</span></h2>
   {% if summaries %}
   <table class="data" id="basket-summary">
-    <thead><tr><th>Name</th><th>Category</th><th>Latest</th><th>1w</th><th>1m</th><th>Alert</th></tr></thead>
+    <thead><tr><th>Name</th><th>Category</th><th>Latest</th><th>1w</th><th>1m</th><th>Year</th><th>Alert</th></tr></thead>
     <tbody>
     {% for row in summaries %}
       {% set c = row.commodity %}
@@ -32,6 +32,7 @@
         <td {% if ex %}data-meta="example"{% endif %}>{% if s %}{{ s.latest }}{% else %}<span class="small">no series</span>{% endif %}</td>
         <td>{% if s and s.change_1w_pct is not none %}{{ "%+.2f"|format(s.change_1w_pct) }}%{% else %}-{% endif %}</td>
         <td>{% if s and s.change_1m_pct is not none %}{{ "%+.2f"|format(s.change_1m_pct) }}%{% else %}-{% endif %}</td>
+        <td>{% if s and s.change_1y_pct is not none %}{{ "%+.2f"|format(s.change_1y_pct) }}%{% else %}-{% endif %}</td>
         <td>{% if row.alert %}{{ row.alert }} {{ row.alert_threshold }}{% else %}-{% endif %}</td>
       </tr>
     {% endfor %}
@@ -64,4 +65,81 @@
   {{ empty_state('bakery-basket commodities', 'Run flask seed or add a row in one of those categories.') }}
 </section>
 {% endfor %}
+
+<section class="card" style="margin-top:28px" data-basket-trends>
+  <h2>Ingredient trends <span class="small">weekly, first point = 100</span></h2>
+  {% if panel.fixture %}
+  <p class="badge" data-fixture-badge>Fixture data is for test and demo only.</p>
+  {% endif %}
+  {% from "macros/charts.html" import line_chart %}
+  {{ line_chart(panel.chart_json) }}
+</section>
+
+<section class="card" style="margin-top:28px" data-sourflour-cost
+         data-cost-week="{{ panel.cost.periods.week.pct if panel.cost.periods.week.pct is not none else '' }}"
+         data-cost-month="{{ panel.cost.periods.month.pct if panel.cost.periods.month.pct is not none else '' }}"
+         data-cost-year="{{ panel.cost.periods.year.pct if panel.cost.periods.year.pct is not none else '' }}">
+  <h2>What this means for {{ panel.recipe_name }} costs</h2>
+  <p>Current recipe cost {{ "${:,.2f}".format(panel.cost.current) }}
+     <span class="small">weight times the latest stored price. This is not a basket index.</span></p>
+  <p class="small">
+    Week {{ panel.cost.periods.week.pct if panel.cost.periods.week.pct is not none else "n/a" }}%
+    ({{ panel.cost.periods.week.excluded }} left out)
+    &middot; month {{ panel.cost.periods.month.pct if panel.cost.periods.month.pct is not none else "n/a" }}%
+    ({{ panel.cost.periods.month.excluded }} left out)
+    &middot; year {{ panel.cost.periods.year.pct if panel.cost.periods.year.pct is not none else "n/a" }}%
+    ({{ panel.cost.periods.year.excluded }} left out).
+    A percent uses only lines that have both a current price and a price at the start of that window.
+  </p>
+  {% if panel.lines %}
+  <table class="data">
+    <thead><tr><th>Ingredient</th><th>Weight</th><th>Line cost</th>{% if can_write %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for line in panel.lines %}
+      <tr data-row="recipe-line" data-id="{{ line.id }}">
+        <td>{{ line.ingredient_name }}</td>
+        <td>{{ line.weight }}</td>
+        <td>
+          {% for row in panel.cost.lines if row.name == line.ingredient_name %}
+            {{ "${:,.2f}".format(row.cost) }}
+          {% else %}-{% endfor %}
+        </td>
+        {% if can_write %}
+        <td>
+          <form method="post" action="{{ url_for('commodities.delete_recipe_line', line_id=line.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-sm btn-ghost">Remove</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('commodities.update_recipe_weights') }}" class="inline-form" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for line in panel.lines %}
+      <label for="weight_{{ line.id }}">{{ line.ingredient_name }} weight</label>
+      <input id="weight_{{ line.id }}" name="weight_{{ line.id }}" type="number" step="any" value="{{ line.weight }}">
+    {% endfor %}
+    <label for="ingredient_name">Add ingredient</label>
+    <input id="ingredient_name" name="ingredient_name" placeholder="optional">
+    <label for="commodity_id">Commodity</label>
+    <select id="commodity_id" name="commodity_id">
+      <option value="">not linked</option>
+      {% for c in commodities %}
+      <option value="{{ c.id }}">{{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <label for="weight">Weight</label>
+    <input id="weight" name="weight" type="number" step="any">
+    <div class="form-actions"><button type="submit">Save recipe weights</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
 {% endblock %}

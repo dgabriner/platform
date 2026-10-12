@@ -10,14 +10,14 @@ no network calls in tests).
 | Piece | Where |
 |---|---|
 | Home page (signed in, viewer and up) | `/commodities/`, nav entry "Commodities" |
-| Bakery basket (Month 2) | `/commodities/basket`, nav "Bakery basket"; category filter of bakery-related watchlist rows (not a cost-share / weighted index) |
-| Table | `cmd_commodities` (name, category, unit, series_*, watching, alert_above, alert_below, notes) |
+| Bakery basket (Month 2) | `/commodities/basket`, nav "Bakery basket"; category filter of bakery-related watchlist rows (not a cost-share / weighted index); weekly ingredient trends and a SourFlour cost panel |
+| Table | `cmd_commodities` plus `cmd_recipe_lines` (recipe weights, not basket weights) |
 | Price change summary | Latest value, 1w/1m/1y change, min/max from the linked series; above/below alert flags |
 | Detail page (P4.0 / P4.2) | `/commodities/<id>` (viewer and up): latest price, 5 year range, seasonality overlay, price history chart, 20 newest observations, alert rules and watchlists on its series |
 | API | `/api/v1/commodities`, `/api/v1/commodities/<id>/detail`; token scopes `commodities:read`, `commodities:write` |
 | Admin | `/admin/admin_commodities/` (menu "Commodities Tracker") |
 | Seed | 20+ `Example ... (fake)` rows; bakery inputs linked to expanded fake series; seed adds any missing names |
-| Migration | `0010_cmd_commodities`, `0019_app_ui_series`, `0020_p25_first_feat` |
+| Migration | `0010_cmd_commodities`, `0019_app_ui_series`, `0020_p25_first_feat`, `0034_pf_cmd_pro` |
 
 ## First feature (P2.5)
 
@@ -80,6 +80,16 @@ are on the Pink Sheet's own scale (cocoa $/kg, copper $/mt, iron ore $/dmtu).
 Against the real October 2026 workbook, 16 of 21 mapped series sit above `alert_above`, so
 with the levels as they are most managed rules would start out already crossed (and so
 disarmed) and tell you nothing. Recalibrate the thresholds when live refresh is turned on.
+
+## SourFlour costs
+
+The bakery basket page is still a category filter, not a cost-share index. It also shows a
+year percent beside week and month, a weekly trend chart for recipe ingredients (first point
+rebased to 100), and a panel titled "What this means for SourFlour costs". Weights live in
+`cmd_recipe_lines` and a member can edit them. Cost is weight times the stored price. A period
+percent uses only lines that have both a current price and a prior price, and the panel says
+how many lines were left out. Seed weights are Flour 10, Butter 4, Sugar 2, Eggs 2. Fixture
+series are badged: "Fixture data is for test and demo only".
 
 ## Next steps
 

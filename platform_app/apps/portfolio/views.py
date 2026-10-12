@@ -5,7 +5,9 @@ import json
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.portfolio.allocation import holding_allocation
-from platform_app.apps.portfolio.models.holding import Holding, check_target_weight
+from platform_app.apps.portfolio.models.holding import (
+    ASSET_CLASSES, Holding, check_asset_class, check_label, check_target_weight,
+)
 from platform_app.apps.portfolio.models.scenario import Scenario
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
@@ -28,6 +30,9 @@ from platform_app.apps.portfolio.returns import workspace_returns
 from platform_app.apps.portfolio.ledger import delete_error, normalize_symbol, sell_error
 from platform_app.apps.portfolio.dashboard import macro_tiles
 from platform_app.apps.portfolio.quota import tiingo_quota
+from platform_app.apps.portfolio.panels import SNAPSHOT_COLUMNS, assemble, snapshot_rows
+from platform_app.apps.portfolio.models.shock import ScenarioShock, check_shock
+from platform_app.core.export import csv_response
 
 bp = Blueprint("portfolio", __name__, url_prefix="/portfolio")
 
@@ -36,6 +41,10 @@ def _series_choices():
     from platform_app.core.models import Series
     rows = db.session.execute(db.select(Series).order_by(Series.source, Series.external_id).limit(200)).scalars()
     return [("", "not linked")] + [(str(s.id), f"{s.key} - {s.title}"[:80]) for s in rows]
+
+
+def _asset_choices():
+    return [("", "not set")] + [(name, name) for name in ASSET_CLASSES]
 
 
 def _parse_holding():
@@ -48,9 +57,12 @@ def _parse_holding():
     cost_basis = optional_float("cost_basis")
     series_id = optional_int("series_id")
     target_weight = check_target_weight(optional_float("target_weight"))
+    asset_class = check_asset_class(form_str("asset_class", max_len=80))
+    thesis_label = check_label(form_str("thesis_label", max_len=80), "thesis label")
     notes = form_str("notes", max_len=5000)
     return dict(symbol=symbol, name=name, account=account, quantity=qty,
-                cost_basis=cost_basis, series_id=series_id, target_weight=target_weight, notes=notes)
+                cost_basis=cost_basis, series_id=series_id, target_weight=target_weight,
+                asset_class=asset_class, thesis_label=thesis_label, notes=notes)
 
 
 @bp.get("/")
@@ -69,8 +81,10 @@ def home():
                            returns=workspace_returns(current_workspace_id()),
                            macro_tiles=macro_tiles(), quota=tiingo_quota(current_workspace_id()),
                            total_cost=total_cost, can_write=require_write(),
-                           series_choices=_series_choices(), chart_row=chart_row,
+                           series_choices=_series_choices(), asset_choices=_asset_choices(),
+                           chart_row=chart_row,
                            allocation=allocation, pie_json=json.dumps(allocation["pie"]),
+                           pro=assemble(holdings, allocation),
                            import_max_kib=MAX_UPLOAD_BYTES // 1024,
                            import_max_rows=MAX_IMPORT_ROWS)
 
@@ -103,7 +117,8 @@ def detail(item_id):
 @requires_role("member")
 def edit_holding_form(item_id):
     obj = Holding.get_scoped_or_404(item_id, f"Holding {item_id} not found")
-    return render_template("portfolio/edit_holding.html", item=obj, series_choices=_series_choices())
+    return render_template("portfolio/edit_holding.html", item=obj, series_choices=_series_choices(),
+                           asset_choices=_asset_choices())
 
 
 @bp.post("/holdings/<int:item_id>/edit")
@@ -140,6 +155,15 @@ def delete_holding(item_id):
 def export_csv():
     """Download the holdings of the current workspace as CSV (any member role)."""
     return csv_export.csv_response()
+
+
+@bp.get("/snapshot/export")
+@requires_role("viewer")
+def export_snapshot():
+    """CSV of this workspace's performance snapshot (value, cost, gains, income)."""
+    holdings = db.session.execute(
+        Holding.scoped().order_by(Holding.symbol).limit(500)).scalars().all()
+    return csv_response(SNAPSHOT_COLUMNS, snapshot_rows(holdings), app="portfolio", table="snapshot")
 
 
 @bp.post("/holdings/import")
@@ -190,7 +214,40 @@ def scenario_detail(item_id):
     holdings = db.session.execute(Holding.scoped().order_by(Holding.account, Holding.symbol)
                                   .limit(500)).scalars().all()
     stress = stress_allocation(holdings, scenario)
-    return render_template("portfolio/scenario_detail.html", d=stress)
+    return render_template("portfolio/scenario_detail.html", d=stress, can_write=require_write())
+
+
+@bp.post("/scenarios/<int:item_id>/shocks")
+@requires_role("member")
+def create_shock(item_id):
+    """Add one factor move. Oil +30 is a 30 percent price rise. Rates +1 is one yield point."""
+    scenario = Scenario.get_scoped_or_404(item_id, f"Scenario {item_id} not found")
+    try:
+        factor, change, label = check_shock(
+            form_str("factor"), optional_float("change_pct"), form_str("thesis_label", max_len=200))
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("portfolio.scenario_detail", item_id=item_id))
+    db.session.add(ScenarioShock(
+        workspace_id=current_workspace_id(), scenario_id=scenario.id, factor=factor,
+        change_pct=change, thesis_label=label, notes=form_str("notes", max_len=5000)))
+    db.session.commit()
+    flash_ok(f"Added {factor} {change:+g}% shock.")
+    return htmx_redirect(url_for("portfolio.scenario_detail", item_id=item_id))
+
+
+@bp.post("/scenarios/<int:item_id>/shocks/<int:shock_id>/delete")
+@requires_role("member")
+def delete_shock(item_id, shock_id):
+    scenario = Scenario.get_scoped_or_404(item_id, f"Scenario {item_id} not found")
+    shock = ScenarioShock.get_scoped_or_404(shock_id, f"Shock {shock_id} not found")
+    if shock.scenario_id != scenario.id:
+        flash_error("That shock is not on this scenario.")
+        return redirect(url_for("portfolio.scenario_detail", item_id=item_id))
+    db.session.delete(shock)
+    db.session.commit()
+    flash_ok("Deleted shock.")
+    return htmx_redirect(url_for("portfolio.scenario_detail", item_id=item_id))
 
 
 

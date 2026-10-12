@@ -12,6 +12,9 @@
   <p>{% if h.account %}{{ h.account }} &middot; {% endif %}qty {{ h.quantity }}
     {% if h.cost_basis is not none %} &middot; cost {{ "${:,.2f}".format(h.cost_basis) }}{% endif %}
     {% if h.target_weight is not none %} &middot; target {{ "%.1f"|format(h.target_weight) }}%{% endif %}
+    {% if h.asset_class or h.thesis_label %}
+      <span data-holding-class>{% if h.asset_class %} &middot; {{ h.asset_class }}{% endif %}{% if h.thesis_label %} &middot; {{ h.thesis_label }}{% endif %}</span>
+    {% endif %}
     {% if role_at_least('member') %} &middot; <a href="{{ url_for('portfolio.edit_holding_form', item_id=h.id) }}">Edit</a>{% endif %}</p>
   {% if h.notes %}<p class="small">{{ h.notes }}</p>{% endif %}
 </section>

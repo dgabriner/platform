@@ -1,0 +1,56 @@
+{% from "macros/charts.html" import line_chart %}
+<section class="card" style="margin-top:28px" data-performance-chart>
+  <h2>Performance <span class="small">through {{ pro.as_of }}</span></h2>
+  <p class="small">Gain is value minus remaining cost basis (unrealized).</p>
+  {% if pro.fixture %}
+  <p class="badge" data-fixture-badge>Fixture data is for test and demo only.</p>
+  {% endif %}
+  {{ line_chart(pro.chart_json) }}
+</section>
+
+<div class="pro-split">
+  <section class="card" style="margin-top:28px" data-allocation-class>
+    <h2>By asset class</h2>
+    {% if pro.by_class.rows %}
+    <table class="data">
+      <thead><tr><th>Class</th><th>Value</th><th>Weight %</th></tr></thead>
+      <tbody>
+      {% for row in pro.by_class.rows %}
+        <tr data-row="asset-class" data-name="{{ row.name }}">
+          <td>{{ row.name }}</td>
+          <td>{{ "${:,.2f}".format(row.value) }}</td>
+          <td>{% if row.weight is not none %}{{ "%.2f"|format(row.weight) }}{% else %}-{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="small">No priced holdings yet.</p>{% endif %}
+  </section>
+  <section class="card" style="margin-top:28px" data-allocation-thesis>
+    <h2>By macro thesis</h2>
+    {% if pro.by_thesis.rows %}
+    <table class="data">
+      <thead><tr><th>Thesis</th><th>Value</th><th>Weight %</th></tr></thead>
+      <tbody>
+      {% for row in pro.by_thesis.rows %}
+        <tr data-row="thesis" data-name="{{ row.name }}">
+          <td>{{ row.name }}</td>
+          <td>{{ "${:,.2f}".format(row.value) }}</td>
+          <td>{% if row.weight is not none %}{{ "%.2f"|format(row.weight) }}{% else %}-{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="small">No priced holdings yet.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card" style="margin-top:28px" data-gain-split
+         data-realized="{{ pro.snapshot.realized }}" data-unrealized="{{ pro.snapshot.unrealized }}">
+  <h2>Gains</h2>
+  <p>Unrealized {{ "${:,.2f}".format(pro.snapshot.unrealized) }}
+     &middot; realized {{ "${:,.2f}".format(pro.snapshot.realized) }}</p>
+  <p class="small" data-income data-dividends="{{ pro.snapshot.dividends }}" data-fees="{{ pro.snapshot.fees }}">
+    Dividends {{ "${:,.2f}".format(pro.snapshot.dividends) }}
+    &middot; fees {{ "${:,.2f}".format(pro.snapshot.fees) }}</p>
+</section>

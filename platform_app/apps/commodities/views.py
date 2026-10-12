@@ -1,7 +1,9 @@
 """Commodities Tracker pages: list, create, edit, delete with HTMX; price summaries and alerts."""
 from flask import Blueprint, redirect, render_template, request, url_for
 
+from platform_app.apps.commodities.basket_panel import basket_panel
 from platform_app.apps.commodities.models.commodity import Commodity
+from platform_app.apps.commodities.models.recipe_line import RECIPE_NAME, RecipeLine, check_weight
 from platform_app.apps.commodities.pricing import watched_summaries
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
@@ -75,7 +77,50 @@ def basket():
     return render_template(
         "commodities/basket.html", commodities=rows, by_category=by_cat,
         summaries=summaries, watching=sum(1 for r in rows if r.watching),
-        can_write=require_write())
+        can_write=require_write(), panel=basket_panel(rows))
+
+
+@bp.post("/basket/weights")
+@requires_role("member")
+def update_recipe_weights():
+    """Update SourFlour line weights, and optionally add one ingredient (cap 40)."""
+    lines = db.session.execute(RecipeLine.scoped().order_by(RecipeLine.id)).scalars().all()
+    try:
+        for line in lines:
+            raw = (request.form.get(f"weight_{line.id}") or "").strip()
+            if raw:
+                line.weight = check_weight(raw)
+        ingredient = form_str("ingredient_name", max_len=80)
+        if ingredient:
+            if len(lines) >= 40:
+                raise ValueError("A recipe can have at most 40 lines")
+            commodity_id = optional_int("commodity_id")
+            if commodity_id is not None:
+                owned = db.session.execute(
+                    Commodity.scoped().where(Commodity.id == commodity_id)).scalar()
+                if owned is None:
+                    raise ValueError("That commodity is not in this workspace")
+            db.session.add(RecipeLine(
+                workspace_id=current_workspace_id(), recipe_name=RECIPE_NAME,
+                ingredient_name=ingredient, commodity_id=commodity_id,
+                weight=check_weight(optional_float("weight")),
+                notes=form_str("notes", max_len=500)))
+    except (ValueError, TypeError) as exc:
+        flash_error(str(exc))
+        return redirect(url_for("commodities.basket"))
+    db.session.commit()
+    flash_ok(f"Updated {RECIPE_NAME} weights.")
+    return htmx_redirect(url_for("commodities.basket"))
+
+
+@bp.post("/basket/lines/<int:line_id>/delete")
+@requires_role("member")
+def delete_recipe_line(line_id):
+    line = RecipeLine.get_scoped_or_404(line_id, f"Recipe line {line_id} not found")
+    db.session.delete(line)
+    db.session.commit()
+    flash_ok(f"Removed {line.ingredient_name}.")
+    return htmx_redirect(url_for("commodities.basket"))
 
 
 @bp.get("/weekly")

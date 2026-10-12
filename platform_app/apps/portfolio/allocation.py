@@ -10,6 +10,7 @@ is redistributed by those weights. So buys and sells always net to zero, to the 
 without a target are left as they are.
 """
 from platform_app.core.data.summary import latest_value
+from platform_app.core.numbers import finite
 
 TARGET_SUM_TOLERANCE = 0.01   # percentage points
 
@@ -98,4 +99,33 @@ def holding_allocation(holdings) -> dict:
         "rebalance_pool_value": rebalance["pool_value"],
         "net_suggestion": round(sum(suggestions), 2) + 0.0 if suggestions else None,
         "targets_without_value": sum(1 for r in rows if r["target_weight"] is not None and r["value"] is None),
+    }
+
+
+def allocation_groups(rows, attr) -> dict:
+    """Group allocation rows by a holding label (asset_class or thesis_label).
+
+    Blank labels become "unclassified". Non-finite values are left out.
+    """
+    buckets = {}
+    for row in rows:
+        value = finite(row.get("value"))
+        if value is None:
+            continue
+        label = getattr(row["holding"], attr, None)
+        label = str(label).strip() if label else ""
+        label = label or "unclassified"
+        buckets[label] = buckets.get(label, 0.0) + value
+    total = sum(buckets.values())
+    grouped = []
+    for name, value in sorted(buckets.items(), key=lambda item: (-item[1], item[0])):
+        grouped.append({
+            "name": name,
+            "value": round(value, 2),
+            "weight": round(value / total * 100.0, 2) if total > 0 else None,
+        })
+    return {
+        "rows": grouped,
+        "total": round(total, 2),
+        "pie": [{"name": row["name"], "value": row["value"]} for row in grouped if row["value"] > 0],
     }

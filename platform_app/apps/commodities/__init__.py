@@ -80,9 +80,30 @@ def seed():
     from platform_app.apps.commodities.sources import ensure_catalog_series, link_commodity_source_keys
     ensure_catalog_series(with_schedules=True, enabled=False, commit=False)   # paused: no live fetch
     link_commodity_source_keys(commit=False)
+    _seed_sourflour(ws)
 
 
 def home_summary(user):
     """Card for /home. Imported lazily so package load does not pull the card module."""
     from platform_app.apps.commodities.home_card import build_home_card
     return build_home_card(user)
+
+
+def _seed_sourflour(ws):
+    """Default SourFlour weights, only when the workspace has no recipe line yet."""
+    from platform_app.apps.commodities.models.commodity import Commodity
+    from platform_app.apps.commodities.models.recipe_line import RECIPE_NAME, RecipeLine
+    from platform_app.core.extensions import db
+
+    if db.session.execute(db.select(RecipeLine.id).filter_by(workspace_id=ws.id).limit(1)).first():
+        return
+    db.session.flush()
+    commodities = db.session.execute(
+        db.select(Commodity).filter_by(workspace_id=ws.id)).scalars().all()
+    defaults = (("Flour", 10.0), ("Butter", 4.0), ("Sugar", 2.0), ("Eggs", 2.0))
+    note = "Fake recipe line for test and demo. Not a basket weight."
+    for ingredient, weight in defaults:
+        match = next((row for row in commodities if ingredient.lower() in (row.name or "").lower()), None)
+        db.session.add(RecipeLine(
+            workspace_id=ws.id, recipe_name=RECIPE_NAME, ingredient_name=ingredient,
+            commodity_id=match.id if match else None, weight=weight, notes=note))
