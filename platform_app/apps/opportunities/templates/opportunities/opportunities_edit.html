@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit Opportunity &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('opportunities_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=item.name or '') }}
+    {{ field('kind', 'Kind', type='select', choices=[('grant', 'grant'), ('loan', 'loan'), ('business', 'business'), ('land', 'land')], value=item.kind) }}
+    {{ field('source_url', 'Source Url', value=item.source_url or '') }}
+    {{ field('amount_min', 'Amount Min', type='number', value=item.amount_min if item.amount_min is not none else '') }}
+    {{ field('amount_max', 'Amount Max', type='number', value=item.amount_max if item.amount_max is not none else '') }}
+    {{ field('deadline', 'Deadline', type='date', value=item.deadline.isoformat() if item.deadline else '') }}
+    {{ field('status', 'Status', type='select', choices=[('new', 'new'), ('researching', 'researching'), ('applying', 'applying'), ('passed', 'passed'), ('won', 'won')], value=item.status) }}
+    {{ field('notes', 'Notes', type='textarea', value=item.notes or '') }}
+    {{ field('owner_area', 'Owner Area', type='select', choices=[('sf_lv', 'SF/LV'), ('sf_state', 'SF State'), ('farm', 'Farm'), ('personal', 'Personal')], value=item.owner_area) }}
+    {{ actions('Save', cancel_url=url_for('opportunities_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

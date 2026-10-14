@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Opportunities &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-resource-list="opportunities">
+  <h1>Opportunities</h1>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="opportunity">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('opportunities_ui.create') }}" class="inline-form"
+        hx-post="{{ url_for('opportunities_ui.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=[('grant', 'grant'), ('loan', 'loan'), ('business', 'business'), ('land', 'land')], value='grant') }}
+    {{ field('source_url', 'Source Url') }}
+    {{ field('amount_min', 'Amount Min', type='number') }}
+    {{ field('amount_max', 'Amount Max', type='number') }}
+    {{ field('deadline', 'Deadline', type='date') }}
+    {{ field('status', 'Status', type='select', choices=[('new', 'new'), ('researching', 'researching'), ('applying', 'applying'), ('passed', 'passed'), ('won', 'won')], value='new') }}
+    {{ field('notes', 'Notes', type='textarea') }}
+    {{ field('owner_area', 'Owner Area', type='select', choices=[('sf_lv', 'SF/LV'), ('sf_state', 'SF State'), ('farm', 'Farm'), ('personal', 'Personal')], value='sf_lv') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+<section class="card" style="margin-top:28px">
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data"><thead><tr><th>Name</th><th>Kind</th><th>Source Url</th><th>Amount Min</th><th>Amount Max</th><th>Deadline</th><th>Status</th><th>Notes</th><th>Owner Area</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-row="opportunity" data-id="{{ row.id }}"{% if is_example_row(none, row.notes) %} data-meta="example"{% endif %}><td>{{ row.name }}{% set b = row_badge(none, row.notes) %}{% if b %} {{ b }}{% endif %}</td><td>{{ row.kind }}</td><td>{{ row.source_url }}</td><td>{{ row.amount_min }}</td><td>{{ row.amount_max }}</td><td>{{ row.deadline }}</td><td>{{ row.status }}</td><td>{{ row.notes }}</td><td>{{ row.owner_area }}</td>
+      <td>{{ row_actions(edit_url=url_for('opportunities_ui.edit_form', item_id=row.id),
+                         delete_url=url_for('opportunities_ui.delete', item_id=row.id)) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty_state('opportunities') }}{% endif %}
+</section>
+{% endblock %}

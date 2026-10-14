@@ -1,0 +1,19 @@
+<section class="card" data-home-summary="opportunities" data-upcoming-count="{{ summary.upcoming_count }}">
+  <h2>Opportunities</h2>
+  <p class="small"><a href="{{ url_for('opportunities.home') }}">{{ summary.upcoming_count }} deadline{% if summary.upcoming_count != 1 %}s{% endif %} in the next {{ summary.window_days }} days</a>
+    &middot; {{ summary.total }} total</p>
+  <ul class="list">
+    {% for kind, count in summary.by_type.items() %}
+    <li data-summary-type="{{ kind }}">{{ kind_labels[kind] }}: {{ count }}</li>
+    {% endfor %}
+  </ul>
+  {% if summary.upcoming %}
+  <ul class="list">
+    {% for row in summary.upcoming[:8] %}
+    <li data-summary-deadline="{{ row.id }}">{{ row.deadline.isoformat() }}
+      <a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a>{% set b = row_badge(none, row.notes) %}{% if b %} {{ b }}{% endif %}
+      <span class="small">{{ owner_labels[row.owner_area] }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
