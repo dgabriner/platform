@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Start (or restart) a click-around demo on a throwaway DB.
+# Click-around demo on a throwaway DB.
+# Usage: demo.sh [start|restart|stop|status|help]
+#   start/restart  stop our pidfile server, refuse if anything else holds the port, reseed, start
+#   stop           kill only the pidfile gunicorn
+#   status         read-only: pid, port listeners, HTTP health. Never touches the DB or processes.
+# Unknown commands print usage and exit 2 (they never restart).
 # Never touches hello.db or ports below 5056.
 # Stop only kills the pid in the demo pidfile (never a teammate's listener).
 # Reserved shared-box ports (5055, 5057-5060) are refused; 5056 is the demo default.
@@ -15,6 +20,13 @@ DEMO_EMAIL="${DEMO_EMAIL:-demo@hello-db.local}"
 ACTION="${1:-start}"
 
 refuse() { echo "demo: $*" >&2; exit 1; }
+usage() { echo "usage: demo.sh [start|restart|stop|status|help]" >&2; }
+
+case "$ACTION" in
+  start | restart | stop | status) ;;
+  help | -h | --help) usage; exit 0 ;;
+  *) echo "demo: unknown command '$ACTION'" >&2; usage; exit 2 ;;
+esac
 
 # Port must be an integer >= 5056 (never 5055). Reserved teammate ports are refused.
 # 5056 is the make-demo default; 5055/5057-5060 are shared long-running servers.
@@ -63,6 +75,21 @@ is_gunicorn_pid() {
   tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '[g]unicorn'
 }
 
+port_listener_pids() {
+  # Pids listening on DEMO_PORT (ss first, fuser fallback). Prints "?" if a listener has no visible pid.
+  local out
+  out="$(ss -ltnpH "sport = :$DEMO_PORT" 2>/dev/null || true)"
+  if [ -n "$out" ]; then
+    local pids
+    pids="$(printf '%s\n' "$out" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | tr '\n' ' ')"
+    if [ -n "$pids" ]; then echo "$pids"; else echo "?"; fi
+    return 0
+  fi
+  if command -v fuser >/dev/null 2>&1; then
+    { fuser -n tcp "$DEMO_PORT" 2>/dev/null || true; } | tr -s ' ' | sed 's/^ //'
+  fi
+}
+
 port_in_use_by_other() {
   # True if something listens on DEMO_PORT and it is not our pidfile process or its children.
   # Gunicorn workers hold the socket under their own pids, so children of the master count as ours.
@@ -102,8 +129,6 @@ def is_ours(pid: str) -> bool:
     return False
 
 for line in sys.stdin:
-    if "users:" not in line:
-        continue
     parts = line.split()
     if len(parts) < 4:
         continue
@@ -114,6 +139,9 @@ for line in sys.stdin:
         local_port = local.rsplit(":", 1)[-1]
     if local_port != port:
         continue
+    if "users:" not in line:
+        # Listener with no visible pid (other user or missing perms): treat as foreign.
+        sys.exit(0)
     for pid in re.findall(r"pid=(\d+)", line):
         if not is_ours(pid):
             sys.exit(0)
@@ -143,6 +171,31 @@ stop_demo() {
   fi
 }
 
+status_demo() {
+  # Read-only. No mkdir, no rm, no kill, no DB access.
+  local pid="" alive="no" listeners health="down" code
+  if [ -f "$DEMO_PID" ]; then
+    pid="$(cat "$DEMO_PID" 2>/dev/null || true)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then alive="yes"; fi
+  fi
+  listeners="$(port_listener_pids)"
+  code="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://${DEMO_BIND}/health" 2>/dev/null || true)"
+  [ "$code" = "200" ] && health="ok"
+  echo "demo status"
+  echo "  pidfile:   ${DEMO_PID} (pid=${pid:-none}, alive=${alive})"
+  echo "  port:      ${DEMO_PORT} (listener pids: ${listeners:-none})"
+  echo "  health:    ${health} (http ${code:-000})"
+  if [ -n "$listeners" ] && [ "$alive" != "yes" ]; then
+    echo "  warning:   port ${DEMO_PORT} is held by a process not in the pidfile"
+  fi
+  [ "$health" = "ok" ]
+}
+
+if [ "$ACTION" = "status" ]; then
+  status_demo
+  exit $?
+fi
+
 if [ "$ACTION" = "stop" ]; then
   stop_demo
   echo "demo: stopped"
@@ -153,7 +206,11 @@ mkdir -p "$DEMO_DIR"
 # Stop our previous run first so a restart does not see our own worker as a stranger.
 stop_demo
 if port_in_use_by_other; then
-  refuse "DEMO_PORT=$DEMO_PORT is already in use by another process (refusing to kill it)"
+  refuse "DEMO_PORT=$DEMO_PORT is already in use by pid(s) $(port_listener_pids) not in $DEMO_PID (maybe a demo whose pidfile was lost). Refusing to kill it or reseed under it; stop that pid by hand first."
+fi
+# Belt and braces: never delete a DB some process still has open.
+if [ -e "$DEMO_DB" ] && command -v fuser >/dev/null 2>&1 && fuser "$DEMO_DB" >/dev/null 2>&1; then
+  refuse "$DEMO_DB is still open by pid(s) $(fuser "$DEMO_DB" 2>/dev/null); refusing to reseed under a live server"
 fi
 
 # Fresh throwaway DB under DEMO_DIR only (path already validated).

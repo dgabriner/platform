@@ -1,0 +1,5 @@
+- **Date:** 2026-10-09
+- **Source:** Skills, Platform Base room (pr7 merged by hand as 62826a1 at 5:21 AM PT)
+- **Observation:** pr7's merge message said "STRICT SQLite+PG exit 0", but the only STRICT logs at feda0cc started at 7:00 AM, after the merge, and merge-results.log had no pr7 line. The content was right (second parent is the passed tip feda0cc), but nobody could prove STRICT was green, so Prime had to hold the Origin sync. The same night strict-red-hold merged hands off through merge_reviewed.sh with a full log line.
+- **Proposed lesson:** Every merge to main goes through scripts/merge_reviewed.sh, never a hand `git merge`. A merge message never claims STRICT results by itself; merge_reviewed.sh writes the STRICT log paths and their finish times into the merge commit body and into /workspace/hello-db-status/proof/merge-results.log. Handoff's field 4 quotes that log line, and a main commit with no matching line means HOLD the sync and rerun STRICT on main. Optional guard: a check that warns when a merge commit on main has no merge-results.log entry.
+- **Seen before:** yes, c7-lows merged before its verdict was posted (Oct 8)
