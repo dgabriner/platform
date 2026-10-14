@@ -97,7 +97,11 @@ port_in_use_by_other() {
   if [ -f "$DEMO_PID" ]; then
     our="$(cat "$DEMO_PID" 2>/dev/null || true)"
   fi
-  ss -ltnp 2>/dev/null | DEMO_PORT="$DEMO_PORT" OUR_PID="$our" python3 -c '
+  # Capture first, then feed via here-string: piping ss into python let python exit early,
+  # ss got SIGPIPE, and pipefail turned "in use" into "free" (intermittent reseed under a live server).
+  local listing
+  listing="$(ss -ltnp 2>/dev/null || true)"
+  DEMO_PORT="$DEMO_PORT" OUR_PID="$our" python3 -c '
 import os, re, sys
 
 port = os.environ["DEMO_PORT"]
@@ -128,7 +132,7 @@ def is_ours(pid: str) -> bool:
             break
     return False
 
-for line in sys.stdin:
+for line in sys.stdin.read().splitlines():
     parts = line.split()
     if len(parts) < 4:
         continue
@@ -146,7 +150,7 @@ for line in sys.stdin:
         if not is_ours(pid):
             sys.exit(0)
 sys.exit(1)
-'
+' <<<"$listing"
 }
 
 stop_demo() {
