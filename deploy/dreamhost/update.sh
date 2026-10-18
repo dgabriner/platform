@@ -6,13 +6,17 @@
 #
 #   update.sh [SHA]
 #
-# Which commit: the SHA argument if given, else the SHA in ~/platform-data/deploy-sha if that
-# file exists, else the tip of main on the remote. In every case the commit must be a full
-# 40 character SHA that is on the remote main branch (main only receives reviewed merges).
-# Only refs/heads/main is fetched, never another branch.
+# Which commit: the SHA argument if given, else the SHA in ~/platform-data/deploy-sha. That pin
+# file is the approval step: Danny writes the reviewed SHA into it, and cron only redeploys
+# that SHA. There is no fallback to the tip of main: with no argument and no pin the script
+# prints "no pin, nothing deployed", changes nothing (no fetch, no lock, no symlink) and exits 1.
+# The pin file must be a regular file owned by this user and not writable by group or others.
+# The commit must be a full 40 character SHA that is on the fetched main branch. Only
+# refs/heads/main is fetched, never another branch.
 #
-# The read-only token lives in ~/platform-data/deploy-token (Danny creates it; agents never
-# hold it). The file must be a regular file owned by this user with mode 600. Git reads it
+# The read-only token (a GitHub fine-grained token, Contents: Read, for the private repo
+# dgabriner/platform-base-releases) lives in ~/platform-data/github-token (Danny creates it;
+# agents never hold it). The file must be a regular file owned by this user with mode 600. Git reads it
 # through GIT_ASKPASS (this same script), so the token never appears in argv, the environment,
 # the remote URL, process listings, or the log.
 #
@@ -34,7 +38,7 @@ fi
 umask 077
 HOME_DIR="${PLATFORM_HOME:-$HOME}"
 DATA_DIR="${PLATFORM_DATA_DIR:-$HOME_DIR/platform-data}"
-TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/deploy-token}"
+TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"
 PIN_FILE="${PLATFORM_PIN_FILE:-$DATA_DIR/deploy-sha}"
 ENV_FILE_PATH="${PLATFORM_ENV_FILE:-$DATA_DIR/platform.env}"
 DB_FILE="${PLATFORM_DB_FILE:-$DATA_DIR/platform.db}"
@@ -45,7 +49,7 @@ CURRENT="${PLATFORM_CURRENT:-$HOME_DIR/platform-base}"
 CACHE="${PLATFORM_CACHE:-$HOME_DIR/.platform-base-cache.git}"
 VENV="${PLATFORM_VENV:-$HOME_DIR/venv-platform}"
 WEB_ROOT="${PLATFORM_WEB_ROOT:-$HOME_DIR/platform.sourflour.org}"
-REPO_URL="${PLATFORM_REPO_URL:-https://origin.cursor.com/daniel-gabriner/platform-base.git}"
+REPO_URL="${PLATFORM_REPO_URL:-https://github.com/dgabriner/platform-base-releases.git}"
 LOCK_DIR="$DATA_DIR/update.lock"
 
 log() {
@@ -60,6 +64,23 @@ die() {
 }
 
 [ -d "$DATA_DIR" ] || { printf 'update.sh: REFUSED: %s does not exist\n' "$DATA_DIR" >&2; exit 1; }
+
+# Which SHA, decided before anything is fetched, locked or linked.
+if [ "$#" -ge 1 ]; then
+    WANT="$1"; SOURCE="argument"
+elif [ -e "$PIN_FILE" ] || [ -L "$PIN_FILE" ]; then
+    [ ! -L "$PIN_FILE" ] || die "pin file $PIN_FILE is a symlink"
+    [ -f "$PIN_FILE" ] || die "pin file $PIN_FILE is not a regular file"
+    [ "$(stat -c %u "$PIN_FILE")" = "$(id -u)" ] || die "pin file $PIN_FILE is not owned by this user"
+    pin_mode="$(stat -c %a "$PIN_FILE")"
+    [ $(( 0$pin_mode & 022 )) -eq 0 ] || die "pin file $PIN_FILE is writable by group or others; run chmod 600 on it"
+    WANT="$(head -n 1 "$PIN_FILE" | tr -d ' \r\n')"; SOURCE="$PIN_FILE"
+else
+    printf 'no pin, nothing deployed\n'
+    printf '%s update.sh: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "no pin, nothing deployed" >> "$LOG_FILE" 2>/dev/null || true
+    exit 1
+fi
+printf '%s' "$WANT" | grep -Eq '^[0-9a-f]{40}$' || die "SHA from $SOURCE must be a full 40 character lowercase SHA"
 
 case "$REPO_URL" in
     https://*) ;;
@@ -113,15 +134,6 @@ if ! git_remote fetch -q --no-tags "$REPO_URL" "+refs/heads/main:refs/remotes/de
 fi
 MAIN_SHA="$(git -C "$CACHE" rev-parse --verify refs/remotes/deploy/main)"
 
-if [ "$#" -ge 1 ]; then
-    WANT="$1"; SOURCE="argument"
-elif [ -f "$PIN_FILE" ]; then
-    WANT="$(head -n 1 "$PIN_FILE" | tr -d ' \r\n')"; SOURCE="$PIN_FILE"
-else
-    WANT="$MAIN_SHA"; SOURCE="remote main"
-fi
-
-printf '%s' "$WANT" | grep -Eq '^[0-9a-f]{40}$' || die "SHA from $SOURCE must be a full 40 character lowercase SHA"
 GOT="$(git -C "$CACHE" rev-parse --verify -q "$WANT^{commit}" 2>/dev/null || true)"
 [ "$GOT" = "$WANT" ] || die "commit $WANT (from $SOURCE) was not found in the fetched main"
 git -C "$CACHE" merge-base --is-ancestor "$WANT" "$MAIN_SHA" || die "commit $WANT is not on main ($MAIN_SHA)"

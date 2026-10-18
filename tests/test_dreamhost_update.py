@@ -128,7 +128,7 @@ def server_home(tmp_path):
     data = home / "platform-data"
     data.mkdir(parents=True)
     data.chmod(0o700)
-    token = data / "deploy-token"
+    token = data / "github-token"
     token.write_text(TOKEN + "\n")
     token.chmod(0o600)
     web = home / "platform.sourflour.org"
@@ -171,7 +171,42 @@ def _out(proc):
     return proc.stdout + proc.stderr
 
 
-def test_first_run_deploys_remote_main_and_swaps_symlink(origin, server_home):
+def _pin(home, sha, mode=0o600):
+    pin = home / "platform-data" / "deploy-sha"
+    pin.write_text(sha + "\n")
+    pin.chmod(mode)
+    return pin
+
+
+def _nothing_changed(home, origin):
+    assert origin.seen == []  # no fetch
+    assert not (home / ".platform-base-cache.git").exists()
+    assert not (home / "platform-data" / "update.lock").exists()
+    assert not (home / "releases").exists()
+    assert not (home / "platform-base").exists() and not (home / "platform-base").is_symlink()
+
+
+def test_no_pin_and_no_argument_refuses_and_changes_nothing(origin, server_home):
+    proc = _run(server_home, origin.url)
+    assert proc.returncode != 0
+    assert "no pin, nothing deployed" in proc.stdout.splitlines()
+    _nothing_changed(server_home, origin)
+    fcgi = server_home / "platform.sourflour.org" / "dispatch.fcgi"
+    assert os.stat(fcgi).st_mtime == 1_000_000_000
+
+
+def test_no_pin_never_deploys_main_even_after_a_deploy(origin, server_home):
+    assert _run(server_home, origin.url, origin.first).returncode == 0
+    origin.seen.clear()
+    proc = _run(server_home, origin.url)
+    assert proc.returncode != 0 and "no pin, nothing deployed" in proc.stdout.splitlines()
+    assert origin.seen == []
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.first)
+    assert not (server_home / "releases" / origin.second).exists()
+
+
+def test_first_run_deploys_pinned_sha_and_swaps_symlink(origin, server_home):
+    _pin(server_home, origin.second)
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
     link = server_home / "platform-base"
@@ -185,7 +220,7 @@ def test_first_run_deploys_remote_main_and_swaps_symlink(origin, server_home):
 
 
 def test_token_never_in_output_log_url_or_cache(origin, server_home):
-    proc = _run(server_home, origin.url)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 0, _out(proc)
     assert any("git-upload-pack" in s for s in origin.seen)  # the authenticated fetch happened
     log = (server_home / "platform-data" / "update.log").read_text()
@@ -197,15 +232,16 @@ def test_token_never_in_output_log_url_or_cache(origin, server_home):
 
 
 def test_wrong_token_fails_without_echoing_it(origin, server_home):
-    (server_home / "platform-data" / "deploy-token").write_text("wrong-token-value-xyz\n")
-    proc = _run(server_home, origin.url)
+    (server_home / "platform-data" / "github-token").write_text("wrong-token-value-xyz\n")
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1
     assert "could not fetch main" in proc.stdout
     assert "wrong-token-value-xyz" not in _out(proc)
     assert not (server_home / "platform-base").exists()
 
 
-def test_second_run_is_a_no_op(origin, server_home):
+def test_second_cron_run_is_a_no_op(origin, server_home):
+    _pin(server_home, origin.second)
     assert _run(server_home, origin.url).returncode == 0
     releases = sorted(p.name for p in (server_home / "releases").iterdir())
     proc = _run(server_home, origin.url)
@@ -214,9 +250,14 @@ def test_second_run_is_a_no_op(origin, server_home):
     assert sorted(p.name for p in (server_home / "releases").iterdir()) == releases
 
 
-def test_new_main_commit_is_picked_up_and_old_release_kept(origin, server_home):
+def test_new_main_commit_waits_for_a_new_pin(origin, server_home):
+    _pin(server_home, origin.second)
     assert _run(server_home, origin.url).returncode == 0
     third = origin.push_main("app.txt", "v3\n")
+    proc = _run(server_home, origin.url)  # cron after main moved: still the pinned SHA
+    assert proc.returncode == 0 and "already at " + origin.second in proc.stdout
+    assert not (server_home / "releases" / third).exists()
+    _pin(server_home, third)  # Danny approves the new SHA
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
     assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / third)
@@ -226,16 +267,16 @@ def test_new_main_commit_is_picked_up_and_old_release_kept(origin, server_home):
 
 @pytest.mark.parametrize("mode", [0o640, 0o644, 0o604, 0o400, 0o700])
 def test_token_file_mode_other_than_600_refuses(origin, server_home, mode):
-    (server_home / "platform-data" / "deploy-token").chmod(mode)
-    proc = _run(server_home, origin.url)
+    (server_home / "platform-data" / "github-token").chmod(mode)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1
     assert "must be mode 600" in proc.stdout
     assert origin.seen == []  # refused before any network call
 
 
 def test_missing_token_file_refuses(origin, server_home):
-    (server_home / "platform-data" / "deploy-token").unlink()
-    proc = _run(server_home, origin.url)
+    (server_home / "platform-data" / "github-token").unlink()
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1 and "is missing" in proc.stdout
 
 
@@ -243,16 +284,16 @@ def test_symlinked_token_file_refuses(origin, server_home, tmp_path):
     real = tmp_path / "elsewhere"
     real.write_text(TOKEN)
     real.chmod(0o600)
-    token = server_home / "platform-data" / "deploy-token"
+    token = server_home / "platform-data" / "github-token"
     token.unlink()
     token.symlink_to(real)
-    proc = _run(server_home, origin.url)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1 and "is a symlink" in proc.stdout
 
 
 def test_empty_token_file_refuses(origin, server_home):
-    (server_home / "platform-data" / "deploy-token").write_text("")
-    proc = _run(server_home, origin.url)
+    (server_home / "platform-data" / "github-token").write_text("")
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1 and "is empty" in proc.stdout
 
 
@@ -265,8 +306,71 @@ def test_token_file_owned_by_someone_else_refuses(origin, server_home, tmp_path)
         f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ]; then echo 99999; exit 0; fi\n'
         f'exec {real_stat} "$@"\n')
     (fakebin / "stat").chmod(0o755)
-    proc = _run(server_home, origin.url, PATH=f"{fakebin}:{os.environ['PATH']}")
+    proc = _run(server_home, origin.url, origin.second, PATH=f"{fakebin}:{os.environ['PATH']}")
     assert proc.returncode == 1 and "not owned by this user" in proc.stdout
+
+
+@pytest.mark.parametrize("mode", [0o620, 0o602, 0o622, 0o666, 0o660])
+def test_pin_writable_by_group_or_others_refuses(origin, server_home, mode):
+    _pin(server_home, origin.second, mode)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "writable by group or others" in proc.stdout
+    _nothing_changed(server_home, origin)
+
+
+@pytest.mark.parametrize("mode", [0o600, 0o644, 0o400])
+def test_pin_readable_but_not_writable_by_others_is_fine(origin, server_home, mode):
+    _pin(server_home, origin.second, mode)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+
+
+def test_symlinked_pin_refuses(origin, server_home, tmp_path):
+    real = tmp_path / "pin-elsewhere"
+    real.write_text(origin.second + "\n")
+    real.chmod(0o600)
+    (server_home / "platform-data" / "deploy-sha").symlink_to(real)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "pin file" in proc.stdout and "is a symlink" in proc.stdout
+    _nothing_changed(server_home, origin)
+
+
+def test_pin_that_is_not_a_regular_file_refuses(origin, server_home):
+    folder = server_home / "platform-data" / "deploy-sha"
+    folder.mkdir()
+    folder.chmod(0o700)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "is not a regular file" in proc.stdout
+    _nothing_changed(server_home, origin)
+
+
+def test_pin_owned_by_someone_else_refuses(origin, server_home, tmp_path):
+    _pin(server_home, origin.second)
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    real_stat = shutil.which("stat")
+    (fakebin / "stat").write_text(
+        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ]; then echo 99999; exit 0; fi\n'
+        f'exec {real_stat} "$@"\n')
+    (fakebin / "stat").chmod(0o755)
+    proc = _run(server_home, origin.url, PATH=f"{fakebin}:{os.environ['PATH']}")
+    assert proc.returncode == 1 and "pin file" in proc.stdout and "not owned by this user" in proc.stdout
+    _nothing_changed(server_home, origin)
+
+
+@pytest.mark.parametrize("content", ["", "main", "abc123", "HEAD"])
+def test_pin_without_a_full_sha_refuses(origin, server_home, content):
+    _pin(server_home, content)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "full 40 character" in proc.stdout
+    _nothing_changed(server_home, origin)
+
+
+def test_pin_off_main_refuses(origin, server_home):
+    _pin(server_home, origin.side)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "was not found in the fetched main" in proc.stdout
+    assert not (server_home / "platform-base").exists()
 
 
 def test_argument_sha_older_main_commit_deploys(origin, server_home):
@@ -277,8 +381,7 @@ def test_argument_sha_older_main_commit_deploys(origin, server_home):
 
 
 def test_pin_file_sha_is_used(origin, server_home):
-    pin = server_home / "platform-data" / "deploy-sha"
-    pin.write_text(origin.first + "\n")
+    _pin(server_home, origin.first)
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
     assert os.readlink(server_home / "platform-base").endswith(origin.first)
@@ -330,12 +433,12 @@ def test_side_commit_present_in_cache_but_off_main_refuses(origin, server_home):
     ("file:///tmp/x.git", "must be https://"),
 ])
 def test_bad_repo_url_refuses(server_home, url, problem):
-    proc = _run(server_home, url)
+    proc = _run(server_home, url, "1" * 40)
     assert proc.returncode == 1 and problem in proc.stdout
 
 
 def test_loopback_http_needs_the_test_flag(origin, server_home):
-    proc = _run(server_home, origin.url, PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
     assert proc.returncode == 1 and "must be https://" in proc.stdout
     assert origin.seen == []
 
@@ -344,7 +447,7 @@ def test_live_lock_makes_second_run_a_no_op(origin, server_home):
     lock = server_home / "platform-data" / "update.lock"
     lock.mkdir()
     (lock / "pid").write_text(f"{os.getpid()}\n")  # this pytest process is alive
-    proc = _run(server_home, origin.url)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 0 and "another update is running" in proc.stdout
     assert not (server_home / "platform-base").exists()
     assert lock.exists()  # someone else's lock is left alone
@@ -356,7 +459,7 @@ def test_stale_lock_is_cleared(origin, server_home):
     dead = subprocess.Popen(["true"])
     dead.wait()
     (lock / "pid").write_text(f"{dead.pid}\n")
-    proc = _run(server_home, origin.url)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 0, _out(proc)
     assert not lock.exists()
 
@@ -374,6 +477,7 @@ def test_backup_then_migrate_then_swap(origin, server_home):
     con.commit()
     con.close()
     calls = _fake_venv(server_home)
+    _pin(server_home, origin.second)  # cron run with the approved pin
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
     backups = list((data / "backups").iterdir())
@@ -396,7 +500,7 @@ def test_failed_migration_leaves_live_release_alone(origin, server_home):
     assert _run(server_home, origin.url, origin.first).returncode == 0
     (data / "platform.env").write_text("SECRET_KEY=x\n")
     _fake_venv(server_home, fail="flask")
-    proc = _run(server_home, origin.url)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1 and "db upgrade failed" in proc.stdout
     assert os.readlink(server_home / "platform-base").endswith(origin.first)
     assert not (data / "update.lock").exists()
@@ -405,7 +509,7 @@ def test_failed_migration_leaves_live_release_alone(origin, server_home):
 def test_missing_venv_refuses_once_settings_exist(origin, server_home):
     data = server_home / "platform-data"
     (data / "platform.env").write_text("SECRET_KEY=x\n")
-    proc = _run(server_home, origin.url)
+    proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1 and "is missing pip or flask" in proc.stdout
     assert not (server_home / "platform-base").exists()
 
@@ -416,3 +520,6 @@ def test_script_is_executable_and_has_no_long_dashes():
     assert "\u2013" not in text and "\u2014" not in text
     assert "set -eu" in text and "umask 077" in text
     assert "mv -T" in text  # atomic symlink swap, never ln -sfn on the live link
+    assert "remote main" not in text and 'WANT="$MAIN_SHA"' not in text  # no fallback to main
+    assert 'TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"' in text
+    assert 'REPO_URL="${PLATFORM_REPO_URL:-https://github.com/dgabriner/platform-base-releases.git}"' in text

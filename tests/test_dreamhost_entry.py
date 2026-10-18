@@ -302,6 +302,12 @@ def test_docs_use_git_archive_and_key_only():
     assert "create-user" in doc and "--role owner" in doc
     assert "authorized_keys" not in doc and "ssh -i" not in doc  # the box cannot SSH out
     assert "deploy/dreamhost/update.sh" in doc
-    assert "chmod 600 ~/platform-data/deploy-token" in doc
+    assert "chmod 600 ~/platform-data/github-token" in doc
+    assert "## Danny's one-time GitHub setup" in doc
+    assert "read -rs TOKEN" in doc
+    assert "PLATFORM_REPO_URL=https://github.com/dgabriner/platform-base-releases.git" in doc
+    assert "needs Danny's OK" in doc and "deploy approval" in doc
+    assert "no pin, nothing deployed" in doc
+    assert "follow `main`" not in doc and "tip of `main` is" not in doc
     backup = doc.index("back up the database first")
     assert backup < doc.index("flask db upgrade", backup) < doc.index("swap", backup)
