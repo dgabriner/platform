@@ -4,8 +4,8 @@ Phase 3 (P3.0). Series are global data (see `docs/data.md`); watchlists, alert r
 events and notifications belong to one workspace and are always read through the current
 workspace (`Model.scoped()`, `get_scoped_or_404`). Another workspace's rows answer 404 on
 pages and in the API. The evaluator writes inbox rows only. An optional email digest of
-unread inbox rows stays off unless `ALERT_EMAIL_DIGEST` is true and an SMTP host and From
-are set (see Email digest). There is no SMS or webhook.
+unread inbox rows stays off unless `ALERT_EMAIL_DIGEST` is true and an SMTP host, From
+and public base URL are set (see Email digest). There is no SMS or webhook.
 
 ## Tables (migration `0024_p30_watchlists_alerts`, additive)
 
@@ -215,10 +215,18 @@ inbox row survive the SQLite rebuild down and up.
 ## Email digest
 
 `ALERT_EMAIL_DIGEST` defaults to false. `digest_mode()` is `off`, `unconfigured` (flag on
-but host or From missing), or `ready`. The nightly job calls `run_email_digest()`. When
+but host, From, or an http(s) `ALERT_EMAIL_BASE_URL` missing), or `ready`. The nightly job calls `run_email_digest()`. When
 the flag is off that returns None, so nightly keeps its existing contributor keys and does not add digest keys. When
 ready, unread inbox rows for active users are sent with the stdlib SMTP client (at most
 30 lines). Send errors are counted and do not fail the nightly job. `TestingConfig` forces
 the flag, host, password, and From off so the suite cannot send mail. Set the flag, host,
 and From only in an environment that should send. The password stays in the environment,
 never in the message.
+
+Each message has exactly one plain To address; a user email that is a list, has a display
+name, or carries a line break is skipped and logged. Links are absolute: the base URL plus
+the stored path (a stored absolute http(s) link is kept, anything else is dropped). Times
+in the body are in `DISPLAY_TZ`. After a message is handed to SMTP its rows get
+`notifications.emailed_at` (migration 0035), so the next nightly run does not resend rows
+that are still unread. A failed send leaves `emailed_at` empty so the next run retries.
+Task due windows count from today in `DISPLAY_TZ`, not the server's UTC day.

@@ -173,6 +173,8 @@ class Notification(WorkspaceScoped, db.Model):
     subject_event_id = db.Column(db.Integer, db.ForeignKey("subject_alert_events.id", ondelete="CASCADE"),
                                  nullable=True, index=True)
     read_at = db.Column(db.DateTime, nullable=True)
+    # Set when the email digest included this row, so the next nightly run does not resend it.
+    emailed_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     alert_event = db.relationship("AlertEvent")

@@ -200,6 +200,11 @@ def _display_rules(series_rules, subject_rules):
     return rows
 
 
+# A paused rule is skipped by the evaluator, so its counts are all zero. Say so instead of
+# "condition is not met", which reads as if the rule had been checked.
+_PAUSED_TEST = "Test: this rule is paused, so it was not checked. Resume it, then test again."
+
+
 def _test_message(out) -> str:
     if out.get("baselined"):
         return "Test: current value saved as the baseline. The next change will alert."
@@ -341,6 +346,9 @@ def rule_test(rule_id):
     """Run one series rule now (the same evaluator the worker uses) and say what happened."""
     from platform_app.core.alerts.evaluator import evaluate_alerts
     rule = _rule_or_404(rule_id)
+    if not rule.enabled:
+        flash_ok(_PAUSED_TEST)
+        return htmx_redirect(url_for("alerts.rules"))
     out = evaluate_alerts(rule_ids=[rule.id], include_subjects=False)
     flash_ok(_test_message(out))
     return htmx_redirect(url_for("alerts.rules"))
@@ -393,6 +401,9 @@ def subject_toggle(rule_id):
 def subject_test(rule_id):
     from platform_app.core.alerts.subjects import evaluate_subject_rules
     rule = _subject_or_404(rule_id)
+    if not rule.enabled:
+        flash_ok(_PAUSED_TEST)
+        return htmx_redirect(url_for("alerts.rules"))
     out = evaluate_subject_rules(rule_ids=[rule.id])
     flash_ok(_test_message(out))
     return htmx_redirect(url_for("alerts.rules"))

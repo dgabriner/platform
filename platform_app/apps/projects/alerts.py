@@ -1,8 +1,9 @@
 """Task due soon checker. A blank task means every open task in the workspace."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from platform_app.apps.projects.models.task import Task
 from platform_app.core.extensions import db
+from platform_app.core.utils import display_today, path_for
 
 _DONE = "done"
 
@@ -14,7 +15,7 @@ def check_task_due(rule, today=None) -> dict:
     due date is a new key. Done tasks and tasks with no due date are skipped."""
     if rule.window_days is None:
         return {"state": "no_data", "hits": []}
-    today = today or date.today()
+    today = today or display_today()
     horizon = today + timedelta(days=int(rule.window_days))
     stmt = db.select(Task).where(
         Task.workspace_id == rule.workspace_id,
@@ -39,7 +40,7 @@ def check_task_due(rule, today=None) -> dict:
             "title": f"Alert: {task.title} is due {task.due_date.isoformat()}"[:200],
             "body": (f"{task.title} is due {task.due_date.isoformat()} "
                      f"(within {int(rule.window_days)} days)."),
-            "url": f"/projects/{task.project_id}#task-{task.id}",
+            "url": path_for("projects.detail", item_id=task.project_id) + f"#task-{task.id}",
         })
     return {"state": "hits", "hits": hits}
 

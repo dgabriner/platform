@@ -1,6 +1,8 @@
 """Thesis signal and task due rules: edges, dedupe, inbox links, pause and test."""
 from datetime import date, datetime, timedelta
 
+import pytest
+
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.apps.projects.models.project import Project
 from platform_app.apps.projects.models.task import Task
@@ -180,8 +182,8 @@ def test_inbox_refuses_a_non_http_url(client, login, member, db):
 
 def test_page_creates_pauses_and_tests_a_task_rule(client, login, member, db):
     project = make_row(Project, name="Page")
-    from platform_app.core.utils import utcnow
-    make_row(Task, project_id=project.id, title="Pour", status="todo", due_date=utcnow().date())
+    from platform_app.core.utils import display_today
+    make_row(Task, project_id=project.id, title="Pour", status="todo", due_date=display_today())
     login(member)
     r = client.post("/alerts/", data={"name": "Due soon", "kind": "task_due", "window_days": "0", "task_id": ""})
     assert r.status_code == 302
@@ -202,3 +204,92 @@ def test_daily_evaluation_enqueues_once(app, db):
     first = enqueue_daily_alerts()
     second = enqueue_daily_alerts()
     assert first.id == second.id and first.name == "evaluate_alerts" and first.payload["trigger"] == "nightly"
+
+
+# --- PR #12 review fixes --------------------------------------------------------------------
+def test_series_alert_links_to_the_holding_detail_route(app, db, member):
+    from flask import url_for
+
+    from platform_app.apps.portfolio.alerts import series_url
+    from platform_app.apps.portfolio.models.holding import Holding
+    series = make_series(external_id="HOLD-1", points=[(0, 12.0)])
+    holding = make_row(Holding, symbol="WHT", quantity=1, series_id=series.id)
+    ws = ensure_default_workspace()
+    path = series_url(ws.id, series.id)
+    with app.test_request_context():
+        assert path == url_for("portfolio.detail", item_id=holding.id)
+    assert path == f"/portfolio/holdings/{holding.id}"
+    assert series_url(ws.id, series.id + 999) is None
+
+
+def test_holding_alert_link_opens_the_holding(client, login, member, db):
+    from platform_app.apps.portfolio.models.holding import Holding
+    series = make_series(external_id="HOLD-2", points=[(0, 12.0)])
+    holding = make_row(Holding, symbol="OAT", quantity=2, series_id=series.id)
+    make_rule(series, "above", 10)
+    from platform_app.core.alerts import evaluate_alerts
+    assert evaluate_alerts(now=NOW)["fired"] == 1
+    note = db.session.execute(db.select(Notification).filter_by(user_id=member.id)).scalar_one()
+    assert note.url == f"/portfolio/holdings/{holding.id}"
+    login(member)
+    assert client.get(note.url).status_code == 200
+
+
+def test_paused_rule_test_says_paused_and_does_not_fire(client, login, member, db):
+    project = make_row(Project, name="Paused")
+    from platform_app.core.utils import display_today
+    make_row(Task, project_id=project.id, title="Bake", status="todo", due_date=display_today())
+    rule = _rule(kind="task_due", window_days=3, enabled=False)
+    series_rule = make_rule(make_series(external_id="P-1", points=[(0, 99.0)]), "above", 10, enabled=False)
+    login(member)
+    for url in (f"/alerts/subject/{rule.id}/test", f"/alerts/{series_rule.id}/test"):
+        html = client.post(url, follow_redirects=True).get_data(as_text=True)
+        assert "this rule is paused" in html and "condition is not met" not in html
+    assert _notes(rule) == []
+    assert db.session.execute(db.select(db.func.count()).select_from(Notification)).scalar() == 0
+
+
+@pytest.mark.parametrize("raw", ["99999999999999999999", "2147483648", "0", "-3", "1.5", "nan", "1e3"])
+def test_out_of_range_ids_are_form_errors(client, login, member, db, raw):
+    login(member)
+    for data in ({"kind": "thesis_signal", "thesis_id": raw},
+                 {"kind": "task_due", "window_days": "3", "task_id": raw}):
+        r = client.post("/alerts/", data=data)
+        assert r.status_code == 302, (data, r.status_code)
+    assert db.session.execute(db.select(db.func.count()).select_from(SubjectAlertRule)).scalar() == 0
+
+
+def test_task_due_today_is_the_display_tz_day(app, db, member):
+    """At 03:00 UTC on Oct 2 it is still Oct 1 in Los Angeles: a task due Oct 1 is due today
+    with a 0 day window, and a task due Oct 2 is not yet in it."""
+    app.config["DISPLAY_TZ"] = "America/Los_Angeles"
+    project = make_row(Project, name="TZ")
+    make_row(Task, project_id=project.id, title="Oct 1", status="todo", due_date=date(2026, 10, 1))
+    make_row(Task, project_id=project.id, title="Oct 2", status="todo", due_date=date(2026, 10, 2))
+    rule = _rule(kind="task_due", window_days=0)
+    out = evaluate_subject_rules(rule_ids=[rule.id], now=datetime(2026, 10, 2, 3, 0, 0))
+    assert out["fired"] == 1
+    assert [n.title for n in _notes(rule)] == ["Alert: Oct 1 is due 2026-10-01"]
+
+
+def test_alert_posts_refuse_a_missing_csrf_token(app, client, login, member, db):
+    login(member)
+    rule = _rule(kind="task_due", window_days=3)
+    series_rule = make_rule(make_series(external_id="C-1", points=[(0, 1.0)]), "above", 10)
+    app.config["CSRF_ENABLED"] = True
+    posts = [
+        ("/alerts/", {"kind": "task_due", "window_days": "1"}),
+        (f"/alerts/subject/{rule.id}/edit", {"window_days": "9"}),
+        (f"/alerts/subject/{rule.id}/toggle", {}),
+        (f"/alerts/subject/{rule.id}/test", {}),
+        (f"/alerts/subject/{rule.id}/delete", {}),
+        (f"/alerts/{series_rule.id}/test", {}),
+        (f"/alerts/{series_rule.id}/toggle", {}),
+    ]
+    for url, data in posts:
+        assert client.post(url, data=data).status_code == 400, url
+        assert client.post(url, data={**data, "csrf_token": "forged"}).status_code == 400, url
+    fresh = db.session.get(SubjectAlertRule, rule.id)
+    assert fresh is not None and fresh.enabled is True and fresh.window_days == 3
+    assert db.session.execute(db.select(db.func.count()).select_from(SubjectAlertRule)).scalar() == 1
+    assert db.session.execute(db.select(db.func.count()).select_from(SubjectAlertEvent)).scalar() == 0

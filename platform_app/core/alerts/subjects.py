@@ -10,11 +10,15 @@ from sqlalchemy.exc import IntegrityError
 
 from platform_app.core.extensions import db
 from platform_app.core.models.alert import SUBJECT_KINDS
-from platform_app.core.utils import utcnow
+from platform_app.core.numbers import parse_int
+from platform_app.core.utils import display_today, utcnow
 
 log = logging.getLogger("platform.alerts")
 
 SUBJECT_DEDUPE = "uq_subject_alert_events_rule_id"
+# Row ids from a form are bounded to a 32-bit integer column, so a huge id is a form error
+# and never reaches Postgres as an out-of-range DataError.
+MAX_ROW_ID = 2 ** 31 - 1
 _SQLITE_DEDUPE = "UNIQUE constraint failed: subject_alert_events.rule_id, subject_alert_events.event_key"
 
 
@@ -63,6 +67,11 @@ def _verify(kind: str, subject_id, workspace_id: int) -> None:
         raise ValueError("That item is not in this workspace")
 
 
+def _row_id(value) -> int:
+    """A positive row id that fits the integer column, or ValueError for the form."""
+    return parse_int(value, min=1, max=MAX_ROW_ID, field="item")
+
+
 def validate_subject(kind: str, subject_id, window_days, *, workspace_id: int):
     """Normalize a thesis or task rule, or raise ValueError for the form."""
     from platform_app.core.alerts.rules import MAX_WINDOW_DAYS
@@ -71,18 +80,18 @@ def validate_subject(kind: str, subject_id, window_days, *, workspace_id: int):
     if kind == "thesis_signal":
         if subject_id in (None, ""):
             raise ValueError("Pick a thesis")
-        subject_id = int(subject_id)
+        subject_id = _row_id(subject_id)
         _verify(kind, subject_id, workspace_id)
         return kind, subject_id, None
     if window_days in (None, ""):
         raise ValueError("window_days is how many days ahead counts as due soon")
-    window_days = int(window_days)
+    window_days = parse_int(window_days, field="window_days")
     if not 0 <= window_days <= MAX_WINDOW_DAYS:
         raise ValueError(f"window_days must be between 0 and {MAX_WINDOW_DAYS}")
     if subject_id in (None, ""):
         subject_id = None
     else:
-        subject_id = int(subject_id)
+        subject_id = _row_id(subject_id)
     _verify(kind, subject_id, workspace_id)
     return kind, subject_id, window_days
 
@@ -153,7 +162,7 @@ def evaluate_subject_rules(*, rule_ids=None, now=None, today=None) -> dict:
     """Evaluate enabled thesis and task rules. Each rule commits on its own."""
     from platform_app.core.models import SubjectAlertRule
     now = now or utcnow()
-    today = today or now.date()
+    today = today or display_today(now)  # due dates are the owner's calendar day, not UTC
     checks = _mapped("CHECKS")
     stmt = db.select(SubjectAlertRule.id).where(SubjectAlertRule.enabled.is_(True)).order_by(SubjectAlertRule.id)
     if rule_ids is not None:

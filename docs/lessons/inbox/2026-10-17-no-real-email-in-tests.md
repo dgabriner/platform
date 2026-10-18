@@ -1,0 +1,5 @@
+- **Date:** 2026-10-17
+- **Source:** branch pr12 / PR #12 email digest review
+- **Observation:** A lane digest test pointed the nightly job at 127.0.0.1:1 and let the real smtp_send try to connect. TestingConfig turned the digest off, but one test flipping the flag was enough to open a socket.
+- **Proposed lesson:** Root conftest now replaces smtplib.SMTP and SMTP_SSL with a class that fails the test, and digest tests replace digest.smtp_send with an outbox. Any new outbound channel (SMS, webhook, push) gets the same suite-wide autouse block in the same change that adds it.
+- **Seen before:** first time

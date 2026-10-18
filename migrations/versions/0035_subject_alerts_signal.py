@@ -1,7 +1,7 @@
 """subject alerts and thesis signal
 
 Additive: subject_alert_rules, subject_alert_events, notifications.subject_event_id,
-and wd_theses.signal (nullable). Existing alert rules and notifications stay.
+notifications.emailed_at (digest marker), and wd_theses.signal (nullable). Existing alert rules and notifications stay.
 
 On SQLite, adding wd_theses.signal and the notifications column batch-rebuilds those
 tables (copy, drop, rename). wd_theses is a parent of claims, evidence, series links
@@ -70,6 +70,7 @@ def upgrade():
 
     with op.batch_alter_table('notifications', schema=None) as batch_op:
         batch_op.add_column(sa.Column('subject_event_id', sa.Integer(), nullable=True))
+        batch_op.add_column(sa.Column('emailed_at', sa.DateTime(), nullable=True))
         batch_op.create_index(batch_op.f('ix_notifications_subject_event_id'), ['subject_event_id'], unique=False)
         batch_op.create_foreign_key(batch_op.f('fk_notifications_subject_event_id_subject_alert_events'), 'subject_alert_events', ['subject_event_id'], ['id'], ondelete='CASCADE')
 
@@ -87,6 +88,7 @@ def downgrade():
     with op.batch_alter_table('notifications', schema=None) as batch_op:
         batch_op.drop_constraint(batch_op.f('fk_notifications_subject_event_id_subject_alert_events'), type_='foreignkey')
         batch_op.drop_index(batch_op.f('ix_notifications_subject_event_id'))
+        batch_op.drop_column('emailed_at')
         batch_op.drop_column('subject_event_id')
 
     with op.batch_alter_table('subject_alert_events', schema=None) as batch_op:

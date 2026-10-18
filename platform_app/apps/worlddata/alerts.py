@@ -2,6 +2,7 @@
 from platform_app.apps.worlddata.models.series_link import SeriesLink
 from platform_app.apps.worlddata.models.thesis import Thesis
 from platform_app.core.extensions import db
+from platform_app.core.utils import path_for
 
 
 def series_url(workspace_id: int, series_id: int):
@@ -9,7 +10,7 @@ def series_url(workspace_id: int, series_id: int):
         db.select(SeriesLink.thesis_id).where(
             SeriesLink.workspace_id == workspace_id, SeriesLink.series_id == series_id)
         .order_by(SeriesLink.id).limit(1)).first()
-    return f"/worlddata/theses/{row[0]}" if row else None
+    return path_for("worlddata.thesis_detail", item_id=row[0]) if row else None
 
 
 def check_thesis_signal(rule, today=None) -> dict:
@@ -37,7 +38,7 @@ def check_thesis_signal(rule, today=None) -> dict:
             "event_key": f"thesis:{thesis.id}:{seq}:{old}->{signal}",
             "title": f"Alert: {thesis.title} signal changed"[:200],
             "body": f"{thesis.title} signal changed from {shown_old} to {shown_new}.",
-            "url": f"/worlddata/theses/{thesis.id}",
+            "url": path_for("worlddata.thesis_detail", item_id=thesis.id),
         }],
     }
 

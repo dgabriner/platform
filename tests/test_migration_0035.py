@@ -95,6 +95,7 @@ def test_0035_down_and_up_keeps_thesis_children_and_inbox(app_at_prev):
     flask_migrate.upgrade(revision=HEAD)
     assert "signal" in _columns("wd_theses")
     assert "subject_event_id" in _columns("notifications")
+    assert "emailed_at" in _columns("notifications")
     assert {"subject_alert_rules", "subject_alert_events"} <= _tables()
     assert _snapshot() == before
     signals = list(db.session.execute(text("SELECT id, signal FROM wd_theses ORDER BY id")))
@@ -104,6 +105,7 @@ def test_0035_down_and_up_keeps_thesis_children_and_inbox(app_at_prev):
     flask_migrate.downgrade(revision=PREV)
     assert "signal" not in _columns("wd_theses")
     assert "subject_event_id" not in _columns("notifications")
+    assert "emailed_at" not in _columns("notifications")
     assert "subject_alert_rules" not in _tables()
     assert _snapshot() == before
     db.session.remove()
