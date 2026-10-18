@@ -241,12 +241,15 @@ SECRET_KEY_MIN_LENGTH = 32
 
 
 def check_secret_key(value) -> None:
-    """Refuse an empty, placeholder, or short SECRET_KEY (staging, production, DreamHost)."""
+    """Refuse an empty, placeholder, or short SECRET_KEY (staging, production, DreamHost).
+
+    Whitespace around the key does not count toward the length or hide a placeholder.
+    """
     if not value:
         raise RuntimeError("SECRET_KEY must be set in staging/production")
     if value.strip().lower() in SECRET_KEY_PLACEHOLDERS:
         raise RuntimeError("SECRET_KEY is a placeholder; generate a real one")
-    if len(value) < SECRET_KEY_MIN_LENGTH:
+    if len(value.strip()) < SECRET_KEY_MIN_LENGTH:
         raise RuntimeError(f"SECRET_KEY must be at least {SECRET_KEY_MIN_LENGTH} characters")
 
 

@@ -26,6 +26,7 @@ SQLAlchemy 2.1 needs Python 3.11 or newer and the suite runs on 3.13. Check `pyt
 | `deploy/dreamhost/htaccess.example` | HTTPS only, HSTS, denies dotfiles, `.env`, `.db`, `.sqlite`, `.py`, `.git` |
 | `deploy/dreamhost/platform.env.example` | Settings template |
 | `deploy/dreamhost/requirements-dreamhost.txt` | `flup`, pinned by hash |
+| `deploy/dreamhost/update.sh` | Server side pull of one reviewed `main` SHA over HTTPS (run by hand once, then by cron) |
 
 On the server:
 
@@ -33,29 +34,43 @@ On the server:
 |---|---|
 | `~/platform.sourflour.org/` | Web root. Only `dispatch.fcgi` and `.htaccess` |
 | `~/platform-base` | Symlink to `~/releases/<sha>`, the reviewed `main` SHA unpacked from `git archive` |
+| `~/releases/<sha>/` | One folder per deployed SHA, kept for rollback |
+| `~/.platform-base-cache.git` | Bare git cache that `update.sh` fetches `main` into |
 | `~/venv-platform/` | Python 3.13 virtualenv |
 | `~/platform-data/platform.env` | Settings, `chmod 600`, owned by the shell user. Holds `SECRET_KEY` |
 | `~/platform-data/platform.db` | SQLite database |
+| `~/platform-data/deploy-token` | Read only Git token, `chmod 600`. Danny creates it; agents never hold it |
+| `~/platform-data/deploy-sha` | Optional pin: one full SHA. When present, `update.sh` deploys that SHA instead of the tip of `main` |
+| `~/platform-data/backups/` | Database copies made before each switch |
+| `~/platform-data/update.log` | One line per `update.sh` step. Never holds the token |
 
 ## One time setup (Danny, in the DreamHost panel)
 1. **Websites, Add Website, Create a Subdomain**: `platform.sourflour.org`. Pick "Fully hosted", and create a **new user** (for example `platformsf`) with **Shell (SSH)** access. Skip all add ons. If the screen says "No domain found", start from the `sourflour.org` row under **Websites, Manage**, then **Add Subdomain**.
 2. **DNS**: nothing to do when sourflour.org uses DreamHost name servers; the subdomain record is made for you. Wait until `platform.sourflour.org` answers (a few minutes to an hour).
 3. **Secure Certificates**: add the free **Let's Encrypt** certificate for `platform.sourflour.org`.
-4. **Key only access**: log in once as the new user and add the agent box's public key (`grokbot-box-platformsf`) to `~/.ssh/authorized_keys`, with the folder at `chmod 700` and the file at `chmod 600`. The agent connects with that key only. Any password based route would need Danny's explicit, written exception recorded in this doc first.
+4. **Read only Git token** (log in once as the new user in a terminal you control; the agent box cannot reach DreamHost over SSH, so nothing is pushed from it). Make a token that can only read the platform repo (see "Which token" below) and store it without it touching your shell history:
+```
+umask 077
+mkdir -p ~/platform-data && chmod 700 ~/platform-data
+read -rs TOKEN && printf '%s\n' "$TOKEN" > ~/platform-data/deploy-token && unset TOKEN
+chmod 600 ~/platform-data/deploy-token
+```
+   `update.sh` refuses to run unless that file is a regular file owned by this user with mode 600. No agent ever sees or holds the token, and no SSH key from the agent box is installed anywhere.
 
-## Install (agent box, then over SSH as the new user)
-Ship exactly the reviewed SHA, never a working folder. On the box:
-```
-SHA=<reviewed main sha>
-git -C /workspace/hello-db archive --format=tar "$SHA" \
-  | ssh -i ~/.ssh/platformsf_ed25519 platformsf@platform.sourflour.org \
-      "mkdir -p ~/releases/$SHA && tar -x -C ~/releases/$SHA && ln -sfn ~/releases/$SHA ~/platform-base"
-```
-Then on the server:
+### Which token
+`update.sh` sends the token as the password of HTTP Basic auth (user `x-access-token`, change it with `PLATFORM_GIT_USER`) to `PLATFORM_REPO_URL`. Cursor Origin, where `main` lives today, does not hand out a long lived read only token: its Git HTTPS tokens come from an Origin App and expire within 15 minutes. Until that changes, use a GitHub fine grained personal access token limited to one private repository that receives the reviewed `main`, with only "Contents: Read" and an expiry date, and set `PLATFORM_REPO_URL` to that repository's `https://github.com/...git` URL in the cron line and the first run. Pushing reviewed `main` to that repository needs Danny's OK, same as any push.
+
+## Install (as the new user, over your own SSH session)
+The server pulls exactly one reviewed SHA from `main` over HTTPS; it never receives a working folder. `update.sh` fetches only `refs/heads/main`, checks that the SHA you name (or the pinned one, or the tip of `main`) is a full 40 character SHA on `main`, unpacks it with `git archive` into `~/releases/<sha>`, and swaps `~/platform-base` to it with an atomic rename.
+
+First run. Copy `deploy/dreamhost/update.sh` at the reviewed SHA (from the repository's web view) into `~/update-platform.sh`, then:
 ```
 umask 077                                  # every file made below is private to this user
+chmod 700 ~/update-platform.sh
 python3 --version                          # 3.11 or newer, else install 3.13 as above
-mkdir -p ~/platform-data
+export PLATFORM_REPO_URL=https://github.com/<owner>/<private repo>.git   # see "Which token"
+SHA=<reviewed main sha, all 40 characters>
+~/update-platform.sh "$SHA"                # first install: unpacks and links, skips pip and migrations
 cd ~/platform-base
 ~/venv-platform/bin/pip install -r requirements.txt
 ~/venv-platform/bin/pip install --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt
@@ -72,10 +87,16 @@ sed "s/DH_USER/$USER/" deploy/dreamhost/dispatch.fcgi > ~/platform.sourflour.org
 chmod 755 ~/platform.sourflour.org/dispatch.fcgi
 chmod 644 ~/platform.sourflour.org/.htaccess
 curl -sS https://platform.sourflour.org/health/live
+~/update-platform.sh "$SHA"                # prints "already at <sha>; nothing to do"
+rm ~/update-platform.sh                    # cron uses the reviewed copy inside the release
 ```
 
-Optional cron (panel, **Cron Jobs**, every 15 minutes) to run due jobs and data refreshes:
-`cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs run`
+Cron (panel, **Cron Jobs**, every 15 minutes), one line for updates and one for jobs:
+```
+PLATFORM_REPO_URL=https://github.com/<owner>/<private repo>.git ~/platform-base/deploy/dreamhost/update.sh
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs run
+```
+Each update run is a no op unless `main` moved (or `deploy-sha` changed). To hold the site on one SHA, write that SHA into `~/platform-data/deploy-sha`; delete the file to follow `main` again. Two runs never overlap (a lock in `~/platform-data/update.lock`; a lock left by a dead run is cleared).
 
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
@@ -83,12 +104,12 @@ Optional cron (panel, **Cron Jobs**, every 15 minutes) to run due jobs and data 
 - the code folder holds a `.env` file;
 - debug is on, or `APP_ENV` is not production or staging;
 - the session or remember cookie is not HTTPS only, or sign-up is not invite only;
-- `SECRET_KEY` is missing, a known placeholder (including the one in `platform.env.example`), or shorter than 32 characters.
+- `SECRET_KEY` is missing, a known placeholder in any case or with spaces around it (including the one in `platform.env.example`), or shorter than 32 characters once surrounding spaces are removed.
 
 `.htaccess` redirects HTTP to `https://platform.sourflour.org`, sends HSTS, refuses dotfiles, settings, databases, source and `.git` paths, and serves nothing but `dispatch.fcgi`. Live data fetch stays off (`CONNECTOR_ALLOW_NETWORK=false`).
 
 ## Update and restart
-Ship the new reviewed SHA with the same `git archive` command (it repoints `~/platform-base`), back up the database (below), run `flask db upgrade` with `ENV_FILE` set and `umask 077`, then `touch ~/platform.sourflour.org/dispatch.fcgi` so mod_fcgid starts fresh processes. Errors go to `~/logs/platform.sourflour.org/https/error.log`.
+Cron does this every 15 minutes; to do it by hand, run `~/platform-base/deploy/dreamhost/update.sh <sha>` with `PLATFORM_REPO_URL` set. The order is fixed: fetch `main`, check the SHA, unpack it, back up the database first (into `~/platform-data/backups/`, an SQLite online backup), install requirements, run `flask db upgrade` with `ENV_FILE` set and `umask 077`, and only then swap `~/platform-base` and `touch ~/platform.sourflour.org/dispatch.fcgi` so mod_fcgid starts fresh processes. If pip or the migration fails, the live link is left alone. Errors go to `~/logs/platform.sourflour.org/https/error.log`; update steps go to `~/platform-data/update.log`.
 
 ## Backup and rollback
-Before each update: `cp ~/platform-data/platform.db ~/platform-data/platform-$(date +%Y%m%d%H%M).db`. To roll back, `ln -sfn ~/releases/<previous sha> ~/platform-base`, copy that backup over `platform.db`, and touch `dispatch.fcgi`. To take the site down, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.
+`update.sh` backs up `platform.db` before every switch. For a manual backup: `cp ~/platform-data/platform.db ~/platform-data/backups/platform-$(date +%Y%m%d%H%M).db`. To roll back, write the previous SHA into `~/platform-data/deploy-sha` (so cron does not move forward again), run `update.sh`, copy the matching backup over `platform.db`, and touch `dispatch.fcgi`. Old folders in `~/releases/` can be removed by hand, never the one `~/platform-base` points at. To take the site down, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.

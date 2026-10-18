@@ -12,4 +12,5 @@ Acceptance:
 5. Links never contain `dispatch.fcgi`. `.htaccess` redirects HTTP to https://platform.sourflour.org, sends HSTS, explicitly denies dotfiles, `.env`, `.db`, `.sqlite`, `.py` and `.git`, and serves only `dispatch.fcgi`.
 6. SQLite file outside the web root is the database (see docs/deploy-dreamhost.md for why).
 7. `tests/test_dreamhost_entry.py` covers 1 to 5 offline, with one failing-if-removed test per guard. `make check` stays green.
-8. Deploys ship a `git archive` of the reviewed SHA. Access is key only. `flup` is pinned by hash.
+8. Deploys ship a `git archive` of the reviewed SHA. `flup` is pinned by hash.
+9. The agent box cannot reach DreamHost over SSH, so the server pulls: `deploy/dreamhost/update.sh` (run once by Danny, then by cron) fetches only `refs/heads/main` over HTTPS with a read only token from `~/platform-data/deploy-token` (regular file, owned by the user, mode 600, never in argv, environment, URL or log), deploys a full 40 character SHA on `main` (argument, then `~/platform-data/deploy-sha`, then the tip of `main`), backs up the database, installs requirements and migrates before an atomic symlink swap, is a no op at the same SHA, and never overlaps itself. `tests/test_dreamhost_update.py` covers this against a local smart HTTP server with Basic auth.

@@ -368,7 +368,7 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 | Variable | Default | Notes |
 |---|---|---|
 | `APP_ENV` | `development` | `development`, `staging`, `production`, `testing` |
-| `SECRET_KEY` | dev fallback | **Required** in staging/production (app refuses to start) |
+| `SECRET_KEY` | dev fallback | **Required** in staging/production (app refuses to start); at least 32 characters not counting surrounding spaces, and never a placeholder such as `replace-me` |
 | `DATABASE_URL` | `sqlite:///…/hello.db` | `postgresql://user:pass@host/db` also works (psycopg 3) |
 | `DISPLAY_TZ` | `America/Los_Angeles` | timestamps stored UTC, shown in this zone |
 | `LOG_LEVEL` / `LOG_JSON` | `INFO` / `true` | |

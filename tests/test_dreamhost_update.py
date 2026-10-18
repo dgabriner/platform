@@ -1,0 +1,418 @@
+"""d1: deploy/dreamhost/update.sh, the server-side pull of one reviewed SHA over HTTPS.
+
+Offline. Each test builds a throwaway origin repo in tmp_path and serves it with git smart HTTP
+(git http-backend behind a tiny WSGI server on 127.0.0.1 that demands Basic auth with a fake
+token), then runs update.sh as the shell user would on DreamHost. Nothing leaves the box.
+"""
+import base64
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
+
+import pytest
+
+from platform_app import BASE_DIR
+
+SCRIPT = Path(BASE_DIR) / "deploy" / "dreamhost" / "update.sh"
+TOKEN = "fake-read-only-token-d1-0123456789abcdef"
+
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+class _QuietHandler(WSGIRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def _backend_app(project_root, seen):
+    """WSGI app: check Basic auth for the fake token, then hand the request to git http-backend."""
+    want = "Basic " + base64.b64encode(f"x-access-token:{TOKEN}".encode()).decode()
+
+    def app(environ, start_response):
+        seen.append(environ.get("PATH_INFO", "") + "?" + environ.get("QUERY_STRING", ""))
+        if environ.get("HTTP_AUTHORIZATION") != want:
+            start_response("401 Unauthorized", [("WWW-Authenticate", 'Basic realm="test"'),
+                                                ("Content-Length", "0")])
+            return [b""]
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+        body = environ["wsgi.input"].read(length) if length else b""
+        env = {
+            "PATH": os.environ["PATH"], "GIT_PROJECT_ROOT": str(project_root),
+            "GIT_HTTP_EXPORT_ALL": "1", "REQUEST_METHOD": environ["REQUEST_METHOD"],
+            "PATH_INFO": environ.get("PATH_INFO", ""), "QUERY_STRING": environ.get("QUERY_STRING", ""),
+            "CONTENT_TYPE": environ.get("CONTENT_TYPE", ""), "CONTENT_LENGTH": str(len(body)),
+            "REMOTE_USER": "x-access-token", "REMOTE_ADDR": "127.0.0.1",
+        }
+        if environ.get("HTTP_GIT_PROTOCOL"):
+            env["GIT_PROTOCOL"] = environ["HTTP_GIT_PROTOCOL"]
+        out = subprocess.run(["git", "http-backend"], input=body, env=env, capture_output=True,
+                             check=True).stdout
+        head, _, payload = out.partition(b"\r\n\r\n")
+        status, headers = "200 OK", []
+        for line in head.decode().split("\r\n"):
+            key, _, value = line.partition(":")
+            if key.lower() == "status":
+                status = value.strip()
+            elif key:
+                headers.append((key, value.strip()))
+        start_response(status, headers)
+        return [payload]
+
+    return app
+
+
+class Origin:
+    """A work repo with commits on main and a side branch, served over HTTP from a bare copy."""
+
+    def __init__(self, tmp_path):
+        self.work = tmp_path / "work"
+        self.served = tmp_path / "served"
+        self.served.mkdir()
+        self.bare = self.served / "platform-base.git"
+        self.work.mkdir()
+        _git(self.work, "init", "-q", "-b", "main")
+        _git(self.work, "config", "user.email", "t@local")
+        _git(self.work, "config", "user.name", "t")
+        self.commit("requirements.txt", "flask\n")
+        Path(self.work, "deploy", "dreamhost").mkdir(parents=True)
+        self.commit("deploy/dreamhost/requirements-dreamhost.txt", "flup\n")
+        self.first = _git(self.work, "rev-parse", "HEAD")
+        self.second = self.commit("app.txt", "v2\n")
+        _git(self.work, "checkout", "-q", "-b", "side")
+        self.side = self.commit("side.txt", "not reviewed\n")
+        _git(self.work, "checkout", "-q", "main")
+        subprocess.run(["git", "clone", "-q", "--bare", str(self.work), str(self.bare)], check=True)
+        self.seen = []
+        self.server = make_server("127.0.0.1", 0, _backend_app(self.served, self.seen),
+                                  server_class=WSGIServer, handler_class=_QuietHandler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}/platform-base.git"
+
+    def commit(self, name, text):
+        Path(self.work, name).write_text(text)
+        _git(self.work, "add", name)
+        _git(self.work, "commit", "-q", "-m", f"add {name}")
+        return _git(self.work, "rev-parse", "HEAD")
+
+    def push_main(self, name, text):
+        sha = self.commit(name, text)
+        _git(self.work, "push", "-q", str(self.bare), "main")
+        return sha
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def origin(tmp_path):
+    o = Origin(tmp_path)
+    yield o
+    o.close()
+
+
+@pytest.fixture
+def server_home(tmp_path):
+    home = tmp_path / "home"
+    data = home / "platform-data"
+    data.mkdir(parents=True)
+    data.chmod(0o700)
+    token = data / "deploy-token"
+    token.write_text(TOKEN + "\n")
+    token.chmod(0o600)
+    web = home / "platform.sourflour.org"
+    web.mkdir()
+    (web / "dispatch.fcgi").write_text("#!/bin/sh\n")
+    os.utime(web / "dispatch.fcgi", (1_000_000_000, 1_000_000_000))
+    return home
+
+
+def _fake_venv(home, fail=None):
+    """pip and flask that record their calls; python is the real one (for the sqlite backup)."""
+    venv = home / "venv-platform" / "bin"
+    venv.mkdir(parents=True)
+    calls = home / "calls.log"
+    for tool in ("pip", "flask"):
+        exit_code = 1 if fail == tool else 0
+        script = venv / tool
+        script.write_text(f'#!/bin/sh\necho "{tool} $* cwd=$(pwd) env=$ENV_FILE '
+                          f'link=$(readlink {home}/platform-base)" >> {calls}\nexit {exit_code}\n')
+        script.chmod(0o755)
+    (venv / "python").symlink_to(sys.executable)
+    return calls
+
+
+def _run(home, origin_url, *args, **env_extra):
+    script = home / "update.sh"
+    if not script.exists():
+        shutil.copy(SCRIPT, script)
+        script.chmod(0o700)
+    env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower()}
+    env.update({"HOME": str(home), "PLATFORM_REPO_URL": origin_url, "NO_PROXY": "127.0.0.1",
+                "GIT_CONFIG_GLOBAL": "/dev/null", "PLATFORM_TEST_ALLOW_LOOPBACK_HTTP": "1"})
+    env.update(env_extra)
+    proc = subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True,
+                          timeout=60)
+    return proc
+
+
+def _out(proc):
+    return proc.stdout + proc.stderr
+
+
+def test_first_run_deploys_remote_main_and_swaps_symlink(origin, server_home):
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    link = server_home / "platform-base"
+    assert link.is_symlink()
+    assert os.readlink(link) == str(server_home / "releases" / origin.second)
+    assert (link / "app.txt").read_text() == "v2\n"
+    assert (link / ".release-sha").read_text().strip() == origin.second
+    assert not (link / ".git").exists()  # a git archive, not a checkout
+    assert "first install" in proc.stdout
+    assert os.stat(server_home / "platform.sourflour.org" / "dispatch.fcgi").st_mtime > 1_000_000_000
+
+
+def test_token_never_in_output_log_url_or_cache(origin, server_home):
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert any("git-upload-pack" in s for s in origin.seen)  # the authenticated fetch happened
+    log = (server_home / "platform-data" / "update.log").read_text()
+    assert TOKEN not in _out(proc) and TOKEN not in log
+    cache = server_home / ".platform-base-cache.git"
+    for path in cache.rglob("*"):
+        if path.is_file() and path.stat().st_size < 1_000_000:
+            assert TOKEN.encode() not in path.read_bytes(), path
+
+
+def test_wrong_token_fails_without_echoing_it(origin, server_home):
+    (server_home / "platform-data" / "deploy-token").write_text("wrong-token-value-xyz\n")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1
+    assert "could not fetch main" in proc.stdout
+    assert "wrong-token-value-xyz" not in _out(proc)
+    assert not (server_home / "platform-base").exists()
+
+
+def test_second_run_is_a_no_op(origin, server_home):
+    assert _run(server_home, origin.url).returncode == 0
+    releases = sorted(p.name for p in (server_home / "releases").iterdir())
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert "already at " + origin.second in proc.stdout
+    assert sorted(p.name for p in (server_home / "releases").iterdir()) == releases
+
+
+def test_new_main_commit_is_picked_up_and_old_release_kept(origin, server_home):
+    assert _run(server_home, origin.url).returncode == 0
+    third = origin.push_main("app.txt", "v3\n")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / third)
+    assert (server_home / "releases" / origin.second / "app.txt").read_text() == "v2\n"
+    assert f"previous {server_home / 'releases' / origin.second}" in proc.stdout
+
+
+@pytest.mark.parametrize("mode", [0o640, 0o644, 0o604, 0o400, 0o700])
+def test_token_file_mode_other_than_600_refuses(origin, server_home, mode):
+    (server_home / "platform-data" / "deploy-token").chmod(mode)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1
+    assert "must be mode 600" in proc.stdout
+    assert origin.seen == []  # refused before any network call
+
+
+def test_missing_token_file_refuses(origin, server_home):
+    (server_home / "platform-data" / "deploy-token").unlink()
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "is missing" in proc.stdout
+
+
+def test_symlinked_token_file_refuses(origin, server_home, tmp_path):
+    real = tmp_path / "elsewhere"
+    real.write_text(TOKEN)
+    real.chmod(0o600)
+    token = server_home / "platform-data" / "deploy-token"
+    token.unlink()
+    token.symlink_to(real)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "is a symlink" in proc.stdout
+
+
+def test_empty_token_file_refuses(origin, server_home):
+    (server_home / "platform-data" / "deploy-token").write_text("")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "is empty" in proc.stdout
+
+
+def test_token_file_owned_by_someone_else_refuses(origin, server_home, tmp_path):
+    # Fake stat so the file looks owned by another uid; everything else is the real script.
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    real_stat = shutil.which("stat")
+    (fakebin / "stat").write_text(
+        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ]; then echo 99999; exit 0; fi\n'
+        f'exec {real_stat} "$@"\n')
+    (fakebin / "stat").chmod(0o755)
+    proc = _run(server_home, origin.url, PATH=f"{fakebin}:{os.environ['PATH']}")
+    assert proc.returncode == 1 and "not owned by this user" in proc.stdout
+
+
+def test_argument_sha_older_main_commit_deploys(origin, server_home):
+    proc = _run(server_home, origin.url, origin.first)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.first)
+    assert not (server_home / "platform-base" / "app.txt").exists()
+
+
+def test_pin_file_sha_is_used(origin, server_home):
+    pin = server_home / "platform-data" / "deploy-sha"
+    pin.write_text(origin.first + "\n")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    assert "deploy-sha" in proc.stdout
+
+
+@pytest.mark.parametrize("bad", ["abc123", "HEAD", "main", "0" * 39, "g" * 40])
+def test_short_or_symbolic_sha_refuses(origin, server_home, bad):
+    proc = _run(server_home, origin.url, bad)
+    assert proc.returncode == 1
+    assert "full 40 character" in proc.stdout
+    assert not (server_home / "platform-base").exists()
+
+
+def test_uppercase_sha_refuses(origin, server_home):
+    proc = _run(server_home, origin.url, origin.second.upper())
+    assert proc.returncode == 1 and "full 40 character" in proc.stdout
+
+
+def test_unknown_sha_refuses(origin, server_home):
+    proc = _run(server_home, origin.url, "1" * 40)
+    assert proc.returncode == 1
+    assert "was not found in the fetched main" in proc.stdout
+    assert not (server_home / "platform-base").exists()
+
+
+def test_side_branch_sha_is_never_fetched_or_deployed(origin, server_home):
+    proc = _run(server_home, origin.url, origin.side)
+    assert proc.returncode == 1
+    assert "was not found in the fetched main" in proc.stdout
+    assert not (server_home / "releases" / origin.side).exists()
+
+
+def test_side_commit_present_in_cache_but_off_main_refuses(origin, server_home):
+    # Even if an unreviewed commit is already in the local cache, it must be on main.
+    cache = server_home / ".platform-base-cache.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(cache)], check=True)
+    subprocess.run(["git", "-C", str(cache), "fetch", "-q", str(origin.bare), "side:refs/heads/side"],
+                   check=True)
+    proc = _run(server_home, origin.url, origin.side)
+    assert proc.returncode == 1 and "is not on main" in proc.stdout
+
+
+@pytest.mark.parametrize("url, problem", [
+    ("ssh://git@example.com/x.git", "must be https://"),
+    ("git@example.com:x.git", "must be https://"),
+    ("https://user:tok@example.com/x.git", "must not carry a user or token"),
+    ("http://example.com/x.git", "must be https://"),
+    ("file:///tmp/x.git", "must be https://"),
+])
+def test_bad_repo_url_refuses(server_home, url, problem):
+    proc = _run(server_home, url)
+    assert proc.returncode == 1 and problem in proc.stdout
+
+
+def test_loopback_http_needs_the_test_flag(origin, server_home):
+    proc = _run(server_home, origin.url, PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
+    assert proc.returncode == 1 and "must be https://" in proc.stdout
+    assert origin.seen == []
+
+
+def test_live_lock_makes_second_run_a_no_op(origin, server_home):
+    lock = server_home / "platform-data" / "update.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{os.getpid()}\n")  # this pytest process is alive
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0 and "another update is running" in proc.stdout
+    assert not (server_home / "platform-base").exists()
+    assert lock.exists()  # someone else's lock is left alone
+
+
+def test_stale_lock_is_cleared(origin, server_home):
+    lock = server_home / "platform-data" / "update.lock"
+    lock.mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (lock / "pid").write_text(f"{dead.pid}\n")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert not lock.exists()
+
+
+def test_backup_then_migrate_then_swap(origin, server_home):
+    data = server_home / "platform-data"
+    assert _run(server_home, origin.url, origin.first).returncode == 0
+    env_file = data / "platform.env"
+    env_file.write_text("SECRET_KEY=x\n")
+    env_file.chmod(0o600)
+    db = data / "platform.db"
+    con = sqlite3.connect(db)
+    con.execute("create table t (v text)")
+    con.execute("insert into t values ('kept')")
+    con.commit()
+    con.close()
+    calls = _fake_venv(server_home)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    backups = list((data / "backups").iterdir())
+    assert len(backups) == 1 and origin.second[:12] in backups[0].name
+    assert oct(backups[0].stat().st_mode & 0o777) == "0o600"
+    assert sqlite3.connect(backups[0]).execute("select v from t").fetchone() == ("kept",)
+    lines = calls.read_text().splitlines()
+    new = str(server_home / "releases" / origin.second)
+    old = str(server_home / "releases" / origin.first)
+    assert lines[0].startswith("pip install -q -r requirements.txt") and f"cwd={new}" in lines[0]
+    assert "--require-hashes -r deploy/dreamhost/requirements-dreamhost.txt" in lines[1]
+    assert lines[2].startswith("flask --app wsgi db upgrade") and f"env={env_file}" in lines[2]
+    assert f"link={old}" in lines[2]  # migrations ran before the swap
+    assert os.readlink(server_home / "platform-base") == new
+    assert proc.stdout.index("backed up") < proc.stdout.index("switched to")
+
+
+def test_failed_migration_leaves_live_release_alone(origin, server_home):
+    data = server_home / "platform-data"
+    assert _run(server_home, origin.url, origin.first).returncode == 0
+    (data / "platform.env").write_text("SECRET_KEY=x\n")
+    _fake_venv(server_home, fail="flask")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "db upgrade failed" in proc.stdout
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    assert not (data / "update.lock").exists()
+
+
+def test_missing_venv_refuses_once_settings_exist(origin, server_home):
+    data = server_home / "platform-data"
+    (data / "platform.env").write_text("SECRET_KEY=x\n")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "is missing pip or flask" in proc.stdout
+    assert not (server_home / "platform-base").exists()
+
+
+def test_script_is_executable_and_has_no_long_dashes():
+    assert os.access(SCRIPT, os.X_OK)
+    text = SCRIPT.read_text()
+    assert "\u2013" not in text and "\u2014" not in text
+    assert "set -eu" in text and "umask 077" in text
+    assert "mv -T" in text  # atomic symlink swap, never ln -sfn on the live link

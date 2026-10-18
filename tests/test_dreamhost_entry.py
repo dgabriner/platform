@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from platform_app import BASE_DIR, create_app
-from platform_app.core.config import SECRET_KEY_PLACEHOLDERS
+from platform_app.core.config import SECRET_KEY_PLACEHOLDERS, check_secret_key
 
 ROOT = Path(BASE_DIR)
 DH = ROOT / "deploy" / "dreamhost"
@@ -77,17 +77,29 @@ def test_app_env_defaults_to_production(tmp_path, clean_env):
 
 
 def test_fcgi_script_name_is_hidden_from_links(tmp_path, clean_env):
+    # The test client takes SCRIPT_NAME from the base_url path (environ_base cannot set it), so
+    # the base_url carries /dispatch.fcgi the way Apache's rewrite does.
     app = _build(clean_env, _settings(tmp_path))
     client = app.test_client()
-    live = client.get("/health/live", base_url="https://platform.example",
-                      environ_base={"SCRIPT_NAME": "/dispatch.fcgi"})
+    fcgi = "https://platform.example/dispatch.fcgi"
+    live = client.get("/health/live", base_url=fcgi)
     assert live.status_code == 200
-    resp = client.get("/search", base_url="https://platform.example",
-                      environ_base={"SCRIPT_NAME": "/dispatch.fcgi"})
+    resp = client.get("/search", base_url=fcgi)
     assert resp.status_code == 302
     assert resp.headers["Location"] == "/login?next=/search"
+    assert "dispatch.fcgi" not in resp.headers["Location"]
     signup = client.get("/signup", base_url="https://platform.example")
     assert signup.status_code == 404  # invite only
+
+
+def test_without_strip_script_name_links_would_leak_fcgi(tmp_path, clean_env):
+    """Proves the test above can fail: the unwrapped app puts dispatch.fcgi in the redirect."""
+    app = _build(clean_env, _settings(tmp_path))
+    assert isinstance(app.wsgi_app, dreamhost_wsgi.StripScriptName)
+    app.wsgi_app = app.wsgi_app.app
+    resp = app.test_client().get("/search", base_url="https://platform.example/dispatch.fcgi")
+    assert resp.status_code == 302
+    assert resp.headers["Location"].startswith("/dispatch.fcgi/login")
 
 
 # Secret key: missing, every shipped placeholder, and short keys all refuse.
@@ -124,6 +136,18 @@ def test_shipped_example_placeholder_refuses(tmp_path, clean_env):
 def test_short_secret_key_refuses(tmp_path, clean_env, key):
     with pytest.raises(RuntimeError, match="at least 32 characters"):
         _build(clean_env, _settings(tmp_path, SECRET_KEY=key))
+
+
+@pytest.mark.parametrize("key", [" replace-me ", "\tREPLACE-ME\n", "  ChangeMe", "secret  "])
+def test_placeholder_with_whitespace_or_case_refuses(key):
+    with pytest.raises(RuntimeError, match="SECRET_KEY is a placeholder"):
+        check_secret_key(key)
+
+
+@pytest.mark.parametrize("key", [" " * 32, " " * 40, "\t" * 32, "  " + "a" * 31 + "  "])
+def test_whitespace_does_not_count_toward_key_length(key):
+    with pytest.raises(RuntimeError, match="at least 32 characters"):
+        check_secret_key(key)
 
 
 def test_32_character_key_is_enough(tmp_path, clean_env):
@@ -187,6 +211,21 @@ def test_settings_file_readable_by_others_refuses(tmp_path, clean_env, mode):
     path.chmod(mode)
     with pytest.raises(RuntimeError, match="readable by others"):
         _build(clean_env, path)
+
+
+def test_settings_path_that_is_not_a_regular_file_refuses(tmp_path, clean_env):
+    folder = tmp_path / "platform.env"
+    folder.mkdir()
+    folder.chmod(0o700)  # ours and private, so only the regular file check can refuse it
+    with pytest.raises(RuntimeError, match="is not a regular file"):
+        _build(clean_env, folder)
+
+
+def test_settings_fifo_refuses(tmp_path, clean_env):
+    fifo = tmp_path / "platform.env"
+    os.mkfifo(fifo, 0o600)
+    with pytest.raises(RuntimeError, match="is not a regular file"):
+        dreamhost_wsgi.check_env_file(str(fifo))
 
 
 def test_settings_file_owned_by_someone_else_refuses(tmp_path, clean_env):
@@ -261,3 +300,8 @@ def test_docs_use_git_archive_and_key_only():
     assert "rsync" not in doc and "scp " not in doc
     assert "umask 077" in doc
     assert "create-user" in doc and "--role owner" in doc
+    assert "authorized_keys" not in doc and "ssh -i" not in doc  # the box cannot SSH out
+    assert "deploy/dreamhost/update.sh" in doc
+    assert "chmod 600 ~/platform-data/deploy-token" in doc
+    backup = doc.index("back up the database first")
+    assert backup < doc.index("flask db upgrade", backup) < doc.index("swap", backup)
