@@ -103,6 +103,10 @@ class BaseConfig:
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = False
     REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = False
+    # Werkzeug scrypt (N=32768, r=8, p=1). check_password_hash still accepts older hashes.
+    PASSWORD_HASH_METHOD = "scrypt:32768:8:1"
     CSRF_ENABLED = True
     PASSWORD_RESET_MAX_AGE = env_int("PASSWORD_RESET_MAX_AGE", 3600, min=60, max=60 * 60 * 24 * 30)
     # "invite" (default, every environment): accounts come only from `flask create-user` or an
@@ -249,7 +253,10 @@ class TestingConfig(BaseConfig):
 
 class StagingConfig(BaseConfig):
     ENV_NAME = "staging"
+    # Secure cookies by default behind https. Set SESSION_COOKIE_SECURE=0 only for a local
+    # http check. REMEMBER_COOKIE_SECURE follows the same switch.
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+    REMEMBER_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
 
     @classmethod
     def validate(cls):

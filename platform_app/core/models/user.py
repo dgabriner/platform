@@ -1,4 +1,5 @@
 import hashlib
+import json
 import secrets
 
 from flask import current_app
@@ -29,13 +30,45 @@ class User(UserMixin, db.Model):
     api_token_hash = db.Column(db.String(64), nullable=True, unique=True, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
+    # Blank timezone means the server DISPLAY_TZ. hidden_apps is a JSON list of app names
+    # removed from this user's nav and dashboard (the apps stay enabled for everyone else).
+    timezone = db.Column(db.String(64), nullable=True)
+    hidden_apps = db.Column(db.Text, nullable=True)
+    # Bumped on password change so other sessions fail the stamp in load_user.
+    auth_rev = db.Column(db.Integer, nullable=False, default=0, server_default="0")
 
     # --- passwords -----------------------------------------------------------------------
     def set_password(self, password: str) -> None:
-        self.password_hash = generate_password_hash(password)
+        method = "scrypt:32768:8:1"
+        try:
+            method = current_app.config.get("PASSWORD_HASH_METHOD", method)
+        except RuntimeError:
+            pass
+        self.password_hash = generate_password_hash(password, method=method)
+
+    def change_password(self, password: str) -> None:
+        """Set a new password and invalidate other sessions."""
+        self.set_password(password)
+        self.auth_rev = int(self.auth_rev or 0) + 1
 
     def check_password(self, password: str) -> bool:
         return bool(self.password_hash) and check_password_hash(self.password_hash, password)
+
+    def hidden_app_set(self) -> set[str]:
+        raw = self.hidden_apps or ""
+        if not raw.strip():
+            return set()
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return set()
+        if not isinstance(data, list):
+            return set()
+        return {str(name) for name in data if isinstance(name, str) and name}
+
+    def set_hidden_apps(self, names) -> None:
+        clean = sorted({str(name) for name in names if name})
+        self.hidden_apps = json.dumps(clean) if clean else None
 
     # --- roles ----------------------------------------------------------------------------
     @property

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Status · Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h2>{% if ok %}The service is up{% else %}The service is having trouble{% endif %}</h2>
+  <p>{{ database_message }}</p>
+  {% if dialect %}<p class="small">Database type: {{ dialect }}.</p>{% endif %}
+  {% if jobs %}
+  <p class="small">{{ jobs.queued or 0 }} job{{ "" if jobs.queued == 1 else "s" }} waiting,
+    {{ jobs.failed or 0 }} failed.</p>
+  {% endif %}
+  {% if scheduler.in_process %}
+  <p class="small">Background jobs are running in this process.</p>
+  {% else %}
+  <p class="small">Background jobs are not running in this web process. A separate worker runs them when one is configured.</p>
+  {% endif %}
+  <p class="small">Environment: {{ env }}. Machine checks use <a href="{{ url_for('observability.health') }}">/health</a>.</p>
+  <a class="btn" href="{{ home_url() }}">Back home</a>
+</section>
+{% endblock %}

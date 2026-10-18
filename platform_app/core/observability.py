@@ -6,6 +6,7 @@ Alerts are pluggable: `alert()` always logs; if ALERT_WEBHOOK_URL is set it also
 """
 import json
 import logging
+import re
 import sys
 import threading
 import time
@@ -24,6 +25,45 @@ _STD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "task
 _alert_handlers = []
 _recent_alerts: dict = {}
 ALERT_DEDUPE_SECONDS = 60
+# Extra field names that are secrets. token_id is an integer id and is not in this set.
+_REDACT_KEYS = {
+    "password", "secret", "token", "authorization", "api_key", "reset_link",
+    "database_url", "csrf_token", "secret_key", "new_password", "current_password",
+}
+_URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@", re.I)
+_BEARER = re.compile(r"\b(Bearer\s+)\S+", re.I)
+_APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
+_RESET_PATH = re.compile(r"(/reset/)[^/\s\"']+")
+
+_CSP = (
+    "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; "
+    "form-action 'self'; img-src 'self' data: blob: https:; font-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:"
+)
+# Swagger UI and Flask-Admin ship inline scripts. App pages do not.
+_CSP_RELAXED = _CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
+
+
+def redact_text(text: str) -> str:
+    """Strip passwords in URLs, bearer tokens, app tokens, and reset paths from a log line."""
+    text = _URL_USERINFO.sub(r"\1:[redacted]@", text)
+    text = _BEARER.sub(r"\1[redacted]", text)
+    text = _APP_TOKEN.sub("[redacted-token]", text)
+    text = _RESET_PATH.sub(r"\1<redacted>", text)
+    return text
+
+
+def _redact_extra(key: str, value):
+    lowered = key.lower()
+    if lowered in _REDACT_KEYS or lowered.endswith("_password") or lowered.endswith("_secret"):
+        return "[redacted]"
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        return {str(k): _redact_extra(str(k), v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_extra(key, item) for item in value]
+    return value
 
 
 class JsonFormatter(logging.Formatter):
@@ -34,16 +74,29 @@ class JsonFormatter(logging.Formatter):
             "ts": datetime.fromtimestamp(record.created, timezone.utc).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "msg": record.getMessage(),
+            "msg": redact_text(record.getMessage()),
         }
         if has_request_context() and "request_id" in g:
             out["request_id"] = g.request_id
         for k, v in record.__dict__.items():
             if k not in _STD_ATTRS and not k.startswith("_"):
-                out[k] = v
+                out[k] = _redact_extra(k, v)
         if record.exc_info:
-            out["exc"] = self.formatException(record.exc_info)
+            out["exc"] = redact_text(self.formatException(record.exc_info))
         return json.dumps(out, default=str)
+
+
+def _apply_security_headers(app, resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    path = request.path if has_request_context() else ""
+    relaxed = path.startswith(("/admin", "/docs", "/_swagger-ui", "/swagger-ui"))
+    resp.headers.setdefault("Content-Security-Policy", _CSP_RELAXED if relaxed else _CSP)
+    if (request.is_secure and app.config.get("ENV_NAME") in ("staging", "production")):
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=15552000")
+    return resp
 
 
 def configure_logging(app):
@@ -119,6 +172,8 @@ def init_observability(app):
             path = request.path
             if path.startswith("/invite/") and len(path) > len("/invite/"):
                 path = "/invite/<redacted>"
+            if path.startswith("/reset/") and len(path) > len("/reset/"):
+                path = "/reset/<redacted>"
             extra = {
                 "method": request.method, "path": path, "status": resp.status_code,
                 "duration_ms": round((time.perf_counter() - g.get("_t0", time.perf_counter())) * 1000, 2),
@@ -129,7 +184,7 @@ def init_observability(app):
             if tok is not None:  # never the token itself
                 extra["token_id"] = tok.id
             access.info("request", extra=extra)
-        return resp
+        return _apply_security_headers(app, resp)
 
     @app.errorhandler(Exception)
     def _unhandled(exc):
@@ -144,5 +199,7 @@ def init_observability(app):
         if request.path.startswith("/api/"):
             return jsonify(code=500, status="Internal Server Error",
                            message="Something went wrong", request_id=g.get("request_id")), 500
-        return render_template("error.html", code=500, title="Something went wrong",
-                               message=f"Reference: {g.get('request_id')}"), 500
+        return render_template(
+            "error.html", code=500, title="Something went wrong",
+            message="The page could not be loaded.",
+            hint=f"Reference: {g.get('request_id')}"), 500

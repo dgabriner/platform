@@ -3,6 +3,7 @@ import os
 
 from dotenv import load_dotenv
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from platform_app.core.badges import data_badge_markup
 from platform_app.core.extensions import db, migrate
@@ -70,6 +71,8 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
 
     from platform_app.core.auth.routes import bp as auth_bp
     app.register_blueprint(auth_bp)
+    from platform_app.core.auth.settings import bp as settings_bp
+    app.register_blueprint(settings_bp)
     from platform_app.core.alerts.views import bp as alerts_bp
     from platform_app.core.notify import init_notify
     from platform_app.core.notify.views import bp as notify_bp
@@ -105,9 +108,11 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
             return "/"
 
     def app_nav():
-        """Nav entries from enabled app manifests, filtered by the current user's role."""
+        """Nav entries from enabled app manifests, filtered by role and the user's app toggles."""
         from flask_login import current_user
-        return registry.nav_items(current_user)
+        from platform_app.core.auth.settings import hidden_apps_for
+        hidden = hidden_apps_for(current_user)
+        return [item for item in registry.nav_items(current_user) if item["app"] not in hidden]
 
     from platform_app.core.example import is_example_row, row_badge
     app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav, data_badge=data_badge_markup,
@@ -128,11 +133,23 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
     from platform_app.core.cli import register_cli
     register_cli(app)
 
-    from platform_app.core.utils import to_local
+    from platform_app.core.utils import active_display_tz, to_local
 
     @app.template_filter("localtime")
     def _localtime(dt, fmt="%b %d, %Y %I:%M %p"):
-        loc = to_local(dt, app.config["DISPLAY_TZ"])
+        loc = to_local(dt, active_display_tz(app.config["DISPLAY_TZ"]))
         return loc.strftime(fmt) + " " + loc.tzname() if loc else ""
 
+    _trust_one_proxy(app)
     return app
+
+
+def _trust_one_proxy(app):
+    """Trust one proxy hop when FORWARDED_ALLOW_IPS is set (Render, a tunnel, PythonAnywhere).
+
+    Unset on a machine that is reached directly. The value is the operator's switch; the app
+    trusts a single X-Forwarded-* hop so request.scheme is https behind TLS termination.
+    """
+    if not os.environ.get("FORWARDED_ALLOW_IPS", "").strip():
+        return
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)

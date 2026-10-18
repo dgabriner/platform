@@ -3,7 +3,7 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, jsonify
+from flask import Blueprint, current_app, jsonify, render_template
 from sqlalchemy import text
 
 from platform_app.core.extensions import db
@@ -12,8 +12,7 @@ bp = Blueprint("observability", __name__)
 log = logging.getLogger("platform.health")
 
 
-@bp.get("/health")
-def health():
+def _collect():
     checks, status = {}, 200
     t0 = time.perf_counter()
     try:
@@ -43,8 +42,33 @@ def health():
             db.session.rollback()
     sched = current_app.extensions.get("scheduler")
     checks["scheduler"] = {"in_process": bool(sched and sched.running)}
+    return checks, status
+
+
+@bp.get("/health")
+def health():
+    checks, status = _collect()
     return jsonify(status="ok" if status == 200 else "error", env=current_app.config["ENV_NAME"],
                    checks=checks, time=datetime.now(timezone.utc).isoformat()), status
+
+
+@bp.get("/status")
+def status_page():
+    """Plain-language health page for a person. /health stays JSON for uptime checks."""
+    checks, status = _collect()
+    db_check = checks.get("database") or {}
+    jobs = checks.get("jobs") or {}
+    return render_template(
+        "status.html",
+        ok=status == 200,
+        env=current_app.config["ENV_NAME"],
+        database_ok=db_check.get("status") == "ok",
+        database_message=("The database is reachable." if db_check.get("status") == "ok"
+                          else "The database is not reachable right now."),
+        dialect=db_check.get("dialect"),
+        jobs=jobs,
+        scheduler=checks.get("scheduler") or {},
+    ), status
 
 
 def _data_check():

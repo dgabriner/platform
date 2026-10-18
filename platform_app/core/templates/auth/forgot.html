@@ -6,8 +6,9 @@
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="email">Email</label><input id="email" name="email" type="email" required>
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
     <button type="submit">Send reset link</button>
   </form>
-  <p class="small">In development the link is written to the server log instead of being emailed.</p>
+  <p class="small">There is no mailer. In development the link is printed to the process output. Staging and production do not print it. While you are signed in, change the password from Settings.</p>
 </section>
 {% endblock %}

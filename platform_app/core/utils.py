@@ -31,3 +31,21 @@ def display_today(now: datetime | None = None, tz: str | None = None):
         from flask import current_app
         tz = current_app.config.get("DISPLAY_TZ") or "America/Los_Angeles"
     return to_local(now or utcnow(), tz).date()
+
+
+def active_display_tz(fallback: str = "America/Los_Angeles") -> str:
+    """The signed-in user's timezone, or the server DISPLAY_TZ when they have not set one."""
+    from flask import current_app, has_request_context
+
+    try:
+        fallback = current_app.config.get("DISPLAY_TZ", fallback)
+    except RuntimeError:
+        pass
+    if not has_request_context():
+        return fallback
+    from flask_login import current_user
+    if getattr(current_user, "is_authenticated", False):
+        chosen = getattr(current_user, "timezone", None)
+        if chosen:
+            return chosen
+    return fallback

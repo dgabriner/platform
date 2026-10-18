@@ -134,14 +134,55 @@
     });
   }
 
+  function loadSeasonality() {
+    if (typeof echarts === "undefined") return;
+    document.querySelectorAll("[data-seasonality-chart]").forEach(function (wrap) {
+      if (wrap._chartInit) return;
+      wrap._chartInit = true;
+      var payload = {};
+      try { payload = JSON.parse(wrap.getAttribute("data-seasonality") || "{}"); } catch (e) { return; }
+      var months = payload.months || [];
+      if (!months.length) return;
+      var chart = echarts.init(wrap.querySelector(".chart-canvas"));
+      chart.setOption({
+        tooltip: { trigger: "axis" },
+        legend: { data: ["Month average", String(payload.year || "Current")], top: 0 },
+        grid: { left: 48, right: 24, top: 36, bottom: 32 },
+        xAxis: { type: "category", data: months.map(function (m) { return m.label; }) },
+        yAxis: { type: "value" },
+        series: [
+          { name: "Month average", type: "line", smooth: true,
+            data: months.map(function (m) { return m.avg; }) },
+          { name: String(payload.year || "Current"), type: "line", smooth: true,
+            data: months.map(function (m) { return m.current; }) }
+        ]
+      });
+      window.addEventListener("resize", function () { chart.resize(); });
+    });
+  }
+
+  function bindAutoSubmit() {
+    document.querySelectorAll("[data-auto-submit]").forEach(function (el) {
+      if (el._autoSubmit) return;
+      el._autoSubmit = true;
+      el.addEventListener("change", function () {
+        if (el.form) el.form.submit();
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    bindAutoSubmit();
     loadCharts();
+    loadSeasonality();
     loadPieCharts();
     loadLineCharts();
     loadMaps();
   });
   document.body.addEventListener("htmx:afterSettle", function () {
+    bindAutoSubmit();
     loadCharts();
+    loadSeasonality();
     loadPieCharts();
     loadLineCharts();
     loadMaps();

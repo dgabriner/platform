@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Settings · Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h2>Profile</h2>
+  <p class="small">Your name, email, and the timezone used for times on these pages. Leave the timezone blank to use the server default ({{ server_tz }}).</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="form" value="profile">
+    <label for="name">Name</label>
+    <input id="name" name="name" maxlength="120" value="{{ current_user.name }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required maxlength="255" value="{{ current_user.email }}">
+    <label for="timezone">Timezone</label>
+    <input id="timezone" name="timezone" list="timezones" value="{{ current_user.timezone or '' }}" placeholder="America/Los_Angeles" autocomplete="off">
+    <datalist id="timezones">
+      <option value="America/Los_Angeles">
+      <option value="America/Denver">
+      <option value="America/Chicago">
+      <option value="America/New_York">
+      <option value="UTC">
+      <option value="Europe/London">
+    </datalist>
+    <label for="profile_current_password">Current password</label>
+    <input id="profile_current_password" name="current_password" type="password" autocomplete="current-password">
+    <p class="small">Required only when you change the email.</p>
+    {% if error and request.form.get('form') == 'profile' %}<div class="err">{{ error }}</div>{% endif %}
+    <button type="submit">Save profile</button>
+  </form>
+</section>
+
+<section class="card narrow" style="margin-top:28px">
+  <h2>Password</h2>
+  <p class="small">Changing the password signs out your other browsers. This browser stays signed in.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="form" value="password">
+    <label for="current_password">Current password</label>
+    <input id="current_password" name="current_password" type="password" required autocomplete="current-password">
+    <label for="new_password">New password</label>
+    <input id="new_password" name="new_password" type="password" required minlength="8" autocomplete="new-password">
+    <label for="confirm">Confirm new password</label>
+    <input id="confirm" name="confirm" type="password" required minlength="8" autocomplete="new-password">
+    {% if error and request.form.get('form') == 'password' %}<div class="err">{{ error }}</div>{% endif %}
+    <button type="submit">Change password</button>
+  </form>
+</section>
+
+<section class="card narrow" style="margin-top:28px">
+  <h2>Apps in the navigation</h2>
+  <p class="small">Uncheck an app to hide it from your navigation and dashboard. This does not delete data, and other people in the workspace still see it. You can open a hidden app from its address.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="form" value="apps">
+    {% for app in apps %}
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500">
+      <input type="checkbox" name="show_app" value="{{ app.name }}" style="width:auto"{% if app.name not in hidden %} checked{% endif %}>
+      {{ app.title }}
+    </label>
+    {% else %}
+    <p class="small">No apps are enabled on this server.</p>
+    {% endfor %}
+    {% if error and request.form.get('form') == 'apps' %}<div class="err">{{ error }}</div>{% endif %}
+    <button type="submit">Save apps</button>
+  </form>
+</section>
+{% endblock %}

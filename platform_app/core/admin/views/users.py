@@ -28,7 +28,10 @@ class UserAdmin(OwnerModelView):
         from platform_app.core.workspaces import ensure_default_workspace, membership, owner_count, set_membership
         model.email = (model.email or "").strip().lower()
         if form.new_password.data:
-            model.set_password(form.new_password.data)
+            if is_created:
+                model.set_password(form.new_password.data)
+            else:
+                model.change_password(form.new_password.data)
         elif is_created:
             raise validators.ValidationError("A password is required for new users.")
         role = form.default_workspace_role.data
