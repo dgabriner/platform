@@ -138,19 +138,61 @@ def server_home(tmp_path):
     return home
 
 
-def _fake_venv(home, fail=None):
-    """pip and flask that record their calls; python is the real one (for the sqlite backup)."""
+def _fake_venv(home, fail=None, fail_in=None):
+    """pip and flask that record their calls; python is the real one (for the sqlite backup).
+
+    fail="flask" makes every db upgrade fail; fail_in="<sha>" makes it fail only in that release,
+    the way Alembic says "Can't locate revision" when old code meets a newer database."""
     venv = home / "venv-platform" / "bin"
-    venv.mkdir(parents=True)
+    venv.mkdir(parents=True, exist_ok=True)
     calls = home / "calls.log"
     for tool in ("pip", "flask"):
         exit_code = 1 if fail == tool else 0
+        guard = ""
+        if tool == "flask" and fail_in:
+            guard = (f'case "$(pwd)" in *{fail_in}*) echo "Can\'t locate revision identified by '
+                     f'\'0036\'" >&2; exit 1;; esac\n')
         script = venv / tool
         script.write_text(f'#!/bin/sh\necho "{tool} $* cwd=$(pwd) env=$ENV_FILE '
-                          f'link=$(readlink {home}/platform-base)" >> {calls}\nexit {exit_code}\n')
+                          f'link=$(readlink {home}/platform-base)" >> {calls}\n{guard}exit {exit_code}\n')
         script.chmod(0o755)
-    (venv / "python").symlink_to(sys.executable)
+    if not (venv / "python").exists():
+        (venv / "python").symlink_to(sys.executable)
     return calls
+
+
+def _settings_file(home):
+    env_file = home / "platform-data" / "platform.env"
+    env_file.write_text("SECRET_KEY=x\n")
+    env_file.chmod(0o600)
+    return env_file
+
+
+def _make_db(home):
+    db = home / "platform-data" / "platform.db"
+    con = sqlite3.connect(db)
+    con.execute("create table if not exists t (v text)")
+    con.execute("insert into t values ('kept')")
+    con.commit()
+    con.close()
+    return db
+
+
+def _backups(home):
+    folder = home / "platform-data" / "backups"
+    return sorted(folder.iterdir()) if folder.exists() else []
+
+
+def _calls(home):
+    path = home / "calls.log"
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def _live_site(origin, home):
+    """First install at origin.first, then settings, a database and a fake venv: a live site."""
+    assert _run(home, origin.url, origin.first).returncode == 0
+    _settings_file(home)
+    _make_db(home)
 
 
 def _run(home, origin_url, *args, **env_extra):
@@ -171,6 +213,16 @@ def _out(proc):
     return proc.stdout + proc.stderr
 
 
+def _log(home):
+    path = home / "platform-data" / "update.log"
+    return path.read_text() if path.exists() else ""
+
+
+def _msgs(proc, home):
+    """REFUSED and FAILED lines go to stderr; routine lines only to update.log."""
+    return proc.stderr + _log(home)
+
+
 def _pin(home, sha, mode=0o600):
     pin = home / "platform-data" / "deploy-sha"
     pin.write_text(sha + "\n")
@@ -182,6 +234,8 @@ def _nothing_changed(home, origin):
     assert origin.seen == []  # no fetch
     assert not (home / ".platform-base-cache.git").exists()
     assert not (home / "platform-data" / "update.lock").exists()
+    assert not (home / "platform-data" / "update.lock.d").exists()
+    assert not (home / "platform-data" / "update.failed").exists()
     assert not (home / "releases").exists()
     assert not (home / "platform-base").exists() and not (home / "platform-base").is_symlink()
 
@@ -189,7 +243,7 @@ def _nothing_changed(home, origin):
 def test_no_pin_and_no_argument_refuses_and_changes_nothing(origin, server_home):
     proc = _run(server_home, origin.url)
     assert proc.returncode != 0
-    assert "no pin, nothing deployed" in proc.stdout.splitlines()
+    assert "no pin, nothing deployed" in proc.stderr.splitlines()
     _nothing_changed(server_home, origin)
     fcgi = server_home / "platform.sourflour.org" / "dispatch.fcgi"
     assert os.stat(fcgi).st_mtime == 1_000_000_000
@@ -199,7 +253,7 @@ def test_no_pin_never_deploys_main_even_after_a_deploy(origin, server_home):
     assert _run(server_home, origin.url, origin.first).returncode == 0
     origin.seen.clear()
     proc = _run(server_home, origin.url)
-    assert proc.returncode != 0 and "no pin, nothing deployed" in proc.stdout.splitlines()
+    assert proc.returncode != 0 and "no pin, nothing deployed" in proc.stderr.splitlines()
     assert origin.seen == []
     assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.first)
     assert not (server_home / "releases" / origin.second).exists()
@@ -215,7 +269,7 @@ def test_first_run_deploys_pinned_sha_and_swaps_symlink(origin, server_home):
     assert (link / "app.txt").read_text() == "v2\n"
     assert (link / ".release-sha").read_text().strip() == origin.second
     assert not (link / ".git").exists()  # a git archive, not a checkout
-    assert "first install" in proc.stdout
+    assert "first install" in _msgs(proc, server_home)
     assert os.stat(server_home / "platform.sourflour.org" / "dispatch.fcgi").st_mtime > 1_000_000_000
 
 
@@ -235,7 +289,7 @@ def test_wrong_token_fails_without_echoing_it(origin, server_home):
     (server_home / "platform-data" / "github-token").write_text("wrong-token-value-xyz\n")
     proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1
-    assert "could not fetch main" in proc.stdout
+    assert "could not fetch main" in _msgs(proc, server_home)
     assert "wrong-token-value-xyz" not in _out(proc)
     assert not (server_home / "platform-base").exists()
 
@@ -246,7 +300,7 @@ def test_second_cron_run_is_a_no_op(origin, server_home):
     releases = sorted(p.name for p in (server_home / "releases").iterdir())
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
-    assert "already at " + origin.second in proc.stdout
+    assert "already at " + origin.second in _msgs(proc, server_home)
     assert sorted(p.name for p in (server_home / "releases").iterdir()) == releases
 
 
@@ -255,14 +309,16 @@ def test_new_main_commit_waits_for_a_new_pin(origin, server_home):
     assert _run(server_home, origin.url).returncode == 0
     third = origin.push_main("app.txt", "v3\n")
     proc = _run(server_home, origin.url)  # cron after main moved: still the pinned SHA
-    assert proc.returncode == 0 and "already at " + origin.second in proc.stdout
+    assert proc.returncode == 0 and "already at " + origin.second in _msgs(proc, server_home)
     assert not (server_home / "releases" / third).exists()
+    _settings_file(server_home)
+    _fake_venv(server_home)
     _pin(server_home, third)  # Danny approves the new SHA
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
     assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / third)
     assert (server_home / "releases" / origin.second / "app.txt").read_text() == "v2\n"
-    assert f"previous {server_home / 'releases' / origin.second}" in proc.stdout
+    assert f"previous {server_home / 'releases' / origin.second}" in _msgs(proc, server_home)
 
 
 @pytest.mark.parametrize("mode", [0o640, 0o644, 0o604, 0o400, 0o700])
@@ -270,14 +326,14 @@ def test_token_file_mode_other_than_600_refuses(origin, server_home, mode):
     (server_home / "platform-data" / "github-token").chmod(mode)
     proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 1
-    assert "must be mode 600" in proc.stdout
+    assert "must be mode 600" in _msgs(proc, server_home)
     assert origin.seen == []  # refused before any network call
 
 
 def test_missing_token_file_refuses(origin, server_home):
     (server_home / "platform-data" / "github-token").unlink()
     proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 1 and "is missing" in proc.stdout
+    assert proc.returncode == 1 and "is missing" in _msgs(proc, server_home)
 
 
 def test_symlinked_token_file_refuses(origin, server_home, tmp_path):
@@ -288,13 +344,13 @@ def test_symlinked_token_file_refuses(origin, server_home, tmp_path):
     token.unlink()
     token.symlink_to(real)
     proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 1 and "is a symlink" in proc.stdout
+    assert proc.returncode == 1 and "is a symlink" in _msgs(proc, server_home)
 
 
 def test_empty_token_file_refuses(origin, server_home):
     (server_home / "platform-data" / "github-token").write_text("")
     proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 1 and "is empty" in proc.stdout
+    assert proc.returncode == 1 and "is empty" in _msgs(proc, server_home)
 
 
 def test_token_file_owned_by_someone_else_refuses(origin, server_home, tmp_path):
@@ -307,14 +363,14 @@ def test_token_file_owned_by_someone_else_refuses(origin, server_home, tmp_path)
         f'exec {real_stat} "$@"\n')
     (fakebin / "stat").chmod(0o755)
     proc = _run(server_home, origin.url, origin.second, PATH=f"{fakebin}:{os.environ['PATH']}")
-    assert proc.returncode == 1 and "not owned by this user" in proc.stdout
+    assert proc.returncode == 1 and "not owned by this user" in _msgs(proc, server_home)
 
 
 @pytest.mark.parametrize("mode", [0o620, 0o602, 0o622, 0o666, 0o660])
 def test_pin_writable_by_group_or_others_refuses(origin, server_home, mode):
     _pin(server_home, origin.second, mode)
     proc = _run(server_home, origin.url)
-    assert proc.returncode == 1 and "writable by group or others" in proc.stdout
+    assert proc.returncode == 1 and "writable by group or others" in _msgs(proc, server_home)
     _nothing_changed(server_home, origin)
 
 
@@ -331,7 +387,7 @@ def test_symlinked_pin_refuses(origin, server_home, tmp_path):
     real.chmod(0o600)
     (server_home / "platform-data" / "deploy-sha").symlink_to(real)
     proc = _run(server_home, origin.url)
-    assert proc.returncode == 1 and "pin file" in proc.stdout and "is a symlink" in proc.stdout
+    assert proc.returncode == 1 and "pin file" in _msgs(proc, server_home) and "is a symlink" in _msgs(proc, server_home)
     _nothing_changed(server_home, origin)
 
 
@@ -340,7 +396,7 @@ def test_pin_that_is_not_a_regular_file_refuses(origin, server_home):
     folder.mkdir()
     folder.chmod(0o700)
     proc = _run(server_home, origin.url)
-    assert proc.returncode == 1 and "is not a regular file" in proc.stdout
+    assert proc.returncode == 1 and "is not a regular file" in _msgs(proc, server_home)
     _nothing_changed(server_home, origin)
 
 
@@ -354,7 +410,7 @@ def test_pin_owned_by_someone_else_refuses(origin, server_home, tmp_path):
         f'exec {real_stat} "$@"\n')
     (fakebin / "stat").chmod(0o755)
     proc = _run(server_home, origin.url, PATH=f"{fakebin}:{os.environ['PATH']}")
-    assert proc.returncode == 1 and "pin file" in proc.stdout and "not owned by this user" in proc.stdout
+    assert proc.returncode == 1 and "pin file" in _msgs(proc, server_home) and "not owned by this user" in _msgs(proc, server_home)
     _nothing_changed(server_home, origin)
 
 
@@ -362,14 +418,14 @@ def test_pin_owned_by_someone_else_refuses(origin, server_home, tmp_path):
 def test_pin_without_a_full_sha_refuses(origin, server_home, content):
     _pin(server_home, content)
     proc = _run(server_home, origin.url)
-    assert proc.returncode == 1 and "full 40 character" in proc.stdout
+    assert proc.returncode == 1 and "full 40 character" in _msgs(proc, server_home)
     _nothing_changed(server_home, origin)
 
 
 def test_pin_off_main_refuses(origin, server_home):
     _pin(server_home, origin.side)
     proc = _run(server_home, origin.url)
-    assert proc.returncode == 1 and "was not found in the fetched main" in proc.stdout
+    assert proc.returncode == 1 and "was not found in the fetched main" in _msgs(proc, server_home)
     assert not (server_home / "platform-base").exists()
 
 
@@ -385,33 +441,33 @@ def test_pin_file_sha_is_used(origin, server_home):
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
     assert os.readlink(server_home / "platform-base").endswith(origin.first)
-    assert "deploy-sha" in proc.stdout
+    assert "deploy-sha" in _msgs(proc, server_home)
 
 
 @pytest.mark.parametrize("bad", ["abc123", "HEAD", "main", "0" * 39, "g" * 40])
 def test_short_or_symbolic_sha_refuses(origin, server_home, bad):
     proc = _run(server_home, origin.url, bad)
     assert proc.returncode == 1
-    assert "full 40 character" in proc.stdout
+    assert "full 40 character" in _msgs(proc, server_home)
     assert not (server_home / "platform-base").exists()
 
 
 def test_uppercase_sha_refuses(origin, server_home):
     proc = _run(server_home, origin.url, origin.second.upper())
-    assert proc.returncode == 1 and "full 40 character" in proc.stdout
+    assert proc.returncode == 1 and "full 40 character" in _msgs(proc, server_home)
 
 
 def test_unknown_sha_refuses(origin, server_home):
     proc = _run(server_home, origin.url, "1" * 40)
     assert proc.returncode == 1
-    assert "was not found in the fetched main" in proc.stdout
+    assert "was not found in the fetched main" in _msgs(proc, server_home)
     assert not (server_home / "platform-base").exists()
 
 
 def test_side_branch_sha_is_never_fetched_or_deployed(origin, server_home):
     proc = _run(server_home, origin.url, origin.side)
     assert proc.returncode == 1
-    assert "was not found in the fetched main" in proc.stdout
+    assert "was not found in the fetched main" in _msgs(proc, server_home)
     assert not (server_home / "releases" / origin.side).exists()
 
 
@@ -422,7 +478,7 @@ def test_side_commit_present_in_cache_but_off_main_refuses(origin, server_home):
     subprocess.run(["git", "-C", str(cache), "fetch", "-q", str(origin.bare), "side:refs/heads/side"],
                    check=True)
     proc = _run(server_home, origin.url, origin.side)
-    assert proc.returncode == 1 and "is not on main" in proc.stdout
+    assert proc.returncode == 1 and "is not on main" in _msgs(proc, server_home)
 
 
 @pytest.mark.parametrize("url, problem", [
@@ -434,57 +490,75 @@ def test_side_commit_present_in_cache_but_off_main_refuses(origin, server_home):
 ])
 def test_bad_repo_url_refuses(server_home, url, problem):
     proc = _run(server_home, url, "1" * 40)
-    assert proc.returncode == 1 and problem in proc.stdout
+    assert proc.returncode == 1 and problem in _msgs(proc, server_home)
 
 
 def test_loopback_http_needs_the_test_flag(origin, server_home):
     proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
-    assert proc.returncode == 1 and "must be https://" in proc.stdout
+    assert proc.returncode == 1 and "must be https://" in _msgs(proc, server_home)
     assert origin.seen == []
 
 
-def test_live_lock_makes_second_run_a_no_op(origin, server_home):
+def test_held_flock_makes_second_run_a_no_op(origin, server_home):
+    import fcntl
     lock = server_home / "platform-data" / "update.lock"
+    with open(lock, "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0 and "another update is running" in _log(server_home)
+    assert not (server_home / "platform-base").exists()
+
+
+def test_free_flock_file_left_by_an_old_run_is_fine(origin, server_home):
+    (server_home / "platform-data" / "update.lock").write_text("")
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0, _out(proc)
+
+
+def test_mkdir_lock_with_live_pid_is_busy(origin, server_home):
+    lock = server_home / "platform-data" / "update.lock.d"
     lock.mkdir()
     (lock / "pid").write_text(f"{os.getpid()}\n")  # this pytest process is alive
-    proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 0 and "another update is running" in proc.stdout
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
+    assert proc.returncode == 0 and "another update is running" in _log(server_home)
     assert not (server_home / "platform-base").exists()
     assert lock.exists()  # someone else's lock is left alone
 
 
-def test_stale_lock_is_cleared(origin, server_home):
-    lock = server_home / "platform-data" / "update.lock"
+def test_mkdir_lock_with_empty_pid_is_busy(origin, server_home):
+    lock = server_home / "platform-data" / "update.lock.d"
+    lock.mkdir()
+    (lock / "pid").write_text("")
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
+    assert proc.returncode == 0 and "pid starting" in _log(server_home)
+    assert not (server_home / "platform-base").exists() and lock.exists()
+
+
+def test_mkdir_lock_with_dead_pid_is_cleared(origin, server_home):
+    lock = server_home / "platform-data" / "update.lock.d"
     lock.mkdir()
     dead = subprocess.Popen(["true"])
     dead.wait()
     (lock / "pid").write_text(f"{dead.pid}\n")
-    proc = _run(server_home, origin.url, origin.second)
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
     assert proc.returncode == 0, _out(proc)
     assert not lock.exists()
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
 
 
 def test_backup_then_migrate_then_swap(origin, server_home):
     data = server_home / "platform-data"
-    assert _run(server_home, origin.url, origin.first).returncode == 0
+    _live_site(origin, server_home)
     env_file = data / "platform.env"
-    env_file.write_text("SECRET_KEY=x\n")
-    env_file.chmod(0o600)
-    db = data / "platform.db"
-    con = sqlite3.connect(db)
-    con.execute("create table t (v text)")
-    con.execute("insert into t values ('kept')")
-    con.commit()
-    con.close()
-    calls = _fake_venv(server_home)
+    _fake_venv(server_home)
     _pin(server_home, origin.second)  # cron run with the approved pin
     proc = _run(server_home, origin.url)
     assert proc.returncode == 0, _out(proc)
-    backups = list((data / "backups").iterdir())
+    backups = _backups(server_home)
     assert len(backups) == 1 and origin.second[:12] in backups[0].name
     assert oct(backups[0].stat().st_mode & 0o777) == "0o600"
     assert sqlite3.connect(backups[0]).execute("select v from t").fetchone() == ("kept",)
-    lines = calls.read_text().splitlines()
+    lines = _calls(server_home)
     new = str(server_home / "releases" / origin.second)
     old = str(server_home / "releases" / origin.first)
     assert lines[0].startswith("pip install -q -r requirements.txt") and f"cwd={new}" in lines[0]
@@ -492,26 +566,233 @@ def test_backup_then_migrate_then_swap(origin, server_home):
     assert lines[2].startswith("flask --app wsgi db upgrade") and f"env={env_file}" in lines[2]
     assert f"link={old}" in lines[2]  # migrations ran before the swap
     assert os.readlink(server_home / "platform-base") == new
-    assert proc.stdout.index("backed up") < proc.stdout.index("switched to")
+    log = _log(server_home)
+    assert log.index("backed up") < log.index("switched to " + origin.second)
 
 
-def test_failed_migration_leaves_live_release_alone(origin, server_home):
-    data = server_home / "platform-data"
+def test_success_is_quiet_for_cron(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert proc.stdout == "" and proc.stderr == ""
+    assert "switched to " + origin.second in _log(server_home)
+
+
+def test_refusal_goes_to_stderr(origin, server_home):
+    proc = _run(server_home, origin.url, "abc")
+    assert proc.returncode == 1 and proc.stdout == ""
+    assert proc.stderr.startswith("update.sh: REFUSED: ")
+
+
+def test_same_sha_run_makes_no_backup_and_leaves_fcgi_alone(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _pin(server_home, origin.second)
+    assert _run(server_home, origin.url).returncode == 0
+    fcgi = server_home / "platform.sourflour.org" / "dispatch.fcgi"
+    os.utime(fcgi, (1_000_000_000, 1_000_000_000))
+    backups, calls = _backups(server_home), _calls(server_home)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0 and "already at " + origin.second in _log(server_home)
+    assert _backups(server_home) == backups and _calls(server_home) == calls
+    assert os.stat(fcgi).st_mtime == 1_000_000_000
+
+
+def test_global_credential_store_is_never_used(origin, server_home, tmp_path):
+    gitconfig = tmp_path / "gitconfig"
+    gitconfig.write_text("[credential]\n\thelper = store\n")
+    proc = _run(server_home, origin.url, origin.second, GIT_CONFIG_GLOBAL=str(gitconfig))
+    assert proc.returncode == 0, _out(proc)
+    assert any("git-upload-pack" in s for s in origin.seen)
+    assert not (server_home / ".git-credentials").exists()
+    assert not (server_home / ".config" / "git" / "credentials").exists()
+    for path in server_home.rglob("*"):
+        if path.is_file() and path.stat().st_size < 1_000_000:
+            assert TOKEN.encode() not in path.read_bytes() or path.name == "github-token", path
+
+
+def test_first_install_is_keyed_on_no_live_link(origin, server_home):
+    _settings_file(server_home)  # settings already there, but nothing is live yet
+    proc = _run(server_home, origin.url, origin.first)
+    assert proc.returncode == 0, _out(proc)
+    assert "first install" in _log(server_home) and _calls(server_home) == []
+
+
+def test_missing_settings_refuses_once_a_release_is_live(origin, server_home):
     assert _run(server_home, origin.url, origin.first).returncode == 0
-    (data / "platform.env").write_text("SECRET_KEY=x\n")
+    _fake_venv(server_home)
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 1 and "settings file" in proc.stderr and "is missing" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_missing_venv_refuses_once_a_release_is_live(origin, server_home):
+    assert _run(server_home, origin.url, origin.first).returncode == 0
+    _settings_file(server_home)
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 1 and "is missing pip or flask" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+
+
+# Failed-state latch.
+
+def test_failed_migration_latches_and_leaves_live_release_alone(origin, server_home):
+    data = server_home / "platform-data"
+    _live_site(origin, server_home)
     _fake_venv(server_home, fail="flask")
     proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 1 and "db upgrade failed" in proc.stdout
+    assert proc.returncode == 1 and "db upgrade failed" in proc.stderr
+    assert "FAILED at step migrate" in proc.stderr
     assert os.readlink(server_home / "platform-base").endswith(origin.first)
-    assert not (data / "update.lock").exists()
+    latch = data / "update.failed"
+    assert oct(latch.stat().st_mode & 0o777) == "0o600"
+    text = latch.read_text()
+    assert f"sha={origin.second}" in text and "step=migrate" in text and "time=20" in text
+    assert not (data / "update.lock.d").exists()
 
 
-def test_missing_venv_refuses_once_settings_exist(origin, server_home):
+def test_latch_refuses_every_later_run_until_deleted(origin, server_home):
     data = server_home / "platform-data"
-    (data / "platform.env").write_text("SECRET_KEY=x\n")
+    _live_site(origin, server_home)
+    _fake_venv(server_home, fail="flask")
+    assert _run(server_home, origin.url, origin.second).returncode == 1
+    _fake_venv(server_home)  # the problem is fixed, but the latch still holds
+    backups, calls = _backups(server_home), _calls(server_home)
+    origin.seen.clear()
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1
+    assert "REFUSED: an earlier run failed" in proc.stderr and "update.failed" in proc.stderr
+    assert _backups(server_home) == backups and _calls(server_home) == calls
+    assert origin.seen == []
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    (data / "update.failed").unlink()  # Danny looked and cleared it
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    assert len(_backups(server_home)) == len(backups) + 1
+
+
+def test_failed_pip_latches(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home, fail="pip")
     proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 1 and "is missing pip or flask" in proc.stdout
-    assert not (server_home / "platform-base").exists()
+    assert proc.returncode == 1 and "pip install failed" in proc.stderr
+    assert "step=pip" in (server_home / "platform-data" / "update.failed").read_text()
+    assert not any(c.startswith("flask") for c in _calls(server_home))
+
+
+def test_failed_swap_latches(origin, server_home):
+    _settings_file(server_home)
+    _fake_venv(server_home)
+    live = server_home / "platform-base"
+    live.mkdir()  # a real folder where the link should be: mv -T cannot replace it
+    (live / "keep.txt").write_text("x")
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 1
+    assert "step=swap" in (server_home / "platform-data" / "update.failed").read_text()
+    assert (live / "keep.txt").exists() and not live.is_symlink()
+
+
+def test_refusals_before_any_change_do_not_latch(origin, server_home):
+    (server_home / "platform-data" / "github-token").write_text("wrong-token-value-xyz\n")
+    assert _run(server_home, origin.url, origin.second).returncode == 1  # fetch fails (auth)
+    assert _run(server_home, origin.url, "1" * 40).returncode == 1
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+# Rollback.
+
+def _site_on_second(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    assert _run(server_home, origin.url, origin.second).returncode == 0
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_normal_run_to_an_older_revision_fails_safely(origin, server_home):
+    """Old code cannot migrate a newer database ("Can't locate revision"): refuse, latch, keep live."""
+    _site_on_second(origin, server_home)
+    _fake_venv(server_home, fail_in=origin.first)
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1 and "db upgrade failed" in proc.stderr
+    assert "Can't locate revision" in _log(server_home)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    assert "step=migrate" in (server_home / "platform-data" / "update.failed").read_text()
+
+
+def test_rollback_switches_without_pip_or_migrate(origin, server_home):
+    _site_on_second(origin, server_home)
+    fcgi = server_home / "platform.sourflour.org" / "dispatch.fcgi"
+    fcgi.rename(fcgi.with_name("dispatch.fcgi.off"))  # site down, as the doc says
+    backups, calls = _backups(server_home), _calls(server_home)
+    origin.seen.clear()
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.first)
+    assert _calls(server_home) == calls and _backups(server_home) == backups
+    assert origin.seen == []  # no fetch, no token use
+    assert "rolled back to " + origin.first in _log(server_home)
+    assert not fcgi.exists()  # the script never brings the site back up by itself
+    proc = _run(server_home, origin.url)  # the next cron run stays on the pinned SHA
+    assert proc.returncode == 0 and "already at " + origin.first in _log(server_home)
+
+
+def test_rollback_without_sha_argument_uses_the_pin(origin, server_home):
+    _site_on_second(origin, server_home)
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback")
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+
+
+def test_rollback_needs_the_sha_pinned_first(origin, server_home):
+    _site_on_second(origin, server_home)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "needs that SHA in" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_rollback_refuses_a_release_not_on_the_server(origin, server_home):
+    assert _run(server_home, origin.url, origin.second).returncode == 0
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "is not a complete release already on this server" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_rollback_refuses_a_release_off_main(origin, server_home):
+    assert _run(server_home, origin.url, origin.second).returncode == 0
+    fake = server_home / "releases" / origin.side
+    fake.mkdir()
+    (fake / ".release-sha").write_text(origin.side + "\n")
+    cache = server_home / ".platform-base-cache.git"
+    subprocess.run(["git", "-C", str(cache), "fetch", "-q", str(origin.bare), "side:refs/heads/side"],
+                   check=True)
+    _pin(server_home, origin.side)
+    proc = _run(server_home, origin.url, "--rollback", origin.side)
+    assert proc.returncode == 1 and "is not on main" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_rollback_is_refused_while_latched(origin, server_home):
+    _site_on_second(origin, server_home)
+    (server_home / "platform-data" / "update.failed").write_text("sha=x time=y step=migrate\n")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "an earlier run failed" in proc.stderr
+
+
+@pytest.mark.parametrize("args", [["--force"], ["--rollback", "a" * 40, "extra"]])
+def test_unknown_options_refuse(origin, server_home, args):
+    proc = _run(server_home, origin.url, *args)
+    assert proc.returncode == 1 and "REFUSED" in proc.stderr
 
 
 def test_script_is_executable_and_has_no_long_dashes():
@@ -520,6 +801,7 @@ def test_script_is_executable_and_has_no_long_dashes():
     assert "\u2013" not in text and "\u2014" not in text
     assert "set -eu" in text and "umask 077" in text
     assert "mv -T" in text  # atomic symlink swap, never ln -sfn on the live link
+    assert "set -o pipefail" in text
     assert "remote main" not in text and 'WANT="$MAIN_SHA"' not in text  # no fallback to main
     assert 'TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"' in text
     assert 'REPO_URL="${PLATFORM_REPO_URL:-https://github.com/dgabriner/platform-base-releases.git}"' in text

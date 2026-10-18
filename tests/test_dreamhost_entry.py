@@ -309,5 +309,27 @@ def test_docs_use_git_archive_and_key_only():
     assert "needs Danny's OK" in doc and "deploy approval" in doc
     assert "no pin, nothing deployed" in doc
     assert "follow `main`" not in doc and "tip of `main` is" not in doc
+
+
+def test_docs_only_danny_writes_the_pin_and_creates_the_repo():
+    doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
+    assert "only Danny writes it" in doc
+    assert "No agent writes `~/platform-data/deploy-sha`, not even after a reviewed pass." in doc
+    assert "Danny creates the releases repository himself" in doc
+    assert "suggested name" in doc and "sets `PLATFORM_REPO_URL` to match" in doc
+
+
+def test_docs_cron_rollback_latch_and_upkeep():
+    doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
+    assert "~/platform-base/deploy/dreamhost/update.sh >/dev/null\n" in doc
+    cron = doc[doc.index("7. Cron"):doc.index("If you picked another repo name")]
+    assert "PLATFORM_REPO_URL" not in cron
+    rb = doc[doc.index("Do it in this order:"):]
+    order = ["dispatch.fcgi.off", "Restore the backup", "deploy-sha", "--rollback", "Bring the site back up"]
+    assert [rb.index(step) for step in order] == sorted(rb.index(step) for step in order)
+    assert "update.failed" in doc and "Can't locate revision" in doc
+    assert "Renewing the token" in doc and "Cleaning up old releases" in doc
+    assert "pr13" in doc and "0035" in doc and "0036" in doc
+    assert "shared `~/venv-platform` before the swap" in doc
     backup = doc.index("back up the database first")
     assert backup < doc.index("flask db upgrade", backup) < doc.index("swap", backup)
