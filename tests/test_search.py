@@ -18,11 +18,11 @@ class Spec:
 
 
 SPECS = [
-    Spec("commodities", "platform_app.apps.commodities.models.commodity:Commodity", "name", "/commodities/"),
-    Spec("portfolio", "platform_app.apps.portfolio.models.holding:Holding", "symbol", "/portfolio/"),
-    Spec("realestate", "platform_app.apps.realestate.models.property:Property", "name", "/realestate/"),
-    Spec("meals", "platform_app.apps.meals.models.recipe:Recipe", "name", "/meals/"),
-    Spec("projects", "platform_app.apps.projects.models.project:Project", "name", "/projects/"),
+    Spec("commodities", "platform_app.apps.commodities.models.commodity:Commodity", "name", "/commodities/{id}"),
+    Spec("portfolio", "platform_app.apps.portfolio.models.holding:Holding", "symbol", "/portfolio/holdings/{id}"),
+    Spec("realestate", "platform_app.apps.realestate.models.property:Property", "name", "/realestate/{id}"),
+    Spec("meals", "platform_app.apps.meals.models.recipe:Recipe", "name", "/meals/recipes/{id}"),
+    Spec("projects", "platform_app.apps.projects.models.project:Project", "name", "/projects/{id}"),
     Spec("demo", "platform_app.apps.demo.models.greeting:Greeting", "name", "/"),
     # World Data theses deep-link; {id} filled from the seeded row in the finds test.
     Spec("worlddata", "platform_app.apps.worlddata.models.thesis:Thesis", "title",
@@ -64,8 +64,8 @@ def test_finds_rows_case_insensitively_on_page_and_api(spec, client, login, view
     assert r.status_code == 200
     group = next(g for g in r.json["results"] if g["app"] == spec.app)
     expected_url = spec.home.format(id=obj.id)
-    assert group["items"] == [{"id": obj.id, "title": "Zephyr Example", "subtitle": group["items"][0]["subtitle"],
-                               "url": expected_url}]
+    assert group["items"] == [{"id": obj.id, "type": group["label"], "title": "Zephyr Example",
+                               "subtitle": group["items"][0]["subtitle"], "url": expected_url}]
     assert group["more"] is False
 
 

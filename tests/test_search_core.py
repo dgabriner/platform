@@ -40,6 +40,7 @@ def test_sources_cover_every_app_main_table(app):
     assert got == {
         ("commodities", "cmd_commodities"), ("portfolio", "pf_holdings"),
         ("realestate", "re_properties"), ("meals", "meal_recipes"),
-        ("projects", "pb_projects"), ("demo", "greetings"),
+        ("projects", "pb_projects"), ("projects", "pb_tasks"), ("demo", "greetings"),
         ("worlddata", "wd_theses"), ("worlddata", "wd_claims"), ("worlddata", "wd_evidence"),
+        ("worlddata", "wd_series_links"), ("worlddata", "wd_news_items"),
     }

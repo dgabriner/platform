@@ -5,26 +5,30 @@
 {% block content %}
 <section class="hero" data-core-page="alerts">
   <h1>Alerts</h1>
-  <p>Rules on any series. The evaluator checks enabled rules after every data refresh (and on
-     <code>flask alerts evaluate</code>), fires once per observation date, and re-arms after the
-     condition clears. Alerts go to each member's inbox in this app only.</p>
+  <p>Price rules (above, below, percent move), thesis signal changes, and tasks due soon.
+     The worker checks them after a data refresh and on the nightly run
+     (<code>flask alerts evaluate</code> runs them now). Price rules fire once per observation
+     date and re-arm when the condition clears. Alerts land in the inbox, linked to the source.</p>
 </section>
 
 {% if can_write %}
 <section class="card" style="margin-top:28px" data-create-form="alert-rule">
   <h2>New rule</h2>
-  {% if series_choices %}
+  <p class="small">Price rules use a series and X. Thesis signal uses a thesis. Task due uses N days
+     (0 means due today or overdue) and an optional task.</p>
   <form method="post" action="{{ url_for('alerts.rule_create') }}" class="inline-form"
         hx-post="{{ url_for('alerts.rule_create') }}" hx-swap="none">
     {{ csrf_field() }}
     {{ field('name', 'Name') }}
-    {{ field('series_id', 'Series', type='select', choices=series_choices, required=true) }}
     {{ field('kind', 'Condition', type='select', choices=kind_choices, required=true) }}
-    {{ field('threshold', 'X (value or percent)', type='number', required=true) }}
-    {{ field('window_days', 'N days (percent rules)', type='number') }}
+    {% if series_choices %}{{ field('series_id', 'Series', type='select', choices=series_choices) }}
+    {% else %}<p class="small">No series yet. Price rules need one under Admin, Data.</p>{% endif %}
+    {% if thesis_choices %}{{ field('thesis_id', 'Thesis', type='select', choices=thesis_choices) }}{% endif %}
+    {% if task_choices %}{{ field('task_id', 'Task', type='select', choices=task_choices) }}{% endif %}
+    {{ field('threshold', 'X (value or percent)', type='number') }}
+    {{ field('window_days', 'N days (percent move, or due within)', type='number') }}
     {{ actions('Add rule') }}
   </form>
-  {% else %}<p class="small">No series exist yet. The platform owner adds them under Admin, Data.</p>{% endif %}
 </section>
 {% else %}
 <section class="card" style="margin-top:28px">{{ write_only() }}</section>
@@ -37,22 +41,30 @@
     <thead><tr><th>Name</th><th>Series</th><th>Condition</th><th>State</th><th>Last fired</th><th></th></tr></thead>
     <tbody>
     {% for r in rules %}
-      <tr data-row="alert-rule" data-id="{{ r.id }}">
+      {% set toggle = 'alerts.rule_toggle' if r.family == 'series' else 'alerts.subject_toggle' %}
+      {% set test = 'alerts.rule_test' if r.family == 'series' else 'alerts.subject_test' %}
+      {% set edit = 'alerts.rule_edit_form' if r.family == 'series' else 'alerts.subject_edit_form' %}
+      {% set delete = 'alerts.rule_delete' if r.family == 'series' else 'alerts.subject_delete' %}
+      <tr data-row="alert-rule" data-id="{{ r.id }}" data-family="{{ r.family }}">
         <td>{{ r.name or "-" }}{% if r.is_managed %} <span class="small" data-managed="{{ r.managed_by }}">managed by {{ r.managed_by }}</span>{% endif %}</td>
-        <td><code>{{ r.series.key }}</code> {{ data_badge(r.series) }}</td>
-        <td>{{ r.condition_text }}</td>
-        <td>{% if not r.enabled %}<span class="small">disabled</span>{% elif r.armed %}armed{% else %}<b>firing</b>{% endif %}</td>
+        <td><code>{{ r.target }}</code>{% if r.series %} {{ data_badge(r.series) }}{% endif %}</td>
+        <td>{{ r.condition }}</td>
+        <td>{% if not r.enabled %}<span class="small">paused</span>{% elif r.armed %}armed{% else %}<b>firing</b>{% endif %}</td>
         <td class="small">{{ r.last_fired_at|localtime if r.last_fired_at else "never" }}</td>
         <td>
           {% if role_at_least('member') %}
-          <form method="post" action="{{ url_for('alerts.rule_toggle', rule_id=r.id) }}" style="display:inline">
+          <form method="post" action="{{ url_for(toggle, rule_id=r.id) }}" style="display:inline">
             {{ csrf_field() }}
-            <button type="submit" class="btn btn-sm">{{ "Disable" if r.enabled else "Enable" }}</button>
+            <button type="submit" class="btn btn-sm">{{ "Pause" if r.enabled else "Resume" }}</button>
+          </form>
+          <form method="post" action="{{ url_for(test, rule_id=r.id) }}" style="display:inline">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-sm" data-action="test-rule">Test</button>
           </form>
           {% endif %}
           {% if not r.is_managed %}
-          {{ row_actions(edit_url=url_for('alerts.rule_edit_form', rule_id=r.id),
-                         delete_url=url_for('alerts.rule_delete', rule_id=r.id),
+          {{ row_actions(edit_url=url_for(edit, rule_id=r.id),
+                         delete_url=url_for(delete, rule_id=r.id),
                          delete_confirm='Delete this alert rule and its history?') }}
           {% endif %}
         </td>

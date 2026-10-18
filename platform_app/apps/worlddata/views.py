@@ -76,7 +76,8 @@ def _parse_thesis():
     if status not in THESIS_STATUSES:
         raise ValueError("invalid status")
     domain = form_str("domain", max_len=80) or None
-    return dict(title=title, summary=summary, status=status, domain=domain)
+    signal = form_str("signal", max_len=40) or None
+    return dict(title=title, summary=summary, status=status, domain=domain, signal=signal)
 
 
 def _parse_claim():

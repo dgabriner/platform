@@ -8,10 +8,10 @@ Prime puts the reserved number in each lane's prompt. A lane uses only its numbe
 | 0031 | meals (C8) | c8-meals | 0030 | on main |
 | 0032 | pb_areas_priority | pr7-daily-use (PR #7) | 0031 | on main |
 | 0033 | re_drive_minutes | pr7-daily-use (PR #7) | 0032 | on main |
-| 0034 | pf_cmd_pro (was 0031) | pr9 (PR #9 Portfolio+Commodities pro, bc-ff92b68d) | 0033 | reviewed, STRICT merge |
-| 0035 | PR #12 search-alerts-inbox (bc-4d9d8bca, was 0031_subject_alerts_signal) | pr12-search-alerts | 0034 | reserved |
+| 0034 | pf_cmd_pro (was 0031) | pr9 (PR #9 Portfolio+Commodities pro, bc-ff92b68d) | 0033 | on main |
+| 0035 | subject_alerts_signal (PR #12 search-alerts-inbox, bc-4d9d8bca, was 0031) | pr12 | 0034 | review (also adds notifications.emailed_at) |
 | 0036 | PR #13 hardening-settings-selfhost (bc-f94ece93, was 0031_user_settings) | pr13-hardening | 0035 | reserved |
-| 0037 | opp_opportunities (PR #14 Opportunity Watch, bc-ce8e7ee9) | pr14 | 0036 (0034 until #12 and #13 land) | review |
+| 0037 | opp_opportunities (PR #14 Opportunity Watch, bc-ce8e7ee9) | pr14 | 0035 on pr12, 0036 on pr13 (0034 on main) | on main |
 | 0038 | next free | (unassigned) | 0037 | free |
 
 Lanes without a migration (finite-parse, ui-pro, real-data, L3, script branches) reserve nothing.

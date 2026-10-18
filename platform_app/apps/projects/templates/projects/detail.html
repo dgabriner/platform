@@ -43,7 +43,7 @@
       <h3>{{ status }} <span class="small">{{ d.board[status]|length }}</span></h3>
       {% if d.board[status] %}
       <ul class="list">{% for t in d.board[status] %}
-        <li data-row="task" data-id="{{ t.id }}" data-status="{{ t.status }}">{{ t.title }}
+        <li id="task-{{ t.id }}" data-row="task" data-id="{{ t.id }}" data-status="{{ t.status }}">{{ t.title }}
           <span class="role">{{ t.priority }}</span>
           <span class="small">{% if t.due_date %}due {{ t.due_date.isoformat() }}{% endif %}
             {% if t.estimate_hours is not none %} &middot; {{ t.estimate_hours }}h est{% endif %}

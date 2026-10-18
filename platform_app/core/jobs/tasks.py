@@ -32,6 +32,10 @@ def nightly_digest(prune_days: int = 30):
     pruned = db.session.execute(db.delete(Job).where(Job.status == "done", Job.finished_at < cutoff)).rowcount
     db.session.commit()
     result["pruned_jobs"] = pruned
+    from platform_app.core.notify.digest import run_email_digest
+    digest = run_email_digest()
+    if digest:
+        result.update(digest)
     log.info("nightly digest", extra={"digest": result})
     return result
 

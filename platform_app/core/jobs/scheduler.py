@@ -36,6 +36,8 @@ def build_scheduler(app, blocking: bool = False):
         with app.app_context():
             try:
                 schedule_nightly()
+                from platform_app.core.alerts.evaluator import enqueue_daily_alerts
+                enqueue_daily_alerts()
                 run_pending()
             finally:
                 db.session.remove()
