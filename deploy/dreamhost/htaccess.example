@@ -4,16 +4,25 @@ Options -Indexes +ExecCGI
 AddHandler fcgid-script .fcgi
 DirectoryIndex disabled
 
+# Never serve settings, databases, source, or git data, even if one lands here by mistake
+<FilesMatch "(^\.|\.(env|db|sqlite|sqlite3|py|pyc|git)$)">
+    Require all denied
+</FilesMatch>
+
 RewriteEngine On
 
-# HTTP to HTTPS (the free Let's Encrypt certificate must be on first)
+# Any path through a .git folder is refused outright
+RewriteRule (^|/)\.git(/|$) - [F,L]
+
+# HTTP to HTTPS on the one real host name (the free Let's Encrypt certificate must be on first)
 RewriteCond %{HTTPS} !=on
-RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteRule ^ https://platform.sourflour.org%{REQUEST_URI} [R=301,L]
+
+# Browsers remember to use HTTPS for a year (sent on HTTPS responses only)
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
+</IfModule>
 
 # Nothing but dispatch.fcgi is served from this folder
 RewriteCond %{REQUEST_URI} !^/dispatch\.fcgi(/|$)
 RewriteRule ^(.*)$ dispatch.fcgi/$1 [QSA,END]
-
-<FilesMatch "^\.">
-    Require all denied
-</FilesMatch>

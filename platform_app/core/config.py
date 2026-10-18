@@ -103,6 +103,7 @@ class BaseConfig:
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = False
     REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
     CSRF_ENABLED = True
     PASSWORD_RESET_MAX_AGE = env_int("PASSWORD_RESET_MAX_AGE", 3600, min=60, max=60 * 60 * 24 * 30)
     # "invite" (default, every environment): accounts come only from `flask create-user` or an
@@ -231,6 +232,24 @@ class TestingConfig(BaseConfig):
         assert_safe_test_database_uri(cls.SQLALCHEMY_DATABASE_URI)
 
 
+# Placeholder secrets that ship in this repo or its docs. Staging and production refuse them.
+SECRET_KEY_PLACEHOLDERS = frozenset({
+    "replace-me", "replace_me", "changeme", "change-me", "change_me", "secret", "your-secret-key",
+    "dev-only-insecure-secret-key", "testing-secret",
+})
+SECRET_KEY_MIN_LENGTH = 32
+
+
+def check_secret_key(value) -> None:
+    """Refuse an empty, placeholder, or short SECRET_KEY (staging, production, DreamHost)."""
+    if not value:
+        raise RuntimeError("SECRET_KEY must be set in staging/production")
+    if value.strip().lower() in SECRET_KEY_PLACEHOLDERS:
+        raise RuntimeError("SECRET_KEY is a placeholder; generate a real one")
+    if len(value) < SECRET_KEY_MIN_LENGTH:
+        raise RuntimeError(f"SECRET_KEY must be at least {SECRET_KEY_MIN_LENGTH} characters")
+
+
 class StagingConfig(BaseConfig):
     ENV_NAME = "staging"
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
@@ -240,8 +259,7 @@ class StagingConfig(BaseConfig):
     @classmethod
     def validate(cls):
         super().validate()
-        if not cls.SECRET_KEY:
-            raise RuntimeError("SECRET_KEY must be set in staging/production")
+        check_secret_key(cls.SECRET_KEY)
 
 
 class ProductionConfig(StagingConfig):

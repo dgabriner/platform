@@ -1,4 +1,0 @@
-# DreamHost shared hosting (FastCGI). Needs Python 3.13 (SQLAlchemy 2.1 needs 3.11 or newer,
-# and the suite runs on 3.13). flup is the FastCGI server that mod_fcgid talks to.
--r requirements.txt
-flup==1.0.3
