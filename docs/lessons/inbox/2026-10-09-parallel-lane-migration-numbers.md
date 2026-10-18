@@ -1,0 +1,5 @@
+- **Date:** 2026-10-09
+- **Source:** Handoff, overnight cloud lanes (PR #7, PR #9, PR #12, PR #13)
+- **Observation:** Parallel cloud lanes each picked the "next" migration number from the same base: PR #7 used 0032/0033 off 0030, PR #9 reused 0031, PR #12 and PR #13 reused 0031 again; Coder renumbered down_revision and the head lock by hand on each import.
+- **Proposed lesson:** Prime reserves each lane's migration number in docs/migrations-reserved.md (for now /workspace/hello-db-status/migrations-reserved.md) and writes it into the lane prompt from the launch template; lanes never pick their own, and a make check test fails on a number not in the reserved list or on two heads.
+- **Seen before:** yes, 2026-10-09 (4 times)
