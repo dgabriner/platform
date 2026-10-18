@@ -3,8 +3,9 @@
 Phase 3 (P3.0). Series are global data (see `docs/data.md`); watchlists, alert rules, alert
 events and notifications belong to one workspace and are always read through the current
 workspace (`Model.scoped()`, `get_scoped_or_404`). Another workspace's rows answer 404 on
-pages and in the API. Everything here is in-app only: no email, SMS, webhook or other
-outside send.
+pages and in the API. The evaluator writes inbox rows only. An optional email digest of
+unread inbox rows stays off unless `ALERT_EMAIL_DIGEST` is true and an SMTP host and From
+are set (see Email digest). There is no SMS or webhook.
 
 ## Tables (migration `0024_p30_watchlists_alerts`, additive)
 
@@ -34,10 +35,42 @@ value, or with a base of 0, a percent rule has no answer and the evaluator leave
 `above` and `below` include the threshold itself (same as the Commodities Tracker flags before
 P3.0).
 
+## Thesis signal and task due (migration `0035_subject_alerts_signal`)
+
+Series rules stay on `alert_rules` (`series_id` stays required). Thesis and task rules live
+in `subject_alert_rules` and `subject_alert_events` so the series unique key is unchanged.
+`wd_theses.signal` is a nullable string (40). Inbox rows gain `notifications.subject_event_id`
+(cascade when the subject event is deleted). The API stays series-only. Subject rules are
+created on `/alerts/`.
+
+| Kind | Fires when |
+|---|---|
+| `thesis_signal` | The thesis `signal` text changes after the first evaluation. The first run records `baseline` and does not fire. Later changes write `event_key` `thesis:<id>:<fire_seq>:<old>-><signal>`. A duplicate still advances the baseline. |
+| `task_due` | An open task (status not `done`, due date set) is due within `window_days` (0 to 3660). `0` means today or overdue. `event_key` is `task:<id>:<due_date>`, so the same due date fires once. A later due date can fire again. Empty `subject_id` means every open task in the rule's workspace. |
+
+Apps register `CHECKS`, `CHOICES`, `LABELS`, `VERIFIERS`, and an optional `series_url` in
+`apps/<name>/alerts.py`. Core collects them from enabled apps and does not import an app.
+The worker has no request workspace, so checkers filter by `rule.workspace_id`.
+
+A series alert's inbox URL is the first enabled app that can point that series at one of
+its rows (a commodity before a holding before a thesis), otherwise `/alerts/`. Thesis and
+task alerts link to the thesis or the project task anchor. The inbox renders `url` as a
+link only when it starts with `/`, `http://`, or `https://`.
+
+Pages: members create, pause, resume, test, and delete subject rules on `/alerts/`. Test
+runs that one rule. Changing the thesis on a signal rule clears `baseline` and `fire_seq`.
+The nightly scheduler enqueues one `evaluate_alerts` job per day
+(`dedupe_key` `evaluate_alerts:nightly:<date>` in `DISPLAY_TZ`) so task due dates are
+checked even when no series was refreshed. A data refresh still evaluates series rules
+and, on that path, subject rules too.
+
 ## Evaluator: fire once, dedupe, re-arm
 
-`evaluate_alerts(series_ids=None)` (`core/alerts/evaluator.py`) checks each enabled rule
-against its series' latest observation:
+`evaluate_alerts(series_ids=None, *, rule_ids=None, now=None, include_subjects=None)`
+(`core/alerts/evaluator.py`) checks each enabled series rule
+against its series' latest observation. `include_subjects` defaults to true unless
+`rule_ids` is set. Subject counts (`baselined`, `unchanged`, and the shared keys) are
+added to the same dict.
 
 * met and armed: record an `alert_events` row for that observation date, add a notification
   for every active member of the rule's workspace, set `armed = False`;
@@ -82,14 +115,16 @@ When it runs:
   limit it, `--enqueue` to queue the job instead of running in the CLI process.
 * `flask seed` (not in production) runs it once after adding the demo data.
 
-New rules are checked at the next refresh of their series or the next `flask alerts evaluate`.
+New series rules are checked at the next refresh of their series, the nightly job, or the
+next `flask alerts evaluate`. Thesis and task rules are checked on those same full runs
+and on Test.
 
 ## Pages and roles
 
 | Page | Viewer | Member and above |
 |---|---|---|
 | `/watchlists/`, `/watchlists/<id>` | read | create, rename, delete, add and remove series |
-| `/alerts/` (rules and recent events) | read | create, edit, enable or disable, delete |
+| `/alerts/` (series and subject rules, recent events) | read | create, edit, pause or resume, test, delete |
 | `/notifications/` | own inbox, mark read, mark all read | same |
 
 The nav shows Watchlists, Alerts and Inbox with the unread count for the signed-in user in the
@@ -172,3 +207,18 @@ P3.2: `tests/test_alert_managed_edit_armed.py` and the edit test in
 does not fire), `tests/test_alert_run_continues.py` (a rule with a forced foreign key failure
 does not block a second rule in the same run; the job records the counts and retries; the CLI
 exits 1).
+Subject rules and the optional digest: `tests/test_subject_alerts.py` (baseline, dedupe,
+windows, workspace isolation, page create/pause/test, daily enqueue) and
+`tests/test_email_digest.py`. `tests/test_migration_0035.py` checks thesis children and an
+inbox row survive the SQLite rebuild down and up.
+
+## Email digest
+
+`ALERT_EMAIL_DIGEST` defaults to false. `digest_mode()` is `off`, `unconfigured` (flag on
+but host or From missing), or `ready`. The nightly job calls `run_email_digest()`. When
+the flag is off that returns None, so nightly keeps its existing contributor keys and does not add digest keys. When
+ready, unread inbox rows for active users are sent with the stdlib SMTP client (at most
+30 lines). Send errors are counted and do not fail the nightly job. `TestingConfig` forces
+the flag, host, password, and From off so the suite cannot send mail. Set the flag, host,
+and From only in an environment that should send. The password stays in the environment,
+never in the message.

@@ -1,5 +1,7 @@
 """Watchlist and alert rule pages (core, every workspace). Viewers read; members and above
 create, edit and delete. Every row is fetched through the current workspace (404 otherwise)."""
+from types import SimpleNamespace
+
 from flask import Blueprint, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
@@ -14,7 +16,8 @@ from platform_app.core.workspaces import current_workspace_id
 bp = Blueprint("alerts", __name__)
 
 KIND_CHOICES = [("above", "Above (at or above X)"), ("below", "Below (at or below X)"),
-                ("pct_up", "Up X% over N days"), ("pct_down", "Down X% over N days")]
+                ("pct_up", "Up X% over N days"), ("pct_down", "Down X% over N days"),
+                ("thesis_signal", "Thesis signal changes"), ("task_due", "Task due soon")]
 
 
 def series_choices(limit: int = 500):
@@ -156,14 +159,64 @@ def watchlist_remove_item(watchlist_id, item_id):
 
 
 # --- alert rules ------------------------------------------------------------------------
+def _kind_choices():
+    from platform_app.core.alerts.subjects import subject_choices
+    available = subject_choices()
+    return [pair for pair in KIND_CHOICES if pair[0] not in ("thesis_signal", "task_due") or pair[0] in available]
+
+
 def _parse_rule_form():
     from platform_app.core.alerts.rules import validate_rule
+    from platform_app.core.models.alert import SUBJECT_KINDS
     name = form_str("name", max_len=200) or ""
+    kind = request.form.get("kind", "")
+    if kind in SUBJECT_KINDS:
+        from platform_app.core.alerts.subjects import validate_subject
+        subject_raw = request.form.get("thesis_id") if kind == "thesis_signal" else request.form.get("task_id")
+        kind, subject_id, window_days = validate_subject(
+            kind, subject_raw, optional_int("window_days"), workspace_id=current_workspace_id())
+        return ("subject", dict(name=name, kind=kind, subject_id=subject_id, window_days=window_days,
+                                enabled=bool_field("enabled")))
     series_id = _series_or_error(optional_int("series_id"))
-    kind, threshold, window_days = validate_rule(request.form.get("kind", ""), optional_float("threshold"),
-                                                 optional_int("window_days"))
-    return dict(name=name, series_id=series_id, kind=kind, threshold=threshold, window_days=window_days,
-                enabled=bool_field("enabled"))
+    kind, threshold, window_days = validate_rule(kind, optional_float("threshold"), optional_int("window_days"))
+    return ("series", dict(name=name, series_id=series_id, kind=kind, threshold=threshold,
+                           window_days=window_days, enabled=bool_field("enabled")))
+
+
+def _display_rules(series_rules, subject_rules):
+    from platform_app.core.alerts.subjects import subject_target
+    rows = []
+    for rule in series_rules:
+        rows.append(SimpleNamespace(
+            family="series", id=rule.id, name=rule.name or "", managed_by=rule.managed_by,
+            is_managed=rule.is_managed, target=rule.series.key if rule.series else "",
+            condition=rule.condition_text, enabled=rule.enabled, armed=rule.armed,
+            last_fired_at=rule.last_fired_at, series=rule.series))
+    for rule in subject_rules:
+        rows.append(SimpleNamespace(
+            family="subject", id=rule.id, name=rule.name or "", managed_by=None, is_managed=False,
+            target=subject_target(rule), condition=rule.condition_text, enabled=rule.enabled,
+            armed=rule.armed, last_fired_at=rule.last_fired_at, series=None))
+    return rows
+
+
+def _test_message(out) -> str:
+    if out.get("baselined"):
+        return "Test: current value saved as the baseline. The next change will alert."
+    if out.get("fired"):
+        n = out["fired"]
+        return f"Test: fired {n} alert{'s' if n != 1 else ''} into the inbox."
+    if out.get("duplicates"):
+        return "Test: already delivered for this value. No duplicate was added."
+    if out.get("unchanged"):
+        return "Test: no change since the last check."
+    if out.get("rearmed"):
+        return "Test: condition is clear. The rule is armed."
+    if out.get("no_data"):
+        return "Test: not enough data to decide."
+    if out.get("failed"):
+        return "Test: the rule could not be recorded. It stays armed."
+    return "Test: condition is not met."
 
 
 def _rule_or_404(rule_id):
@@ -179,27 +232,37 @@ def _refuse_managed(rule):
     return None
 
 
+def _form_context():
+    from platform_app.core.alerts.subjects import subject_choices
+    choices = subject_choices()
+    return dict(series_choices=series_choices(), kind_choices=_kind_choices(),
+                thesis_choices=choices.get("thesis_signal") or [],
+                task_choices=choices.get("task_due") or [])
+
+
 @bp.get("/alerts/")
 @requires_role("viewer")
 def rules():
-    from platform_app.core.models import AlertEvent, AlertRule
-    rows = db.session.execute(AlertRule.scoped().order_by(AlertRule.id)).scalars().all()
+    from platform_app.core.models import AlertEvent, AlertRule, SubjectAlertRule
+    series_rows = db.session.execute(AlertRule.scoped().order_by(AlertRule.id)).scalars().all()
+    subject_rows = db.session.execute(SubjectAlertRule.scoped().order_by(SubjectAlertRule.id)).scalars().all()
     events = db.session.execute(AlertEvent.scoped().order_by(AlertEvent.id.desc()).limit(50)).scalars().all()
-    return render_template("alerts/rules.html", rules=rows, events=events, can_write=require_write(),
-                           series_choices=series_choices(), kind_choices=KIND_CHOICES)
+    return render_template("alerts/rules.html", rules=_display_rules(series_rows, subject_rows),
+                           events=events, can_write=require_write(), **_form_context())
 
 
 @bp.post("/alerts/")
 @requires_role("member")
 def rule_create():
-    from platform_app.core.models import AlertRule
+    from platform_app.core.models import AlertRule, SubjectAlertRule
     try:
-        data = _parse_rule_form()
+        family, data = _parse_rule_form()
     except ValueError as exc:
         flash_error(str(exc))
         return redirect(url_for("alerts.rules"))
     data["enabled"] = True   # new rules start enabled; turn them off from the list
-    rule = AlertRule(workspace_id=current_workspace_id(), created_by_id=current_user_id(), **data)
+    model = SubjectAlertRule if family == "subject" else AlertRule
+    rule = model(workspace_id=current_workspace_id(), created_by_id=current_user_id(), **data)
     db.session.add(rule)
     db.session.commit()
     flash_ok(f"Added alert rule: {rule}.")
@@ -214,7 +277,7 @@ def rule_edit_form(rule_id):
     if refused:
         return refused
     return render_template("alerts/rule_edit.html", rule=rule, series_choices=series_choices(),
-                           kind_choices=KIND_CHOICES)
+                           kind_choices=[c for c in KIND_CHOICES if c[0] not in ("thesis_signal", "task_due")])
 
 
 @bp.post("/alerts/<int:rule_id>/edit")
@@ -225,10 +288,13 @@ def rule_edit(rule_id):
     if refused:
         return refused
     try:
-        data = _parse_rule_form()
+        family, data = _parse_rule_form()
     except ValueError as exc:
         flash_error(str(exc))
         return redirect(url_for("alerts.rule_edit_form", rule_id=rule_id))
+    if family != "series":
+        flash_error("This form edits a series rule. Use the task or thesis fields on the alerts page.")
+        return redirect(url_for("alerts.rules"))
     if (data["series_id"], data["kind"], data["threshold"], data["window_days"]) != (
             rule.series_id, rule.kind, rule.threshold, rule.window_days):
         rule.armed = True   # a new condition starts armed
@@ -245,7 +311,7 @@ def rule_toggle(rule_id):
     rule = _rule_or_404(rule_id)
     rule.enabled = not rule.enabled
     db.session.commit()
-    flash_ok(f"Alert rule {'enabled' if rule.enabled else 'disabled'}: {rule}.")
+    flash_ok(f"Alert rule {'resumed' if rule.enabled else 'paused'}: {rule}.")
     return htmx_redirect(url_for("alerts.rules"))
 
 
@@ -256,6 +322,86 @@ def rule_delete(rule_id):
     refused = _refuse_managed(rule)
     if refused:
         return refused
+    db.session.delete(rule)
+    db.session.commit()
+    flash_ok("Deleted alert rule.")
+    if is_htmx():
+        return "", 200
+    return redirect(url_for("alerts.rules"))
+
+
+def _subject_or_404(rule_id):
+    from platform_app.core.models import SubjectAlertRule
+    return SubjectAlertRule.get_scoped_or_404(rule_id, f"Alert rule {rule_id} not found")
+
+
+@bp.post("/alerts/<int:rule_id>/test")
+@requires_role("member")
+def rule_test(rule_id):
+    """Run one series rule now (the same evaluator the worker uses) and say what happened."""
+    from platform_app.core.alerts.evaluator import evaluate_alerts
+    rule = _rule_or_404(rule_id)
+    out = evaluate_alerts(rule_ids=[rule.id], include_subjects=False)
+    flash_ok(_test_message(out))
+    return htmx_redirect(url_for("alerts.rules"))
+
+
+@bp.get("/alerts/subject/<int:rule_id>/edit")
+@requires_role("member")
+def subject_edit_form(rule_id):
+    rule = _subject_or_404(rule_id)
+    return render_template("alerts/subject_edit.html", rule=rule, **_form_context())
+
+
+@bp.post("/alerts/subject/<int:rule_id>/edit")
+@requires_role("member")
+def subject_edit(rule_id):
+    from platform_app.core.alerts.subjects import validate_subject
+    rule = _subject_or_404(rule_id)
+    try:
+        name = form_str("name", max_len=200) or ""
+        subject_raw = request.form.get("thesis_id") if rule.kind == "thesis_signal" else request.form.get("task_id")
+        kind, subject_id, window_days = validate_subject(
+            rule.kind, subject_raw, optional_int("window_days"), workspace_id=current_workspace_id())
+    except ValueError as exc:
+        flash_error(str(exc))
+        return redirect(url_for("alerts.subject_edit_form", rule_id=rule_id))
+    if rule.kind == "thesis_signal" and subject_id != rule.subject_id:
+        rule.baseline = None
+        rule.fire_seq = 0
+    rule.name = name
+    rule.subject_id = subject_id
+    rule.window_days = window_days
+    rule.enabled = bool_field("enabled")
+    db.session.commit()
+    flash_ok(f"Updated alert rule: {rule}.")
+    return htmx_redirect(url_for("alerts.rules"))
+
+
+@bp.post("/alerts/subject/<int:rule_id>/toggle")
+@requires_role("member")
+def subject_toggle(rule_id):
+    rule = _subject_or_404(rule_id)
+    rule.enabled = not rule.enabled
+    db.session.commit()
+    flash_ok(f"Alert rule {'resumed' if rule.enabled else 'paused'}: {rule}.")
+    return htmx_redirect(url_for("alerts.rules"))
+
+
+@bp.post("/alerts/subject/<int:rule_id>/test")
+@requires_role("member")
+def subject_test(rule_id):
+    from platform_app.core.alerts.subjects import evaluate_subject_rules
+    rule = _subject_or_404(rule_id)
+    out = evaluate_subject_rules(rule_ids=[rule.id])
+    flash_ok(_test_message(out))
+    return htmx_redirect(url_for("alerts.rules"))
+
+
+@bp.post("/alerts/subject/<int:rule_id>/delete")
+@requires_role("member")
+def subject_delete(rule_id):
+    rule = _subject_or_404(rule_id)
     db.session.delete(rule)
     db.session.commit()
     flash_ok("Deleted alert rule.")

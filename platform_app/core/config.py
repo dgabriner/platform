@@ -129,6 +129,15 @@ class BaseConfig:
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
     LOG_JSON = _bool("LOG_JSON", True)
     ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL")  # unset => log-only alerts
+    # Inbox email digest. Off unless ALERT_EMAIL_DIGEST is true AND a host and From are set.
+    # Nothing is sent when either piece is missing.
+    ALERT_EMAIL_DIGEST = _bool("ALERT_EMAIL_DIGEST", False)
+    ALERT_EMAIL_SMTP_HOST = os.environ.get("ALERT_EMAIL_SMTP_HOST") or None
+    ALERT_EMAIL_SMTP_PORT = int(os.environ.get("ALERT_EMAIL_SMTP_PORT", "587"))
+    ALERT_EMAIL_SMTP_USER = os.environ.get("ALERT_EMAIL_SMTP_USER") or None
+    ALERT_EMAIL_SMTP_PASSWORD = os.environ.get("ALERT_EMAIL_SMTP_PASSWORD") or None
+    ALERT_EMAIL_FROM = os.environ.get("ALERT_EMAIL_FROM") or None
+    ALERT_EMAIL_USE_TLS = _bool("ALERT_EMAIL_USE_TLS", True)
 
     # Background jobs
     SCHEDULER_ENABLED = _bool("SCHEDULER_ENABLED", False)
@@ -211,6 +220,10 @@ class TestingConfig(BaseConfig):
     SCHEDULER_ENABLED = False
     LOG_JSON = True
     ALERT_WEBHOOK_URL = None
+    ALERT_EMAIL_DIGEST = False
+    ALERT_EMAIL_SMTP_HOST = None
+    ALERT_EMAIL_SMTP_PASSWORD = None
+    ALERT_EMAIL_FROM = None
     DEV_OWNER_PASSWORD = "test-owner-pass"
     # Tests never call real APIs: no key from the environment, and the default HTTP transport
     # refuses to connect. Tests replay recorded responses through a fake transport.

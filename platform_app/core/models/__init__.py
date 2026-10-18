@@ -24,5 +24,5 @@ from platform_app.core.models.connector_budget import ConnectorBudget  # noqa: E
 from platform_app.core.models.connector_state import ConnectorRateLimit, HttpCacheEntry  # noqa: E402,F401
 from platform_app.core.models.watchlist import Watchlist, WatchlistItem  # noqa: E402,F401
 from platform_app.core.models.alert import (  # noqa: E402,F401
-    ALERT_KINDS, AlertEvent, AlertRule, Notification,
+    ALERT_KINDS, SUBJECT_KINDS, AlertEvent, AlertRule, Notification, SubjectAlertEvent, SubjectAlertRule,
 )

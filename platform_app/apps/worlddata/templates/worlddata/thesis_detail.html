@@ -10,6 +10,7 @@
   <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a> / {{ thesis.domain or "thesis" }}</p>
   <h1>{{ thesis.title }}</h1>
   <p><span class="role" data-thesis-status="{{ thesis.status }}">{{ thesis.status }}</span>
+    {% if thesis.signal %} &middot; <span data-thesis-signal="{{ thesis.signal }}">{{ thesis.signal }}</span>{% endif %}
     {% if thesis.domain %} &middot; {{ thesis.domain }}{% endif %}
     {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_thesis_form', item_id=thesis.id) }}">Edit</a>{% endif %}</p>
   {% if thesis.summary %}<p data-thesis-summary>{{ thesis.summary }}</p>{% endif %}

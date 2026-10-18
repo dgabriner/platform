@@ -13,6 +13,7 @@
     {{ field('summary', 'Summary', type='textarea', value=item.summary or '') }}
     {{ field('status', 'Status', type='select', choices=status_choices, value=item.status) }}
     {{ field('domain', 'Domain', value=item.domain or '') }}
+    {{ field('signal', 'Signal', value=item.signal or '', placeholder='e.g. bullish, easing, tight') }}
     {{ actions('Save') }}
   </form>
 </section>

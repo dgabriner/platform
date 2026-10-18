@@ -1,7 +1,7 @@
 """opportunities: opp_opportunities
 
 Revision ID: 0037_opp_opportunities
-Revises: 0034_pf_cmd_pro
+Revises: 0035_subject_alerts_signal
 Create Date: 2026-10-09 14:46:24.336813
 
 Additive only: one new workspace-scoped table. This lane uses migration 0037 and no other.
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = '0037_opp_opportunities'
-down_revision = '0034_pf_cmd_pro'
+down_revision = '0035_subject_alerts_signal'
 branch_labels = None
 depends_on = None
 

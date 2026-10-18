@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0034_pf_cmd_pro"  # 0035 (#12) and 0036 (#13) are reserved and re-point later
+PREV = "0035_subject_alerts_signal"  # 0036 (#13) is reserved and re-points later
 HEAD = "0037_opp_opportunities"
 
 
