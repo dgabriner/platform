@@ -1,0 +1,19 @@
+# Copy to ~/platform.sourflour.org/.htaccess (DreamHost shared, Apache with mod_fcgid).
+# Every request goes to dispatch.fcgi, over HTTPS only.
+Options -Indexes +ExecCGI
+AddHandler fcgid-script .fcgi
+DirectoryIndex disabled
+
+RewriteEngine On
+
+# HTTP to HTTPS (the free Let's Encrypt certificate must be on first)
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Nothing but dispatch.fcgi is served from this folder
+RewriteCond %{REQUEST_URI} !^/dispatch\.fcgi(/|$)
+RewriteRule ^(.*)$ dispatch.fcgi/$1 [QSA,END]
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

@@ -234,6 +234,8 @@ class TestingConfig(BaseConfig):
 class StagingConfig(BaseConfig):
     ENV_NAME = "staging"
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    PREFERRED_URL_SCHEME = "https"
 
     @classmethod
     def validate(cls):
@@ -246,6 +248,7 @@ class ProductionConfig(StagingConfig):
     ENV_NAME = "production"
     DEV_OWNER_PASSWORD = None  # never seed a default password in prod
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
 
 CONFIGS = {
