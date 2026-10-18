@@ -3,7 +3,6 @@
 alert_above / alert_below stay as columns (expand step) and each one with a linked series is
 mirrored by a core rule managed by this app, on every write path. The page shows the same
 flags as before P3.0; the flags now come from those rules."""
-from datetime import date
 
 import pytest
 
@@ -11,7 +10,7 @@ from platform_app.apps.commodities.models.commodity import Commodity, rule_ref
 from platform_app.apps.commodities.pricing import commodity_row_summary
 from platform_app.core.alerts import evaluate_alerts
 from platform_app.core.data.fake_seed import ensure_fake_series, fake_series_by_key
-from platform_app.core.data.observations import upsert_observations
+from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.models import AlertEvent, AlertRule
 from platform_app.core.testing import make_row
 
@@ -84,7 +83,7 @@ def test_page_and_api_writes_sync_rules(client, login, member, admin_user, db, w
 @pytest.mark.parametrize("latest", [9.5, 8.0, 7.99, 6.0, 5.0, 4.0])
 @pytest.mark.parametrize("above,below", [(8.0, 5.0), (8.0, None), (None, 5.0), (None, None), (4.0, 9.0)])
 def test_flags_match_the_pre_p30_rule(app, db, wheat, latest, above, below):
-    upsert_observations(wheat.id, [(date.today(), latest)], commit=True)
+    upsert_observations(wheat.id, [(latest_date(wheat.id), latest)], commit=True)
     c = make_row(Commodity, name="Flag (test)", watching=True, series_id=wheat.id, alert_above=above,
                  alert_below=below, category="grains", unit="bushel")
     row = commodity_row_summary(c)
@@ -114,10 +113,11 @@ def test_home_page_shows_the_same_flags(client, login, viewer, db, wheat):
 
 
 def test_disabled_rule_hides_its_flag_and_evaluator_uses_rules(app, db, wheat, member):
-    upsert_observations(wheat.id, [(date.today(), 7.0)], commit=True)   # below: the new rule starts armed
+    day = latest_date(wheat.id)                                         # the seed's last day, not the clock
+    upsert_observations(wheat.id, [(day, 7.0)], commit=True)            # below: the new rule starts armed
     c = make_row(Commodity, name="Wheat (test)", watching=True, series_id=wheat.id, alert_above=8.0,
                  category="grains", unit="bushel")
-    upsert_observations(wheat.id, [(date.today(), 9.0)], commit=True)   # crosses after the rule exists
+    upsert_observations(wheat.id, [(day, 9.0)], commit=True)            # crosses after the rule exists
     assert evaluate_alerts()["fired"] == 1
     ev = db.session.execute(db.select(AlertEvent)).scalar_one()
     assert ev.rule.managed_ref == rule_ref(c.id, "above")
