@@ -29,7 +29,7 @@ SQLAlchemy 2.1 needs Python 3.11 or newer and the suite runs on 3.13. Check `pyt
 1. **Websites, Add Website, Create a Subdomain**: `platform.sourflour.org`. Pick "Fully hosted", and create a **new user** (for example `platformsf`) with **Shell (SSH)** access. Skip all add ons. If the screen says "No domain found", start from the `sourflour.org` row under **Websites, Manage**, then **Add Subdomain**.
 2. **DNS**: nothing to do when sourflour.org uses DreamHost name servers; the subdomain record is made for you. Wait until `platform.sourflour.org` answers (a few minutes to an hour).
 3. **Secure Certificates**: add the free **Let's Encrypt** certificate for `platform.sourflour.org`.
-4. Give the shell user one public SSH key (from the agent box): **Users, Manage, SSH keys**, or paste it into `~/.ssh/authorized_keys`. A key is better than sharing a password.
+4. Let the agent box in with a key, not a shared password. The panel has no key upload, so either log in once yourself and append the box's public key to `~/.ssh/authorized_keys` (folder `chmod 700`, file `chmod 600`), or hand the new user's password over once in a secure box so the agent installs the key and never uses the password again.
 
 ## Install (over SSH as the new user)
 ```
