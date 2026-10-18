@@ -39,7 +39,7 @@ On the server:
 | `~/venv-platform/` | Python 3.13 virtualenv |
 | `~/platform-data/platform.env` | Settings, `chmod 600`, owned by the shell user. Holds `SECRET_KEY` |
 | `~/platform-data/platform.db` | SQLite database |
-| `~/platform-data/github-token` | Read only GitHub token for dgabriner/platform-base-releases, `chmod 600`. Danny creates it; agents never hold it |
+| `~/platform-data/github-token` | Read only GitHub token for SheepMiner/platform-base-releases, `chmod 600`. Danny creates it; agents never hold it |
 | `~/platform-data/deploy-sha` | The deploy approval: one full reviewed SHA that Danny writes. `update.sh` deploys only this SHA (or one typed on the command line) |
 | `~/platform-data/backups/` | Database copies made before each switch |
 | `~/platform-data/update.log` | One line per `update.sh` step. Never holds the token |
@@ -52,15 +52,15 @@ On the server:
 
 ## Danny's one-time GitHub setup
 The server pulls reviewed code from a private GitHub repository with a read only token. Three rules make this safe:
-- Danny creates the releases repository himself. `dgabriner/platform-base-releases` is the suggested name; he may pick another, and then sets `PLATFORM_REPO_URL` to match (in step 4 and in front of the cron line).
+- The releases repository is SheepMiner/platform-base-releases (private). Danny created it himself; agents never create, push to or change it. If it ever moves, set `PLATFORM_REPO_URL` to match (in step 4 and in front of the cron line).
 - Every push of reviewed `main` to that repository needs Danny's OK. Agents never push it on their own.
 - The pin file `~/platform-data/deploy-sha` is the deploy approval, and only Danny writes it. No agent writes `~/platform-data/deploy-sha`, not even after a reviewed pass. `update.sh` deploys only the SHA in that file (or a SHA typed on the command line). It never deploys the tip of `main`; with no pin it prints `no pin, nothing deployed` to stderr, changes nothing and exits nonzero. Cron only redeploys the pinned SHA, so pushing to GitHub alone never changes the site.
 
 Steps:
-1. Create the empty private repo dgabriner/platform-base-releases.
-2. Create a fine-grained personal access token limited to that one repo, with Contents: Read only and an expiry date.
+1. The repo SheepMiner/platform-base-releases exists (created).
+2. Create a fine-grained personal access token limited to the one repo SheepMiner/platform-base-releases (resource owner SheepMiner), with Contents: Read only and an expiry date.
 3. Save the token on the server as ~/platform-data/github-token with mode 600, using read -rs so it stays out of shell history.
-4. Set PLATFORM_REPO_URL=https://github.com/dgabriner/platform-base-releases.git.
+4. Set PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git.
 5. Write the reviewed SHA to ~/platform-data/deploy-sha.
 6. Do the first manual run.
 7. Add the cron line.
@@ -74,8 +74,8 @@ mkdir -p ~/platform-data && chmod 700 ~/platform-data
 # 3. paste the token at the silent prompt, then press Enter
 read -rs TOKEN && printf '%s\n' "$TOKEN" > ~/platform-data/github-token && unset TOKEN
 chmod 600 ~/platform-data/github-token
-# 4. (use your repo name if you picked another)
-export PLATFORM_REPO_URL=https://github.com/dgabriner/platform-base-releases.git
+# 4.
+export PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git
 # 5. only Danny writes this file: the full 40 character SHA Platform Reviewer passed and Danny approved
 echo <reviewed main sha> > ~/platform-data/deploy-sha
 chmod 600 ~/platform-data/deploy-sha
@@ -91,9 +91,11 @@ rm ~/update-platform.sh                    # cron uses the reviewed copy inside 
 ~/platform-base/deploy/dreamhost/update.sh >/dev/null
 cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs run
 ```
-If you picked another repo name, put `PLATFORM_REPO_URL=https://github.com/<you>/<repo>.git ` in front of the first line; without it the script uses `https://github.com/dgabriner/platform-base-releases.git`.
+If the releases repo ever moves, put `PLATFORM_REPO_URL=https://github.com/<owner>/<repo>.git ` in front of the first line; without it the script uses `https://github.com/SheepMiner/platform-base-releases.git`.
 
 `update.sh` refuses to run unless `github-token` is a regular file owned by this user with mode 600, and unless `deploy-sha` is a regular file owned by this user that group and others cannot write. It sends the token only as the HTTP Basic password (user `x-access-token`, change it with `PLATFORM_GIT_USER`), read through `GIT_ASKPASS` with every stored credential helper switched off, so it never shows in the command line, the remote URL, a credential store or `update.log`. No agent ever sees or holds the token.
+
+Which database: `update.sh` reads `DATABASE_URL` only from `~/platform-data/platform.env` (plain, `export DATABASE_URL=...`, or `DATABASE_URL = ...`, with or without quotes), never from the environment it was started with. With no such line it uses `~/platform-data/platform.db`. The backup and the rollback check use that same database. SQLite needs an absolute path (`sqlite:////home/<user>/platform-data/platform.db`); an empty, relative or unknown URL is refused before anything changes. The automatic backup covers SQLite only; with Postgres, take a `pg_dump` yourself first. Postgres is read in a read only transaction with a 10 second connect timeout.
 
 Why GitHub and not Cursor Origin: Origin, where `main` lives today, has no long lived read only token. Its Git HTTPS tokens come from an Origin App and expire within 15 minutes.
 
@@ -141,8 +143,8 @@ Cron redeploys the pinned SHA every 15 minutes, which is a no op until Danny wri
 
 pip installs into the shared `~/venv-platform` before the swap, so for a short time the old release runs against the new release's packages. That is fine for the usual small upgrades. For a release that changes a major dependency, take the site down first (rename `dispatch.fcgi`), let the update run, then bring it back.
 
-### When a run fails (the latch)
-If the backup, pip, the migration or the symlink swap fails, the live link is left on the old release and `update.sh` writes `~/platform-data/update.failed` (mode 600) with the SHA, the time and the failing step, and prints a FAILED line to stderr (cron mails it). Every later run, including `--rollback`, refuses with `REFUSED: an earlier run failed` until Danny has read `update.log`, fixed the cause (restoring the backup if the migration got part way), and deleted `update.failed`. A failed fetch or a bad pin does not latch, since nothing changed.
+### When a run fails or is killed (the latch)
+As soon as a run starts changing things (right before the backup), `update.sh` writes `~/platform-data/update.failed` (mode 600) with the SHA, the time and `step=<step> in-progress`, and rewrites the step as backup, pip, migrate and swap begin. Only full success deletes it. So a run that fails, is stopped with TERM, INT or HUP (the script stops its own pip or migration, marks the step `failed`, prints a FAILED line to stderr for cron to mail, and exits 1), or is killed outright with SIGKILL always leaves the latch behind. Every later run, including `--rollback`, refuses with `REFUSED: an earlier run failed` until Danny has read `update.log`, fixed the cause (restoring the backup if the migration got part way), and deleted `update.failed`. A cron run that fires while a deploy is still going sees the lock and exits quietly; it never mistakes the in-progress latch for a failure. A failed fetch, a bad pin, a bad `DATABASE_URL` or a no op run at the same SHA never writes the latch, since nothing changed.
 
 ## Backup and rollback
 `update.sh` backs up `platform.db` before every switch, into `~/platform-data/backups/platform-<time>-<pid>-before-<sha>.db`. For a manual backup: `cp ~/platform-data/platform.db ~/platform-data/backups/platform-$(date +%Y%m%d%H%M).db`.
@@ -151,7 +153,7 @@ A normal run cannot go back to an older release: it runs `flask db upgrade` with
 1. Take the site down: `mv ~/platform.sourflour.org/dispatch.fcgi ~/platform.sourflour.org/dispatch.fcgi.off`.
 2. Restore the backup taken before the bad release: `cp ~/platform-data/backups/platform-<time>-<pid>-before-<bad sha>.db ~/platform-data/platform.db`.
 3. Pin the previous release (Danny only): `echo <previous sha> > ~/platform-data/deploy-sha`. If a failed run left `~/platform-data/update.failed`, delete it now.
-4. Run `~/platform-base/deploy/dreamhost/update.sh --rollback <previous sha>`. It refuses unless that SHA is the pinned one. Before it swaps, it reads the live database's `alembic_version` (SQLite opened read only; a Postgres `DATABASE_URL` from `platform.env` is read through the venv's Python) and checks that the previous release has a migration file declaring that revision. If the backup was not restored (the database is still at a revision only the newer release has), or the database has no `alembic_version` table, it prints REFUSED on stderr, exits 1, changes nothing and does not write the latch.
+4. Run `~/platform-base/deploy/dreamhost/update.sh --rollback <previous sha>`. It refuses unless that SHA is the pinned one. Before it swaps, it reads the live database's `alembic_version` (SQLite opened read only; a Postgres `DATABASE_URL` from `platform.env` is read through the venv's Python) and checks that the previous release has a migration file declaring that revision and no migration on top of it (the database must be at that release's head). If the backup was not restored (the database is still at a revision only the newer release has, or below the release's head), the database has no `alembic_version` table, or Postgres cannot be reached or logged into (its own message), it prints REFUSED on stderr, exits 1, changes nothing and does not write the latch.
 5. Bring the site back up: `mv ~/platform.sourflour.org/dispatch.fcgi.off ~/platform.sourflour.org/dispatch.fcgi`, then `curl -sS https://platform.sourflour.org/health/live`.
 
 Cron then stays on the pinned SHA. To take the site down for any reason, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.

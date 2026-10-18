@@ -29,9 +29,10 @@
 # nothing. Routine lines go only to ~/platform-data/update.log; REFUSED and FAILED lines also go
 # to stderr, so cron mails only when something is wrong.
 #
-# Failed-state latch: if backup, pip, migrate or the swap fails, the script writes
-# ~/platform-data/update.failed (SHA, time, step) and every later run refuses until Danny has
-# looked and deleted that file.
+# Failed-state latch: once the script starts changing things it writes
+# ~/platform-data/update.failed (SHA, time, step, in-progress) before each step and deletes it only
+# after full success. A failure, TERM, INT, HUP, or even SIGKILL therefore leaves the latch on
+# disk, and every later run refuses until Danny has looked and deleted that file.
 set -eu
 set -o pipefail
 
@@ -51,6 +52,7 @@ DATA_DIR="${PLATFORM_DATA_DIR:-$HOME_DIR/platform-data}"
 TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"
 PIN_FILE="${PLATFORM_PIN_FILE:-$DATA_DIR/deploy-sha}"
 ENV_FILE_PATH="${PLATFORM_ENV_FILE:-$DATA_DIR/platform.env}"
+DB_FILE_OVERRIDE="${PLATFORM_DB_FILE:-}"
 DB_FILE="${PLATFORM_DB_FILE:-$DATA_DIR/platform.db}"
 BACKUP_DIR="${PLATFORM_BACKUP_DIR:-$DATA_DIR/backups}"
 LOG_FILE="${PLATFORM_LOG_FILE:-$DATA_DIR/update.log}"
@@ -60,7 +62,7 @@ CURRENT="${PLATFORM_CURRENT:-$HOME_DIR/platform-base}"
 CACHE="${PLATFORM_CACHE:-$HOME_DIR/.platform-base-cache.git}"
 VENV="${PLATFORM_VENV:-$HOME_DIR/venv-platform}"
 WEB_ROOT="${PLATFORM_WEB_ROOT:-$HOME_DIR/platform.sourflour.org}"
-REPO_URL="${PLATFORM_REPO_URL:-https://github.com/dgabriner/platform-base-releases.git}"
+REPO_URL="${PLATFORM_REPO_URL:-https://github.com/SheepMiner/platform-base-releases.git}"
 
 stamp_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -81,11 +83,6 @@ die() {
 }
 
 [ -d "$DATA_DIR" ] || { printf 'update.sh: REFUSED: %s does not exist\n' "$DATA_DIR" >&2; exit 1; }
-
-# A failed run latches until Danny deletes the latch file.
-if [ -e "$FAILED_FILE" ] || [ -L "$FAILED_FILE" ]; then
-    die "an earlier run failed ($(tr '\n' ' ' < "$FAILED_FILE" 2>/dev/null)); check update.log, fix it, then delete $FAILED_FILE"
-fi
 
 ROLLBACK=0
 if [ "${1:-}" = "--rollback" ]; then
@@ -138,19 +135,58 @@ esac
 STEP=""
 ARMED=0
 LOCK_DIR=""
+CHILD=""
+
+# Write the in-progress latch before a step starts, atomically, mode 600.
+set_step() {
+    STEP="$1"
+    printf 'sha=%s time=%s step=%s %s\n' "$WANT" "$(stamp_now)" "$STEP" "${2:-in-progress}" \
+        > "$FAILED_FILE.tmp"
+    chmod 600 "$FAILED_FILE.tmp"
+    mv -f "$FAILED_FILE.tmp" "$FAILED_FILE"
+}
+
+arm() {
+    ARMED=1
+    set_step "$1"
+}
+
+# Full success: the only place the latch is removed.
+disarm() {
+    rm -f "$FAILED_FILE"
+    ARMED=0
+}
+
 on_exit() {
     rc=$?
-    if [ "$rc" -ne 0 ] && [ "$ARMED" = "1" ] && [ ! -e "$FAILED_FILE" ]; then
-        printf 'sha=%s time=%s step=%s\n' "$WANT" "$(stamp_now)" "$STEP" > "$FAILED_FILE" || true
-        chmod 600 "$FAILED_FILE" 2>/dev/null || true
-        shout "FAILED at step $STEP for $WANT; wrote $FAILED_FILE, later runs refuse until it is deleted"
+    trap - TERM INT HUP
+    if [ "$rc" -ne 0 ] && [ "$ARMED" = "1" ]; then
+        set_step "$STEP" failed 2>/dev/null || true
+        shout "FAILED at step $STEP for $WANT; $FAILED_FILE stays, later runs refuse until it is deleted"
     fi
     [ -z "${TMP_RELEASE:-}" ] || rm -rf "$TMP_RELEASE"
     [ -z "${TMP_LINK:-}" ] || rm -f "$TMP_LINK"
     [ -z "$LOCK_DIR" ] || rm -rf "$LOCK_DIR"
     exit "$rc"
 }
+on_signal() {
+    # Stop our own child (pip, flask or the backup), keep the latch, exit 1.
+    [ -z "$CHILD" ] || kill -TERM "$CHILD" 2>/dev/null || true
+    exit 1
+}
 trap on_exit EXIT
+trap on_signal TERM INT HUP
+
+# Run one step's command in the background so a signal is handled at once, with the lock fd
+# closed so an orphaned child can never hold the lock.
+run_child() {
+    local rc=0
+    ( cd "$TARGET" && exec "$@" ) >> "$LOG_FILE" 2>&1 9>&- &
+    CHILD=$!
+    wait "$CHILD" || rc=$?
+    CHILD=""
+    return "$rc"
+}
 
 if command -v flock >/dev/null 2>&1 && [ -z "${PLATFORM_TEST_NO_FLOCK:-}" ]; then
     exec 9>>"$DATA_DIR/update.lock"
@@ -173,55 +209,103 @@ else
     printf '%s\n' "$$" > "$LOCK_DIR/pid"
 fi
 
+# We hold the lock, so a latch on disk belongs to a run that failed or was killed.
+if [ -e "$FAILED_FILE" ] || [ -L "$FAILED_FILE" ]; then
+    die "an earlier run failed ($(tr '\n' ' ' < "$FAILED_FILE" 2>/dev/null)); check update.log, fix it, then delete $FAILED_FILE"
+fi
+
+# One resolver for the database, used by the backup and by the rollback check.
+# Reads DATABASE_URL only from platform.env (never the inherited environment); no line means
+# the default SQLite file. Sets DB_KIND (sqlite or postgres) and DB_TARGET (path or URL).
+resolve_db() {
+    DB_KIND="sqlite"; DB_TARGET="$DB_FILE"
+    [ -f "$ENV_FILE_PATH" ] || return 0
+    local line value
+    line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?DATABASE_URL[[:space:]]*=' "$ENV_FILE_PATH" | tail -n 1 || true)"
+    [ -n "$line" ] || return 0
+    value="${line#*=}"
+    value="${value%$'\r'}"
+    value="$(printf '%s' "$value" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
+        value="${BASH_REMATCH[1]}"
+    fi
+    case "$value" in
+        sqlite:////*)
+            DB_KIND="sqlite"; DB_TARGET="${value#sqlite:///}" ;;
+        postgresql://?*|postgresql+psycopg://?*|postgres://?*)
+            DB_KIND="postgres"; DB_TARGET="$value" ;;
+        "")
+            die "DATABASE_URL in $ENV_FILE_PATH is empty; remove the line to use $DB_FILE or set a full URL" ;;
+        sqlite:*)
+            die "DATABASE_URL in $ENV_FILE_PATH is malformed: SQLite needs an absolute path, sqlite:////home/<user>/platform-data/platform.db" ;;
+        *)
+            die "DATABASE_URL in $ENV_FILE_PATH is malformed or not sqlite or postgres" ;;
+    esac
+    if [ "$DB_KIND" = "sqlite" ] && [ -n "$DB_FILE_OVERRIDE" ] && [ "$DB_FILE_OVERRIDE" != "$DB_TARGET" ]; then
+        die "PLATFORM_DB_FILE ($DB_FILE_OVERRIDE) and DATABASE_URL in $ENV_FILE_PATH ($DB_TARGET) disagree"
+    fi
+    return 0
+}
+
 TARGET="$RELEASES/$WANT"
 
 # Print the live database's alembic revision ids, one per line. Exit 3 when the database or its
-# alembic_version table is missing. Read only: SQLite opens with mode=ro, and a Postgres URL is
-# passed through the environment, never argv.
+# alembic_version table is missing, 5 when Postgres cannot be reached or logged into, 6 when the
+# SQLite file was somehow opened writable, 7 when the venv lacks SQLAlchemy. Read only: SQLite opens with mode=ro (and proves a write
+# fails), Postgres runs in a READ ONLY transaction with connect_timeout=10, and its URL is passed
+# through the environment, never argv.
 db_revisions() {
-    local url="" py=python3
-    if [ -f "$ENV_FILE_PATH" ]; then
-        url="$(grep -E '^DATABASE_URL=' "$ENV_FILE_PATH" | tail -n 1 | cut -d= -f2- | tr -d '"'"'"'\r' || true)"
-    fi
-    [ -n "$url" ] || url="${DATABASE_URL:-}"
+    local py=python3
     [ -x "$VENV/bin/python" ] && py="$VENV/bin/python"
-    case "$url" in
-        ""|sqlite:///*)
-            local path="${url#sqlite:///}"
-            [ -n "$url" ] || path="$DB_FILE"
-            "$py" - "$path" <<'PY'
+    if [ "$DB_KIND" = "sqlite" ]; then
+        "$py" - "$DB_TARGET" 9>&- <<'PY'
 import sqlite3, sys
 from urllib.parse import quote
 try:
-    con = sqlite3.connect(f"file:{quote(sys.argv[1])}?mode=ro", uri=True)
+    con = sqlite3.connect(f"file:{quote(sys.argv[1])}?mode=ro", uri=True, isolation_level=None)
     rows = con.execute("select version_num from alembic_version").fetchall()
 except sqlite3.Error:
     sys.exit(3)
+try:
+    con.execute("begin")
+    con.execute("create table update_sh_write_probe (x)")
+    con.execute("rollback")
+    sys.exit(6)
+except sqlite3.OperationalError:
+    pass
 if not rows:
     sys.exit(3)
 for (rev,) in rows:
     print(rev)
 PY
-            ;;
-        postgres*)
-            DH_DB_URL="$url" "$VENV/bin/python" - <<'PY'
+    else
+        DH_DB_URL="$DB_TARGET" "$VENV/bin/python" - 9>&- <<'PY'
 import os, sys
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+try:
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
+except ImportError:
+    sys.exit(7)
 url = os.environ.pop("DH_DB_URL")
 try:
-    with create_engine(url).connect() as con:
-        rows = con.execute(text("select version_num from alembic_version")).fetchall()
+    con = create_engine(url, connect_args={"connect_timeout": 10}).connect()
 except SQLAlchemyError:
+    sys.exit(5)
+try:
+    con.execute(text("SET TRANSACTION READ ONLY"))
+    rows = con.execute(text("select version_num from alembic_version")).fetchall()
+except ProgrammingError:
     sys.exit(3)
+except SQLAlchemyError:
+    sys.exit(5)
+finally:
+    con.close()
 if not rows:
     sys.exit(3)
 for (rev,) in rows:
     print(rev)
 PY
-            ;;
-        *) return 4 ;;
-    esac
+    fi
 }
 
 swap_link() {
@@ -246,21 +330,31 @@ if [ "$ROLLBACK" = "1" ]; then
         log "already at $WANT; nothing to do"
         exit 0
     fi
-    # The database must be at a revision the target release knows (restore the backup first).
+    # The database must be at the target release's head (restore the backup first).
+    resolve_db
     rc=0
     revs="$(db_revisions)" || rc=$?
-    [ "$rc" -ne 4 ] || die "rollback refused: DATABASE_URL in $ENV_FILE_PATH is neither sqlite nor postgres"
-    [ "$rc" -eq 0 ] && [ -n "$revs" ] \
-        || die "rollback refused: the live database has no alembic_version table (or cannot be read); restore the backup first"
+    case "$rc" in
+        0) ;;
+        5) die "rollback refused: could not connect to or log into the Postgres database in DATABASE_URL (check the host, password and server)" ;;
+        6) die "rollback refused: the SQLite database opened writable during the read only check" ;;
+        7) die "rollback refused: $VENV/bin/python cannot import SQLAlchemy to read the Postgres database" ;;
+        *) die "rollback refused: the live database has no alembic_version table (or cannot be read); restore the backup first" ;;
+    esac
+    [ -n "$revs" ] || die "rollback refused: the live database has no alembic_version table (or cannot be read); restore the backup first"
     while IFS= read -r rev; do
         [[ "$rev" =~ ^[A-Za-z0-9_]+$ ]] || die "rollback refused: odd alembic revision id in the database"
         grep -rEq --include='*.py' "^revision = ['\"]${rev}['\"]" "$TARGET/migrations/versions" 2>/dev/null \
             || die "rollback refused: the database is at revision $rev, which release $WANT does not have; restore the backup taken before the newer release first"
+        if grep -rEq --include='*.py' "^down_revision = .*['\"]${rev}['\"]" "$TARGET/migrations/versions" 2>/dev/null; then
+            die "rollback refused: the database is at revision $rev, but release $WANT has newer migrations on top of it (the database is not at that release's head)"
+        fi
     done <<< "$revs"
-    log "rollback check: database revision $(printf '%s' "$revs" | tr '\n' ' ')is known to $WANT"
+    log "rollback check: database revision $(printf '%s' "$revs" | tr '\n' ' ')is the head of $WANT"
     PREVIOUS="$(readlink "$CURRENT" 2>/dev/null || true)"
-    ARMED=1; STEP="swap"
+    arm swap
     swap_link
+    disarm
     log "rolled back to $WANT without pip or migrate (previous ${PREVIOUS:-none})"
     exit 0
 fi
@@ -311,7 +405,8 @@ if [ ! -f "$TARGET/.release-sha" ]; then
     rm -rf "$TARGET"
     TMP_RELEASE="$RELEASES/.tmp-$WANT-$$"
     mkdir "$TMP_RELEASE"
-    git -C "$CACHE" archive --format=tar "$WANT" | tar -x -C "$TMP_RELEASE"
+    git -C "$CACHE" archive --format=tar "$WANT" | tar -x -C "$TMP_RELEASE" \
+        || die "could not unpack $WANT (git archive or tar failed)"
     printf '%s\n' "$WANT" > "$TMP_RELEASE/.release-sha"
     mv "$TMP_RELEASE" "$TARGET"
     TMP_RELEASE=""
@@ -327,44 +422,45 @@ else
     [ -f "$ENV_FILE_PATH" ] || die "settings file $ENV_FILE_PATH is missing"
     [ -x "$VENV/bin/pip" ] && [ -x "$VENV/bin/flask" ] || die "virtualenv $VENV is missing pip or flask"
 fi
+resolve_db
 
-# From here on any failure writes the latch.
-ARMED=1
+# From here on the latch is on disk until full success.
+arm backup
 
 # Back up the database before anything touches it.
-STEP="backup"
-if [ -f "$DB_FILE" ]; then
+if [ "$DB_KIND" = "postgres" ]; then
+    log "DATABASE_URL is Postgres: update.sh backs up SQLite only, take a pg_dump yourself"
+elif [ -f "$DB_TARGET" ]; then
     mkdir -p "$BACKUP_DIR"
     backup="$BACKUP_DIR/platform-$(date -u +%Y%m%d%H%M%S)-$$-before-${WANT:0:12}.db"
     [ ! -e "$backup" ] || die "backup $backup already exists"
     if [ -x "$VENV/bin/python" ]; then
         # SQLite online backup, safe while the site is serving.
-        "$VENV/bin/python" -c 'import sqlite3, sys
+        run_child "$VENV/bin/python" -c 'import sqlite3, sys
 src = sqlite3.connect(sys.argv[1]); dst = sqlite3.connect(sys.argv[2])
-src.backup(dst); dst.close(); src.close()' "$DB_FILE" "$backup" || die "database backup failed"
+src.backup(dst); dst.close(); src.close()' "$DB_TARGET" "$backup" || die "database backup failed"
     else
-        cp -p "$DB_FILE" "$backup" || die "database backup failed"
+        cp -p "$DB_TARGET" "$backup" || die "database backup failed"
     fi
     chmod 600 "$backup"
-    log "backed up $DB_FILE to $backup"
+    log "backed up $DB_TARGET to $backup"
 fi
 
 # Install requirements and migrate, unless nothing is live yet (first install).
 if [ "$FIRST_INSTALL" = "1" ]; then
     log "first install: $CURRENT does not exist yet, skipping pip and db upgrade (finish the Install steps, then run again)"
 else
-    STEP="pip"
+    set_step pip
     # Note: this installs into the live virtualenv before the swap (see docs).
-    (cd "$TARGET" && "$VENV/bin/pip" install -q -r requirements.txt \
-        && "$VENV/bin/pip" install -q --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt) \
-        >> "$LOG_FILE" 2>&1 || die "pip install failed for $WANT; the live link is unchanged"
-    STEP="migrate"
-    (cd "$TARGET" && ENV_FILE="$ENV_FILE_PATH" "$VENV/bin/flask" --app wsgi db upgrade) \
-        >> "$LOG_FILE" 2>&1 \
+    run_child "$VENV/bin/pip" install -q -r requirements.txt \
+        && run_child "$VENV/bin/pip" install -q --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt \
+        || die "pip install failed for $WANT; the live link is unchanged"
+    set_step migrate
+    run_child env ENV_FILE="$ENV_FILE_PATH" "$VENV/bin/flask" --app wsgi db upgrade \
         || die "db upgrade failed for $WANT; the live link is unchanged, restore the backup if the database changed"
 fi
 
-STEP="swap"
+set_step swap
 swap_link
-ARMED=0
+disarm
 log "switched to $WANT (from $SOURCE; previous ${PREVIOUS:-none})"

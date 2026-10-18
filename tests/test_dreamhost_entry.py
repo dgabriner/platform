@@ -305,30 +305,34 @@ def test_docs_use_git_archive_and_key_only():
     assert "chmod 600 ~/platform-data/github-token" in doc
     assert "## Danny's one-time GitHub setup" in doc
     assert "read -rs TOKEN" in doc
-    assert "PLATFORM_REPO_URL=https://github.com/dgabriner/platform-base-releases.git" in doc
+    assert "PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git" in doc
     assert "needs Danny's OK" in doc and "deploy approval" in doc
     assert "no pin, nothing deployed" in doc
     assert "follow `main`" not in doc and "tip of `main` is" not in doc
 
 
-def test_docs_only_danny_writes_the_pin_and_creates_the_repo():
+def test_docs_only_danny_writes_the_pin_and_the_repo_is_sheepminer():
     doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
     assert "only Danny writes it" in doc
     assert "No agent writes `~/platform-data/deploy-sha`, not even after a reviewed pass." in doc
-    assert "Danny creates the releases repository himself" in doc
-    assert "suggested name" in doc and "sets `PLATFORM_REPO_URL` to match" in doc
+    assert "SheepMiner/platform-base-releases" in doc and "dgabriner/platform-base-releases" not in doc
+    assert "1. The repo SheepMiner/platform-base-releases exists (created)." in doc
+    assert "limited to the one repo SheepMiner/platform-base-releases" in doc
+    assert "agents never create, push to or change it" in doc
 
 
 def test_docs_cron_rollback_latch_and_upkeep():
     doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
     assert "~/platform-base/deploy/dreamhost/update.sh >/dev/null\n" in doc
-    cron = doc[doc.index("7. Cron"):doc.index("If you picked another repo name")]
+    cron = doc[doc.index("7. Cron"):doc.index("If the releases repo ever moves")]
     assert "PLATFORM_REPO_URL" not in cron
     rb = doc[doc.index("Do it in this order:"):]
     order = ["dispatch.fcgi.off", "Restore the backup", "deploy-sha", "--rollback", "Bring the site back up"]
     assert [rb.index(step) for step in order] == sorted(rb.index(step) for step in order)
     assert "update.failed" in doc and "Can't locate revision" in doc
     assert "reads the live database's `alembic_version`" in doc and "does not write the latch" in doc
+    assert "in-progress" in doc and "SIGKILL" in doc and "at that release's head" in doc
+    assert "never from the environment it was started with" in doc
     assert "Renewing the token" in doc and "Cleaning up old releases" in doc
     assert "pr13" in doc and "0035" in doc and "0036" in doc
     assert "shared `~/venv-platform` before the swap" in doc

@@ -21,8 +21,10 @@ from platform_app import BASE_DIR
 SCRIPT = Path(BASE_DIR) / "deploy" / "dreamhost" / "update.sh"
 TOKEN = "fake-read-only-token-d1-0123456789abcdef"
 
-OLD_REV, NEW_REV = "0001_base", "0002_next"
-OLD_MIGRATION = f"revision = '{OLD_REV}'\ndown_revision = None\n"
+OLD_REV, NEW_REV = "0036_base", "0037_next"
+DECOY_REV = "0099_decoy"
+# The decoy line is not a revision declaration; the anchored grep must not match it.
+OLD_MIGRATION = f"revision = '{OLD_REV}'\ndown_revision = None\nx_revision = '{DECOY_REV}'\n"
 NEW_MIGRATION = f"revision = '{NEW_REV}'\ndown_revision = '{OLD_REV}'\n"
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
@@ -91,9 +93,9 @@ class Origin:
         Path(self.work, "deploy", "dreamhost").mkdir(parents=True)
         self.commit("deploy/dreamhost/requirements-dreamhost.txt", "flup\n")
         Path(self.work, "migrations", "versions").mkdir(parents=True)
-        self.commit("migrations/versions/0001_base.py", OLD_MIGRATION)
+        self.commit("migrations/versions/0036_base.py", OLD_MIGRATION)
         self.first = _git(self.work, "rev-parse", "HEAD")
-        self.commit("migrations/versions/0002_next.py", NEW_MIGRATION)
+        self.commit("migrations/versions/0037_next.py", NEW_MIGRATION)
         self.second = self.commit("app.txt", "v2\n")
         _git(self.work, "checkout", "-q", "-b", "side")
         self.side = self.commit("side.txt", "not reviewed\n")
@@ -145,7 +147,7 @@ def server_home(tmp_path):
     return home
 
 
-def _fake_venv(home, fail=None, fail_in=None):
+def _fake_venv(home, fail=None, fail_in=None, slow_pip=False):
     """pip and flask that record their calls; python is the real one (for the sqlite backup).
 
     fail="flask" makes every db upgrade fail; fail_in="<sha>" makes it fail only in that release,
@@ -159,12 +161,16 @@ def _fake_venv(home, fail=None, fail_in=None):
         if tool == "flask" and fail_in:
             guard = (f'case "$(pwd)" in *{fail_in}*) echo "Can\'t locate revision identified by '
                      f'\'0036\'" >&2; exit 1;; esac\n')
+        if tool == "pip" and slow_pip:
+            guard = f"echo $$ > {home}/pip.pid\nexec sleep 30\n"
         script = venv / tool
         script.write_text(f'#!/bin/sh\necho "{tool} $* cwd=$(pwd) env=$ENV_FILE '
                           f'link=$(readlink {home}/platform-base)" >> {calls}\n{guard}exit {exit_code}\n')
         script.chmod(0o755)
     if not (venv / "python").exists():
-        (venv / "python").symlink_to(sys.executable)
+        # A wrapper, not a symlink, so the real venv's packages (SQLAlchemy, psycopg) load.
+        (venv / "python").write_text(f'#!/bin/sh\nexec {sys.executable} "$@"\n')
+        (venv / "python").chmod(0o755)
     return calls
 
 
@@ -221,18 +227,28 @@ def _live_site(origin, home):
     _make_db(home)
 
 
-def _run(home, origin_url, *args, **env_extra):
+def _env(home, origin_url, env_extra):
     script = home / "update.sh"
     if not script.exists():
         shutil.copy(SCRIPT, script)
         script.chmod(0o700)
-    env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower()}
+    env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower() and k != "DATABASE_URL"}
     env.update({"HOME": str(home), "PLATFORM_REPO_URL": origin_url, "NO_PROXY": "127.0.0.1",
                 "GIT_CONFIG_GLOBAL": "/dev/null", "PLATFORM_TEST_ALLOW_LOOPBACK_HTTP": "1"})
     env.update(env_extra)
-    proc = subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True,
+    return script, env
+
+
+def _run(home, origin_url, *args, **env_extra):
+    script, env = _env(home, origin_url, env_extra)
+    return subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True,
                           timeout=60)
-    return proc
+
+
+def _start(home, origin_url, *args, **env_extra):
+    script, env = _env(home, origin_url, env_extra)
+    return subprocess.Popen(["bash", str(script), *args], env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
 
 
 def _out(proc):
@@ -759,7 +775,7 @@ def test_rollback_refused_while_db_is_at_a_revision_only_the_newer_release_has(o
     _pin(server_home, origin.first)
     proc = _run(server_home, origin.url, "--rollback", origin.first)  # no restore done
     assert proc.returncode == 1
-    assert "REFUSED: rollback refused: the database is at revision 0002_next" in proc.stderr
+    assert "REFUSED: rollback refused: the database is at revision 0037_next" in proc.stderr
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
     assert not (server_home / "platform-data" / "update.failed").exists()
     assert _db_rev(server_home) == NEW_REV and os.stat(fcgi).st_mtime == mtime
@@ -804,7 +820,7 @@ def test_rollback_switches_without_pip_or_migrate_after_restore(origin, server_h
     assert _calls(server_home) == calls and _backups(server_home) == backups
     assert origin.seen == []  # no fetch, no token use
     log = _log(server_home)
-    assert "rollback check: database revision 0001_base" in log
+    assert "rollback check: database revision 0036_base" in log
     assert "rolled back to " + origin.first in log
     assert not fcgi.exists()  # the script never brings the site back up by itself
     proc = _run(server_home, origin.url)  # the next cron run stays on the pinned SHA
@@ -828,7 +844,8 @@ def test_rollback_refuses_an_unknown_database_scheme(origin, server_home):
     (server_home / "platform-data" / "platform.env").write_text("SECRET_KEY=x\nDATABASE_URL=mysql://h/db\n")
     _pin(server_home, origin.first)
     proc = _run(server_home, origin.url, "--rollback", origin.first)
-    assert proc.returncode == 1 and "neither sqlite nor postgres" in proc.stderr
+    assert proc.returncode == 1 and "malformed or not sqlite or postgres" in proc.stderr
+    assert not (server_home / "platform-data" / "update.failed").exists()
 
 
 def test_rollback_without_sha_argument_uses_the_pin(origin, server_home):
@@ -893,4 +910,310 @@ def test_script_is_executable_and_has_no_long_dashes():
     assert "set -o pipefail" in text
     assert "remote main" not in text and 'WANT="$MAIN_SHA"' not in text  # no fallback to main
     assert 'TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"' in text
-    assert 'REPO_URL="${PLATFORM_REPO_URL:-https://github.com/dgabriner/platform-base-releases.git}"' in text
+    assert 'REPO_URL="${PLATFORM_REPO_URL:-https://github.com/SheepMiner/platform-base-releases.git}"' in text
+
+
+# The latch is on disk while a step runs, so a killed run is caught too.
+
+def _wait_for_pip(home, proc, timeout=30):
+    import time
+    latch = home / "platform-data" / "update.failed"
+    pid_file = home / "pip.pid"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if pid_file.exists() and pid_file.read_text().strip() and latch.exists() \
+                and "step=pip" in latch.read_text():
+            return int(pid_file.read_text())
+        assert proc.poll() is None, proc.communicate()
+        time.sleep(0.05)
+    raise AssertionError("update.sh never reached the pip step")
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A zombie still answers kill 0; check its state.
+    stat = Path(f"/proc/{pid}/stat")
+    return stat.exists() and stat.read_text().split()[2] != "Z"
+
+
+def _gone_soon(pid, timeout=10):
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _alive(pid):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_latch_is_in_progress_while_a_step_runs_and_sigterm_keeps_it(origin, server_home):
+    import signal
+    _live_site(origin, server_home)
+    _fake_venv(server_home, slow_pip=True)
+    proc = _start(server_home, origin.url, origin.second)
+    pip_pid = None
+    try:
+        pip_pid = _wait_for_pip(server_home, proc)
+        latch = server_home / "platform-data" / "update.failed"
+        text = latch.read_text()
+        assert f"sha={origin.second}" in text and "step=pip in-progress" in text and "time=20" in text
+        assert oct(latch.stat().st_mode & 0o777) == "0o600"
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=20)
+        assert proc.returncode == 1
+        assert "FAILED at step pip" in err
+        assert "step=pip failed" in latch.read_text()
+        assert _gone_soon(pip_pid)  # the trap stopped our own pip
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pip_pid and _alive(pip_pid):
+            os.kill(pip_pid, 9)
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    _fake_venv(server_home)
+    proc2 = _run(server_home, origin.url, origin.second)
+    assert proc2.returncode == 1 and "REFUSED: an earlier run failed" in proc2.stderr
+
+
+def test_sigkill_during_pip_leaves_the_latch(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home, slow_pip=True)
+    proc = _start(server_home, origin.url, origin.second)
+    pip_pid = None
+    try:
+        pip_pid = _wait_for_pip(server_home, proc)
+        proc.kill()  # SIGKILL: no trap runs
+        proc.communicate(timeout=20)
+        latch = server_home / "platform-data" / "update.failed"
+        assert "step=pip in-progress" in latch.read_text()
+        # The orphaned pip is still running, but it never inherited the lock fd, so the next run
+        # gets the lock and refuses on the latch instead of saying another update is running.
+        assert _alive(pip_pid)
+        _fake_venv(server_home)
+        proc2 = _run(server_home, origin.url, origin.second)
+        assert proc2.returncode == 1 and "REFUSED: an earlier run failed" in proc2.stderr
+        assert "step=pip in-progress" in proc2.stderr
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pip_pid and _alive(pip_pid):
+            os.kill(pip_pid, 9)  # the fake pip this test started
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+
+
+def test_success_removes_the_latch(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0, _out(proc)
+    assert not (server_home / "platform-data" / "update.failed").exists()
+    assert not (server_home / "platform-data" / "update.failed.tmp").exists()
+
+
+def test_same_sha_no_op_never_writes_a_latch(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    assert _run(server_home, origin.url, origin.second).returncode == 0
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0 and not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_busy_run_does_not_see_the_in_progress_latch_as_failure(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home, slow_pip=True)
+    proc = _start(server_home, origin.url, origin.second)
+    pip_pid = None
+    try:
+        pip_pid = _wait_for_pip(server_home, proc)
+        proc2 = _run(server_home, origin.url, origin.second)  # cron fires during the deploy
+        assert proc2.returncode == 0 and proc2.stderr == ""
+        assert "another update is running" in _log(server_home)
+    finally:
+        proc.kill()
+        proc.wait()
+        if pip_pid and _alive(pip_pid):
+            os.kill(pip_pid, 9)
+
+
+# Rollback check details.
+
+def test_rollback_refused_when_db_is_not_at_the_target_head(origin, server_home):
+    """0036 in the database, target release has 0037 on top of it: not its head."""
+    _site_on_second(origin, server_home)
+    _set_rev(server_home, OLD_REV)
+    _pin(server_home, origin.first)
+    assert _run(server_home, origin.url, "--rollback", origin.first).returncode == 0
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, "--rollback", origin.second)
+    assert proc.returncode == 1
+    assert "newer migrations on top of it" in proc.stderr and "0036_base" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_rollback_revision_grep_is_anchored(origin, server_home):
+    _site_on_second(origin, server_home)
+    _set_rev(server_home, DECOY_REV)  # only appears as "x_revision = '...'" in the old release
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and f"revision {DECOY_REV}, which release" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_rollback_swap_failure_arms_the_latch(origin, server_home):
+    _site_on_second(origin, server_home)
+    _set_rev(server_home, OLD_REV)
+    live = server_home / "platform-base"
+    live.unlink()
+    live.mkdir()  # a real folder where the link should be: mv -T cannot replace it
+    (live / "keep.txt").write_text("x")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "FAILED at step swap" in proc.stderr
+    assert "step=swap" in (server_home / "platform-data" / "update.failed").read_text()
+
+
+def test_rollback_check_is_read_only(origin, server_home):
+    import hashlib
+    _site_on_second(origin, server_home)
+    _set_rev(server_home, OLD_REV)
+    db = server_home / "platform-data" / "platform.db"
+    before = hashlib.sha256(db.read_bytes()).hexdigest()
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 0, _out(proc)
+    assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+    con = sqlite3.connect(db)
+    tables = {r[0] for r in con.execute("select name from sqlite_master")}
+    con.close()
+    assert "update_sh_write_probe" not in tables
+    assert not Path(str(db) + "-journal").exists()
+
+
+def test_db_check_refuses_if_the_database_opened_writable(origin, server_home, tmp_path):
+    """The in-script write probe: a python whose sqlite ignores mode=ro must be caught."""
+    _site_on_second(origin, server_home)
+    _set_rev(server_home, OLD_REV)
+    shim = tmp_path / "rw_shim"
+    shim.mkdir()
+    (shim / "sitecustomize.py").write_text(
+        "import sqlite3\n_c = sqlite3.connect\n"
+        "def connect(db, *a, **k):\n"
+        "    return _c(db.replace('mode=ro', 'mode=rw') if isinstance(db, str) else db, *a, **k)\n"
+        "sqlite3.connect = connect\n")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first, PYTHONPATH=str(shim))
+    assert proc.returncode == 1 and "opened writable" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+# One database resolver for the backup and the rollback check.
+
+@pytest.mark.parametrize("line", [
+    'export DATABASE_URL="sqlite:///{path}"',
+    "DATABASE_URL = 'sqlite:///{path}'",
+    "  DATABASE_URL=sqlite:///{path}  ",
+])
+def test_database_url_forms_are_parsed(origin, server_home, tmp_path, line):
+    _site_on_second(origin, server_home)  # platform.db stays at the newer revision
+    other = tmp_path / "other.db"
+    _make_db(server_home, OLD_REV, path=other)
+    (server_home / "platform-data" / "platform.env").write_text(
+        "SECRET_KEY=x\n" + line.format(path=other) + "\n")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 0, _out(proc)
+
+
+@pytest.mark.parametrize("value, problem", [
+    ("", "is empty"),
+    ("sqlite:///relative.db", "needs an absolute path"),
+    ("sqlite://", "needs an absolute path"),
+    ("mysql://h/db", "malformed or not sqlite or postgres"),
+])
+def test_bad_database_url_refuses_before_any_change(origin, server_home, value, problem):
+    _site_on_second(origin, server_home)
+    (server_home / "platform-data" / "platform.env").write_text(f"SECRET_KEY=x\nDATABASE_URL={value}\n")
+    backups = _backups(server_home)
+    third = origin.push_main("app.txt", "v3\n")
+    proc = _run(server_home, origin.url, third)
+    assert proc.returncode == 1 and problem in proc.stderr
+    assert _backups(server_home) == backups
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_inherited_database_url_is_ignored(origin, server_home, tmp_path):
+    _site_on_second(origin, server_home)  # platform.db at the newer revision, no DATABASE_URL line
+    other = tmp_path / "other.db"
+    _make_db(server_home, OLD_REV, path=other)
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first, DATABASE_URL=f"sqlite:///{other}")
+    assert proc.returncode == 1 and "the database is at revision 0037_next" in proc.stderr
+
+
+def test_backup_uses_the_same_database_as_the_settings(origin, server_home, tmp_path):
+    _live_site(origin, server_home)
+    other = tmp_path / "settings.db"
+    _make_db(server_home, OLD_REV, path=other)
+    con = sqlite3.connect(other)
+    con.execute("insert into t values ('from settings')")
+    con.commit()
+    con.close()
+    (server_home / "platform-data" / "platform.env").write_text(f"SECRET_KEY=x\nDATABASE_URL=sqlite:///{other}\n")
+    _fake_venv(server_home)
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0, _out(proc)
+    (backup,) = _backups(server_home)
+    rows = {r[0] for r in sqlite3.connect(backup).execute("select v from t")}
+    assert "from settings" in rows
+    assert f"backed up {other}" in _log(server_home)
+
+
+def test_db_file_override_that_disagrees_with_settings_refuses(origin, server_home, tmp_path):
+    _live_site(origin, server_home)
+    other = tmp_path / "settings.db"
+    _make_db(server_home, OLD_REV, path=other)
+    (server_home / "platform-data" / "platform.env").write_text(f"SECRET_KEY=x\nDATABASE_URL=sqlite:///{other}\n")
+    _fake_venv(server_home)
+    proc = _run(server_home, origin.url, origin.second,
+                PLATFORM_DB_FILE=str(server_home / "platform-data" / "platform.db"))
+    assert proc.returncode == 1 and "disagree" in proc.stderr
+    assert _backups(server_home) == [] and not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_postgres_connection_failure_has_its_own_message(origin, server_home):
+    pytest.importorskip("sqlalchemy")
+    pytest.importorskip("psycopg")
+    _site_on_second(origin, server_home)
+    (server_home / "platform-data" / "platform.env").write_text(
+        "SECRET_KEY=x\nDATABASE_URL=postgresql+psycopg://nobody:not-the-password@127.0.0.1:1/x\n")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1
+    assert "could not connect to or log into the Postgres database" in proc.stderr
+    assert "no alembic_version table" not in proc.stderr
+    assert "not-the-password" not in proc.stderr + _log(server_home)
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+# pipefail, behaviorally: a failing left side of a pipeline must stop the script.
+
+def test_failed_git_archive_in_a_pipeline_refuses(origin, server_home, tmp_path):
+    fakebin = tmp_path / "fakegit"
+    fakebin.mkdir()
+    real_git = shutil.which("git")
+    (fakebin / "git").write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = "-C" ] && [ "$3" = "archive" ]; then tar -cf - -T /dev/null; exit 1; fi\n'
+        f'exec {real_git} "$@"\n')
+    (fakebin / "git").chmod(0o755)
+    proc = _run(server_home, origin.url, origin.second, PATH=f"{fakebin}:{os.environ['PATH']}")
+    assert proc.returncode == 1 and "could not unpack" in proc.stderr
+    assert not (server_home / "releases" / origin.second).exists()
+    assert not (server_home / "platform-base").exists()
+    assert not list((server_home / "releases").glob(".tmp-*"))
