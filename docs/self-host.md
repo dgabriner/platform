@@ -68,7 +68,7 @@ LOG_LEVEL=INFO
 FORWARDED_ALLOW_IPS=*
 ```
 
-`APP_ENV=production` turns on secure cookies and refuses to start without `SECRET_KEY`. It also refuses the seeded dev owner, so there is no default password on the public URL. `FORWARDED_ALLOW_IPS` is set because PythonAnywhere's proxy is the only client of the app. It lets the app see https. Do not set it on a machine that is exposed directly to the internet with no proxy in front.
+`APP_ENV=production` turns on secure cookies and refuses to start without `SECRET_KEY`. It also refuses the seeded dev owner, so there is no default password on the public URL. `FORWARDED_ALLOW_IPS` is set because PythonAnywhere's proxy is the only client of the app. It lets the app see https. Do not set it on a machine that is exposed directly to the internet with no proxy in front. The app then trusts only `X-Forwarded-For` and `X-Forwarded-Proto` (never `-Host` or `-Prefix`). `PROXY_FOR_HOPS` (default 1) is how many proxies append to `X-Forwarded-For`; check it once on the real host by comparing `request.remote_addr` in the access log with your own IP, because rate limits key on that address.
 
 5. Still in the console, venv active:
 

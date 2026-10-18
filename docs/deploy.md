@@ -111,6 +111,7 @@ Set by `render.yaml` (no secrets):
 | `DATABASE_URL` | both | from `hello-db-staging-db` | Internal connection string; the app converts it to psycopg 3 |
 | `PORT` | web | `5055` | Where Render routes traffic (gunicorn binds `0.0.0.0:5055` in the image) |
 | `FORWARDED_ALLOW_IPS` | web | `*` | Trust Render's proxy headers so the app sees https |
+| `PROXY_FOR_HOPS` | web | `1` (verify on staging) | Proxies that append to X-Forwarded-For; the client IP is taken that many places from the right |
 | `SCHEDULER_ENABLED` | web | `false` | Jobs run only in the worker |
 | `SEED_ON_DEPLOY` | web | `1` | Run the idempotent offline seed after each migration (staging demo data) |
 

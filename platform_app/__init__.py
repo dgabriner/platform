@@ -145,11 +145,18 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
 
 
 def _trust_one_proxy(app):
-    """Trust one proxy hop when FORWARDED_ALLOW_IPS is set (Render, a tunnel, PythonAnywhere).
+    """Trust the proxy chain when FORWARDED_ALLOW_IPS is set (Render, a tunnel, PythonAnywhere).
 
-    Unset on a machine that is reached directly. The value is the operator's switch; the app
-    trusts a single X-Forwarded-* hop so request.scheme is https behind TLS termination.
+    Unset on a machine that is reached directly. Only X-Forwarded-For and -Proto are trusted:
+    -Host and -Prefix are client-controllable on some hosts and would let a request rewrite
+    url_for(..., _external=True) links (password reset mail) or SCRIPT_NAME, so they stay 0.
+    PROXY_FOR_HOPS (default 1, at most 5) is how many proxies append to X-Forwarded-For.
+    ProxyFix takes the value that many places from the right, so a client-sent leading value
+    is never trusted. Verify the hop count on the real host (docs/self-host.md) before
+    relying on request.remote_addr for rate limits.
     """
     if not os.environ.get("FORWARDED_ALLOW_IPS", "").strip():
         return
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    from platform_app.core.config import env_int
+    hops = env_int("PROXY_FOR_HOPS", 1, min=1, max=5)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=1, x_host=0, x_prefix=0)

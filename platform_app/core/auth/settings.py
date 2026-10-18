@@ -2,7 +2,7 @@
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
-from flask_login import current_user, login_required
+from flask_login import current_user, login_required, login_user
 
 from platform_app.core import registry
 from platform_app.core.auth import rate_limit as pw_limit
@@ -73,6 +73,10 @@ def _save_password(user):
         return "Passwords do not match."
     pw_limit.clear_password_failures(user.email, ip)
     user.change_password(new)
+    # get_id() now carries the new auth_rev: re-issue this browser's session (and its
+    # remember-me cookie, if it had one) so only the other sessions are signed out.
+    remember = current_app.config.get("REMEMBER_COOKIE_NAME", "remember_token") in request.cookies
+    login_user(user, remember=remember)
     stamp_auth_rev(user)
     return None
 

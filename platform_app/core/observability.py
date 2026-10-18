@@ -29,7 +29,13 @@ ALERT_DEDUPE_SECONDS = 60
 _REDACT_KEYS = {
     "password", "secret", "token", "authorization", "api_key", "reset_link",
     "database_url", "csrf_token", "secret_key", "new_password", "current_password",
+    # PR #13 review: names that carry a credential but missed the list or the suffixes.
+    "pgpassword", "dsn", "url_with_password", "cookie", "set_cookie", "session", "remember_token",
+    "x_csrftoken", "x-csrftoken", "private_key", "access_token", "refresh_token", "api_token",
+    "plaintext", "smtp_password", "test_database_url",
 }
+# Any key ending in one of these is a secret too (smtp_password, fred_api_key, auth_token).
+_REDACT_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_database_url")
 _URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@", re.I)
 _BEARER = re.compile(r"\b(Bearer\s+)\S+", re.I)
 _APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
@@ -38,7 +44,10 @@ _RESET_PATH = re.compile(r"(/reset/)[^/\s\"']+")
 _CSP = (
     "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; "
     "form-action 'self'; img-src 'self' data: blob: https:; font-src 'self'; "
-    "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:"
+    "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:; "
+    # MapLibre and ECharts start web workers from blob: URLs. Without these the map tiles
+    # fail under CSP (worker-src falls back to child-src, then script-src 'self').
+    "worker-src 'self' blob:; child-src 'self' blob:"
 )
 # Swagger UI and Flask-Admin ship inline scripts. App pages do not.
 _CSP_RELAXED = _CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
@@ -55,7 +64,7 @@ def redact_text(text: str) -> str:
 
 def _redact_extra(key: str, value):
     lowered = key.lower()
-    if lowered in _REDACT_KEYS or lowered.endswith("_password") or lowered.endswith("_secret"):
+    if lowered in _REDACT_KEYS or lowered.endswith(_REDACT_SUFFIXES):
         return "[redacted]"
     if isinstance(value, str):
         return redact_text(value)

@@ -8,6 +8,9 @@ from platform_app.core.auth.decorators import is_api_request
 from platform_app.core.auth.tokens import PRINCIPAL_ENV, init_tokens
 from platform_app.core.extensions import db, login_manager
 
+CSRF_EXEMPT_PATHS = frozenset({"/api/v1/auth/token"})
+
+
 def csrf_token() -> str:
     if "_csrf" not in session:
         session["_csrf"] = secrets.token_urlsafe(32)
@@ -37,12 +40,20 @@ def setup_auth(app):
 
     @login_manager.user_loader
     def load_user(user_id):
-        if not str(user_id).isdigit():
+        """Load from "<id>:<auth_rev>" (sessions and remember cookies since PR #13).
+
+        A bare "<id>" is a session from before the change and still needs the session stamp.
+        Ids are bounded so a forged cookie cannot ask the database for an out-of-range key."""
+        raw = str(user_id or "")
+        uid, sep, rev = raw.partition(":")
+        if not uid.isdigit() or len(uid) > 10 or (sep and (not rev.isdigit() or len(rev) > 10)):
             return None
-        user = db.session.get(User, int(user_id))
-        if user is None or not _session_matches(user):
+        user = db.session.get(User, int(uid))
+        if user is None:
             return None
-        return user
+        if sep:
+            return user if int(rev) == int(user.auth_rev or 0) else None
+        return user if _session_matches(user) else None
 
     @login_manager.request_loader
     def load_user_from_request(req):
@@ -74,8 +85,16 @@ def setup_auth(app):
         auth = request.headers.get("Authorization", "")
         if auth[:7].lower() == "bearer ":
             return
+        # The password token endpoint takes credentials in the body and sets no cookie, so a
+        # cross-site post gains nothing; exempt it so Swagger "Try it out" works signed in.
+        if request.path in CSRF_EXEMPT_PATHS:
+            return
+        # Cookieless means no session cookie AND no remember-me cookie: Flask-Login signs a
+        # browser in from remember_token alone, so that cookie must not skip the check.
         cookie_name = app.config.get("SESSION_COOKIE_NAME", "session")
-        if request.path.startswith("/api/") and cookie_name not in request.cookies:
+        remember_name = app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+        if (request.path.startswith("/api/") and cookie_name not in request.cookies
+                and remember_name not in request.cookies):
             return
         sent = request.form.get("csrf_token") or request.headers.get("X-CSRFToken") or ""
         expected = session.get("_csrf", "")

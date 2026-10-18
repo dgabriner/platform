@@ -44,7 +44,8 @@ def test_postgres_commands_do_not_put_the_password_in_the_filename(tmp_path):
     dest = tmp_path / "hello-db-20261009T000000Z.dump"
     dump = pg_dump_command(url, dest)
     assert dump[:5] == ["pg_dump", "--format=custom", "--no-owner", "--no-acl", "--file"]
-    assert dump[-1] == "postgresql://hello:s3cret@localhost:5432/hello"
+    assert dump[-1] == "postgresql://hello@localhost:5432/hello"  # password goes in PGPASSWORD
+    assert "s3cret" not in " ".join(dump)
     assert "s3cret" not in dest.name
     restore = pg_restore_command(url, dest)
     assert "--clean" in restore and "--if-exists" in restore and "--no-owner" in restore

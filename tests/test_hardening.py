@@ -205,18 +205,59 @@ def test_missing_page_is_friendly(client):
     assert "Traceback" not in body
 
 
+_INLINE_HANDLER = re.compile(r"(?<![\w:-])on[a-z]+\s*=", re.I)
+_JS_URL = re.compile(r"javascript\s*:", re.I)
+
+
+def _app_templates():
+    root = Path(__file__).resolve().parents[1] / "platform_app"
+    for path in sorted(root.rglob("*.html")):
+        posix = path.as_posix()
+        if "templates/admin" in posix or "/templates/" not in posix:
+            continue  # Flask-Admin ships its own; fixtures are not served pages
+        yield root, path
+
+
 def test_app_templates_have_no_inline_scripts():
     """App pages use script-src 'self'. Inline scripts belong in core/static/js."""
-    root = Path(__file__).resolve().parents[1] / "platform_app"
     bad = []
-    for path in root.rglob("*.html"):
-        if "templates/admin" in path.as_posix():
-            continue
+    for root, path in _app_templates():
         for lineno, line in enumerate(path.read_text().splitlines(), 1):
             stripped = line.strip().lower()
             if stripped.startswith("<script") and "src=" not in stripped:
                 bad.append(f"{path.relative_to(root)}:{lineno}")
     assert bad == []
+
+
+def test_app_templates_have_no_inline_handlers_or_javascript_links():
+    """CSP blocks onclick=/onchange= handlers and javascript: URLs. Use data-* hooks in ui.js."""
+    bad = []
+    for root, path in _app_templates():
+        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+            if _INLINE_HANDLER.search(line) or _JS_URL.search(line):
+                bad.append(f"{path.relative_to(root)}:{lineno}: {line.strip()[:80]}")
+    assert bad == []
+
+
+def test_inline_check_catches_what_it_should():
+    for line in ('<a onclick="x()">', '<select onchange="this.form.submit()">', "<body ONLOAD='go()'>",
+                 '<a href="javascript:window.print()">', '<a href="JavaScript :void(0)">'):
+        assert _INLINE_HANDLER.search(line) or _JS_URL.search(line), line
+    for line in ('<button hx-on:click="x">', '<div data-online="1">', '<a href="/print">',
+                 '<p class="note">month only</p>', 'hx-confirm="Delete this?"'):
+        assert not (_INLINE_HANDLER.search(line) or _JS_URL.search(line)), line
+
+
+def test_csp_allows_blob_workers_for_maps_and_charts(client):
+    csp = client.get("/login").headers["Content-Security-Policy"]
+    assert "worker-src 'self' blob:" in csp
+    assert "child-src 'self' blob:" in csp
+    assert "script-src 'self';" in csp
+
+
+def test_print_links_use_data_print():
+    js = (Path(__file__).resolve().parents[1] / "platform_app/core/static/js/ui.js").read_text()
+    assert "[data-print]" in js and "window.print()" in js
 
 
 def test_error_page_hides_exception_text(app, client):

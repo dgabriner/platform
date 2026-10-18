@@ -161,6 +161,18 @@
     });
   }
 
+  function bindPrint() {
+    // CSP blocks javascript: links and on*= handlers, so print buttons use data-print.
+    document.querySelectorAll("[data-print]").forEach(function (el) {
+      if (el._printBound) return;
+      el._printBound = true;
+      el.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        window.print();
+      });
+    });
+  }
+
   function bindAutoSubmit() {
     document.querySelectorAll("[data-auto-submit]").forEach(function (el) {
       if (el._autoSubmit) return;
@@ -172,6 +184,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    bindPrint();
     bindAutoSubmit();
     loadCharts();
     loadSeasonality();
@@ -180,6 +193,7 @@
     loadMaps();
   });
   document.body.addEventListener("htmx:afterSettle", function () {
+    bindPrint();
     bindAutoSubmit();
     loadCharts();
     loadSeasonality();
