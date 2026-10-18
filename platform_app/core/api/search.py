@@ -22,6 +22,7 @@ class SearchQuerySchema(Schema):
 
 class SearchItemSchema(Schema):
     id = fields.Integer()
+    type = fields.String()
     title = fields.String()
     subtitle = fields.String()
     url = fields.String()

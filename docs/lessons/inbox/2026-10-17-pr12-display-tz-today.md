@@ -1,0 +1,5 @@
+- **Date:** 2026-10-17
+- **Source:** branch pr12 / PR #12 search and alerts review fixes (bc-4d9d8bca)
+- **Observation:** Task due rules used the server UTC date, and the lane test built its due date with utcnow().date(), so the test passed only while UTC and Los Angeles shared a calendar day. It failed at 9 PM PT once the rule used DISPLAY_TZ. Hand-written link strings also drifted from routes (holding alerts pointed at /portfolio/<id>, the route is /portfolio/holdings/<id>).
+- **Proposed lesson:** Any "today" that a person sees comes from core.utils.display_today(), and tests build dates from that helper or pin now=. Stored links come from core.utils.path_for(endpoint), which works in jobs without SERVER_NAME, plus a test that GETs the stored URL.
+- **Seen before:** first time

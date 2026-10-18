@@ -82,9 +82,11 @@ def _fire(rule, series, res, now) -> bool:
     rule.last_fired_at = now
     try:
         db.session.flush()
+        from platform_app.core.alerts.subjects import series_source_url
+        url = series_source_url(rule.workspace_id, rule.series_id)
         for uid in _member_user_ids(rule.workspace_id):
             db.session.add(Notification(workspace_id=rule.workspace_id, user_id=uid, kind="alert",
-                                        title=title, body=body, url="/alerts/", alert_event_id=ev.id,
+                                        title=title, body=body, url=url, alert_event_id=ev.id,
                                         created_at=now))
         db.session.commit()
     except IntegrityError as exc:
@@ -102,7 +104,7 @@ def _fire(rule, series, res, now) -> bool:
     return True
 
 
-def evaluate_alerts(series_ids=None, *, now=None) -> dict:
+def evaluate_alerts(series_ids=None, *, rule_ids=None, now=None, include_subjects=None) -> dict:
     """Evaluate enabled rules (all, or those on `series_ids`). Returns counts.
 
     A rule whose firing hits an IntegrityError other than the dedupe key is logged at error
@@ -112,9 +114,13 @@ def evaluate_alerts(series_ids=None, *, now=None) -> dict:
     from platform_app.core.alerts.rules import check_rule, latest_point
     from platform_app.core.models import AlertRule, Series
     now = now or utcnow()
+    if include_subjects is None:
+        include_subjects = not rule_ids
     stmt = db.select(AlertRule.id).where(AlertRule.enabled.is_(True)).order_by(AlertRule.id)
     if series_ids:
         stmt = stmt.where(AlertRule.series_id.in_([int(s) for s in series_ids]))
+    if rule_ids:
+        stmt = stmt.where(AlertRule.id.in_([int(i) for i in rule_ids]))
     rule_ids = list(db.session.execute(stmt).scalars())
     out = {"rules": len(rule_ids), "fired": 0, "duplicates": 0, "rearmed": 0, "held": 0, "no_data": 0,
            "failed": 0, "failed_rule_ids": []}
@@ -149,6 +155,14 @@ def evaluate_alerts(series_ids=None, *, now=None) -> dict:
                           extra={"rule_id": rule_id, "error": f"{type(exc.orig).__name__}: {exc.orig}"})
             continue
         db.session.commit()
+    if include_subjects:
+        from platform_app.core.alerts.subjects import evaluate_subject_rules
+        sub = evaluate_subject_rules(now=now)
+        for key in ("rules", "fired", "duplicates", "rearmed", "held", "no_data", "failed"):
+            out[key] += sub[key]
+        out["failed_rule_ids"].extend(sub["failed_rule_ids"])
+        out["baselined"] = sub["baselined"]
+        out["unchanged"] = sub["unchanged"]
     log.log(logging.WARNING if out["failed"] else logging.INFO, "alerts evaluated", extra={"alerts": out})
     return out
 
@@ -166,3 +180,18 @@ def enqueue_evaluation(series_ids, *, trigger: str = "refresh"):
     if not has_rules:
         return None
     return enqueue("evaluate_alerts", series_ids=ids, trigger=trigger)
+
+
+def enqueue_daily_alerts():
+    """Queue one full evaluation for today (series rules and thesis/task rules).
+
+    The nightly scheduler calls this so task due dates are checked even when no series
+    was refreshed. A second call the same day returns the existing job."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from flask import current_app
+
+    from platform_app.core.jobs import enqueue
+    today = datetime.now(ZoneInfo(current_app.config["DISPLAY_TZ"])).date().isoformat()
+    return enqueue("evaluate_alerts", trigger="nightly", dedupe_key=f"evaluate_alerts:nightly:{today}")

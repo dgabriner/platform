@@ -28,7 +28,7 @@
   {% if items %}
   <ul class="list">
   {% for item in items %}
-    <li data-row="news-item" data-id="{{ item.id }}"{% if is_example_row(none, item.feed.name if item.feed else '') %} data-meta="example"{% endif %}>
+    <li id="news-{{ item.id }}" data-row="news-item" data-id="{{ item.id }}"{% if is_example_row(none, item.feed.name if item.feed else '') %} data-meta="example"{% endif %}>
       <strong>{{ item.title }}</strong>
       {% set b = row_badge(none, item.feed.name if item.feed else '') %}{% if b %}{{ b }}{% endif %}
       <span class="small">feed #{{ item.feed_id }}

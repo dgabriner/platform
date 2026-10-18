@@ -14,6 +14,7 @@ class Thesis(WorkspaceScoped, db.Model):
     summary = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(40), nullable=False, default="active")
     domain = db.Column(db.String(80), nullable=True)  # e.g. oil_energy
+    signal = db.Column(db.String(40), nullable=True)  # short stance; alerts fire when it changes
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

@@ -309,6 +309,21 @@ class FreshUserClient(FlaskClient):
         return super().open(*args, **kwargs)
 
 
+class _NoSMTP:
+    """Stands in for smtplib.SMTP and SMTP_SSL in every test. Opening one is a test bug."""
+
+    def __init__(self, *args, **kwargs):
+        raise AssertionError("a test tried to open a real SMTP connection")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_email(monkeypatch):
+    """No test may ever send real email, whatever the config says (PR #12 review)."""
+    import smtplib
+    monkeypatch.setattr(smtplib, "SMTP", _NoSMTP)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _NoSMTP)
+
+
 @pytest.fixture()
 def app():
     app = create_app("testing")

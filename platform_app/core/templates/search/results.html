@@ -18,7 +18,7 @@
     <h2>{{ g.label }} <span class="small">{{ g["items"]|length }}{% if g.more %} shown, more match (first {{ per_source }}){% endif %}</span></h2>
     <ul class="list">
       {% for it in g["items"] %}
-      <li data-search-row="{{ g.app }}-{{ it.id }}"><a href="{{ it.url }}">{{ it.title }}</a>{% if it.subtitle %} <span class="small">{{ it.subtitle|truncate(120) }}</span>{% endif %}</li>
+      <li data-search-row="{{ g.app }}-{{ it.id }}"><span class="small" data-search-type="{{ it.type }}">{{ it.type }}</span> <a href="{{ it.url }}">{{ it.title }}</a>{% if it.subtitle %} <span class="small">{{ it.subtitle|truncate(120) }}</span>{% endif %}</li>
       {% endfor %}
     </ul>
   </section>
