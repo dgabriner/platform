@@ -328,6 +328,7 @@ def test_docs_cron_rollback_latch_and_upkeep():
     order = ["dispatch.fcgi.off", "Restore the backup", "deploy-sha", "--rollback", "Bring the site back up"]
     assert [rb.index(step) for step in order] == sorted(rb.index(step) for step in order)
     assert "update.failed" in doc and "Can't locate revision" in doc
+    assert "reads the live database's `alembic_version`" in doc and "does not write the latch" in doc
     assert "Renewing the token" in doc and "Cleaning up old releases" in doc
     assert "pr13" in doc and "0035" in doc and "0036" in doc
     assert "shared `~/venv-platform` before the swap" in doc

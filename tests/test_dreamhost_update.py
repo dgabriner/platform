@@ -21,6 +21,10 @@ from platform_app import BASE_DIR
 SCRIPT = Path(BASE_DIR) / "deploy" / "dreamhost" / "update.sh"
 TOKEN = "fake-read-only-token-d1-0123456789abcdef"
 
+OLD_REV, NEW_REV = "0001_base", "0002_next"
+OLD_MIGRATION = f"revision = '{OLD_REV}'\ndown_revision = None\n"
+NEW_MIGRATION = f"revision = '{NEW_REV}'\ndown_revision = '{OLD_REV}'\n"
+
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
 
@@ -86,7 +90,10 @@ class Origin:
         self.commit("requirements.txt", "flask\n")
         Path(self.work, "deploy", "dreamhost").mkdir(parents=True)
         self.commit("deploy/dreamhost/requirements-dreamhost.txt", "flup\n")
+        Path(self.work, "migrations", "versions").mkdir(parents=True)
+        self.commit("migrations/versions/0001_base.py", OLD_MIGRATION)
         self.first = _git(self.work, "rev-parse", "HEAD")
+        self.commit("migrations/versions/0002_next.py", NEW_MIGRATION)
         self.second = self.commit("app.txt", "v2\n")
         _git(self.work, "checkout", "-q", "-b", "side")
         self.side = self.commit("side.txt", "not reviewed\n")
@@ -168,14 +175,33 @@ def _settings_file(home):
     return env_file
 
 
-def _make_db(home):
-    db = home / "platform-data" / "platform.db"
+def _make_db(home, rev=OLD_REV, path=None):
+    db = path or home / "platform-data" / "platform.db"
     con = sqlite3.connect(db)
     con.execute("create table if not exists t (v text)")
     con.execute("insert into t values ('kept')")
+    if rev is not None:
+        con.execute("create table if not exists alembic_version (version_num varchar(32) not null)")
+        con.execute("delete from alembic_version")
+        con.execute("insert into alembic_version values (?)", (rev,))
     con.commit()
     con.close()
     return db
+
+
+def _set_rev(home, rev, path=None):
+    db = path or home / "platform-data" / "platform.db"
+    con = sqlite3.connect(db)
+    con.execute("update alembic_version set version_num = ?", (rev,))
+    con.commit()
+    con.close()
+
+
+def _db_rev(home):
+    con = sqlite3.connect(home / "platform-data" / "platform.db")
+    rev = con.execute("select version_num from alembic_version").fetchone()[0]
+    con.close()
+    return rev
 
 
 def _backups(home):
@@ -711,6 +737,7 @@ def _site_on_second(origin, server_home):
     _fake_venv(server_home)
     assert _run(server_home, origin.url, origin.second).returncode == 0
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    _set_rev(server_home, NEW_REV)  # what the real db upgrade would have done
 
 
 def test_normal_run_to_an_older_revision_fails_safely(origin, server_home):
@@ -725,10 +752,49 @@ def test_normal_run_to_an_older_revision_fails_safely(origin, server_home):
     assert "step=migrate" in (server_home / "platform-data" / "update.failed").read_text()
 
 
-def test_rollback_switches_without_pip_or_migrate(origin, server_home):
+def test_rollback_refused_while_db_is_at_a_revision_only_the_newer_release_has(origin, server_home):
+    _site_on_second(origin, server_home)
+    fcgi = server_home / "platform.sourflour.org" / "dispatch.fcgi"
+    mtime = os.stat(fcgi).st_mtime
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)  # no restore done
+    assert proc.returncode == 1
+    assert "REFUSED: rollback refused: the database is at revision 0002_next" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    assert not (server_home / "platform-data" / "update.failed").exists()
+    assert _db_rev(server_home) == NEW_REV and os.stat(fcgi).st_mtime == mtime
+
+
+def test_rollback_refused_with_no_version_table(origin, server_home):
+    _site_on_second(origin, server_home)
+    con = sqlite3.connect(server_home / "platform-data" / "platform.db")
+    con.execute("drop table alembic_version")
+    con.commit()
+    con.close()
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "has no alembic_version table" in proc.stderr
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_rollback_refused_with_no_database_and_creates_none(origin, server_home):
+    _site_on_second(origin, server_home)
+    db = server_home / "platform-data" / "platform.db"
+    db.unlink()
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "has no alembic_version table" in proc.stderr
+    assert not db.exists()  # opened read only, never created
+
+
+def test_rollback_switches_without_pip_or_migrate_after_restore(origin, server_home):
     _site_on_second(origin, server_home)
     fcgi = server_home / "platform.sourflour.org" / "dispatch.fcgi"
     fcgi.rename(fcgi.with_name("dispatch.fcgi.off"))  # site down, as the doc says
+    backup = _backups(server_home)[-1]  # taken before the newer release, at the old revision
+    shutil.copy(backup, server_home / "platform-data" / "platform.db")  # restore
+    assert _db_rev(server_home) == OLD_REV
     backups, calls = _backups(server_home), _calls(server_home)
     origin.seen.clear()
     _pin(server_home, origin.first)
@@ -737,14 +803,37 @@ def test_rollback_switches_without_pip_or_migrate(origin, server_home):
     assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.first)
     assert _calls(server_home) == calls and _backups(server_home) == backups
     assert origin.seen == []  # no fetch, no token use
-    assert "rolled back to " + origin.first in _log(server_home)
+    log = _log(server_home)
+    assert "rollback check: database revision 0001_base" in log
+    assert "rolled back to " + origin.first in log
     assert not fcgi.exists()  # the script never brings the site back up by itself
     proc = _run(server_home, origin.url)  # the next cron run stays on the pinned SHA
     assert proc.returncode == 0 and "already at " + origin.first in _log(server_home)
 
 
+def test_rollback_reads_database_url_from_the_settings_file(origin, server_home, tmp_path):
+    _site_on_second(origin, server_home)  # default platform.db stays at the newer revision
+    other = tmp_path / "elsewhere.db"
+    _make_db(server_home, OLD_REV, path=other)
+    (server_home / "platform-data" / "platform.env").write_text(
+        f"SECRET_KEY=x\nDATABASE_URL=sqlite:///{other}\n")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+
+
+def test_rollback_refuses_an_unknown_database_scheme(origin, server_home):
+    _site_on_second(origin, server_home)
+    (server_home / "platform-data" / "platform.env").write_text("SECRET_KEY=x\nDATABASE_URL=mysql://h/db\n")
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first)
+    assert proc.returncode == 1 and "neither sqlite nor postgres" in proc.stderr
+
+
 def test_rollback_without_sha_argument_uses_the_pin(origin, server_home):
     _site_on_second(origin, server_home)
+    _set_rev(server_home, OLD_REV)  # backup restored
     _pin(server_home, origin.first)
     proc = _run(server_home, origin.url, "--rollback")
     assert proc.returncode == 0, _out(proc)

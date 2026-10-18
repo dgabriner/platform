@@ -151,7 +151,7 @@ A normal run cannot go back to an older release: it runs `flask db upgrade` with
 1. Take the site down: `mv ~/platform.sourflour.org/dispatch.fcgi ~/platform.sourflour.org/dispatch.fcgi.off`.
 2. Restore the backup taken before the bad release: `cp ~/platform-data/backups/platform-<time>-<pid>-before-<bad sha>.db ~/platform-data/platform.db`.
 3. Pin the previous release (Danny only): `echo <previous sha> > ~/platform-data/deploy-sha`. If a failed run left `~/platform-data/update.failed`, delete it now.
-4. Run `~/platform-base/deploy/dreamhost/update.sh --rollback <previous sha>`. It refuses unless that SHA is the pinned one.
+4. Run `~/platform-base/deploy/dreamhost/update.sh --rollback <previous sha>`. It refuses unless that SHA is the pinned one. Before it swaps, it reads the live database's `alembic_version` (SQLite opened read only; a Postgres `DATABASE_URL` from `platform.env` is read through the venv's Python) and checks that the previous release has a migration file declaring that revision. If the backup was not restored (the database is still at a revision only the newer release has), or the database has no `alembic_version` table, it prints REFUSED on stderr, exits 1, changes nothing and does not write the latch.
 5. Bring the site back up: `mv ~/platform.sourflour.org/dispatch.fcgi.off ~/platform.sourflour.org/dispatch.fcgi`, then `curl -sS https://platform.sourflour.org/health/live`.
 
 Cron then stays on the pinned SHA. To take the site down for any reason, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.

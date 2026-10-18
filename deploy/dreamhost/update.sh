@@ -6,7 +6,8 @@
 #
 #   update.sh                    deploy the SHA in ~/platform-data/deploy-sha
 #   update.sh SHA                deploy SHA
-#   update.sh --rollback [SHA]   switch back to a release already in ~/releases, no pip, no migrate
+#   update.sh --rollback [SHA]   switch back to a release already in ~/releases, no pip, no migrate,
+#                                only if the database's alembic revision is one that release has
 #
 # Which commit: the SHA argument if given, else the SHA in ~/platform-data/deploy-sha. That pin
 # file is the approval step: only Danny writes the reviewed SHA into it, and cron only redeploys
@@ -173,6 +174,56 @@ else
 fi
 
 TARGET="$RELEASES/$WANT"
+
+# Print the live database's alembic revision ids, one per line. Exit 3 when the database or its
+# alembic_version table is missing. Read only: SQLite opens with mode=ro, and a Postgres URL is
+# passed through the environment, never argv.
+db_revisions() {
+    local url="" py=python3
+    if [ -f "$ENV_FILE_PATH" ]; then
+        url="$(grep -E '^DATABASE_URL=' "$ENV_FILE_PATH" | tail -n 1 | cut -d= -f2- | tr -d '"'"'"'\r' || true)"
+    fi
+    [ -n "$url" ] || url="${DATABASE_URL:-}"
+    [ -x "$VENV/bin/python" ] && py="$VENV/bin/python"
+    case "$url" in
+        ""|sqlite:///*)
+            local path="${url#sqlite:///}"
+            [ -n "$url" ] || path="$DB_FILE"
+            "$py" - "$path" <<'PY'
+import sqlite3, sys
+from urllib.parse import quote
+try:
+    con = sqlite3.connect(f"file:{quote(sys.argv[1])}?mode=ro", uri=True)
+    rows = con.execute("select version_num from alembic_version").fetchall()
+except sqlite3.Error:
+    sys.exit(3)
+if not rows:
+    sys.exit(3)
+for (rev,) in rows:
+    print(rev)
+PY
+            ;;
+        postgres*)
+            DH_DB_URL="$url" "$VENV/bin/python" - <<'PY'
+import os, sys
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
+url = os.environ.pop("DH_DB_URL")
+try:
+    with create_engine(url).connect() as con:
+        rows = con.execute(text("select version_num from alembic_version")).fetchall()
+except SQLAlchemyError:
+    sys.exit(3)
+if not rows:
+    sys.exit(3)
+for (rev,) in rows:
+    print(rev)
+PY
+            ;;
+        *) return 4 ;;
+    esac
+}
+
 swap_link() {
     TMP_LINK="$HOME_DIR/.platform-base-link-$$"
     ln -s "$TARGET" "$TMP_LINK"
@@ -195,6 +246,18 @@ if [ "$ROLLBACK" = "1" ]; then
         log "already at $WANT; nothing to do"
         exit 0
     fi
+    # The database must be at a revision the target release knows (restore the backup first).
+    rc=0
+    revs="$(db_revisions)" || rc=$?
+    [ "$rc" -ne 4 ] || die "rollback refused: DATABASE_URL in $ENV_FILE_PATH is neither sqlite nor postgres"
+    [ "$rc" -eq 0 ] && [ -n "$revs" ] \
+        || die "rollback refused: the live database has no alembic_version table (or cannot be read); restore the backup first"
+    while IFS= read -r rev; do
+        [[ "$rev" =~ ^[A-Za-z0-9_]+$ ]] || die "rollback refused: odd alembic revision id in the database"
+        grep -rEq --include='*.py' "^revision = ['\"]${rev}['\"]" "$TARGET/migrations/versions" 2>/dev/null \
+            || die "rollback refused: the database is at revision $rev, which release $WANT does not have; restore the backup taken before the newer release first"
+    done <<< "$revs"
+    log "rollback check: database revision $(printf '%s' "$revs" | tr '\n' ' ')is known to $WANT"
     PREVIOUS="$(readlink "$CURRENT" 2>/dev/null || true)"
     ARMED=1; STEP="swap"
     swap_link
