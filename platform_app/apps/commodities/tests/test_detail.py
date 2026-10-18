@@ -12,8 +12,6 @@ from platform_app.core.extensions import db as _db
 from platform_app.core.testing import make_row
 from platform_app.core.workspaces import ensure_default_workspace
 
-TODAY = date.today()
-
 
 def _series(ext="TEST-DETAIL", points=()):
     from platform_app.core.models import Series
@@ -25,7 +23,8 @@ def _series(ext="TEST-DETAIL", points=()):
     return s
 
 
-def _daily(n, start_value=10.0, step=0.5, end=TODAY):
+def _daily(n, start_value=10.0, step=0.5, end=None):
+    end = end or date.today()          # read per call, not at import (midnight flake)
     return [(end - timedelta(days=n - 1 - i), start_value + i * step) for i in range(n)]
 
 
@@ -46,51 +45,51 @@ def _watchlist(series, workspace, name):
 
 
 # --- builder ---------------------------------------------------------------------------
-def test_five_year_range_uses_only_the_last_five_years(app):
-    old = [(TODAY - timedelta(days=365 * 6), 1000.0)]          # outside the window: ignored
-    s = _series(points=old + [(TODAY - timedelta(days=30), 4.0), (TODAY - timedelta(days=10), 8.0),
-                              (TODAY, 7.0)])
-    r = five_year_range(s.id, today=TODAY)
+def test_five_year_range_uses_only_the_last_five_years(app, today):
+    old = [(today - timedelta(days=365 * 6), 1000.0)]          # outside the window: ignored
+    s = _series(points=old + [(today - timedelta(days=30), 4.0), (today - timedelta(days=10), 8.0),
+                              (today, 7.0)])
+    r = five_year_range(s.id, today=today)
     assert (r["low"], r["high"], r["points"]) == (4.0, 8.0, 3)
     assert r["average"] == pytest.approx(19 / 3, abs=1e-4)
     assert r["position_pct"] == 75.0                            # 7 is 3/4 of the way from 4 to 8
-    assert r["since"] == (TODAY - timedelta(days=30)).isoformat()
+    assert r["since"] == (today - timedelta(days=30)).isoformat()
 
 
-def test_five_year_range_flat_and_empty(app):
-    flat = _series("FLAT", [(TODAY - timedelta(days=1), 5.0), (TODAY, 5.0)])
-    assert five_year_range(flat.id, today=TODAY)["position_pct"] is None
-    assert five_year_range(_series("EMPTY").id, today=TODAY) is None
+def test_five_year_range_flat_and_empty(app, today):
+    flat = _series("FLAT", [(today - timedelta(days=1), 5.0), (today, 5.0)])
+    assert five_year_range(flat.id, today=today)["position_pct"] is None
+    assert five_year_range(_series("EMPTY").id, today=today) is None
 
 
-def test_five_year_range_empty_window_ignores_old_points(app):
+def test_five_year_range_empty_window_ignores_old_points(app, today):
     """Points older than the 5 year window alone still yield None (no rows in the window)."""
-    s = _series("OLD-ONLY", [(TODAY - timedelta(days=365 * 6), 42.0)])
-    assert five_year_range(s.id, today=TODAY) is None
+    s = _series("OLD-ONLY", [(today - timedelta(days=365 * 6), 42.0)])
+    assert five_year_range(s.id, today=today) is None
 
 
-def test_five_year_range_known_min_max_avg_and_latest(app):
+def test_five_year_range_known_min_max_avg_and_latest(app, today):
     """Known values: SQL aggregates and the single latest row must match hand-computed numbers."""
-    points = [(TODAY - timedelta(days=4), 10.0), (TODAY - timedelta(days=3), 20.0),
-              (TODAY - timedelta(days=2), 30.0), (TODAY - timedelta(days=1), 40.0),
-              (TODAY, 15.0)]
+    points = [(today - timedelta(days=4), 10.0), (today - timedelta(days=3), 20.0),
+              (today - timedelta(days=2), 30.0), (today - timedelta(days=1), 40.0),
+              (today, 15.0)]
     s = _series("KNOWN-AGG", points)
-    r = five_year_range(s.id, today=TODAY)
+    r = five_year_range(s.id, today=today)
     assert (r["low"], r["high"], r["points"]) == (10.0, 40.0, 5)
     assert r["average"] == pytest.approx(23.0, abs=1e-4)
-    assert r["since"] == (TODAY - timedelta(days=4)).isoformat()
+    assert r["since"] == (today - timedelta(days=4)).isoformat()
     # latest is 15: (15-10)/(40-10)*100 = 16.7
     assert r["position_pct"] == 16.7
 
 
-def test_seasonality_empty_and_known_months(app):
-    assert seasonality(_series("NO-OBS").id, today=TODAY) is None
+def test_seasonality_empty_and_known_months(app, today):
+    assert seasonality(_series("NO-OBS").id, today=today) is None
     # Jan across two years averages to 15; current year March only
-    points = [(date(TODAY.year - 2, 1, 15), 10.0), (date(TODAY.year - 1, 1, 10), 20.0),
-              (date(TODAY.year, 3, 5), 7.0), (date(TODAY.year, 3, 20), 9.0)]
+    points = [(date(today.year - 2, 1, 15), 10.0), (date(today.year - 1, 1, 10), 20.0),
+              (date(today.year, 3, 5), 7.0), (date(today.year, 3, 20), 9.0)]
     s = _series("SEAS-KNOWN", points)
-    r = seasonality(s.id, today=TODAY)
-    assert r["year"] == TODAY.year
+    r = seasonality(s.id, today=today)
+    assert r["year"] == today.year
     assert len(r["months"]) == 12
     jan = r["months"][0]
     assert jan["label"] == "Jan" and jan["avg"] == pytest.approx(15.0) and jan["current"] is None
@@ -99,8 +98,8 @@ def test_seasonality_empty_and_known_months(app):
     assert r["months"][5]["avg"] is None and r["months"][5]["current"] is None
 
 
-def test_detail_page_shows_seasonality(client, login, viewer):
-    points = [(date(TODAY.year - 1, 6, 1), 4.0), (date(TODAY.year, 6, 15), 6.0)]
+def test_detail_page_shows_seasonality(client, login, viewer, today):
+    points = [(date(today.year - 1, 6, 1), 4.0), (date(today.year, 6, 15), 6.0)]
     c = _commodity(_series("SEAS-PAGE", points))
     login(viewer)
     html = client.get(f"/commodities/{c.id}").get_data(as_text=True)
@@ -109,15 +108,15 @@ def test_detail_page_shows_seasonality(client, login, viewer):
     assert "Month average" in html or "Seasonality" in html
 
 
-def test_recent_observations_newest_first_with_changes(app):
-    s = _series(points=_daily(25))
+def test_recent_observations_newest_first_with_changes(app, today):
+    s = _series(points=_daily(25, end=today))
     rows = recent_observations(s.id)
     assert len(rows) == 20
-    assert rows[0] == {"date": TODAY.isoformat(), "value": 22.0, "change": 0.5, "change_pct": round(0.5 / 21.5 * 100, 2)}
+    assert rows[0] == {"date": today.isoformat(), "value": 22.0, "change": 0.5, "change_pct": round(0.5 / 21.5 * 100, 2)}
     assert [r["date"] for r in rows] == sorted((r["date"] for r in rows), reverse=True)
     assert rows[-1]["change"] == 0.5   # the 20th row still has a previous point (21st)
-    single = _series("ONE", [(TODAY, 3.0)])
-    assert recent_observations(single.id) == [{"date": TODAY.isoformat(), "value": 3.0, "change": None,
+    single = _series("ONE", [(today, 3.0)])
+    assert recent_observations(single.id) == [{"date": today.isoformat(), "value": 3.0, "change": None,
                                                "change_pct": None}]
 
 
@@ -205,8 +204,8 @@ def test_disabled_app_detail_is_404(app_with):
 
 
 # --- API -------------------------------------------------------------------------------
-def test_api_detail_with_scoped_token(client, scoped_token):
-    s = _series(points=_daily(25))
+def test_api_detail_with_scoped_token(client, scoped_token, today):
+    s = _series(points=_daily(25, end=today))
     c = _commodity(s, alert_above=20.0, alert_below=5.0)
     _watchlist(s, ensure_default_workspace(), "Grains we follow")
     r = client.get(f"/api/v1/commodities/{c.id}/detail", headers=scoped_token(["commodities:read"], ceiling="viewer"))
@@ -216,8 +215,8 @@ def test_api_detail_with_scoped_token(client, scoped_token):
     assert j["summary"]["latest"] == 22.0 and j["alert"] == "above" and j["alert_threshold"] == 20.0
     assert j["range_5y"]["low"] == 10.0 and j["range_5y"]["high"] == 22.0 and j["range_5y"]["position_pct"] == 100.0
     assert j["seasonality"] is not None and len(j["seasonality"]["months"]) == 12
-    assert j["seasonality"]["year"] == TODAY.year
-    assert len(j["recent"]) == 20 and j["recent"][0]["date"] == TODAY.isoformat()
+    assert j["seasonality"]["year"] == today.year
+    assert len(j["recent"]) == 20 and j["recent"][0]["date"] == today.isoformat()
     assert [(x["kind"], x["threshold"], x["managed"]) for x in j["rules"]] == [("above", 20.0, True), ("below", 5.0, True)]
     assert [w["name"] for w in j["watchlists"]] == ["Grains we follow"]
     assert "workspace_id" not in j["watchlists"][0]

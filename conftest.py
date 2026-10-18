@@ -1,6 +1,7 @@
 import os
 import re
 import uuid
+from datetime import date
 from urllib.parse import urlparse, urlunparse
 
 import pytest
@@ -413,6 +414,13 @@ def login(client):
     def _login(user, password="password123"):
         return client.post("/login", data={"email": user.email, "password": password})
     return _login
+
+
+@pytest.fixture()
+def today():
+    """Today's date, read when each test starts. Never set TODAY = date.today() at module level:
+    a run that crosses midnight keeps yesterday while app code and seeds read the new day."""
+    return date.today()
 
 
 @pytest.fixture()

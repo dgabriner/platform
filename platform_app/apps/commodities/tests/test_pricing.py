@@ -1,10 +1,9 @@
 """Commodities price summary and alert thresholds (fake series, no network)."""
-from datetime import date
 
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.apps.commodities.pricing import commodity_row_summary, watched_summaries
 from platform_app.core.data.fake_seed import ensure_fake_series
-from platform_app.core.data.observations import upsert_observations
+from platform_app.core.data.observations import latest_date, upsert_observations
 from platform_app.core.testing import make_row
 
 
@@ -12,7 +11,7 @@ def test_alert_above_and_below_flags(app, db):
     ensure_fake_series(commit=True)
     from platform_app.core.data.fake_seed import fake_series_by_key
     wheat = fake_series_by_key()["FAKE-WHEAT-DEMO"]
-    today = date.today()
+    today = latest_date(wheat.id)          # the seed's last day: date.today() can pass midnight after the seed
     upsert_observations(wheat.id, [(today, 9.5)], commit=True)
 
     above = make_row(Commodity, name="Alert above (fake)", watching=True, series_id=wheat.id,

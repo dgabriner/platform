@@ -1,0 +1,5 @@
+- **Date:** 2026-10-18
+- **Source:** test-today-flake (Prime's strict_run on d1-dreamhost-shared@fc1f1ab crossed midnight Oct 17 to 18)
+- **Observation:** platform_app/apps/commodities/tests/test_managed_rule_armed.py set TODAY = date.today() at import, so after midnight the fake seed (which calls date.today() itself) added a newer wheat point that hid the test's price and 3 tests failed on PG; the file passed 4/4 alone, and test_detail.py had the same pattern.
+- **Proposed lesson:** Never read the clock at import in a test file (no module-level date.today() or datetime.now(), no clock call as a default argument); use the per-test today fixture, or anchor on the data's own last date (latest_date) when a seed sets it, and tests/test_no_import_time_clock.py fails the build if this comes back.
+- **Seen before:** first time
