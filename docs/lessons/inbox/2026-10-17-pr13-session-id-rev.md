@@ -1,0 +1,5 @@
+- **Date:** 2026-10-17
+- **Source:** branch pr13 / PR #13 security hardening review fixes (bc-f94ece93)
+- **Observation:** The lane kept a password generation stamp in the session only. Flask-Login rebuilds a session from the remember-me cookie, which carried a bare user id, so remember-me broke for anyone who had ever changed a password, and the API CSRF exemption ("no session cookie") let a remember-only browser post without a token. SQLAlchemy URL.set(password=None) also leaves the password in place, so the first PGPASSWORD fix still put it on the pg_dump command line until a test checked argv.
+- **Proposed lesson:** Put anything that must invalidate a login inside get_id() ("id:rev"), so sessions and remember cookies fail together, and treat every auth cookie (session and remember_token) as "cookie present" for CSRF. When moving a secret out of argv, assert on the exact argv a fake subprocess.run received, not on a helper's intent.
+- **Seen before:** first time

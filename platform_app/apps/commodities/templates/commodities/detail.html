@@ -73,35 +73,6 @@
   </table>
   <p class="small">Averages use every stored observation for that calendar month. Current year is the average of observations in {{ d.seasonality.year }} only.</p>
 </section>
-<script>
-(function () {
-  if (typeof echarts === "undefined") return;
-  document.querySelectorAll("[data-seasonality-chart]").forEach(function (wrap) {
-    if (wrap._chartInit) return;
-    wrap._chartInit = true;
-    var raw = wrap.getAttribute("data-seasonality") || "{}";
-    var payload = {};
-    try { payload = JSON.parse(raw); } catch (e) { return; }
-    var months = payload.months || [];
-    if (!months.length) return;
-    var chart = echarts.init(wrap.querySelector(".chart-canvas"));
-    chart.setOption({
-      tooltip: { trigger: "axis" },
-      legend: { data: ["Month average", String(payload.year || "Current")], top: 0 },
-      grid: { left: 48, right: 24, top: 36, bottom: 32 },
-      xAxis: { type: "category", data: months.map(function (m) { return m.label; }) },
-      yAxis: { type: "value" },
-      series: [
-        { name: "Month average", type: "line", smooth: true,
-          data: months.map(function (m) { return m.avg; }) },
-        { name: String(payload.year || "Current"), type: "line", smooth: true,
-          data: months.map(function (m) { return m.current; }) }
-      ]
-    });
-    window.addEventListener("resize", function () { chart.resize(); });
-  });
-})();
-</script>
 {% endif %}
 
 <section class="card" style="margin-top:24px" data-detail-recent>

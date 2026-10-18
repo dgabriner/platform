@@ -4,6 +4,10 @@
 <section class="card narrow state-error" style="text-align:center">
   <h2>{{ code }} &middot; {{ title }}</h2>
   <p class="state state-error">{{ message }}</p>
-  <a class="btn" href="{{ home_url() }}">Back home</a>
+  {% if hint %}<p class="small">{{ hint }}</p>{% endif %}
+  <p>
+    <a class="btn" href="{{ home_url() }}">Back home</a>
+    <a href="{{ url_for('observability.status_page') }}">Service status</a>
+  </p>
 </section>
 {% endblock %}

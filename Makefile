@@ -4,7 +4,7 @@ PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
-.PHONY: check test test-pg lint finite-check binary-size migrations-check secrets lessons smoke
+.PHONY: check test test-pg lint finite-check binary-size migrations-check secrets lessons smoke backup restore
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
@@ -78,3 +78,16 @@ demo-stop:
 # Index of open lessons in docs/lessons/inbox/ (one file per entry, P0.7). Printed, never committed.
 lessons:
 	@$(PY) scripts/lessons_index.py
+
+# Consistent copy of DATABASE_URL into backups/. SQLite uses the backup API; Postgres uses pg_dump.
+# Stop the app before restore. Drill: docs/backups.md.
+backup:
+	mkdir -p -m 700 backups
+	$(VENV)/flask --app wsgi backup
+
+# Destructive: needs CONFIRM=yes. Refuses on staging and production (use the flask
+# command with --allow-env there, after reading docs/backups.md).
+restore:
+	@test -n "$(FILE)" || { echo "Usage: make restore FILE=backups/hello-db-YYYYMMDDTHHMMSSZ.sqlite CONFIRM=yes"; exit 1; }
+	@test "$(CONFIRM)" = yes || { echo "Refusing: make restore replaces the database. Add CONFIRM=yes."; exit 1; }
+	$(VENV)/flask --app wsgi restore "$(FILE)" --yes

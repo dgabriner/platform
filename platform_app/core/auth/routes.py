@@ -53,6 +53,8 @@ def signup():
             enqueue("welcome_email", user_id=user.id)
             session.pop("workspace_id", None)
             login_user(user)
+            from platform_app.core.auth.security import stamp_auth_rev
+            stamp_auth_rev(user)
             flash("Welcome! Your account is ready.", "success")
             return redirect(url_for("auth.dashboard"))
     return render_template("auth/signup.html", error=error), (400 if error else 200)
@@ -130,6 +132,8 @@ def accept_invite(token):
         from platform_app.core.jobs import enqueue
         enqueue("welcome_email", user_id=user.id)
         login_user(user)
+        from platform_app.core.auth.security import stamp_auth_rev
+        stamp_auth_rev(user)
     flash(f"You joined {inv.workspace.name} as {inv.role}.", "success")
     return redirect(url_for("auth.dashboard"))
 
@@ -153,6 +157,8 @@ def login():
             pw_limit.clear_password_failures(email, ip)
             session.pop("workspace_id", None)  # start in the user's first workspace
             login_user(user, remember=bool(request.form.get("remember")))
+            from platform_app.core.auth.security import stamp_auth_rev
+            stamp_auth_rev(user)
             user.last_login_at = utcnow()
             db.session.commit()
             log.info("login ok", extra={"user_id": user.id})
@@ -172,17 +178,34 @@ def logout():
     return redirect(current_app.jinja_env.globals["home_url"]())
 
 
+def _deliver_reset(user) -> None:
+    """Record a reset request without putting the token in the JSON log.
+
+    There is no mailer. Development and testing print the link to the process
+    output so a local box and the reset test can still use it. That print is not
+    the JSON log. Staging and production do not print it.
+    """
+    log.info("password reset requested", extra={"user_id": user.id})
+    if current_app.config.get("ENV_NAME") in ("development", "testing"):
+        link = url_for("auth.reset", token=user.get_reset_token(), _external=True)
+        print(f"[password-reset] {user.email}: {link}", flush=True)
+
+
 @bp.route("/forgot", methods=["GET", "POST"])
 def forgot():
+    from platform_app.core.auth import rate_limit as pw_limit
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
+        ip = request.remote_addr
+        if pw_limit.is_password_rate_limited(email, ip):
+            log.warning("password reset rate limited")
+            return render_template("auth/forgot.html",
+                                   error="Too many attempts. Try again later."), 429
+        # Count every request, including unknown emails, so the form cannot be used to spray.
+        pw_limit.record_password_failure(email, ip)
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar()
-        if user:
-            link = url_for("auth.reset", token=user.get_reset_token(), _external=True)
-            # No email provider wired up: the reset link is logged to the console instead.
-            log.warning("PASSWORD RESET LINK (dev: would be emailed)",
-                        extra={"user_id": user.id, "email": user.email, "reset_link": link})
-            print(f"[password-reset] {user.email}: {link}", flush=True)
+        if user and user.is_active:
+            _deliver_reset(user)
         flash("If that email has an account, a reset link has been sent.", "success")
         return redirect(url_for("auth.login"))
     return render_template("auth/forgot.html")
@@ -202,7 +225,7 @@ def reset(token):
         elif pw != request.form.get("confirm", ""):
             error = "Passwords do not match."
         else:
-            user.set_password(pw)
+            user.change_password(pw)
             db.session.commit()
             log.info("password reset", extra={"user_id": user.id})
             flash("Password updated. Please sign in.", "success")
@@ -214,8 +237,11 @@ def reset(token):
 @login_required
 def dashboard():
     # each app may contribute a card via apps/<name>/__init__.py: dashboard_panel(user) -> HTML
-    panels = [Markup(pkg.dashboard_panel(current_user)) for pkg in registry.app_packages(registry.enabled_names())
-              if hasattr(pkg, "dashboard_panel")]
+    from platform_app.core.auth.settings import hidden_apps_for
+    hidden = hidden_apps_for(current_user)
+    panels = [Markup(pkg.dashboard_panel(current_user))
+              for name in registry.enabled_names() if name not in hidden
+              for pkg in registry.app_packages([name]) if hasattr(pkg, "dashboard_panel")]
     return render_template("auth/dashboard.html", panels=panels, cards=home_cards(current_user))
 
 

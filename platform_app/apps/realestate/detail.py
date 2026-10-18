@@ -38,10 +38,11 @@ SOURCE_LABELS = {"import": "tracker sheet", "sheet": "tracker sheet", "api": "AP
 def _local_date(dt):
     from flask import current_app, has_app_context
 
-    from platform_app.core.utils import to_local
+    from platform_app.core.utils import active_display_tz, to_local
     if dt is None:
         return None
-    tz = current_app.config.get("DISPLAY_TZ", "America/Los_Angeles") if has_app_context() else "America/Los_Angeles"
+    tz = active_display_tz(current_app.config.get("DISPLAY_TZ", "America/Los_Angeles")
+                           if has_app_context() else "America/Los_Angeles")
     return to_local(dt, tz).date()
 
 
