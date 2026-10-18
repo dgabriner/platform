@@ -17,6 +17,7 @@
 # or others. The commit must be a full 40 character SHA that is on the fetched main branch.
 # Only refs/heads/main is fetched, never another branch.
 #
+# The releases repo URL has no default: PLATFORM_REPO_URL must be set in platform.env.
 # The read-only token (a GitHub fine-grained token, Contents: Read, for the private releases
 # repo) lives in ~/platform-data/github-token (Danny creates it; agents never hold it). The file
 # must be a regular file owned by this user with mode 600. Git reads it through GIT_ASKPASS
@@ -62,7 +63,6 @@ CURRENT="${PLATFORM_CURRENT:-$HOME_DIR/platform-base}"
 CACHE="${PLATFORM_CACHE:-$HOME_DIR/.platform-base-cache.git}"
 VENV="${PLATFORM_VENV:-$HOME_DIR/venv-platform}"
 WEB_ROOT="${PLATFORM_WEB_ROOT:-$HOME_DIR/platform.sourflour.org}"
-REPO_URL="${PLATFORM_REPO_URL:-https://github.com/SheepMiner/platform-base-releases.git}"
 
 stamp_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -120,16 +120,39 @@ if [ "$ROLLBACK" = "1" ] && [ "$PIN" != "$WANT" ]; then
     die "rollback to $WANT needs that SHA in $PIN_FILE first, so cron stays on it"
 fi
 
-case "$REPO_URL" in
-    https://*) ;;
-    http://127.0.0.1:*)
-        # Only the offline tests serve plain HTTP, and only on loopback.
-        [ "${PLATFORM_TEST_ALLOW_LOOPBACK_HTTP:-}" = "1" ] || die "repo URL must be https:// (got a different scheme)" ;;
-    *) die "repo URL must be https:// (got a different scheme)" ;;
-esac
-case "$REPO_URL" in
-    *@*) die "repo URL must not carry a user or token; the token belongs in $TOKEN_FILE" ;;
-esac
+# Read KEY from platform.env only (never the inherited environment). Accepts KEY=v,
+# export KEY=v and KEY = v, with optional quotes. Prints the value; returns 1 when there is no line.
+env_value() {
+    local key="$1" line value
+    [ -f "$ENV_FILE_PATH" ] || return 1
+    line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$ENV_FILE_PATH" | tail -n 1 || true)"
+    [ -n "$line" ] || return 1
+    value="${line#*=}"
+    value="${value%$'\r'}"
+    value="$(printf '%s' "$value" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
+        value="${BASH_REMATCH[1]}"
+    fi
+    printf '%s' "$value"
+}
+
+# The releases repo has no default: Danny sets PLATFORM_REPO_URL in platform.env.
+if [ "$ROLLBACK" = "0" ]; then
+    REPO_URL="$(env_value PLATFORM_REPO_URL || true)"
+    [ -n "$REPO_URL" ] || die "PLATFORM_REPO_URL is not set in $ENV_FILE_PATH; Danny adds that line (setup step 4 in docs/deploy-dreamhost.md)"
+    [ "$(stat -c %u "$ENV_FILE_PATH")" = "$(id -u)" ] || die "settings file $ENV_FILE_PATH is not owned by this user"
+    [ $(( 0$(stat -c %a "$ENV_FILE_PATH") & 022 )) -eq 0 ] || die "settings file $ENV_FILE_PATH is writable by group or others; run chmod 600 on it"
+    case "$REPO_URL" in
+        https://*) ;;
+        http://127.0.0.1:*)
+            # Only the offline tests serve plain HTTP, and only on loopback.
+            [ "${PLATFORM_TEST_ALLOW_LOOPBACK_HTTP:-}" = "1" ] || die "repo URL must be https:// (got a different scheme)" ;;
+        *) die "repo URL must be https:// (got a different scheme)" ;;
+    esac
+    case "$REPO_URL" in
+        *@*) die "repo URL must not carry a user or token; the token belongs in $TOKEN_FILE" ;;
+    esac
+fi
 
 # One run at a time: flock when the system has it, else an atomic mkdir with a pid file.
 STEP=""
@@ -219,16 +242,9 @@ fi
 # the default SQLite file. Sets DB_KIND (sqlite or postgres) and DB_TARGET (path or URL).
 resolve_db() {
     DB_KIND="sqlite"; DB_TARGET="$DB_FILE"
-    [ -f "$ENV_FILE_PATH" ] || return 0
-    local line value
-    line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?DATABASE_URL[[:space:]]*=' "$ENV_FILE_PATH" | tail -n 1 || true)"
-    [ -n "$line" ] || return 0
-    value="${line#*=}"
-    value="${value%$'\r'}"
-    value="$(printf '%s' "$value" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
-    if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
-        value="${BASH_REMATCH[1]}"
-    fi
+    local value
+    grep -Eq '^[[:space:]]*(export[[:space:]]+)?DATABASE_URL[[:space:]]*=' "$ENV_FILE_PATH" 2>/dev/null || return 0
+    value="$(env_value DATABASE_URL || true)"
     case "$value" in
         sqlite:////*)
             DB_KIND="sqlite"; DB_TARGET="${value#sqlite:///}" ;;

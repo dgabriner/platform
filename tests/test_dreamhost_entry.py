@@ -316,7 +316,11 @@ def test_docs_only_danny_writes_the_pin_and_the_repo_is_sheepminer():
     assert "only Danny writes it" in doc
     assert "No agent writes `~/platform-data/deploy-sha`, not even after a reviewed pass." in doc
     assert "SheepMiner/platform-base-releases" in doc and "dgabriner/platform-base-releases" not in doc
-    assert "1. The repo SheepMiner/platform-base-releases exists (created)." in doc
+    assert "1. The repo SheepMiner/platform-base-releases exists (created by Prime at Danny's request)." in doc
+    assert "Owner is SheepMiner by Danny's choice (Oct 18, 2026). Do not change it without his OK. Prime created the repo at his request, and nothing gets pushed to it without Danny's OK." in doc
+    assert "Danny created it" not in doc and "<owner>" not in doc
+    assert "4. Set PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git in ~/platform-data/platform.env." in doc
+    assert "export PLATFORM_REPO_URL" not in doc
     assert "limited to the one repo SheepMiner/platform-base-releases" in doc
     assert "agents never create, push to or change it" in doc
 
@@ -324,7 +328,7 @@ def test_docs_only_danny_writes_the_pin_and_the_repo_is_sheepminer():
 def test_docs_cron_rollback_latch_and_upkeep():
     doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
     assert "~/platform-base/deploy/dreamhost/update.sh >/dev/null\n" in doc
-    cron = doc[doc.index("7. Cron"):doc.index("If the releases repo ever moves")]
+    cron = doc[doc.index("7. Cron"):doc.index("The cron line needs no repo URL")]
     assert "PLATFORM_REPO_URL" not in cron
     rb = doc[doc.index("Do it in this order:"):]
     order = ["dispatch.fcgi.off", "Restore the backup", "deploy-sha", "--rollback", "Bring the site back up"]

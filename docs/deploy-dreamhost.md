@@ -52,15 +52,15 @@ On the server:
 
 ## Danny's one-time GitHub setup
 The server pulls reviewed code from a private GitHub repository with a read only token. Three rules make this safe:
-- The releases repository is SheepMiner/platform-base-releases (private). Danny created it himself; agents never create, push to or change it. If it ever moves, set `PLATFORM_REPO_URL` to match (in step 4 and in front of the cron line).
+- The releases repository is SheepMiner/platform-base-releases (private). Owner is SheepMiner by Danny's choice (Oct 18, 2026). Do not change it without his OK. Prime created the repo at his request, and nothing gets pushed to it without Danny's OK. Rule: agents never create, push to or change it. `update.sh` has no default repo: it reads `PLATFORM_REPO_URL` only from `~/platform-data/platform.env` and refuses (REFUSED on stderr, exit 1, nothing changed, no latch) when the line is missing.
 - Every push of reviewed `main` to that repository needs Danny's OK. Agents never push it on their own.
 - The pin file `~/platform-data/deploy-sha` is the deploy approval, and only Danny writes it. No agent writes `~/platform-data/deploy-sha`, not even after a reviewed pass. `update.sh` deploys only the SHA in that file (or a SHA typed on the command line). It never deploys the tip of `main`; with no pin it prints `no pin, nothing deployed` to stderr, changes nothing and exits nonzero. Cron only redeploys the pinned SHA, so pushing to GitHub alone never changes the site.
 
 Steps:
-1. The repo SheepMiner/platform-base-releases exists (created).
+1. The repo SheepMiner/platform-base-releases exists (created by Prime at Danny's request).
 2. Create a fine-grained personal access token limited to the one repo SheepMiner/platform-base-releases (resource owner SheepMiner), with Contents: Read only and an expiry date.
 3. Save the token on the server as ~/platform-data/github-token with mode 600, using read -rs so it stays out of shell history.
-4. Set PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git.
+4. Set PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git in ~/platform-data/platform.env.
 5. Write the reviewed SHA to ~/platform-data/deploy-sha.
 6. Do the first manual run.
 7. Add the cron line.
@@ -74,8 +74,9 @@ mkdir -p ~/platform-data && chmod 700 ~/platform-data
 # 3. paste the token at the silent prompt, then press Enter
 read -rs TOKEN && printf '%s\n' "$TOKEN" > ~/platform-data/github-token && unset TOKEN
 chmod 600 ~/platform-data/github-token
-# 4.
-export PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git
+# 4. the releases repo, read only from this file (update.sh has no default)
+printf '%s\n' 'PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git' >> ~/platform-data/platform.env
+chmod 600 ~/platform-data/platform.env
 # 5. only Danny writes this file: the full 40 character SHA Platform Reviewer passed and Danny approved
 echo <reviewed main sha> > ~/platform-data/deploy-sha
 chmod 600 ~/platform-data/deploy-sha
@@ -91,9 +92,9 @@ rm ~/update-platform.sh                    # cron uses the reviewed copy inside 
 ~/platform-base/deploy/dreamhost/update.sh >/dev/null
 cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs run
 ```
-If the releases repo ever moves, put `PLATFORM_REPO_URL=https://github.com/<owner>/<repo>.git ` in front of the first line; without it the script uses `https://github.com/SheepMiner/platform-base-releases.git`.
+The cron line needs no repo URL: `update.sh` reads it from `platform.env`. Changing the repo needs Danny's OK; then only that line in `platform.env` changes.
 
-`update.sh` refuses to run unless `github-token` is a regular file owned by this user with mode 600, and unless `deploy-sha` is a regular file owned by this user that group and others cannot write. It sends the token only as the HTTP Basic password (user `x-access-token`, change it with `PLATFORM_GIT_USER`), read through `GIT_ASKPASS` with every stored credential helper switched off, so it never shows in the command line, the remote URL, a credential store or `update.log`. No agent ever sees or holds the token.
+`update.sh` refuses to run unless `PLATFORM_REPO_URL` is set in `platform.env` (owned by this user, not writable by group or others), `github-token` is a regular file owned by this user with mode 600, and unless `deploy-sha` is a regular file owned by this user that group and others cannot write. It sends the token only as the HTTP Basic password (user `x-access-token`, change it with `PLATFORM_GIT_USER`), read through `GIT_ASKPASS` with every stored credential helper switched off, so it never shows in the command line, the remote URL, a credential store or `update.log`. No agent ever sees or holds the token.
 
 Which database: `update.sh` reads `DATABASE_URL` only from `~/platform-data/platform.env` (plain, `export DATABASE_URL=...`, or `DATABASE_URL = ...`, with or without quotes), never from the environment it was started with. With no such line it uses `~/platform-data/platform.db`. The backup and the rollback check use that same database. SQLite needs an absolute path (`sqlite:////home/<user>/platform-data/platform.db`); an empty, relative or unknown URL is refused before anything changes. The automatic backup covers SQLite only; with Postgres, take a `pg_dump` yourself first. Postgres is read in a read only transaction with a 10 second connect timeout.
 
@@ -113,7 +114,7 @@ python3 --version                          # 3.11 or newer, else install 3.13 as
 cd ~/platform-base
 ~/venv-platform/bin/pip install -r requirements.txt
 ~/venv-platform/bin/pip install --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt
-cp deploy/dreamhost/platform.env.example ~/platform-data/platform.env
+cat deploy/dreamhost/platform.env.example >> ~/platform-data/platform.env   # appends; keeps the PLATFORM_REPO_URL line from step 4
 chmod 600 ~/platform-data/platform.env
 # edit platform.env: DH_USER -> your user, SECRET_KEY -> output of:
 ~/venv-platform/bin/python -c "import secrets; print(secrets.token_urlsafe(48))"

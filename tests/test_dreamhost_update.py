@@ -227,13 +227,25 @@ def _live_site(origin, home):
     _make_db(home)
 
 
+def _set_repo_url(home, url):
+    """update.sh has no default repo: the URL must be a line in platform.env."""
+    env_file = home / "platform-data" / "platform.env"
+    lines = env_file.read_text().splitlines() if env_file.exists() else []
+    lines = [ln for ln in lines if not ln.startswith("PLATFORM_REPO_URL=")]
+    env_file.write_text("\n".join([*lines, f"PLATFORM_REPO_URL={url}"]) + "\n")
+    env_file.chmod(0o600)
+
+
 def _env(home, origin_url, env_extra):
     script = home / "update.sh"
     if not script.exists():
         shutil.copy(SCRIPT, script)
         script.chmod(0o700)
-    env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower() and k != "DATABASE_URL"}
-    env.update({"HOME": str(home), "PLATFORM_REPO_URL": origin_url, "NO_PROXY": "127.0.0.1",
+    if env_extra.pop("_write_url", True):
+        _set_repo_url(home, origin_url)
+    env = {k: v for k, v in os.environ.items()
+           if "proxy" not in k.lower() and k not in ("DATABASE_URL", "PLATFORM_REPO_URL")}
+    env.update({"HOME": str(home), "NO_PROXY": "127.0.0.1",
                 "GIT_CONFIG_GLOBAL": "/dev/null", "PLATFORM_TEST_ALLOW_LOOPBACK_HTTP": "1"})
     env.update(env_extra)
     return script, env
@@ -400,12 +412,13 @@ def test_token_file_owned_by_someone_else_refuses(origin, server_home, tmp_path)
     fakebin = tmp_path / "fakebin"
     fakebin.mkdir()
     real_stat = shutil.which("stat")
+    target = server_home / "platform-data" / "github-token"
     (fakebin / "stat").write_text(
-        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ]; then echo 99999; exit 0; fi\n'
+        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ] && [ "$3" = "{target}" ]; then echo 99999; exit 0; fi\n'
         f'exec {real_stat} "$@"\n')
     (fakebin / "stat").chmod(0o755)
     proc = _run(server_home, origin.url, origin.second, PATH=f"{fakebin}:{os.environ['PATH']}")
-    assert proc.returncode == 1 and "not owned by this user" in _msgs(proc, server_home)
+    assert proc.returncode == 1 and "token file" in proc.stderr and "not owned by this user" in proc.stderr
 
 
 @pytest.mark.parametrize("mode", [0o620, 0o602, 0o622, 0o666, 0o660])
@@ -447,8 +460,9 @@ def test_pin_owned_by_someone_else_refuses(origin, server_home, tmp_path):
     fakebin = tmp_path / "fakebin"
     fakebin.mkdir()
     real_stat = shutil.which("stat")
+    target = server_home / "platform-data" / "deploy-sha"
     (fakebin / "stat").write_text(
-        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ]; then echo 99999; exit 0; fi\n'
+        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ] && [ "$3" = "{target}" ]; then echo 99999; exit 0; fi\n'
         f'exec {real_stat} "$@"\n')
     (fakebin / "stat").chmod(0o755)
     proc = _run(server_home, origin.url, PATH=f"{fakebin}:{os.environ['PATH']}")
@@ -664,11 +678,49 @@ def test_first_install_is_keyed_on_no_live_link(origin, server_home):
 
 def test_missing_settings_refuses_once_a_release_is_live(origin, server_home):
     assert _run(server_home, origin.url, origin.first).returncode == 0
+    env_file = server_home / "platform-data" / "platform.env"
+    env_file.write_text(f"PLATFORM_REPO_URL={origin.url}\n")
     _fake_venv(server_home)
-    proc = _run(server_home, origin.url, origin.second)
-    assert proc.returncode == 1 and "settings file" in proc.stderr and "is missing" in proc.stderr
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_ENV_FILE=str(server_home / "nope.env"),
+                _write_url=False)
+    assert proc.returncode == 1 and "PLATFORM_REPO_URL is not set" in proc.stderr
     assert os.readlink(server_home / "platform-base").endswith(origin.first)
     assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_missing_repo_url_refuses_and_changes_nothing(origin, server_home):
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1
+    assert "REFUSED: PLATFORM_REPO_URL is not set in" in proc.stderr
+    assert "docs/deploy-dreamhost.md" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
+def test_repo_url_in_platform_env_works(origin, server_home):
+    (server_home / "platform-data" / "platform.env").write_text(
+        f'SECRET_KEY=x\nexport PLATFORM_REPO_URL="{origin.url}"\n')
+    (server_home / "platform-data" / "platform.env").chmod(0o600)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_repo_url_from_the_environment_is_ignored(origin, server_home):
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False, PLATFORM_REPO_URL=origin.url)
+    assert proc.returncode == 1 and "PLATFORM_REPO_URL is not set" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
+def test_repo_url_in_a_group_writable_settings_file_refuses(origin, server_home):
+    _set_repo_url(server_home, origin.url)
+    (server_home / "platform-data" / "platform.env").chmod(0o620)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1 and "writable by group or others" in proc.stderr
+    _nothing_changed(server_home, origin)
 
 
 def test_missing_venv_refuses_once_a_release_is_live(origin, server_home):
@@ -910,7 +962,8 @@ def test_script_is_executable_and_has_no_long_dashes():
     assert "set -o pipefail" in text
     assert "remote main" not in text and 'WANT="$MAIN_SHA"' not in text  # no fallback to main
     assert 'TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"' in text
-    assert 'REPO_URL="${PLATFORM_REPO_URL:-https://github.com/SheepMiner/platform-base-releases.git}"' in text
+    assert "PLATFORM_REPO_URL:-" not in text  # no default releases repo
+    assert "github.com/" not in text
 
 
 # The latch is on disk while a step runs, so a killed run is caught too.
