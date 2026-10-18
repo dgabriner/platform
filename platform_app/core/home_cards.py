@@ -103,7 +103,11 @@ def home_cards(user):
     """Cards for enabled apps, then watchlists, alerts, and inbox."""
     signed_in = bool(user and getattr(user, "is_authenticated", False))
     cards = []
+    from platform_app.core.auth.settings import hidden_apps_for
+    hidden = hidden_apps_for(user) if signed_in else set()
     for manifest in registry.manifests(registry.enabled_names()):
+        if manifest.name in hidden:  # the user hid this app in Settings (PR #13)
+            continue
         pkg = registry.app_package(manifest.name)
         fn = getattr(pkg, "home_summary", None)
         built = None

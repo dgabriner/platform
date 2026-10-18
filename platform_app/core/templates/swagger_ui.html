@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>{{ title }}</title>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link href="{{ swagger_ui_url }}swagger-ui.css" rel="stylesheet" type="text/css">
+</head>
+<body>
+  {# Overrides flask-smorest's swagger_ui.html. No inline script: swagger-init.js reads the
+     config below and adds the CSRF header to same-origin "Try it out" calls (PR #13). #}
+  <div id="swagger-ui-container"
+       data-spec-url="{{ spec_url }}"
+       data-swagger-config='{{ swagger_ui_config|tojson }}'></div>
+  <script src="{{ swagger_ui_url }}swagger-ui-standalone-preset.js"></script>
+  <script src="{{ swagger_ui_url }}swagger-ui-bundle.js"></script>
+  <script src="{{ url_for('static', filename='js/swagger-init.js') }}"></script>
+</body>
+</html>

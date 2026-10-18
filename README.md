@@ -8,12 +8,12 @@ The original "Hello, world!" greetings feature is kept as the worked example res
 |---|---|
 | Data | SQLAlchemy 2 models, Alembic migrations (Flask-Migrate), `DATABASE_URL` for SQLite or Postgres |
 | Config | `development` / `staging` / `production` / `testing` classes; secrets from env / `.env` |
-| Accounts | Invite-only sign-up by default (`SIGNUP_MODE`), log in/out, password reset (signed token; link is **logged**, not emailed), roles `owner` / `staff` / `driver`, `@roles_required` for pages + API, CSRF on forms |
+| Accounts | Invite-only sign-up by default (`SIGNUP_MODE`), log in/out, password reset (signed token; development prints the link to the process output, staging and production do not), Settings for name, email, timezone, password, and nav apps, roles `owner` / `staff` / `driver`, `@roles_required` for pages + API, CSRF on cookie-authenticated requests |
 | API | `/api/v1` CRUD with marshmallow validation, session **or** Bearer-token auth, OpenAPI 3 + Swagger UI at **`/docs`** (assets served locally) |
 | Admin | Flask-Admin at **`/admin`** — owner-only, search, filters, CSV export, CSRF-protected forms |
 | Jobs | DB-backed job queue + APScheduler (no Redis), retries/backoff, dedupe keys, nightly digest |
 | Observability | JSON logs with request IDs, access log, **`/health`** (DB check), error hook → alert (log or webhook) |
-| Deploy | Dockerfile (non-root, healthcheck), docker-compose (web + worker + optional Postgres), gunicorn |
+| Deploy | Dockerfile (non-root, healthcheck), docker-compose (web + worker + optional Postgres), gunicorn. Paid staging: `docs/deploy.md`. Free single-machine setup: `docs/self-host.md`. Backups: `docs/backups.md` (`make backup`) |
 | Quality | pytest suite (models, auth, API, admin, jobs, migrations, observability, generator) + Playwright smoke test, GitHub Actions CI |
 
 ---

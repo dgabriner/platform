@@ -9,7 +9,7 @@
   <form method="post" action="{{ url_for('auth.switch_workspace') }}" class="ws-switch">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.path }}">
-    <select name="workspace" aria-label="Workspace" onchange="this.form.submit()">
+    <select name="workspace" aria-label="Workspace" data-auto-submit>
       {% for m in mems %}<option value="{{ m.workspace_id }}"{% if ws and m.workspace_id == ws.id %} selected{% endif %}>{{ m.workspace.name }}</option>{% endfor %}
     </select>
     <noscript><button type="submit">Switch</button></noscript>
@@ -26,6 +26,7 @@
   <a href="{{ url_for('notify.inbox') }}" data-core-nav="inbox">Inbox{% if unread %} <span class="role" id="nav-unread" data-unread="{{ unread }}">{{ unread }}</span>{% endif %}</a>
   {% endif %}
   <a href="{{ url_for('auth.dashboard') }}">{{ current_user.name or current_user.email }} <span class="role">{{ current_role() or "no workspace" }}</span></a>
+  <a href="{{ url_for('settings.settings') }}">Settings</a>
   {% if role_at_least('member') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}
   {% if current_user.is_platform_owner %}<a href="/admin/">Admin</a>{% endif %}
   <a href="/docs">API docs</a>

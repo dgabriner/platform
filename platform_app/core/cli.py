@@ -24,6 +24,9 @@ def register_cli(app):
     app.cli.add_command(new_feature)
     from platform_app.core.app_generator import new_app
     app.cli.add_command(new_app)
+    from platform_app.core.backup import register_cli as register_backup
+    register_backup(app)
+    app.cli.add_command(set_password_cmd)
 
 
 @click.command("seed")
@@ -115,6 +118,25 @@ def create_user(email, role, workspace_slug, name, password):
     set_membership(u, ws, role)
     db.session.commit()
     click.echo(f"Created {email} as {role} of workspace {ws.slug!r}")
+
+
+@click.command("set-password")
+@click.argument("email")
+@click.password_option()
+@with_appcontext
+def set_password_cmd(email, password):
+    """Set an existing user's password (prompts). Other sessions for that user are signed out."""
+    from platform_app.core.models import User
+
+    email = email.strip().lower()
+    if len(password) < 8:
+        raise click.ClickException("Password must be at least 8 characters.")
+    user = db.session.execute(db.select(User).filter_by(email=email)).scalar()
+    if user is None:
+        raise click.ClickException(f"No user {email}")
+    user.change_password(password)
+    db.session.commit()
+    click.echo(f"Password updated for {email}")
 
 
 @click.group("workspaces")

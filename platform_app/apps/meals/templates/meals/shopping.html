@@ -16,7 +16,7 @@
     <span class="no-print"> &middot; <a href="{{ url_for('meals.home', week=week) }}">back to meals</a>
     &middot; <a href="{{ url_for('meals_plan.week_page', week=week) }}">week plan</a>
     &middot; <a href="{{ url_for('meals_foods.list_page') }}">pantry</a>
-    &middot; <a href="javascript:window.print()">print</a></span></p>
+    &middot; <a href="#" data-print>print</a></span></p>
   {% if stale %}
   <p class="flash error no-print" data-shop-stale>The plan or pantry changed since this list was saved. Rebuild it to update the amounts (checks stay unless an amount grew).</p>
   {% endif %}
