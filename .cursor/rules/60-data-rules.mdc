@@ -6,9 +6,9 @@ alwaysApply: false
 Moved verbatim from AGENTS.md Hard rules on 2026-10-13.
 
 - Data rules (Danny's rules; parts land with the branches named):
-  - `CONNECTOR_ALLOW_NETWORK` must default to False in every config and fallback; only Danny turns live fetch on. Today main still defaults it to true outside tests (`core/config.py`, the World Data `rss.py` and `browser.py` fallbacks), so do not add new code that relies on that default.
-  - Data labels: recorded real data shows a "recorded" badge with source and date. Made-up values carry `example: true` and show "example data", and only `make demo` may seed them. Live data shows no badge. Seed registers definitions only. A shared core `data_badge(row)` helper is coming; use it once it lands.
-  - Numbers from user or outside input are parsed with core `parse_finite()`, never a bare `float()`. WTForms Float and Decimal fields carry `Finite()`, uploaded or fetched JSON uses `loads_finite()`, and each parser gets a `BAD_NUMBERS` test. These land with finite-parse (in progress); do not code against them until it merges.
-  - No screenshots or binaries in git. Proof images go under `/workspace/hello-db-status/proof/` or agent artifacts. Docs images stay under 200 KB, and nothing over 1 MB is committed (`check_binary_size` enforces this once finite-parse lands).
+  - `CONNECTOR_ALLOW_NETWORK` must default to False in every config and fallback; only Danny turns live fetch on.
+  - Data labels: recorded real data shows a "recorded" badge with source and date. Made-up values carry `example: true` and show "example data", and only `make demo` may seed them. Live data shows no badge. Seed registers definitions only. Use core `data_badge(row)` for the badge.
+  - Numbers from user or outside input are parsed with core `parse_finite()`, never a bare `float()`. WTForms Float and Decimal fields carry `Finite()`, uploaded or fetched JSON uses `loads_finite()`, and each parser gets a `BAD_NUMBERS` test.
+  - No screenshots or binaries in git. Proof images go under `/workspace/hello-db-status/proof/` or agent artifacts. Docs images stay under 200 KB, and nothing over 1 MB is committed (`check_binary_size` enforces this in `make check`).
   - Anything that sends to people (email, SMS, outgoing webhooks) is off by default behind an env flag, has a test that it sends nothing when the flag is unset, and is T3.
   - Destructive commands need `CONFIRM=yes` and refuse staging or production without a separate flag.
