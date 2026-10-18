@@ -18,6 +18,9 @@
 # Only refs/heads/main is fetched, never another branch.
 #
 # The releases repo URL has no default: PLATFORM_REPO_URL must be set in platform.env.
+# platform.env must be the real file, ours, exactly mode 600, checked before any value is read.
+# Values are read with python-dotenv from the venv, exactly as the app reads them; once a release
+# is live DATABASE_URL is required and its SQLite file must exist, so nothing migrates unbacked.
 # The read-only token (a GitHub fine-grained token, Contents: Read, for the private releases
 # repo) lives in ~/platform-data/github-token (Danny creates it; agents never hold it). The file
 # must be a regular file owned by this user with mode 600. Git reads it through GIT_ASKPASS
@@ -120,28 +123,95 @@ if [ "$ROLLBACK" = "1" ] && [ "$PIN" != "$WANT" ]; then
     die "rollback to $WANT needs that SHA in $PIN_FILE first, so cron stays on it"
 fi
 
-# Read KEY from platform.env only (never the inherited environment). Accepts KEY=v,
-# export KEY=v and KEY = v, with optional quotes. Prints the value; returns 1 when there is no line.
-env_value() {
-    local key="$1" line value
-    [ -f "$ENV_FILE_PATH" ] || return 1
-    line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$ENV_FILE_PATH" | tail -n 1 || true)"
-    [ -n "$line" ] || return 1
-    value="${line#*=}"
-    value="${value%$'\r'}"
-    value="$(printf '%s' "$value" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
-    if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
-        value="${BASH_REMATCH[1]}"
-    fi
-    printf '%s' "$value"
+# The settings file holds SECRET_KEY, so it must be the real file (not a symlink), ours and
+# exactly mode 600, checked before any value is read from it.
+[ ! -L "$ENV_FILE_PATH" ] || die "settings file $ENV_FILE_PATH is a symlink; it must be the real file"
+[ -e "$ENV_FILE_PATH" ] || die "settings file $ENV_FILE_PATH is missing; Danny creates it with the PLATFORM_REPO_URL line (setup step 4 in docs/deploy-dreamhost.md)"
+[ -f "$ENV_FILE_PATH" ] || die "settings file $ENV_FILE_PATH is not a regular file"
+[ "$(stat -c %u "$ENV_FILE_PATH")" = "$(id -u)" ] || die "settings file $ENV_FILE_PATH is not owned by this user"
+[ "$(stat -c %a "$ENV_FILE_PATH")" = "600" ] || die "settings file $ENV_FILE_PATH must be mode 600; run chmod 600 on it"
+
+# First install means nothing is live yet. Checked again under the lock.
+FIRST_INSTALL=0
+if [ ! -e "$CURRENT" ] && [ ! -L "$CURRENT" ]; then
+    FIRST_INSTALL=1
+fi
+
+# Settings are read the way the app reads them: python-dotenv's dotenv_values from the venv, so
+# inline "# comments", quotes, export and ${VAR} expand exactly as they do for the app and for
+# "flask db upgrade" (which inherits this environment). Each line is KEY=absent, KEY=novalue,
+# KEY=multiline or KEY=set:<value>.
+read_settings() {
+    "$VENV/bin/python" - "$ENV_FILE_PATH" PLATFORM_REPO_URL DATABASE_URL 9>&- <<'PY'
+import sys
+try:
+    from dotenv import dotenv_values
+except ImportError:
+    sys.exit(7)
+values = dotenv_values(sys.argv[1])
+for key in sys.argv[2:]:
+    if key not in values:
+        print(key + "=absent")
+    elif values[key] is None:
+        print(key + "=novalue")
+    elif "\n" in values[key] or "\r" in values[key]:
+        print(key + "=multiline")
+    else:
+        print(key + "=set:" + values[key])
+PY
+}
+
+# Only before the first install, when there is no venv with python-dotenv yet: a strict reader
+# that accepts just one plain KEY=value line (optionally export, spaces or matching quotes) and
+# refuses anything dotenv might read differently (comments, ${...}, backslashes, repeats).
+strict_setting() {
+    local key="$1" lines chars='[A-Za-z0-9._:/%+=?&@~-]'
+    lines="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$ENV_FILE_PATH" || true)"
+    [ -n "$lines" ] || { printf '%s=absent\n' "$key"; return 0; }
+    [ "$(printf '%s\n' "$lines" | wc -l)" -eq 1 ] \
+        || die "$key appears more than once in $ENV_FILE_PATH; keep one line"
+    lines="${lines%$'\r'}"
+    local re="^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*(${chars}*|\"(${chars}*)\"|'(${chars}*)')[[:space:]]*$"
+    [[ "$lines" =~ $re ]] || die "$key in $ENV_FILE_PATH is not a plain $key=value line, and $VENV has no python-dotenv yet to read it the way the app does; write it plainly or finish the Install steps first"
+    case "${BASH_REMATCH[2]}" in
+        \"*|\'*) printf '%s=set:%s\n' "$key" "${BASH_REMATCH[3]}${BASH_REMATCH[4]}" ;;
+        *) printf '%s=set:%s\n' "$key" "${BASH_REMATCH[2]}" ;;
+    esac
+}
+
+# SETTINGS_BY says which reader ran; anything that migrates insists on dotenv (resolve_db).
+SETTINGS_BY="dotenv"
+rc=7
+if [ -x "$VENV/bin/python" ]; then
+    rc=0
+    SETTINGS="$(read_settings)" || rc=$?
+fi
+if [ "$rc" -eq 7 ]; then
+    SETTINGS_BY="strict"
+    SETTINGS="$(strict_setting PLATFORM_REPO_URL && strict_setting DATABASE_URL)" || exit 1
+elif [ "$rc" -ne 0 ]; then
+    die "could not read $ENV_FILE_PATH with python-dotenv"
+fi
+
+# Print KEY's value from SETTINGS. Returns 3 when the file has no such key; a REFUSED (exit 1)
+# for a key without a value or one spanning lines.
+setting() {
+    local line
+    line="$(printf '%s\n' "$SETTINGS" | grep -E "^$1=" | head -n 1)"
+    case "$line" in
+        "$1=set:"*) printf '%s' "${line#"$1=set:"}" ;;
+        "$1=absent"|"") return 3 ;;
+        "$1=novalue") die "$1 in $ENV_FILE_PATH has no = value" ;;
+        *) die "$1 in $ENV_FILE_PATH spans several lines" ;;
+    esac
 }
 
 # The releases repo has no default: Danny sets PLATFORM_REPO_URL in platform.env.
 if [ "$ROLLBACK" = "0" ]; then
-    REPO_URL="$(env_value PLATFORM_REPO_URL || true)"
+    rc=0
+    REPO_URL="$(setting PLATFORM_REPO_URL)" || rc=$?
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || exit 1
     [ -n "$REPO_URL" ] || die "PLATFORM_REPO_URL is not set in $ENV_FILE_PATH; Danny adds that line (setup step 4 in docs/deploy-dreamhost.md)"
-    [ "$(stat -c %u "$ENV_FILE_PATH")" = "$(id -u)" ] || die "settings file $ENV_FILE_PATH is not owned by this user"
-    [ $(( 0$(stat -c %a "$ENV_FILE_PATH") & 022 )) -eq 0 ] || die "settings file $ENV_FILE_PATH is writable by group or others; run chmod 600 on it"
     case "$REPO_URL" in
         https://*) ;;
         http://127.0.0.1:*)
@@ -151,6 +221,7 @@ if [ "$ROLLBACK" = "0" ]; then
     esac
     case "$REPO_URL" in
         *@*) die "repo URL must not carry a user or token; the token belongs in $TOKEN_FILE" ;;
+        *[[:space:]]*) die "repo URL in $ENV_FILE_PATH contains spaces" ;;
     esac
 fi
 
@@ -159,6 +230,9 @@ STEP=""
 ARMED=0
 LOCK_DIR=""
 CHILD=""
+CHILD_GROUP=0
+SETSID=""
+command -v setsid >/dev/null 2>&1 && [ -z "${PLATFORM_TEST_NO_SETSID:-}" ] && SETSID="setsid"
 
 # Write the in-progress latch before a step starts, atomically, mode 600.
 set_step() {
@@ -193,8 +267,16 @@ on_exit() {
     exit "$rc"
 }
 on_signal() {
-    # Stop our own child (pip, flask or the backup), keep the latch, exit 1.
-    [ -z "$CHILD" ] || kill -TERM "$CHILD" 2>/dev/null || true
+    # Stop our own child (pip, flask or the backup) with everything it started, keep the latch,
+    # exit 1. The child leads its own process group (setsid), so only that group is signalled,
+    # and only after checking that the group id really is our child's pid.
+    if [ -n "$CHILD" ]; then
+        if [ "$CHILD_GROUP" = "1" ] && [ "$(ps -o pgid= -p "$CHILD" 2>/dev/null | tr -d ' ')" = "$CHILD" ]; then
+            kill -TERM -- "-$CHILD" 2>/dev/null || true
+        else
+            kill -TERM "$CHILD" 2>/dev/null || true
+        fi
+    fi
     exit 1
 }
 trap on_exit EXIT
@@ -204,10 +286,13 @@ trap on_signal TERM INT HUP
 # closed so an orphaned child can never hold the lock.
 run_child() {
     local rc=0
-    ( cd "$TARGET" && exec "$@" ) >> "$LOG_FILE" 2>&1 9>&- &
+    # setsid (without --fork) execs in place, so $! leads the new process group.
+    ( cd "$TARGET" && exec $SETSID "$@" ) >> "$LOG_FILE" 2>&1 9>&- &
     CHILD=$!
+    [ -z "$SETSID" ] || CHILD_GROUP=1
     wait "$CHILD" || rc=$?
     CHILD=""
+    CHILD_GROUP=0
     return "$rc"
 }
 
@@ -237,21 +322,36 @@ if [ -e "$FAILED_FILE" ] || [ -L "$FAILED_FILE" ]; then
     die "an earlier run failed ($(tr '\n' ' ' < "$FAILED_FILE" 2>/dev/null)); check update.log, fix it, then delete $FAILED_FILE"
 fi
 
-# One resolver for the database, used by the backup and by the rollback check.
-# Reads DATABASE_URL only from platform.env (never the inherited environment); no line means
-# the default SQLite file. Sets DB_KIND (sqlite or postgres) and DB_TARGET (path or URL).
+# One resolver for the database, used by the backup and by the rollback check, reading
+# DATABASE_URL from the dotenv result above (never the inherited environment). Once a release is
+# live the line is required: without it the app would fall back to a database inside the release
+# folder, which update.sh cannot back up. Before the first install, no line means the default
+# SQLite file. Sets DB_KIND (sqlite or postgres) and DB_TARGET (path or URL).
 resolve_db() {
     DB_KIND="sqlite"; DB_TARGET="$DB_FILE"
-    local value
-    grep -Eq '^[[:space:]]*(export[[:space:]]+)?DATABASE_URL[[:space:]]*=' "$ENV_FILE_PATH" 2>/dev/null || return 0
-    value="$(env_value DATABASE_URL || true)"
+    local value rc=0
+    if [ "$FIRST_INSTALL" = "0" ] && [ "$SETTINGS_BY" != "dotenv" ]; then
+        [ -x "$VENV/bin/python" ] || die "virtualenv $VENV is missing python, pip or flask"
+        die "$VENV/bin/python cannot import python-dotenv, so update.sh cannot read $ENV_FILE_PATH the way the app does"
+    fi
+    value="$(setting DATABASE_URL)" || rc=$?
+    if [ "$rc" -eq 3 ]; then
+        [ "$FIRST_INSTALL" = "1" ] \
+            || die "DATABASE_URL is not set in $ENV_FILE_PATH; add DATABASE_URL=sqlite:////home/<user>/platform-data/platform.db (without it the app uses a database inside the release folder)"
+        return 0
+    fi
+    [ "$rc" -eq 0 ] || exit 1
     case "$value" in
+        sqlite:////*\?*|sqlite:////*[[:space:]]*)
+            die "DATABASE_URL in $ENV_FILE_PATH is malformed: a SQLite URL takes a plain absolute path, no query and no spaces" ;;
         sqlite:////*)
             DB_KIND="sqlite"; DB_TARGET="${value#sqlite:///}" ;;
-        postgresql://?*|postgresql+psycopg://?*|postgres://?*)
+        postgres://*)
+            die "DATABASE_URL in $ENV_FILE_PATH starts with postgres://; write postgresql:// instead" ;;
+        postgresql://?*|postgresql+psycopg://?*)
             DB_KIND="postgres"; DB_TARGET="$value" ;;
         "")
-            die "DATABASE_URL in $ENV_FILE_PATH is empty; remove the line to use $DB_FILE or set a full URL" ;;
+            die "DATABASE_URL in $ENV_FILE_PATH is empty; set a full URL" ;;
         sqlite:*)
             die "DATABASE_URL in $ENV_FILE_PATH is malformed: SQLite needs an absolute path, sqlite:////home/<user>/platform-data/platform.db" ;;
         *)
@@ -309,6 +409,8 @@ except SQLAlchemyError:
     sys.exit(5)
 try:
     con.execute(text("SET TRANSACTION READ ONLY"))
+    if con.execute(text("SHOW transaction_read_only")).scalar() != "on":
+        sys.exit(6)
     rows = con.execute(text("select version_num from alembic_version")).fetchall()
 except ProgrammingError:
     sys.exit(3)
@@ -353,7 +455,7 @@ if [ "$ROLLBACK" = "1" ]; then
     case "$rc" in
         0) ;;
         5) die "rollback refused: could not connect to or log into the Postgres database in DATABASE_URL (check the host, password and server)" ;;
-        6) die "rollback refused: the SQLite database opened writable during the read only check" ;;
+        6) die "rollback refused: the database session was writable during the read only check" ;;
         7) die "rollback refused: $VENV/bin/python cannot import SQLAlchemy to read the Postgres database" ;;
         *) die "rollback refused: the live database has no alembic_version table (or cannot be read); restore the backup first" ;;
     esac
@@ -430,22 +532,30 @@ fi
 [ "$(cat "$TARGET/.release-sha")" = "$WANT" ] || die "$TARGET/.release-sha does not match $WANT"
 
 PREVIOUS="$(readlink "$CURRENT" 2>/dev/null || true)"
-FIRST_INSTALL=0
+NOW_FIRST=0
 if [ ! -e "$CURRENT" ] && [ ! -L "$CURRENT" ]; then
-    FIRST_INSTALL=1
-else
-    # Preconditions, checked before anything changes so a missing file never latches.
-    [ -f "$ENV_FILE_PATH" ] || die "settings file $ENV_FILE_PATH is missing"
+    NOW_FIRST=1
+fi
+[ "$NOW_FIRST" = "$FIRST_INSTALL" ] || die "$CURRENT appeared or vanished while update.sh started; run it again"
+# Preconditions, checked before anything changes so a missing file never latches.
+if [ "$FIRST_INSTALL" = "0" ]; then
     [ -x "$VENV/bin/pip" ] && [ -x "$VENV/bin/flask" ] || die "virtualenv $VENV is missing pip or flask"
+    [ ! -e "$TARGET/.env" ] || die "$TARGET/.env exists; the app would load it before $ENV_FILE_PATH"
 fi
 resolve_db
+# Never migrate without a backup: a live site's SQLite file must exist where DATABASE_URL says.
+if [ "$FIRST_INSTALL" = "0" ] && [ "$DB_KIND" = "sqlite" ] && [ ! -f "$DB_TARGET" ]; then
+    die "the database $DB_TARGET (from DATABASE_URL in $ENV_FILE_PATH) does not exist, so there is nothing to back up; refusing to migrate"
+fi
 
 # From here on the latch is on disk until full success.
 arm backup
 
 # Back up the database before anything touches it.
 if [ "$DB_KIND" = "postgres" ]; then
-    log "DATABASE_URL is Postgres: update.sh backs up SQLite only, take a pg_dump yourself"
+    shout "DATABASE_URL is Postgres: update.sh backs up SQLite only; take a pg_dump yourself before pinning a new SHA"
+elif [ "$FIRST_INSTALL" = "0" ] && [ ! -f "$DB_TARGET" ]; then
+    die "the database $DB_TARGET vanished before the backup"
 elif [ -f "$DB_TARGET" ]; then
     mkdir -p "$BACKUP_DIR"
     backup="$BACKUP_DIR/platform-$(date -u +%Y%m%d%H%M%S)-$$-before-${WANT:0:12}.db"

@@ -147,7 +147,7 @@ def server_home(tmp_path):
     return home
 
 
-def _fake_venv(home, fail=None, fail_in=None, slow_pip=False):
+def _fake_venv(home, fail=None, fail_in=None, slow_pip=False, slow_backup=False):
     """pip and flask that record their calls; python is the real one (for the sqlite backup).
 
     fail="flask" makes every db upgrade fail; fail_in="<sha>" makes it fail only in that release,
@@ -161,22 +161,31 @@ def _fake_venv(home, fail=None, fail_in=None, slow_pip=False):
         if tool == "flask" and fail_in:
             guard = (f'case "$(pwd)" in *{fail_in}*) echo "Can\'t locate revision identified by '
                      f'\'0036\'" >&2; exit 1;; esac\n')
-        if tool == "pip" and slow_pip:
+        if tool == "pip" and slow_pip == "tree":
+            # Like a pip build: a grandchild in the same process group as pip.
+            guard = f"sleep 30 &\necho $! > {home}/pip.child\necho $$ > {home}/pip.pid\nwait\n"
+        elif tool == "pip" and slow_pip:
             guard = f"echo $$ > {home}/pip.pid\nexec sleep 30\n"
         script = venv / tool
         script.write_text(f'#!/bin/sh\necho "{tool} $* cwd=$(pwd) env=$ENV_FILE '
                           f'link=$(readlink {home}/platform-base)" >> {calls}\n{guard}exit {exit_code}\n')
         script.chmod(0o755)
-    if not (venv / "python").exists():
+    if slow_backup or not (venv / "python").exists():
         # A wrapper, not a symlink, so the real venv's packages (SQLAlchemy, psycopg) load.
-        (venv / "python").write_text(f'#!/bin/sh\nexec {sys.executable} "$@"\n')
+        slow = (f'case "$*" in *src.backup*) echo $$ > {home}/backup.pid; exec sleep 30;; esac\n'
+                if slow_backup else "")
+        (venv / "python").write_text(f'#!/bin/sh\n{slow}exec {sys.executable} "$@"\n')
         (venv / "python").chmod(0o755)
     return calls
 
 
+def _db_line(home, path=None):
+    return f"DATABASE_URL=sqlite:///{path or home / 'platform-data' / 'platform.db'}\n"
+
+
 def _settings_file(home):
     env_file = home / "platform-data" / "platform.env"
-    env_file.write_text("SECRET_KEY=x\n")
+    env_file.write_text("SECRET_KEY=x\n" + _db_line(home))
     env_file.chmod(0o600)
     return env_file
 
@@ -366,6 +375,7 @@ def test_new_main_commit_waits_for_a_new_pin(origin, server_home):
     assert proc.returncode == 0 and "already at " + origin.second in _msgs(proc, server_home)
     assert not (server_home / "releases" / third).exists()
     _settings_file(server_home)
+    _make_db(server_home)
     _fake_venv(server_home)
     _pin(server_home, third)  # Danny approves the new SHA
     proc = _run(server_home, origin.url)
@@ -683,12 +693,21 @@ def test_missing_settings_refuses_once_a_release_is_live(origin, server_home):
     _fake_venv(server_home)
     proc = _run(server_home, origin.url, origin.second, PLATFORM_ENV_FILE=str(server_home / "nope.env"),
                 _write_url=False)
-    assert proc.returncode == 1 and "PLATFORM_REPO_URL is not set" in proc.stderr
+    assert proc.returncode == 1 and "nope.env is missing" in proc.stderr
     assert os.readlink(server_home / "platform-base").endswith(origin.first)
     assert not (server_home / "platform-data" / "update.failed").exists()
 
 
+def test_missing_settings_file_refuses_and_changes_nothing(origin, server_home):
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1
+    assert "REFUSED: settings file" in proc.stderr and "is missing" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
 def test_missing_repo_url_refuses_and_changes_nothing(origin, server_home):
+    _settings_file(server_home)
     _pin(server_home, origin.second)
     proc = _run(server_home, origin.url, _write_url=False)
     assert proc.returncode == 1
@@ -708,18 +727,48 @@ def test_repo_url_in_platform_env_works(origin, server_home):
 
 
 def test_repo_url_from_the_environment_is_ignored(origin, server_home):
+    _settings_file(server_home)
     _pin(server_home, origin.second)
     proc = _run(server_home, origin.url, _write_url=False, PLATFORM_REPO_URL=origin.url)
     assert proc.returncode == 1 and "PLATFORM_REPO_URL is not set" in proc.stderr
     _nothing_changed(server_home, origin)
 
 
-def test_repo_url_in_a_group_writable_settings_file_refuses(origin, server_home):
+@pytest.mark.parametrize("mode", [0o620, 0o640, 0o644, 0o604, 0o400, 0o700], ids=oct)
+def test_settings_file_must_be_exactly_mode_600(origin, server_home, mode):
     _set_repo_url(server_home, origin.url)
-    (server_home / "platform-data" / "platform.env").chmod(0o620)
+    (server_home / "platform-data" / "platform.env").chmod(mode)
     _pin(server_home, origin.second)
     proc = _run(server_home, origin.url, _write_url=False)
-    assert proc.returncode == 1 and "writable by group or others" in proc.stderr
+    assert proc.returncode == 1 and "must be mode 600" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
+def test_symlinked_settings_file_has_its_own_message(origin, server_home, tmp_path):
+    real = tmp_path / "real.env"
+    real.write_text(f"PLATFORM_REPO_URL={origin.url}\n")
+    real.chmod(0o600)
+    (server_home / "platform-data" / "platform.env").symlink_to(real)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1 and "platform.env is a symlink" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
+def test_settings_file_owned_by_someone_else_refuses(origin, server_home, tmp_path):
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    real_stat = shutil.which("stat")
+    target = server_home / "platform-data" / "platform.env"
+    _set_repo_url(server_home, origin.url)
+    (fakebin / "stat").write_text(
+        f'#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%u" ] && [ "$3" = "{target}" ]; then echo 99999; exit 0; fi\n'
+        f'exec {real_stat} "$@"\n')
+    (fakebin / "stat").chmod(0o755)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False, PATH=f"{fakebin}:{os.environ['PATH']}")
+    assert proc.returncode == 1
+    assert "settings file" in proc.stderr and "not owned by this user" in proc.stderr
     _nothing_changed(server_home, origin)
 
 
@@ -781,6 +830,7 @@ def test_failed_pip_latches(origin, server_home):
 
 def test_failed_swap_latches(origin, server_home):
     _settings_file(server_home)
+    _make_db(server_home)
     _fake_venv(server_home)
     live = server_home / "platform-base"
     live.mkdir()  # a real folder where the link should be: mv -T cannot replace it
@@ -968,18 +1018,18 @@ def test_script_is_executable_and_has_no_long_dashes():
 
 # The latch is on disk while a step runs, so a killed run is caught too.
 
-def _wait_for_pip(home, proc, timeout=30):
+def _wait_for_pip(home, proc, timeout=30, step="pip"):
     import time
     latch = home / "platform-data" / "update.failed"
-    pid_file = home / "pip.pid"
+    pid_file = home / f"{step}.pid"
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if pid_file.exists() and pid_file.read_text().strip() and latch.exists() \
-                and "step=pip" in latch.read_text():
+                and f"step={step}" in latch.read_text():
             return int(pid_file.read_text())
         assert proc.poll() is None, proc.communicate()
         time.sleep(0.05)
-    raise AssertionError("update.sh never reached the pip step")
+    raise AssertionError(f"update.sh never reached the {step} step")
 
 
 def _alive(pid):
@@ -1161,7 +1211,7 @@ def test_db_check_refuses_if_the_database_opened_writable(origin, server_home, t
         "sqlite3.connect = connect\n")
     _pin(server_home, origin.first)
     proc = _run(server_home, origin.url, "--rollback", origin.first, PYTHONPATH=str(shim))
-    assert proc.returncode == 1 and "opened writable" in proc.stderr
+    assert proc.returncode == 1 and "writable during the read only check" in proc.stderr
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
 
 
@@ -1270,3 +1320,233 @@ def test_failed_git_archive_in_a_pipeline_refuses(origin, server_home, tmp_path)
     assert not (server_home / "releases" / origin.second).exists()
     assert not (server_home / "platform-base").exists()
     assert not list((server_home / "releases").glob(".tmp-*"))
+
+
+# Settings are read with python-dotenv, exactly as the app reads them (Reviewer Medium on 4316ee6).
+
+def _write_settings(home, *lines):
+    env_file = home / "platform-data" / "platform.env"
+    env_file.write_text("SECRET_KEY=x\n" + "".join(ln + "\n" for ln in lines))
+    env_file.chmod(0o600)
+
+
+def test_inline_comment_and_home_in_database_url_still_back_up_before_migrate(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _write_settings(server_home,
+                    "DATABASE_URL=sqlite:///${HOME}/platform-data/platform.db  # the live database")
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    (backup,) = _backups(server_home)
+    assert sqlite3.connect(backup).execute("select v from t").fetchone() == ("kept",)
+    db = server_home / "platform-data" / "platform.db"
+    log = _log(server_home)
+    assert f"backed up {db} to {backup}" in log
+    assert any(c.startswith("flask --app wsgi db upgrade") for c in _calls(server_home))
+    assert log.index("backed up") < log.index("switched to " + origin.second)
+
+
+def test_database_url_naming_a_missing_file_refuses_before_migrate(origin, server_home):
+    """The old shell parser kept '# comment' in the path, skipped the backup and still migrated."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _write_settings(server_home, "DATABASE_URL=sqlite:///${HOME}/platform-data/gone.db # moved")
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1
+    assert "gone.db" in proc.stderr and "refusing to migrate" in proc.stderr
+    assert _calls(server_home) == [] and _backups(server_home) == []
+    assert not (server_home / "platform-data" / "update.failed").exists()
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+
+
+def test_live_site_needs_a_database_url_line(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _write_settings(server_home)
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 1 and "DATABASE_URL is not set in" in proc.stderr
+    assert _calls(server_home) == [] and _backups(server_home) == []
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_live_site_needs_dotenv_in_the_venv(origin, server_home, tmp_path):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    shim = tmp_path / "no_dotenv"
+    (shim / "dotenv").mkdir(parents=True)
+    (shim / "dotenv" / "__init__.py").write_text("raise ImportError('hidden for the test')\n")
+    proc = _run(server_home, origin.url, origin.second, PYTHONPATH=str(shim))
+    assert proc.returncode == 1 and "cannot import python-dotenv" in proc.stderr
+    assert _calls(server_home) == [] and _backups(server_home) == []
+
+
+def test_repo_url_with_an_inline_comment_is_read_like_the_app(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _write_settings(server_home, _db_line(server_home).strip(),
+                    f"PLATFORM_REPO_URL={origin.url}   # releases repo")
+    proc = _run(server_home, origin.url, origin.second, _write_url=False)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_before_the_venv_exists_an_inline_comment_is_refused_not_misread(origin, server_home):
+    _write_settings(server_home, f"PLATFORM_REPO_URL={origin.url} # releases repo")
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1 and "is not a plain PLATFORM_REPO_URL=value line" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
+def test_postgres_scheme_is_refused_with_a_hint(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _write_settings(server_home, "DATABASE_URL=postgres://u:p@127.0.0.1:1/x")
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 1 and "write postgresql:// instead" in proc.stderr
+    assert _calls(server_home) == []
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+def test_postgres_backup_notice_reaches_stderr(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _write_settings(server_home, "DATABASE_URL=postgresql+psycopg://u:p@127.0.0.1:1/x")
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0, _out(proc)
+    assert "take a pg_dump yourself" in proc.stderr and "take a pg_dump yourself" in _log(server_home)
+    assert "u:p@" not in proc.stderr + _log(server_home)
+
+
+# Postgres rollback check: the session must be READ ONLY (fake SQLAlchemy records every statement).
+
+FAKE_SQLALCHEMY = """
+import json, os
+LOG = os.environ["FAKE_SA_LOG"]
+def _rec(kind, value):
+    with open(LOG, "a") as f:
+        f.write(json.dumps([kind, value]) + "\\n")
+def text(sql):
+    return sql
+class _Result:
+    def __init__(self, rows):
+        self.rows = rows
+    def scalar(self):
+        return self.rows[0][0]
+    def fetchall(self):
+        return self.rows
+class _Conn:
+    def execute(self, sql):
+        _rec("sql", sql)
+        if sql.startswith("SHOW transaction_read_only"):
+            return _Result([(os.environ.get("FAKE_SA_READ_ONLY", "on"),)])
+        return _Result([(os.environ["FAKE_SA_REV"],)])
+    def close(self):
+        _rec("close", "")
+class _Engine:
+    def connect(self):
+        return _Conn()
+def create_engine(url, connect_args=None):
+    _rec("engine", connect_args)
+    return _Engine()
+"""
+FAKE_SQLALCHEMY_EXC = "class SQLAlchemyError(Exception): pass\nclass ProgrammingError(SQLAlchemyError): pass\n"
+
+
+def _fake_sqlalchemy(tmp_path):
+    pkg = tmp_path / "fake_sa" / "sqlalchemy"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text(FAKE_SQLALCHEMY)
+    (pkg / "exc.py").write_text(FAKE_SQLALCHEMY_EXC)
+    return pkg.parent
+
+
+@pytest.mark.parametrize("read_only", ["on", "off"])
+def test_postgres_rollback_check_runs_read_only(origin, server_home, tmp_path, read_only):
+    import json
+    _site_on_second(origin, server_home)
+    _write_settings(server_home, "DATABASE_URL=postgresql+psycopg://u:secret@db.invalid/x")
+    record = tmp_path / "sa.log"
+    _pin(server_home, origin.first)
+    proc = _run(server_home, origin.url, "--rollback", origin.first,
+                PYTHONPATH=str(_fake_sqlalchemy(tmp_path)), FAKE_SA_LOG=str(record),
+                FAKE_SA_REV=OLD_REV, FAKE_SA_READ_ONLY=read_only)
+    events = [json.loads(line) for line in record.read_text().splitlines()]
+    assert events[0] == ["engine", {"connect_timeout": 10}]
+    sqls = [v for k, v in events if k == "sql"]
+    assert sqls[0] == "SET TRANSACTION READ ONLY"
+    assert sqls[1] == "SHOW transaction_read_only"
+    if read_only == "on":
+        assert proc.returncode == 0, _out(proc)
+        assert sqls[2] == "select version_num from alembic_version"
+        assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    else:
+        assert proc.returncode == 1 and "writable during the read only check" in proc.stderr
+        assert len(sqls) == 2  # never read on a writable session
+        assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    assert "secret" not in proc.stderr + _log(server_home)
+
+
+# A run killed during the backup: the latch is already on disk.
+
+@pytest.mark.parametrize("how", ["TERM", "KILL"])
+def test_kill_during_backup_leaves_the_latch(origin, server_home, how):
+    import signal
+    _live_site(origin, server_home)
+    _fake_venv(server_home, slow_backup=True)
+    proc = _start(server_home, origin.url, origin.second)
+    backup_pid = None
+    try:
+        backup_pid = _wait_for_pip(server_home, proc, step="backup")
+        latch = server_home / "platform-data" / "update.failed"
+        assert "step=backup in-progress" in latch.read_text()
+        proc.send_signal(signal.SIGTERM if how == "TERM" else signal.SIGKILL)
+        out, err = proc.communicate(timeout=20)
+        assert proc.returncode != 0
+        if how == "TERM":
+            assert "FAILED at step backup" in err and "step=backup failed" in latch.read_text()
+            assert _gone_soon(backup_pid)
+        else:
+            assert "step=backup in-progress" in latch.read_text()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if backup_pid and _alive(backup_pid):
+            os.kill(backup_pid, 9)  # the fake backup this test started
+    assert _calls(server_home) == []  # no pip, no migrate
+    assert os.readlink(server_home / "platform-base").endswith(origin.first)
+    (server_home / "venv-platform" / "bin" / "python").unlink()  # back to a quick backup
+    _fake_venv(server_home)
+    proc2 = _run(server_home, origin.url, origin.second)
+    assert proc2.returncode == 1 and "REFUSED: an earlier run failed" in proc2.stderr
+
+
+# TERM stops the child's whole process group (pip's build processes too), and only that group.
+
+def test_sigterm_stops_the_whole_pip_process_group(origin, server_home):
+    import signal
+    _live_site(origin, server_home)
+    _fake_venv(server_home, slow_pip="tree")
+    proc = _start(server_home, origin.url, origin.second)
+    pip_pid = grandchild = None
+    try:
+        pip_pid = _wait_for_pip(server_home, proc)
+        grandchild = int((server_home / "pip.child").read_text())
+        assert os.getpgid(pip_pid) == pip_pid  # pip leads its own group
+        assert os.getpgid(grandchild) == pip_pid
+        assert os.getpgid(proc.pid) != pip_pid  # update.sh is outside it
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=20)
+        assert proc.returncode == 1 and "FAILED at step pip" in err
+        assert _gone_soon(pip_pid) and _gone_soon(grandchild)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for pid in (pip_pid, grandchild):
+            if pid and _alive(pid):
+                os.kill(pid, 9)  # processes this test started
+    assert "step=pip failed" in (server_home / "platform-data" / "update.failed").read_text()

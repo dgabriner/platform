@@ -75,7 +75,9 @@ mkdir -p ~/platform-data && chmod 700 ~/platform-data
 read -rs TOKEN && printf '%s\n' "$TOKEN" > ~/platform-data/github-token && unset TOKEN
 chmod 600 ~/platform-data/github-token
 # 4. the releases repo, read only from this file (update.sh has no default)
-printf '%s\n' 'PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git' >> ~/platform-data/platform.env
+#    (adds the line only if it is not there yet, so running this twice is harmless)
+grep -q '^PLATFORM_REPO_URL=' ~/platform-data/platform.env 2>/dev/null \
+  || printf '%s\n' 'PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git' >> ~/platform-data/platform.env
 chmod 600 ~/platform-data/platform.env
 # 5. only Danny writes this file: the full 40 character SHA Platform Reviewer passed and Danny approved
 echo <reviewed main sha> > ~/platform-data/deploy-sha
@@ -96,7 +98,9 @@ The cron line needs no repo URL: `update.sh` reads it from `platform.env`. Chang
 
 `update.sh` refuses to run unless `PLATFORM_REPO_URL` is set in `platform.env` (owned by this user, not writable by group or others), `github-token` is a regular file owned by this user with mode 600, and unless `deploy-sha` is a regular file owned by this user that group and others cannot write. It sends the token only as the HTTP Basic password (user `x-access-token`, change it with `PLATFORM_GIT_USER`), read through `GIT_ASKPASS` with every stored credential helper switched off, so it never shows in the command line, the remote URL, a credential store or `update.log`. No agent ever sees or holds the token.
 
-Which database: `update.sh` reads `DATABASE_URL` only from `~/platform-data/platform.env` (plain, `export DATABASE_URL=...`, or `DATABASE_URL = ...`, with or without quotes), never from the environment it was started with. With no such line it uses `~/platform-data/platform.db`. The backup and the rollback check use that same database. SQLite needs an absolute path (`sqlite:////home/<user>/platform-data/platform.db`); an empty, relative or unknown URL is refused before anything changes. The automatic backup covers SQLite only; with Postgres, take a `pg_dump` yourself first. Postgres is read in a read only transaction with a 10 second connect timeout.
+How `update.sh` reads `platform.env`: first it checks that the file is the real file (a symlink gets its own REFUSED), owned by this user and exactly mode 600, and only then reads any value. It reads `PLATFORM_REPO_URL` and `DATABASE_URL` with python-dotenv's `dotenv_values` from `~/venv-platform`, the same parser the app uses, so an inline `# comment`, quotes, `export` and `${HOME}` mean exactly what they mean to the app and to `flask db upgrade` (which runs with the same environment). Before the Install steps there is no venv yet; then a strict reader accepts only a plain `KEY=value` line and refuses anything else (comments, `${...}`, a repeated key) rather than guess. Once a release is live, a venv without python-dotenv is refused.
+
+Which database: `DATABASE_URL` comes only from `platform.env`, never from the environment it was started with. Once a release is live the line is required, since without it the app would use a database inside the release folder. The backup and the rollback check use that same database. SQLite needs an absolute path (`sqlite:////home/<user>/platform-data/platform.db`), and that file must exist: if it does not, the run is refused before anything changes, so a migration never runs without a backup. An empty, relative or unknown URL is refused, and so is `postgres://` (write `postgresql://`). The automatic backup covers SQLite only; with Postgres every deploy prints a reminder on stderr (so cron mails it) to take a `pg_dump` yourself first. Postgres is read in a read only transaction (checked with `SHOW transaction_read_only`) with a 10 second connect timeout.
 
 Why GitHub and not Cursor Origin: Origin, where `main` lives today, has no long lived read only token. Its Git HTTPS tokens come from an Origin App and expire within 15 minutes.
 
@@ -114,7 +118,9 @@ python3 --version                          # 3.11 or newer, else install 3.13 as
 cd ~/platform-base
 ~/venv-platform/bin/pip install -r requirements.txt
 ~/venv-platform/bin/pip install --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt
-cat deploy/dreamhost/platform.env.example >> ~/platform-data/platform.env   # appends; keeps the PLATFORM_REPO_URL line from step 4
+# append the example once (keeps the PLATFORM_REPO_URL line from step 4; a second run adds nothing)
+grep -q '^SECRET_KEY=' ~/platform-data/platform.env \
+  || cat deploy/dreamhost/platform.env.example >> ~/platform-data/platform.env
 chmod 600 ~/platform-data/platform.env
 # edit platform.env: DH_USER -> your user, SECRET_KEY -> output of:
 ~/venv-platform/bin/python -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -145,7 +151,7 @@ Cron redeploys the pinned SHA every 15 minutes, which is a no op until Danny wri
 pip installs into the shared `~/venv-platform` before the swap, so for a short time the old release runs against the new release's packages. That is fine for the usual small upgrades. For a release that changes a major dependency, take the site down first (rename `dispatch.fcgi`), let the update run, then bring it back.
 
 ### When a run fails or is killed (the latch)
-As soon as a run starts changing things (right before the backup), `update.sh` writes `~/platform-data/update.failed` (mode 600) with the SHA, the time and `step=<step> in-progress`, and rewrites the step as backup, pip, migrate and swap begin. Only full success deletes it. So a run that fails, is stopped with TERM, INT or HUP (the script stops its own pip or migration, marks the step `failed`, prints a FAILED line to stderr for cron to mail, and exits 1), or is killed outright with SIGKILL always leaves the latch behind. Every later run, including `--rollback`, refuses with `REFUSED: an earlier run failed` until Danny has read `update.log`, fixed the cause (restoring the backup if the migration got part way), and deleted `update.failed`. A cron run that fires while a deploy is still going sees the lock and exits quietly; it never mistakes the in-progress latch for a failure. A failed fetch, a bad pin, a bad `DATABASE_URL` or a no op run at the same SHA never writes the latch, since nothing changed.
+As soon as a run starts changing things (right before the backup), `update.sh` writes `~/platform-data/update.failed` (mode 600) with the SHA, the time and `step=<step> in-progress`, and rewrites the step as backup, pip, migrate and swap begin. Only full success deletes it. So a run that fails, is stopped with TERM, INT or HUP (the script stops its own pip, backup or migration together with every process it started, by signalling only that child's own process group, marks the step `failed`, prints a FAILED line to stderr for cron to mail, and exits 1), or is killed outright with SIGKILL always leaves the latch behind. Every later run, including `--rollback`, refuses with `REFUSED: an earlier run failed` until Danny has read `update.log`, fixed the cause (restoring the backup if the migration got part way), and deleted `update.failed`. A cron run that fires while a deploy is still going sees the lock and exits quietly; it never mistakes the in-progress latch for a failure. A failed fetch, a bad pin, a bad `DATABASE_URL` or a no op run at the same SHA never writes the latch, since nothing changed.
 
 ## Backup and rollback
 `update.sh` backs up `platform.db` before every switch, into `~/platform-data/backups/platform-<time>-<pid>-before-<sha>.db`. For a manual backup: `cp ~/platform-data/platform.db ~/platform-data/backups/platform-$(date +%Y%m%d%H%M).db`.

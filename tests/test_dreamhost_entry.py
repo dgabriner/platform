@@ -342,3 +342,13 @@ def test_docs_cron_rollback_latch_and_upkeep():
     assert "shared `~/venv-platform` before the swap" in doc
     backup = doc.index("back up the database first")
     assert backup < doc.index("flask db upgrade", backup) < doc.index("swap", backup)
+
+
+def test_docs_settings_appends_are_idempotent_and_read_like_the_app():
+    doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
+    assert "grep -q '^PLATFORM_REPO_URL=' ~/platform-data/platform.env 2>/dev/null \\\n  || printf" in doc
+    assert "grep -q '^SECRET_KEY=' ~/platform-data/platform.env \\\n  || cat deploy/dreamhost/platform.env.example" in doc
+    assert "cat deploy/dreamhost/platform.env.example >> ~/platform-data/platform.env   #" not in doc
+    assert "python-dotenv's `dotenv_values`" in doc
+    assert "a migration never runs without a backup" in doc
+    assert "write `postgresql://`" in doc
