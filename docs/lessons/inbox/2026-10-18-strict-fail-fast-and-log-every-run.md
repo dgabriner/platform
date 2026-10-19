@@ -1,0 +1,5 @@
+- **Date:** 2026-10-18
+- **Source:** d1-dreamhost-shared STRICT on ff491e5 (chain5, Handoff and Prime retro)
+- **Observation:** STRICT on ff491e5 ran its long SQLite pass and exited 2 at 4:30 PM PT only because two lesson files were not in the one-line field format, so PG never ran, and because STRICT-only chains (no --merge) never write to proof/merge-results.log, the failure sat unseen for about 3 hours while Handoff watched that log.
+- **Proposed lesson:** strict_run.sh runs the seconds-long gates (lessons_index and hooks-test) before the SQLite and PG passes and stops on the first failure, and every strict_run, merging or not, appends one pass or fail line with the exact SHA to proof/merge-results.log so watchers see every result in one place.
+- **Seen before:** yes, second lesson-format STRICT failure (Skills, Oct 18)
