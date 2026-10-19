@@ -1,0 +1,5 @@
+- **Date:** 2026-10-19
+- **Source:** branch d1-lows / Platform Reviewer Medium on d1-lows @ adb93ab, plus Handoff's boot_id note
+- **Observation:** The orphan check compared `ps -o lstart` text, which is local time, so a run under another TZ read a real orphan as a reused pid, skipped the kill, deleted lock files the live git still held, and fetched beside it with rc 0. No test failed when the comparison was removed. Field 22 of /proc/<pid>/stat fixes TZ but counts from boot, so a pre-reboot record could match a new process.
+- **Proposed lesson:** Identify a process by pid plus /proc start ticks plus /proc/sys/kernel/random/boot_id, never by formatted time. For every "never signal X" guarantee, add a test with a live process that must survive, and a mutant that removes the check to prove the test bites.
+- **Seen before:** yes, 2026-10-19-a-stall-limit-has-holes-test-each-guarantee-with-a-mutant.md (same lesson: guarantees with no biting test)

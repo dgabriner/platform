@@ -339,8 +339,24 @@ else
             log "another update is running (pid ${old_pid:-starting}); nothing to do"
             exit 0
         fi
-        rm -rf "$DATA_DIR/update.lock.d"
-        mkdir "$DATA_DIR/update.lock.d" || die "could not take the lock $DATA_DIR/update.lock.d"
+        # Two runs can both see the same dead pid. Move the stale dir aside atomically (only one
+        # mv can win), check it is still the dead run's lock, and only then delete it. If another
+        # run already replaced it, give it back and stand down; never rm a lock we did not check.
+        stale="$DATA_DIR/update.lock.d.stale.$$"
+        if ! mv -T "$DATA_DIR/update.lock.d" "$stale" 2>/dev/null; then
+            log "another update is running (lock just changed hands); nothing to do"
+            exit 0
+        fi
+        if [ "$(cat "$stale/pid" 2>/dev/null || true)" != "$old_pid" ]; then
+            mv -T "$stale" "$DATA_DIR/update.lock.d" 2>/dev/null || true
+            log "another update is running (lock just changed hands); nothing to do"
+            exit 0
+        fi
+        rm -rf "$stale"
+        if ! mkdir "$DATA_DIR/update.lock.d" 2>/dev/null; then
+            log "another update is running (lock just changed hands); nothing to do"
+            exit 0
+        fi
     fi
     LOCK_DIR="$DATA_DIR/update.lock.d"
     printf '%s\n' "$$" > "$LOCK_DIR/pid"
@@ -357,14 +373,37 @@ fi
 # leader pid and its start time: a live pid with another start time is a reused pid and is never
 # signalled; a gone leader whose group still exists is that same orphaned group (a pgid is not
 # reused while the group exists). Then git lock files it may have left are removed.
+# The start time is the kernel's "time since boot" from /proc/<pid>/stat (field 22), never
+# ps -o lstart, which prints local time and so changes with TZ or locale between cron and a
+# login shell (Reviewer Medium on adb93ab). Without /proc it falls back to ps with TZ and the
+# locale pinned. It prints nothing for a pid that is gone.
+proc_start() {
+    local stat
+    if [ -r /proc/self/stat ]; then
+        stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 0
+        stat="${stat##*) }"  # drop "pid (comm) ", comm may hold spaces or parens
+        set -f; set -- $stat; set +f
+        [ -z "${20:-}" ] || printf 'boot:%s' "${20}"
+    else
+        TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//; s/^./utc:&/' || true
+    fi
+    return 0
+}
+
+# The kernel's id for this boot. Field 22 counts from boot, so a record from before a reboot
+# could match a new process; a record with another boot id is stale (its processes died with
+# the reboot) and nothing is signalled (Handoff, adb93ab review).
+boot_id() { cat /proc/sys/kernel/random/boot_id 2>/dev/null || true; }
+
 FETCH_REC="$DATA_DIR/update.fetch"
 if [ -e "$FETCH_REC" ] || [ -L "$FETCH_REC" ]; then
-    rec_pid=""; rec_start=""
-    read -r rec_pid rec_start < "$FETCH_REC" 2>/dev/null || true
-    if [[ "$rec_pid" =~ ^[123456789][0123456789]*$ ]]; then
-        now_start="$(ps -o lstart= -p "$rec_pid" 2>/dev/null | sed 's/^ *//; s/ *$//' || true)"
+    rec_pid=""; rec_start=""; rec_boot=""
+    read -r rec_pid rec_start rec_boot < "$FETCH_REC" 2>/dev/null || true
+    if [[ "$rec_pid" =~ ^[123456789][0123456789]*$ ]] && [ "$rec_boot" = "$(boot_id)" ]; then
+        now_start="$(proc_start "$rec_pid")"
         if [ -z "$now_start" ] || [ "$now_start" = "$rec_start" ]; then
-            if kill -0 -- "-$rec_pid" 2>/dev/null; then
+            # Check again right before signalling, so a pid reused in between is never hit.
+            if kill -0 -- "-$rec_pid" 2>/dev/null && [ "$(proc_start "$rec_pid")" = "$now_start" ]; then
                 kill -KILL -- "-$rec_pid" 2>/dev/null || true
                 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
                     kill -0 -- "-$rec_pid" 2>/dev/null || break
@@ -566,7 +605,7 @@ git_remote() {
     local rc=0
     # No stored credential helpers, no prompts, no tracing; the token reaches git only via askpass.
     (
-        printf '%s %s\n' "$BASHPID" "$(ps -o lstart= -p "$BASHPID" 2>/dev/null | sed 's/^ *//; s/ *$//')" \
+        printf '%s %s %s\n' "$BASHPID" "$(proc_start "$BASHPID")" "$(boot_id)" \
             > "$FETCH_REC" || exit 1
         exec $SETSID timeout -k 10 "$FETCH_DEADLINE" \
             env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \

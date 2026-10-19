@@ -1872,7 +1872,8 @@ def test_sigkill_during_a_stalled_fetch_leaves_no_lock_and_the_next_run_stops_th
     _pin(server_home, origin.second)
     stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
     proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
-                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="", **LOCK_MODES[lock])
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="", TZ="America/Los_Angeles",
+                  **LOCK_MODES[lock])
     pgid = None
     try:
         pgid = _wait_for_fetch_group(server_home, proc)
@@ -1886,7 +1887,9 @@ def test_sigkill_during_a_stalled_fetch_leaves_no_lock_and_the_next_run_stops_th
             lock_dir = server_home / "platform-data" / "update.lock.d"
             assert int((lock_dir / "pid").read_text()) == proc.pid  # stale, its owner is dead
         assert not (server_home / "platform-data" / "update.failed").exists()
-        nxt = _run(server_home, origin.url, **LOCK_MODES[lock])
+        # The next run has another TZ (cron versus a login shell); the start-time check must
+        # still match (Reviewer Medium on adb93ab: ps lstart is local time).
+        nxt = _run(server_home, origin.url, TZ="UTC", LC_ALL="C", **LOCK_MODES[lock])
         assert nxt.returncode == 0, _out(nxt)
         assert f"stopped an orphaned fetch (process group {pgid})" in _log(server_home)
         assert _group_gone_soon(pgid, timeout=2)
@@ -1948,9 +1951,87 @@ def test_git_lock_files_left_by_a_killed_fetch_are_cleared(origin, server_home):
     cache = server_home / ".platform-base-cache.git"
     stale = cache / "refs" / "remotes" / "deploy" / "main.lock"
     stale.write_text("0" * 40 + "\n")
+    top = [cache / "packed-refs.lock", cache / "shallow.lock"]  # top-level locks too (Reviewer Low 3)
+    for path in top:
+        path.write_text("")
     (server_home / "platform-data" / "update.fetch").write_text("4194999 Mon Jan  1 00:00:00 2001\n")
     proc = _run(server_home, origin.url, origin.second)
     assert proc.returncode == 0, _out(proc)
     assert not stale.exists()
+    assert not any(path.exists() for path in top)
     assert not (server_home / "platform-data" / "update.fetch").exists()
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def _boot_start(pid):
+    stat = open(f"/proc/{pid}/stat").read()
+    return "boot:" + stat.rsplit(") ", 1)[1].split()[19]
+
+
+def _record_group(server_home, start, boot=None):
+    """A live group leader (like an orphaned fetch) and a fetch record naming it."""
+    # Not our child (setsid in a shell that exits), so a KILLed leader is reaped by init and no
+    # zombie keeps the group looking alive, as with a real orphan.
+    out = subprocess.run(["sh", "-c", "setsid sleep 60 </dev/null >/dev/null 2>&1 & echo $!"],
+                         capture_output=True, text=True, check=True)
+    pid = int(out.stdout)
+    rec = start if start is not None else _boot_start(pid)
+    if boot is None:
+        boot = open("/proc/sys/kernel/random/boot_id").read().strip()
+    (server_home / "platform-data" / "update.fetch").write_text(f"{pid} {rec} {boot}\n")
+    return pid
+
+
+@pytest.mark.parametrize("tz", ["UTC", "America/Los_Angeles", "Asia/Kolkata"])
+def test_a_live_pid_with_another_start_time_is_never_signalled(origin, server_home, tz):
+    """A recorded pid that now belongs to another process (reused pid) is left alone, whatever
+    the TZ, while the cache cleanup and the deploy still go ahead."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    other = _record_group(server_home, "boot:1")
+    try:
+        proc = _run(server_home, origin.url, origin.second, TZ=tz, LC_ALL="C")
+        assert proc.returncode == 0, _out(proc)
+        assert _group_alive(other)  # never signalled
+        assert "stopped an orphaned fetch" not in _log(server_home)
+        assert not (server_home / "platform-data" / "update.fetch").exists()
+    finally:
+        if _group_alive(other):
+            os.killpg(other, 9)  # the sleep this test started
+
+
+@pytest.mark.parametrize("tz", ["UTC", "America/Los_Angeles"])
+def test_a_recorded_group_is_stopped_whatever_the_tz(origin, server_home, tz):
+    """The record's start time comes from /proc, so a TZ that differs from the killed run's still
+    matches, and the orphan group is stopped before the cache is used."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    orphan = _record_group(server_home, None)
+    try:
+        proc = _run(server_home, origin.url, origin.second, TZ=tz, LC_ALL="C")
+        assert proc.returncode == 0, _out(proc)
+        assert _group_gone_soon(orphan, timeout=2)
+        assert f"stopped an orphaned fetch (process group {orphan})" in _log(server_home)
+    finally:
+        if _group_alive(orphan):
+            os.killpg(orphan, 9)  # the sleep this test started
+
+
+def test_a_record_from_another_boot_is_stale_and_nothing_is_signalled(origin, server_home):
+    """A matching pid and start time under another boot id is a new process after a reboot, so
+    it is never signalled; the record and the cache locks are still cleared and the run deploys."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    lock = server_home / ".platform-base-cache.git" / "packed-refs.lock"
+    lock.write_text("")
+    other = _record_group(server_home, None, boot="00000000-0000-0000-0000-000000000000")
+    try:
+        proc = _run(server_home, origin.url, origin.second)
+        assert proc.returncode == 0, _out(proc)
+        assert _group_alive(other)
+        assert "stopped an orphaned fetch" not in _log(server_home)
+        assert not lock.exists()
+        assert not (server_home / "platform-data" / "update.fetch").exists()
+    finally:
+        if _group_alive(other):
+            os.killpg(other, 9)  # the sleep this test started
