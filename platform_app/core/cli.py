@@ -483,17 +483,20 @@ def jobs_tick():
 
     Safe every 15 minutes and twice at once (deduped per day, claims are atomic). Prints one
     summary line (log records still follow LOG_LEVEL). Exits 1 only when a step crashed, with
-    one stderr line per crashed step; a failed job retries and alerts as usual."""
+    a stderr line and the redacted traceback per crashed step; a failed job retries and
+    alerts as usual."""
     import sys
 
     from platform_app.core.jobs import tick
+    from platform_app.core.observability import redact_text
     out = tick()
     click.echo(f"jobs tick: refreshes={out['refreshes']} nightly={out['nightly']} "
                f"alerts={out['alerts']} ran={out['ran']} errors={','.join(out['errors']) or 'none'}")
     if out["errors"]:
-        # stderr, so cron mails it (stdout goes to jobs.log); the traceback is in the log
+        # stderr, so cron mails it (stdout and the app log go to jobs.log)
         for name in out["errors"]:
-            click.echo(f"jobs tick: step {name} failed ({out['error_types'][name]}); see the log", err=True)
+            click.echo(f"jobs tick: step {name} failed ({out['error_types'][name]})", err=True)
+            click.echo(redact_text(out["tracebacks"][name]).rstrip(), err=True)
         sys.exit(1)
 
 

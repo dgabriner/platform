@@ -78,9 +78,31 @@ def pg_restore_command(url: str, src: Path) -> list[str]:
             "--dbname", pg_target(url)[0], str(src)]
 
 
+def _make_dirs_private(path: Path) -> None:
+    """Create ``path`` and every missing parent as 700, whatever the umask.
+
+    ``mkdir(parents=True)`` makes the parents with the default mode (777 under umask 000),
+    so each missing level is made and set to 700 here. Folders that already exist are left
+    as they are."""
+    missing = []
+    current = Path(path)
+    while not current.exists() and not current.is_symlink():
+        missing.append(current)
+        if current.parent == current:
+            break
+        current = current.parent
+    for folder in reversed(missing):
+        try:
+            folder.mkdir(mode=DIR_MODE)
+        except FileExistsError:
+            continue  # made by someone else since the check; leave its mode alone
+        os.chmod(folder, DIR_MODE)
+
+
 def private_dir(path: Path) -> Path:
-    """Create the backup directory as 700 (and tighten it if it already exists)."""
-    path.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)
+    """Create the backup directory (and any missing parents) as 700, and tighten it if it
+    already exists."""
+    _make_dirs_private(path)
     os.chmod(path, DIR_MODE)
     return path
 
@@ -97,7 +119,7 @@ def _private_file(path: Path) -> Path:
 def _copy_sqlite(src: Path, dest: Path) -> None:
     if not src.is_file():
         raise BackupError(f"SQLite file is missing: {src}")
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    _make_dirs_private(dest.parent)
     partial = _private_file(dest.with_name(dest.name + ".partial"))
     source = sqlite3.connect(f"file:{src.resolve()}?mode=ro", uri=True)
     target = sqlite3.connect(partial)
@@ -112,7 +134,9 @@ def _copy_sqlite(src: Path, dest: Path) -> None:
 
 PREFIX_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # Only files this command wrote with --prefix nightly; a hand named nightly-* file never matches.
-NIGHTLY_RE = re.compile(r"nightly-\d{8}T\d{6}Z\.(sqlite|dump)")
+# ASCII digits only: \d also matches other scripts' digits (for example full width ones), and
+# such a name sorts after every real stamp, so it would look like the newest backup.
+NIGHTLY_RE = re.compile(r"nightly-[0-9]{8}T[0-9]{6}Z\.(sqlite|dump)", re.ASCII)
 
 
 def backup_dir(configured: str | None = None) -> Path:
@@ -128,16 +152,27 @@ def default_backup_path(url: str, directory: Path | None = None, prefix: str = "
     return (directory or backup_dir()) / f"{prefix}-{stamp}.{ext}"
 
 
-def prune_nightly(directory: Path, keep: int) -> list[Path]:
+def prune_nightly(directory: Path, keep: int, written: Path | None = None) -> list[Path]:
     """Delete all but the newest ``keep`` nightly-<utc stamp>.sqlite/.dump regular files.
 
-    Nothing else in the directory is touched (hello-db-*, update.sh copies, symlinks,
-    .partial files, folders). The stamp sorts by time, so newest is the largest name."""
+    ``written`` is the file this run just wrote. It is never deleted and always counts as
+    the newest of the ``keep``, even when another name sorts after it (a file stamped in the
+    future, say), so ``--keep 1`` can never delete the backup it has just made. Nothing else
+    in the directory is touched (hello-db-*, update.sh copies, symlinks, .partial files,
+    folders, names with non ASCII digits). The others rank by stamp, newest name first."""
     if keep < 1:
         raise BackupError("--keep must be at least 1.")
-    found = sorted(p for p in Path(directory).iterdir()
-                   if NIGHTLY_RE.fullmatch(p.name) and p.is_file() and not p.is_symlink())
-    doomed = found[:-keep]
+    directory = Path(directory)
+    mine = Path(written).resolve() if written is not None else None
+    found = sorted((p for p in directory.iterdir()
+                    if NIGHTLY_RE.fullmatch(p.name) and p.is_file() and not p.is_symlink()),
+                   reverse=True)
+    if mine is not None:
+        others = [p for p in found if p.resolve() != mine]
+        slots = keep - 1 if len(others) < len(found) else keep
+    else:
+        others, slots = found, keep
+    doomed = sorted(others[slots:])
     for path in doomed:
         path.unlink()
     return doomed
@@ -205,18 +240,26 @@ def _run(cmd: list[str], env: dict | None = None) -> None:
               help="File to write. Default: BACKUP_DIR (or backups/)/<prefix>-<utc>.sqlite or .dump")
 @click.option("--prefix", default="hello-db", show_default=True, help="File name prefix, e.g. nightly.")
 @click.option("--keep", type=int, default=None,
-              help="After the backup, keep only the newest N nightly-<utc> files in that folder.")
+              help="With --prefix nightly and no --dest: after the backup, keep only the newest "
+                   "N nightly-<utc> files in BACKUP_DIR (the new one always stays).")
 @with_appcontext
 def backup_cmd(dest, prefix, keep):
     """Write a consistent backup of DATABASE_URL."""
     url = current_app.config["SQLALCHEMY_DATABASE_URI"]
     try:
-        if keep is not None and keep < 1:
-            raise BackupError("--keep must be at least 1.")
+        if keep is not None:
+            if keep < 1:
+                raise BackupError("--keep must be at least 1.")
+            # --keep prunes only names this command writes itself, in the folder it chose.
+            if dest:
+                raise BackupError("--keep works only without --dest (it prunes nightly-<utc> "
+                                  "files in BACKUP_DIR). Read docs/backups.md.")
+            if prefix != "nightly":
+                raise BackupError("--keep needs --prefix nightly (it prunes only nightly-<utc> files).")
         if not dest:
             dest = default_backup_path(url, backup_dir(current_app.config.get("BACKUP_DIR")), prefix)
         path = perform_backup(url, dest)
-        pruned = prune_nightly(path.parent, keep) if keep is not None else []
+        pruned = prune_nightly(path.parent, keep, written=path) if keep is not None else []
     except BackupError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(path)

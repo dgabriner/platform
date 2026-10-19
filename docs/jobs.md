@@ -39,7 +39,15 @@ for due `series_schedules`, then, once the local hour in `DISPLAY_TZ` is at or a
 `NIGHTLY_HOUR`, `nightly_digest` (key `nightly_digest:<local date>`) and the daily alert check
 (key `evaluate_alerts:nightly:<local date>`), then `run_pending()`. The keys are the scheduler's
 own, so a tick and a worker on the same database still enqueue each once a day. It prints one
-line (`jobs tick: refreshes=0 nightly=queued alerts=queued ran=2 errors=none`). A step that
-raises is logged to stderr and the later steps still run; then the command exits 1. A job that
-fails is retried and alerted as usual and does not change the exit code. Two ticks at once are
-safe: the claim never hands a running job to a second tick. Spec: `docs/specs/p0-jobs-tick.md`.
+line (`jobs tick: refreshes=0 nightly=queued alerts=queued ran=2 errors=none`) to stdout. A step
+that raises is logged as usual (app log records go to stdout), and the command also writes
+`jobs tick: step <name> failed (<exception type>)` and the redacted traceback to stderr, so cron
+mails it even when stdout goes to `jobs.log`. The later steps still run; then the command exits 1.
+A job that fails is retried and alerted as usual and does not change the exit code. `nightly=exists`
+means the day's job was already there, including when another tick inserted it a moment earlier.
+Two ticks at once never run a job twice: the claim never hands a running job to a second tick, and
+on SQLite the guarded `UPDATE ... WHERE status = 'queued'` is what stops a double claim when both
+ticks read the same candidate (`tests/test_jobs_claim_race.py`). Still, cron wraps the tick in
+`flock -n ~/platform-data/jobs.lock`, so a slow tick is never joined by the next one (which could
+wait on the SQLite write lock, hit "database is locked" and exit 1). The skipped tick prints nothing,
+so cron sends no mail. Spec: `docs/specs/p0-jobs-tick.md`.

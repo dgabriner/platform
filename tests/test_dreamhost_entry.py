@@ -352,3 +352,17 @@ def test_docs_settings_appends_are_idempotent_and_read_like_the_app():
     assert "python-dotenv's `dotenv_values`" in doc
     assert "a migration never runs without a backup" in doc
     assert "write `postgresql://`" in doc
+
+
+def test_docs_tick_cron_line_holds_a_flock():
+    """A slow tick must not be joined by the next one (SQLite "database is locked", exit 1, mail)."""
+    doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
+    cron = doc[doc.index("7. Cron"):doc.index("The cron line needs no repo URL")]
+    tick_lines = [line for line in cron.splitlines() if "jobs tick" in line and "flask" in line]
+    assert tick_lines == ["cd ~/platform-base && ENV_FILE=~/platform-data/platform.env "
+                          "flock -n ~/platform-data/jobs.lock ~/venv-platform/bin/flask --app wsgi "
+                          "jobs tick >>~/platform-data/jobs.log"]
+    assert "jobs run" not in cron
+    jobs = (ROOT / "docs" / "jobs.md").read_text()
+    assert "flock -n ~/platform-data/jobs.lock" in jobs
+    assert "redacted traceback to stderr" in jobs and "is logged to stderr" not in jobs
