@@ -1,0 +1,168 @@
+# Deploy to DreamHost shared hosting (platform.sourflour.org)
+
+Risk tier: **T3** (deploy). Free: it runs on the Shared Unlimited plan Danny already pays for. Nothing here deploys by itself, and the bakery sites and `todo.sourflour.org` are never touched.
+
+## Why FastCGI and not Passenger
+DreamHost removed Passenger from shared plans on March 31, 2024, and its "Supported and unsupported technologies" page (checked Oct 2026) lists Passenger as not supported. A `passenger_wsgi.py` file would just be ignored. What still works on shared plans: Python scripts run by Apache, where a file ending in `.fcgi` runs under FastCGI (mod_fcgid). So the app runs as `dispatch.fcgi` with the `flup` FastCGI server, and `.htaccess` sends every request to it.
+
+Fallback if flup ever breaks: plain CGI with the standard library's `wsgiref.handlers.CGIHandler` (see the note at the top of `deploy/dreamhost/dispatch.fcgi`). It works everywhere but starts one process per request, so pages are slower.
+
+## Why SQLite
+- It is already one of the two engines every `make check` runs, so nothing new to support.
+- No database server, no driver to compile, no network hop. DreamHost MySQL lives on a separate host, and MySQL is not an engine this repo tests (migrations and job claims are written for Postgres and SQLite).
+- One user, low traffic. The file lives in `~/platform-data/`, outside the web root, so it can never be downloaded.
+- Limits: one writer at a time (fine for one person), and keep a single `flask jobs run` cron, never a long-running worker (DreamHost kills long-running processes on shared plans).
+
+## Python version
+SQLAlchemy 2.1 needs Python 3.11 or newer and the suite runs on 3.13. Check `python3 --version` on the server. If it is older than 3.11, install Python 3.13 under the shell user (no root needed), either way works:
+- Quick: `curl -LsSf https://astral.sh/uv/install.sh | sh`, then `~/.local/bin/uv python install 3.13` and `~/.local/bin/uv venv -p 3.13 ~/venv-platform`.
+- DreamHost's own guide, "Installing a custom version of Python 3" (build zlib, then Python, into `~/opt`), then `~/opt/python3.13/bin/python3 -m venv ~/venv-platform`.
+
+## Files and layout
+| Path | What |
+|---|---|
+| `deploy/dreamhost/dispatch.fcgi` | FastCGI entry, copied into the web root |
+| `deploy/dreamhost/dreamhost_wsgi.py` | Builds the app and refuses unsafe settings |
+| `deploy/dreamhost/htaccess.example` | HTTPS only, HSTS, denies dotfiles, `.env`, `.db`, `.sqlite`, `.py`, `.git` |
+| `deploy/dreamhost/platform.env.example` | Settings template |
+| `deploy/dreamhost/requirements-dreamhost.txt` | `flup`, pinned by hash |
+| `deploy/dreamhost/update.sh` | Server side pull of the pinned reviewed SHA over HTTPS (run by hand once, then by cron) |
+
+On the server:
+
+| Path | What |
+|---|---|
+| `~/platform.sourflour.org/` | Web root. Only `dispatch.fcgi` and `.htaccess` |
+| `~/platform-base` | Symlink to `~/releases/<sha>`, the reviewed `main` SHA unpacked from `git archive` |
+| `~/releases/<sha>/` | One folder per deployed SHA, kept for rollback |
+| `~/.platform-base-cache.git` | Bare git cache that `update.sh` fetches `main` into |
+| `~/venv-platform/` | Python 3.13 virtualenv |
+| `~/platform-data/platform.env` | Settings, `chmod 600`, owned by the shell user. Holds `SECRET_KEY` |
+| `~/platform-data/platform.db` | SQLite database |
+| `~/platform-data/github-token` | Read only GitHub token for SheepMiner/platform-base-releases, `chmod 600`. Danny creates it; agents never hold it |
+| `~/platform-data/deploy-sha` | The deploy approval: one full reviewed SHA that Danny writes. `update.sh` deploys only this SHA (or one typed on the command line) |
+| `~/platform-data/backups/` | Database copies made before each switch |
+| `~/platform-data/update.log` | One line per `update.sh` step. Never holds the token |
+
+## One time setup (Danny, in the DreamHost panel)
+1. **Websites, Add Website, Create a Subdomain**: `platform.sourflour.org`. Pick "Fully hosted", and create a **new user** (for example `platformsf`) with **Shell (SSH)** access. Skip all add ons. If the screen says "No domain found", start from the `sourflour.org` row under **Websites, Manage**, then **Add Subdomain**.
+2. **DNS**: nothing to do when sourflour.org uses DreamHost name servers; the subdomain record is made for you. Wait until `platform.sourflour.org` answers (a few minutes to an hour).
+3. **Secure Certificates**: add the free **Let's Encrypt** certificate for `platform.sourflour.org`.
+4. **Shell login**: log in as the new user from a terminal you control. The agent box cannot reach DreamHost over SSH, so nothing is ever pushed to the server from the box and no box key is installed there; the server pulls instead (next section).
+
+## Danny's one-time GitHub setup
+The server pulls reviewed code from a private GitHub repository with a read only token. Three rules make this safe:
+- The releases repository is SheepMiner/platform-base-releases (private). Owner is SheepMiner by Danny's choice (Oct 18, 2026). Do not change it without his OK. Prime created the repo at his request, and nothing gets pushed to it without Danny's OK. Rule: agents never create, push to or change it. `update.sh` has no default repo: it reads `PLATFORM_REPO_URL` only from `~/platform-data/platform.env` and refuses (REFUSED on stderr, exit 1, nothing changed, no latch) when the line is missing.
+- Every push of reviewed `main` to that repository needs Danny's OK. Agents never push it on their own.
+- The pin file `~/platform-data/deploy-sha` is the deploy approval, and only Danny writes it. No agent writes `~/platform-data/deploy-sha`, not even after a reviewed pass. `update.sh` deploys only the SHA in that file (or a SHA typed on the command line). It never deploys the tip of `main`; with no pin it prints `no pin, nothing deployed` to stderr, changes nothing and exits nonzero. Cron only redeploys the pinned SHA, so pushing to GitHub alone never changes the site.
+
+Steps:
+1. The repo SheepMiner/platform-base-releases exists (created by Prime at Danny's request).
+2. Create a fine-grained personal access token limited to the one repo SheepMiner/platform-base-releases (resource owner SheepMiner), with Contents: Read only and an expiry date.
+3. Save the token on the server as ~/platform-data/github-token with mode 600, using read -rs so it stays out of shell history.
+4. Set PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git in ~/platform-data/platform.env.
+5. Write the reviewed SHA to ~/platform-data/deploy-sha.
+6. Do the first manual run.
+7. Add the cron line.
+
+The first pin must be at or after the commit on `main` that merged pr13 (migrations 0035 and 0036). An earlier SHA lacks those migrations and the security hardening.
+
+Commands for steps 3 to 7, on the server as the new user:
+```
+umask 077                                  # every file made below is private to this user
+mkdir -p ~/platform-data && chmod 700 ~/platform-data
+# 3. paste the token at the silent prompt, then press Enter
+read -rs TOKEN && printf '%s\n' "$TOKEN" > ~/platform-data/github-token && unset TOKEN
+chmod 600 ~/platform-data/github-token
+# 4. the releases repo, read only from this file (update.sh has no default)
+#    (adds the line only if it is not there yet, so running this twice is harmless)
+grep -q '^PLATFORM_REPO_URL=' ~/platform-data/platform.env 2>/dev/null \
+  || printf '%s\n' 'PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git' >> ~/platform-data/platform.env
+chmod 600 ~/platform-data/platform.env
+# 5. only Danny writes this file: the full 40 character SHA Platform Reviewer passed and Danny approved
+echo <reviewed main sha> > ~/platform-data/deploy-sha
+chmod 600 ~/platform-data/deploy-sha
+# 6. copy deploy/dreamhost/update.sh at that SHA (from the GitHub web view) into ~/update-platform.sh
+chmod 700 ~/update-platform.sh
+~/update-platform.sh                       # first install: unpacks and links, skips pip and migrations
+#    now finish the Install section below, then:
+~/update-platform.sh                       # quiet; update.log says "already at <sha>; nothing to do"
+rm ~/update-platform.sh                    # cron uses the reviewed copy inside the release
+```
+7. Cron (panel, **Cron Jobs**, every 15 minutes), one line for updates and one for jobs. Routine output goes to `~/platform-data/update.log`, so cron mails only when a line reaches stderr (REFUSED, FAILED, or no pin):
+```
+~/platform-base/deploy/dreamhost/update.sh >/dev/null
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs run
+```
+The cron line needs no repo URL: `update.sh` reads it from `platform.env`. Changing the repo needs Danny's OK; then only that line in `platform.env` changes.
+
+`update.sh` refuses to run unless `PLATFORM_REPO_URL` is set in `platform.env` (owned by this user, not writable by group or others), `github-token` is a regular file owned by this user with mode 600, and unless `deploy-sha` is a regular file owned by this user that group and others cannot write. It sends the token only as the HTTP Basic password (user `x-access-token`, change it with `PLATFORM_GIT_USER`), read through `GIT_ASKPASS` with every stored credential helper switched off, so it never shows in the command line, the remote URL, a credential store or `update.log`. No agent ever sees or holds the token.
+
+A stalled GitHub never holds the lock: git runs with no prompt (`GIT_TERMINAL_PROMPT=0`, stdin from `/dev/null`) and gives up when no data arrives for 120 seconds (`http.lowSpeedTime`; set `PLATFORM_GIT_STALL_SECONDS` to change it). The fetch then fails with "could not fetch main", nothing changes and the next cron run tries again.
+
+How `update.sh` reads `platform.env`: first it checks that the file is the real file (a symlink gets its own REFUSED), owned by this user and exactly mode 600, and only then reads any value. It reads `PLATFORM_REPO_URL` and `DATABASE_URL` with python-dotenv's `dotenv_values` from `~/venv-platform`, the same parser the app uses, so an inline `# comment`, quotes, `export` and `${HOME}` mean exactly what they mean to the app and to `flask db upgrade` (which runs with the same environment). Before the Install steps there is no venv yet; then a strict reader accepts only a plain `KEY=value` line and refuses anything else (comments, `${...}`, a repeated key) rather than guess. Once a release is live, a venv without python-dotenv is refused.
+
+Which database: `DATABASE_URL` comes only from `platform.env`, never from the environment it was started with. Once a release is live the line is required, since without it the app would use a database inside the release folder. The backup and the rollback check use that same database. SQLite needs an absolute path (`sqlite:////home/<user>/platform-data/platform.db`), and that file must exist: if it does not, the run is refused before anything changes, so a migration never runs without a backup. An empty, relative or unknown URL is refused, and so is `postgres://` (write `postgresql://`). The automatic backup covers SQLite only; with Postgres every deploy prints a reminder on stderr (so cron mails it) to take a `pg_dump` yourself first. Postgres is read in a read only transaction (checked with `SHOW transaction_read_only`) with a 10 second connect timeout.
+
+Why GitHub and not Cursor Origin: Origin, where `main` lives today, has no long lived read only token. Its Git HTTPS tokens come from an Origin App and expire within 15 minutes.
+
+To deploy a new release later: once Danny has OK'd the push of reviewed `main` to the releases repo, Danny writes the new SHA into `~/platform-data/deploy-sha`. The next cron run deploys it. Two runs never overlap: `update.sh` holds `flock` on `~/platform-data/update.lock` (where `flock` is missing it uses the folder `update.lock.d` with a pid file; an empty pid file counts as busy, so if a run died before writing it, delete `update.lock.d` by hand).
+
+Renewing the token: fine-grained tokens expire. Before the expiry date, make a new token with the same settings (one repo, Contents: Read only), then repeat step 3 to overwrite `~/platform-data/github-token`, and delete the old token on GitHub. When the token has expired, cron mails `REFUSED: could not fetch main`, and the live site keeps running on the pinned release.
+
+Cleaning up old releases: each deploy adds a folder in `~/releases/`. Keep the live one (`readlink ~/platform-base`) and the one or two before it for rollback; remove older ones with `rm -rf ~/releases/<old sha>`. Old database copies in `~/platform-data/backups/` can be pruned the same way.
+
+## Install (as the new user, between the two runs in step 6)
+`update.sh` fetches only `refs/heads/main`, checks that the pinned SHA is a full 40 character SHA on that `main`, unpacks it with `git archive` into `~/releases/<sha>`, and swaps `~/platform-base` to it with an atomic rename. The server never receives a working folder. After the first run:
+```
+umask 077
+python3 --version                          # 3.11 or newer, else install 3.13 as above
+cd ~/platform-base
+~/venv-platform/bin/pip install -r requirements.txt
+~/venv-platform/bin/pip install --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt
+# append the example once (keeps the PLATFORM_REPO_URL line from step 4; a second run adds nothing)
+grep -q '^SECRET_KEY=' ~/platform-data/platform.env \
+  || cat deploy/dreamhost/platform.env.example >> ~/platform-data/platform.env
+chmod 600 ~/platform-data/platform.env
+# edit platform.env: DH_USER -> your user, SECRET_KEY -> output of:
+~/venv-platform/bin/python -c "import secrets; print(secrets.token_urlsafe(48))"
+export ENV_FILE=~/platform-data/platform.env
+~/venv-platform/bin/flask --app wsgi db upgrade
+~/venv-platform/bin/flask --app wsgi create-user danny@sourflour.org --role owner --name Danny
+#   (prompts for Danny's password; type it, nothing is echoed or stored in history)
+cp deploy/dreamhost/htaccess.example ~/platform.sourflour.org/.htaccess
+sed "s/DH_USER/$USER/" deploy/dreamhost/dispatch.fcgi > ~/platform.sourflour.org/dispatch.fcgi
+chmod 755 ~/platform.sourflour.org/dispatch.fcgi
+chmod 644 ~/platform.sourflour.org/.htaccess
+curl -sS https://platform.sourflour.org/health/live
+```
+
+## Safety built in
+`dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
+- the settings file is missing, not owned by the shell user, or readable by group or others;
+- the code folder holds a `.env` file;
+- debug is on, or `APP_ENV` is not production or staging;
+- the session or remember cookie is not HTTPS only, or sign-up is not invite only;
+- `SECRET_KEY` is missing, a known placeholder in any case or with spaces around it (including the one in `platform.env.example`), or shorter than 32 characters once surrounding spaces are removed.
+
+`.htaccess` redirects HTTP to `https://platform.sourflour.org`, sends HSTS, refuses dotfiles, settings, databases, source and `.git` paths, and serves nothing but `dispatch.fcgi`. Live data fetch stays off (`CONNECTOR_ALLOW_NETWORK=false`).
+
+## Update and restart
+Cron redeploys the pinned SHA every 15 minutes, which is a no op until Danny writes a new SHA into `~/platform-data/deploy-sha`. By hand: `~/platform-base/deploy/dreamhost/update.sh` (or with a SHA argument). The order is fixed: fetch `main`, check the SHA, unpack it, back up the database first (into `~/platform-data/backups/`, an SQLite online backup), install requirements, run `flask db upgrade` with `ENV_FILE` set and `umask 077`, and only then swap `~/platform-base` and `touch ~/platform.sourflour.org/dispatch.fcgi` so mod_fcgid starts fresh processes. A run at the SHA that is already live does nothing: no backup, no pip, no touch. Errors go to `~/logs/platform.sourflour.org/https/error.log`; update steps and pip and migration output go to `~/platform-data/update.log`.
+
+pip installs into the shared `~/venv-platform` before the swap, so for a short time the old release runs against the new release's packages. That is fine for the usual small upgrades. For a release that changes a major dependency, take the site down first (rename `dispatch.fcgi`), let the update run, then bring it back.
+
+### When a run fails or is killed (the latch)
+As soon as a run starts changing things (right before the backup), `update.sh` writes `~/platform-data/update.failed` (mode 600) with the SHA, the time and `step=<step> in-progress`, and rewrites the step as backup, pip, migrate and swap begin. Only full success deletes it. So a run that fails, is stopped with TERM, INT or HUP (the script stops its own pip, backup or migration together with every process it started, by signalling only that child's own process group, marks the step `failed`, prints a FAILED line to stderr for cron to mail, and exits 1), or is killed outright with SIGKILL always leaves the latch behind. Every later run, including `--rollback`, refuses with `REFUSED: an earlier run failed` until Danny has read `update.log`, fixed the cause (restoring the backup if the migration got part way), and deleted `update.failed`. A cron run that fires while a deploy is still going sees the lock and exits quietly; it never mistakes the in-progress latch for a failure. A failed fetch, a bad pin, a bad `DATABASE_URL` or a no op run at the same SHA never writes the latch, since nothing changed.
+
+## Backup and rollback
+`update.sh` backs up `platform.db` before every switch, into `~/platform-data/backups/platform-<time>-<pid>-before-<sha>.db`. For a manual backup: `cp ~/platform-data/platform.db ~/platform-data/backups/platform-$(date +%Y%m%d%H%M).db`.
+
+A normal run cannot go back to an older release: it runs `flask db upgrade` with the old code, which fails with "Can't locate revision" once the database has newer migrations (the run then latches and the live site is untouched). Roll back with `--rollback`, which skips pip and migrations and only accepts a release already in `~/releases/` that is on `main`. Do it in this order:
+1. Take the site down: `mv ~/platform.sourflour.org/dispatch.fcgi ~/platform.sourflour.org/dispatch.fcgi.off`.
+2. Restore the backup taken before the bad release: `cp ~/platform-data/backups/platform-<time>-<pid>-before-<bad sha>.db ~/platform-data/platform.db`.
+3. Pin the previous release (Danny only): `echo <previous sha> > ~/platform-data/deploy-sha`. If a failed run left `~/platform-data/update.failed`, delete it now.
+4. Run `~/platform-base/deploy/dreamhost/update.sh --rollback <previous sha>`. It refuses unless that SHA is the pinned one. Before it swaps, it reads the live database's `alembic_version` (SQLite opened read only; a Postgres `DATABASE_URL` from `platform.env` is read through the venv's Python) and checks that the previous release has a migration file declaring that revision and no migration on top of it (the database must be at that release's head). If the backup was not restored (the database is still at a revision only the newer release has, or below the release's head), the database has no `alembic_version` table, or Postgres cannot be reached or logged into (its own message), it prints REFUSED on stderr, exits 1, changes nothing and does not write the latch.
+5. Bring the site back up: `mv ~/platform.sourflour.org/dispatch.fcgi.off ~/platform.sourflour.org/dispatch.fcgi`, then `curl -sS https://platform.sourflour.org/health/live`.
+
+Cron then stays on the pinned SHA. To take the site down for any reason, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.

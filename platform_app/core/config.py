@@ -251,24 +251,46 @@ class TestingConfig(BaseConfig):
         assert_safe_test_database_uri(cls.SQLALCHEMY_DATABASE_URI)
 
 
+# Placeholder secrets that ship in this repo or its docs. Staging and production refuse them.
+SECRET_KEY_PLACEHOLDERS = frozenset({
+    "replace-me", "replace_me", "changeme", "change-me", "change_me", "secret", "your-secret-key",
+    "dev-only-insecure-secret-key", "testing-secret",
+})
+SECRET_KEY_MIN_LENGTH = 32
+
+
+def check_secret_key(value) -> None:
+    """Refuse an empty, placeholder, or short SECRET_KEY (staging, production, DreamHost).
+
+    Whitespace around the key does not count toward the length or hide a placeholder.
+    """
+    if not value:
+        raise RuntimeError("SECRET_KEY must be set in staging/production")
+    if value.strip().lower() in SECRET_KEY_PLACEHOLDERS:
+        raise RuntimeError("SECRET_KEY is a placeholder; generate a real one")
+    if len(value.strip()) < SECRET_KEY_MIN_LENGTH:
+        raise RuntimeError(f"SECRET_KEY must be at least {SECRET_KEY_MIN_LENGTH} characters")
+
+
 class StagingConfig(BaseConfig):
     ENV_NAME = "staging"
     # Secure cookies by default behind https. Set SESSION_COOKIE_SECURE=0 only for a local
     # http check. REMEMBER_COOKIE_SECURE follows the same switch.
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
-    REMEMBER_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    PREFERRED_URL_SCHEME = "https"
 
     @classmethod
     def validate(cls):
         super().validate()
-        if not cls.SECRET_KEY:
-            raise RuntimeError("SECRET_KEY must be set in staging/production")
+        check_secret_key(cls.SECRET_KEY)
 
 
 class ProductionConfig(StagingConfig):
     ENV_NAME = "production"
     DEV_OWNER_PASSWORD = None  # never seed a default password in prod
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
 
 CONFIGS = {
