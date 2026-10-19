@@ -363,6 +363,20 @@ def test_docs_tick_cron_line_holds_a_flock():
                           "flock -n ~/platform-data/jobs.lock ~/venv-platform/bin/flask --app wsgi "
                           "jobs tick >>~/platform-data/jobs.log"]
     assert "jobs run" not in cron
+    # setup checks for flock before the tick line goes in, so a host without it is told once
+    check = ('command -v flock >/dev/null 2>&1 && echo "flock ok" \\\n'
+             '  || echo "STOP: flock is missing; do not add the jobs tick line, tell Coder" >&2\n')
+    assert check in cron
+    assert cron.index(check) < cron.index(tick_lines[0])
+    import shutil
+    import subprocess
+    bash = shutil.which("bash")
+    missing = subprocess.run([bash, "-c", check], env={"PATH": "/nonexistent"}, capture_output=True,
+                             text=True, timeout=10)
+    assert missing.stdout == "" and "STOP: flock is missing" in missing.stderr
+    if shutil.which("flock"):
+        found = subprocess.run([bash, "-c", check], capture_output=True, text=True, timeout=10)
+        assert found.stdout == "flock ok\n" and found.stderr == ""
     jobs = (ROOT / "docs" / "jobs.md").read_text()
     assert "flock -n ~/platform-data/jobs.lock" in jobs
-    assert "redacted traceback to stderr" in jobs and "is logged to stderr" not in jobs
+    assert "the traceback, redacted by `redact_text`" in jobs and "is logged to stderr" not in jobs

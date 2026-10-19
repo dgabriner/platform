@@ -41,7 +41,7 @@ for due `series_schedules`, then, once the local hour in `DISPLAY_TZ` is at or a
 own, so a tick and a worker on the same database still enqueue each once a day. It prints one
 line (`jobs tick: refreshes=0 nightly=queued alerts=queued ran=2 errors=none`) to stdout. A step
 that raises is logged as usual (app log records go to stdout), and the command also writes
-`jobs tick: step <name> failed (<exception type>)` and the redacted traceback to stderr, so cron
+`jobs tick: step <name> failed (<exception type>)` and the traceback, redacted by `redact_text` (URL passwords, `password=`/`api_key=`/`token=`/`secret=`/`key=` values, Bearer and Basic credentials, SQL bound parameters; one test per shape in `tests/test_redaction_shapes.py`), to stderr, so cron
 mails it even when stdout goes to `jobs.log`. The later steps still run; then the command exits 1.
 A job that fails is retried and alerted as usual and does not change the exit code. `nightly=exists`
 means the day's job was already there, including when another tick inserted it a moment earlier.

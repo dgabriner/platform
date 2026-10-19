@@ -89,7 +89,12 @@ chmod 700 ~/update-platform.sh
 ~/update-platform.sh                       # quiet; update.log says "already at <sha>; nothing to do"
 rm ~/update-platform.sh                    # cron uses the reviewed copy inside the release
 ```
-7. Cron (panel, **Cron Jobs**). First make sure `platform.env` names the backup folder (adds the line only if it is not there yet):
+7. Cron (panel, **Cron Jobs**). First check that the server has `flock`, which the jobs line needs (prints `flock ok`, or stops you here instead of cron mailing `flock: command not found` every 15 minutes):
+```
+command -v flock >/dev/null 2>&1 && echo "flock ok" \
+  || echo "STOP: flock is missing; do not add the jobs tick line, tell Coder" >&2
+```
+On STOP, add only the update and backup lines below and leave the tick line out until Coder ships a tick lock that needs no `flock` (`update.sh` already falls back to a lock folder on its own). Then make sure `platform.env` names the backup folder (adds the line only if it is not there yet):
 ```
 grep -q '^BACKUP_DIR=' ~/platform-data/platform.env \
   || printf '%s\n' "BACKUP_DIR=$HOME/platform-data/backups" >> ~/platform-data/platform.env

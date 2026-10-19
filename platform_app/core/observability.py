@@ -36,8 +36,17 @@ _REDACT_KEYS = {
 }
 # Any key ending in one of these is a secret too (smtp_password, fred_api_key, auth_token).
 _REDACT_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_database_url")
-_URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@", re.I)
+# The password runs to the last @ before the host, so u:pa@SECRET@host hides all of pa@SECRET.
+_URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@]+):([^\s/]+)@", re.I)
 _BEARER = re.compile(r"\b(Bearer\s+)\S+", re.I)
+_BASIC = re.compile(r"\b(Basic\s+)\S+", re.I)
+# name=value secrets: libpq DSNs (password=...), query strings (?api_key=...), and env style
+# assignments (SECRET_KEY=..., PGPASSWORD=...). The name may carry a prefix (PG, SMTP_, FRED_).
+_KEY_VALUE = re.compile(
+    r"\b([a-z0-9_]*(?:password|passwd|pwd|api[_-]?key|token|secret|key))=(['\"]?)[^&\s'\"]+",
+    re.I)
+# SQLAlchemy errors print the bound values, which can be a password or a token.
+_SQL_PARAMS = re.compile(r"\[parameters: .*?\](?=\s*(?:\(Background on this error|\n|\Z))", re.S)
 _APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
 _RESET_PATH = re.compile(r"(/reset/)[^/\s\"']+")
 
@@ -54,9 +63,13 @@ _CSP_RELAXED = _CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inli
 
 
 def redact_text(text: str) -> str:
-    """Strip passwords in URLs, bearer tokens, app tokens, and reset paths from a log line."""
+    """Strip passwords in URLs, Bearer and Basic credentials, name=value secrets, SQL bound
+    parameters, app tokens, and reset paths from a log line (or a traceback)."""
     text = _URL_USERINFO.sub(r"\1:[redacted]@", text)
     text = _BEARER.sub(r"\1[redacted]", text)
+    text = _BASIC.sub(r"\1[redacted]", text)
+    text = _KEY_VALUE.sub(r"\1=\2[redacted]", text)
+    text = _SQL_PARAMS.sub("[parameters: [redacted]]", text)
     text = _APP_TOKEN.sub("[redacted-token]", text)
     text = _RESET_PATH.sub(r"\1<redacted>", text)
     return text
