@@ -276,10 +276,19 @@ def _run(home, origin_url, *args, **env_extra):
                     f"stdout: {exc.stdout!r}\nstderr: {exc.stderr!r}")
 
 
+def _default_signals():
+    """make, nohup and a backgrounded chain start pytest with INT, QUIT and HUP ignored, and a
+    non-interactive bash cannot trap a signal that was ignored at entry. Cron starts update.sh
+    with them at default, so the signal tests do too (chain12: INT tests hung only under STRICT)."""
+    import signal
+    for sig in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_DFL)
+
+
 def _start(home, origin_url, *args, **env_extra):
     script, env = _env(home, origin_url, env_extra)
     return subprocess.Popen(["bash", str(script), *args], env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True)
+                            stderr=subprocess.PIPE, text=True, preexec_fn=_default_signals)
 
 
 def _out(proc):
@@ -836,7 +845,75 @@ def test_mkdir_lock_with_dead_pid_is_cleared(origin, server_home):
     proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
     assert proc.returncode == 0, _out(proc)
     assert not lock.exists()
+    assert not list((server_home / "platform-data").glob("update.lock.d.stale.*"))  # moved aside, then removed
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_mkdir_stale_lock_taken_over_meanwhile_is_given_back(origin, server_home):
+    """Two runs see the same dead pid; if the lock changed hands before this run moved it aside,
+    the moved dir holds another pid, so it is given back and this run stands down. The pid file is
+    a FIFO so the test decides exactly what each read sees: first the dead pid, then a live one."""
+    import threading
+    lock = server_home / "platform-data" / "update.lock.d"
+    lock.mkdir()
+    fifo = lock / "pid"
+    os.mkfifo(fifo)
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    stale = server_home / "platform-data"
+
+    fed = []
+
+    def feed():
+        import time
+        with open(fifo, "w") as fh:  # the first read: the dead run's pid
+            fh.write(f"{dead.pid}\n")
+        fed.append("dead")
+        for _ in range(600):  # the second read is of the moved-aside dir
+            moved = list(stale.glob("update.lock.d.stale.*"))
+            if moved:
+                with open(moved[0] / "pid", "w") as fh:
+                    fh.write(f"{os.getpid()}\n")  # a live pid: the lock changed hands
+                fed.append("live")
+                return
+            time.sleep(0.05)
+
+    t = threading.Thread(target=feed, daemon=True)
+    t.start()
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
+    t.join(timeout=30)
+    assert proc.returncode == 0, _out(proc)
+    assert fed == ["dead", "live"]  # it moved the lock aside and re-read it, so the give-back ran
+    assert "lock just changed hands" in _log(server_home)
+    assert lock.is_dir() and (lock / "pid").exists()  # given back, with its FIFO
+    assert not list(stale.glob("update.lock.d.stale.*"))
+    assert not (server_home / "platform-base").exists()  # stood down, no deploy
+
+
+def _proc_start_sh(pid):
+    script = Path(__file__).resolve().parents[1] / "deploy" / "dreamhost" / "update.sh"
+    body = script.read_text()
+    fn = body[body.index("proc_start() {"):]
+    fn = fn[:fn.index("\n}\n") + 3]
+    return subprocess.run(["bash", "-c", fn + f'proc_start {pid}'], capture_output=True,
+                          text=True, check=True).stdout
+
+
+def test_proc_start_parses_after_the_last_paren_even_when_comm_has_one(tmp_path):
+    """comm can hold ") " (any executable name), so field 22 is read after the LAST ") "."""
+    import shutil
+    odd = tmp_path / "a) b c"
+    shutil.copy("/bin/sleep", odd)
+    proc = subprocess.Popen([str(odd), "30"])
+    try:
+        import time
+        time.sleep(0.2)
+        stat = open(f"/proc/{proc.pid}/stat").read()
+        assert ") b c) " in stat  # the comm really holds the paren
+        assert _proc_start_sh(proc.pid) == "boot:" + stat.rsplit(") ", 1)[1].split()[19]
+    finally:
+        proc.kill()
+        proc.wait()
 
 
 def test_backup_then_migrate_then_swap(origin, server_home):
@@ -1901,6 +1978,28 @@ def test_sigkill_during_a_stalled_fetch_leaves_no_lock_and_the_next_run_stops_th
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+        if pgid and _group_alive(pgid):
+            os.killpg(pgid, 9)  # the fetch this test started
+
+
+def test_the_fetch_record_holds_the_leaders_own_start_ticks(origin, server_home, stalled_port):
+    """The record update.sh itself writes (not one written by a test) must pair the fetch leader's
+    pid with that same process's /proc field 22 and this boot's id (Reviewer Medium on ddab073:
+    $BASHPID inside $(...) named the command substitution's child, off by a tick in ~3% of runs)."""
+    _pin(server_home, origin.second)
+    stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
+    proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
+    pgid = None
+    try:
+        pgid = _wait_for_fetch_group(server_home, proc)
+        pid, start, boot = (server_home / "platform-data" / "update.fetch").read_text().split()
+        assert int(pid) == pgid
+        assert start == _boot_start(pgid)
+        assert boot == open("/proc/sys/kernel/random/boot_id").read().strip()
+    finally:
+        proc.kill()
+        proc.wait()
         if pgid and _group_alive(pgid):
             os.killpg(pgid, 9)  # the fetch this test started
 

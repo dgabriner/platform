@@ -348,7 +348,7 @@ else
             exit 0
         fi
         if [ "$(cat "$stale/pid" 2>/dev/null || true)" != "$old_pid" ]; then
-            mv -T "$stale" "$DATA_DIR/update.lock.d" 2>/dev/null || true
+            mv -n -T "$stale" "$DATA_DIR/update.lock.d" 2>/dev/null || true  # never over a newer lock
             log "another update is running (lock just changed hands); nothing to do"
             exit 0
         fi
@@ -605,7 +605,10 @@ git_remote() {
     local rc=0
     # No stored credential helpers, no prompts, no tracing; the token reaches git only via askpass.
     (
-        printf '%s %s %s\n' "$BASHPID" "$(proc_start "$BASHPID")" "$(boot_id)" \
+        # Read $BASHPID here, once: inside $(...) it would be the command substitution's own pid,
+        # whose start ticks can differ from the leader's (Reviewer Medium on ddab073).
+        me=$BASHPID
+        printf '%s %s %s\n' "$me" "$(proc_start "$me")" "$(boot_id)" \
             > "$FETCH_REC" || exit 1
         exec $SETSID timeout -k 10 "$FETCH_DEADLINE" \
             env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
