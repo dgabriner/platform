@@ -27,6 +27,12 @@
 # (this same script), so the token never appears in argv, the environment, the remote URL,
 # process listings, or the log.
 #
+# Stalls: git gives up when under 1 byte/s arrives for PLATFORM_GIT_STALL_SECONDS (default 120,
+# whole seconds 1 to 9999; a line in platform.env wins over the environment, an empty value is
+# refused). That curl limit does not cover an https server stuck in the TLS handshake, or one that
+# trickles bytes, so the fetch also runs under `timeout -k 10` and is stopped after three times
+# the stall seconds. Without GNU timeout the script refuses before anything changes.
+#
 # Layout: ~/releases/<sha> holds a git archive of the commit, ~/platform-base is a symlink to
 # the live release, swapped atomically. Before the swap the database is backed up, requirements
 # are installed into ~/venv-platform and migrations run. A second run at the same SHA does
@@ -142,7 +148,7 @@ fi
 # "flask db upgrade" (which inherits this environment). Each line is KEY=absent, KEY=novalue,
 # KEY=multiline or KEY=set:<value>.
 read_settings() {
-    "$VENV/bin/python" - "$ENV_FILE_PATH" PLATFORM_REPO_URL DATABASE_URL 9>&- <<'PY'
+    "$VENV/bin/python" - "$ENV_FILE_PATH" PLATFORM_REPO_URL DATABASE_URL PLATFORM_GIT_STALL_SECONDS 9>&- <<'PY'
 import sys
 try:
     from dotenv import dotenv_values
@@ -188,7 +194,8 @@ if [ -x "$VENV/bin/python" ]; then
 fi
 if [ "$rc" -eq 7 ]; then
     SETTINGS_BY="strict"
-    SETTINGS="$(strict_setting PLATFORM_REPO_URL && strict_setting DATABASE_URL)" || exit 1
+    SETTINGS="$(strict_setting PLATFORM_REPO_URL && strict_setting DATABASE_URL \
+        && strict_setting PLATFORM_GIT_STALL_SECONDS)" || exit 1
 elif [ "$rc" -ne 0 ]; then
     die "could not read $ENV_FILE_PATH with python-dotenv"
 fi
@@ -223,6 +230,28 @@ if [ "$ROLLBACK" = "0" ]; then
         *@*) die "repo URL must not carry a user or token; the token belongs in $TOKEN_FILE" ;;
         *[[:space:]]*) die "repo URL in $ENV_FILE_PATH contains spaces" ;;
     esac
+
+    # How long a fetch may stall. A line in platform.env wins (it is read like every other
+    # setting); without one the environment is used, then the default 120. An empty value in
+    # either place is refused, never taken as the default.
+    rc=0
+    STALL_SECONDS="$(setting PLATFORM_GIT_STALL_SECONDS)" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        STALL_FROM="$ENV_FILE_PATH"
+    elif [ "$rc" -eq 3 ] && [ -n "${PLATFORM_GIT_STALL_SECONDS+set}" ]; then
+        STALL_SECONDS="$PLATFORM_GIT_STALL_SECONDS"; STALL_FROM="the environment"
+    elif [ "$rc" -eq 3 ]; then
+        STALL_SECONDS=120; STALL_FROM="the default"
+    else
+        exit 1
+    fi
+    [ -n "$STALL_SECONDS" ] || die "PLATFORM_GIT_STALL_SECONDS from $STALL_FROM is empty; set a whole number of seconds from 1 to 9999 or remove it (default 120)"
+    # Spelled-out digits: a [0-9] range could match other characters in some locales.
+    [[ "$STALL_SECONDS" =~ ^[123456789][0123456789]{0,3}$ ]] \
+        || die "PLATFORM_GIT_STALL_SECONDS from $STALL_FROM must be a whole number of seconds from 1 to 9999"
+    FETCH_DEADLINE=$(( STALL_SECONDS * 3 ))
+    command -v timeout >/dev/null 2>&1 \
+        || die "timeout (GNU coreutils) is missing, so a stalled fetch could hold the lock; install coreutils or put timeout on PATH"
 fi
 
 # One run at a time: flock when the system has it, else an atomic mkdir with a pid file.
@@ -489,14 +518,14 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 [ -x "$SELF" ] || die "$SELF is not executable; run chmod 700 on it"
 
 # A server that stops sending must fail the fetch, not hold the lock forever: git gives up when
-# fewer than 1 byte/s arrives for this many seconds (curl's low speed limit, which also covers
-# waiting for the first byte). stdin is /dev/null so nothing can ever wait on a prompt.
-STALL_SECONDS="${PLATFORM_GIT_STALL_SECONDS:-120}"
-[[ "$STALL_SECONDS" =~ ^[1-9][0-9]{0,3}$ ]] || die "PLATFORM_GIT_STALL_SECONDS must be a whole number of seconds from 1 to 9999"
-
+# fewer than 1 byte/s arrives for STALL_SECONDS (curl's low speed limit, which also covers
+# waiting for the first HTTP byte). That limit does not cover a TLS handshake that never
+# finishes or a server that trickles bytes, so timeout stops the whole fetch after
+# FETCH_DEADLINE seconds (TERM, then KILL 10 seconds later). stdin is /dev/null so nothing can
+# ever wait on a prompt.
 git_remote() {
     # No stored credential helpers, no prompts, no tracing; the token reaches git only via askpass.
-    env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
+    timeout -k 10 "$FETCH_DEADLINE" env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
         DH_UPDATE_ASKPASS=1 DH_UPDATE_TOKEN_FILE="$TOKEN_FILE" GIT_ASKPASS="$SELF" \
         GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
         git -c credential.helper= -c core.askPass="$SELF" \
@@ -507,9 +536,14 @@ git_remote() {
 
 # Fetch only main from the remote. A failed fetch is not latched (GitHub may just be down).
 FETCH_ERR="$DATA_DIR/.update-fetch.err"
-if ! git_remote fetch -q --no-tags "$REPO_URL" "+refs/heads/main:refs/remotes/deploy/main" 2>"$FETCH_ERR"; then
+rc=0
+git_remote fetch -q --no-tags "$REPO_URL" "+refs/heads/main:refs/remotes/deploy/main" 2>"$FETCH_ERR" || rc=$?
+if [ "$rc" -ne 0 ]; then
     while IFS= read -r l; do log "  git: $l"; done < <(head -n 5 "$FETCH_ERR")
     rm -f "$FETCH_ERR"
+    case "$rc" in
+        124|137) die "could not fetch main from $REPO_URL: the fetch did not finish within $FETCH_DEADLINE seconds (3 x PLATFORM_GIT_STALL_SECONDS), so it was stopped" ;;
+    esac
     die "could not fetch main from $REPO_URL"
 fi
 rm -f "$FETCH_ERR"
