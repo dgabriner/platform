@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `update.sh` runs the git fetch in the background in its own process group with the lock fd closed, so TERM or Ctrl-C during a stalled fetch stops it within seconds with the lock freed and no latch, and a fetch orphaned by SIGKILL never holds the lock; the next run (flock or mkdir lock) stops that recorded orphan group and clears git lock files it left before fetching. The docs now say only Prime holds the tokens, per Danny's exception (d1-lows).
 - `update.sh` reads `PLATFORM_GIT_STALL_SECONDS` from `platform.env` (the file wins over the environment, an empty or non plain value is refused), stops a fetch stuck in an https TLS handshake with `timeout -k 10` after 3 times the stall seconds, refuses without `timeout`, and the docs say `platform.env` must be exactly mode 600 and record Danny's token exception; new tests pin the stdin redirect, the pgid fallback, the whitespace URL refusal and the strict reader's repeat check (d1-lows).
 - `update.sh` gives up on a stalled GitHub fetch after 120 seconds with no data (`PLATFORM_GIT_STALL_SECONDS`) and runs git with stdin from `/dev/null`, so a hung remote fails fast instead of holding the lock; the update tests run with a 180 second cap that reports `update.log` when hit (d1-dreamhost-shared).
 - Run Platform Base on DreamHost shared hosting through FastCGI with SQLite, a private settings file, refusal of placeholder or short secret keys, HTTPS only cookies and invite only sign up (d1-dreamhost-shared).

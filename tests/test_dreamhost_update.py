@@ -532,7 +532,9 @@ def _stdin_spy(home):
 @pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs /proc")
 def test_git_fetch_stdin_is_dev_null_not_the_callers(origin, server_home):
     """The caller's stdin is an open pipe; the remote git must get /dev/null instead. This fails
-    if the </dev/null on the fetch is removed (git would then hold the caller's pipe)."""
+    whenever git would get the caller's pipe: a `<&0` on the fetch, or a foreground fetch without
+    </dev/null. (The fetch now runs with &, where bash itself gives it /dev/null, so dropping
+    only the explicit </dev/null is caught by bash, not by this test.)"""
     spy_dir, record = _stdin_spy(server_home)
     _pin(server_home, origin.second)
     script, env = _env(server_home, origin.url, {})
@@ -1805,3 +1807,150 @@ def test_sigterm_falls_back_to_the_child_when_it_does_not_lead_a_group(origin, s
         if pip_pid and _alive(pip_pid):
             os.kill(pip_pid, 9)  # the fake pip this test started
     assert "step=pip failed" in (server_home / "platform-data" / "update.failed").read_text()
+
+
+# The fetch runs in its own process group with the lock fd closed (Reviewer Lows on 6d5773a).
+
+def _group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _wait_for_fetch_group(home, proc, timeout=30):
+    """The fetch's process group id, once update.sh has recorded it and the group is running."""
+    import time
+    rec = home / "platform-data" / "update.fetch"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        text = rec.read_text().split() if rec.exists() else []
+        if text and text[0].isdigit() and len(text) > 1:
+            pgid = int(text[0])
+            if _group_alive(pgid) and os.getpgid(pgid) == pgid:
+                time.sleep(0.5)  # let git connect and stall
+                return pgid
+        assert proc.poll() is None, proc.communicate()
+        time.sleep(0.05)
+    raise AssertionError("update.sh never started a recorded fetch group")
+
+
+def _group_gone_soon(pgid, timeout=10):
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _group_alive(pgid):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _flock_free(home):
+    import fcntl
+    path = home / "platform-data" / "update.lock"
+    with open(path, "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        fcntl.flock(fh, fcntl.LOCK_UN)
+    return True
+
+
+LOCK_MODES = {"flock": {}, "mkdir": {"PLATFORM_TEST_NO_FLOCK": "1"}}
+
+
+@pytest.mark.parametrize("lock", list(LOCK_MODES))
+def test_sigkill_during_a_stalled_fetch_leaves_no_lock_and_the_next_run_stops_the_orphan(
+        origin, server_home, stalled_port, lock):
+    """SIGKILL cannot be trapped, so the fetch group lives on. It must not hold the lock, and the
+    next run (either lock kind) must stop it before using the cache, then deploy correctly."""
+    import signal
+    _pin(server_home, origin.second)
+    stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
+    proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="", **LOCK_MODES[lock])
+    pgid = None
+    try:
+        pgid = _wait_for_fetch_group(server_home, proc)
+        assert pgid != os.getpgid(proc.pid)  # its own group, outside update.sh's
+        proc.send_signal(signal.SIGKILL)
+        out, err = proc.communicate(timeout=20)  # the orphan holds none of our pipes
+        assert _group_alive(pgid)  # the orphaned fetch is still running
+        if lock == "flock":
+            assert _flock_free(server_home)  # the orphan does not hold the lock
+        else:
+            lock_dir = server_home / "platform-data" / "update.lock.d"
+            assert int((lock_dir / "pid").read_text()) == proc.pid  # stale, its owner is dead
+        assert not (server_home / "platform-data" / "update.failed").exists()
+        nxt = _run(server_home, origin.url, **LOCK_MODES[lock])
+        assert nxt.returncode == 0, _out(nxt)
+        assert f"stopped an orphaned fetch (process group {pgid})" in _log(server_home)
+        assert _group_gone_soon(pgid, timeout=2)
+        assert os.readlink(server_home / "platform-base").endswith(origin.second)
+        assert not (server_home / "platform-data" / "update.fetch").exists()
+        assert not (server_home / "platform-data" / "update.lock.d").exists()
+        assert not (server_home / "platform-data" / "update.failed").exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pgid and _group_alive(pgid):
+            os.killpg(pgid, 9)  # the fetch this test started
+
+
+@pytest.mark.parametrize("lock", list(LOCK_MODES))
+@pytest.mark.parametrize("sig", ["TERM", "INT"])
+def test_term_or_ctrl_c_during_a_stalled_fetch_stops_at_once(
+        origin, server_home, stalled_port, sig, lock):
+    """TERM or INT stops the stalled fetch group at once (not after 3 x 30s), frees the lock and
+    leaves no latch, so the next run deploys."""
+    import signal
+    import time
+    _pin(server_home, origin.second)
+    stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
+    proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="", **LOCK_MODES[lock])
+    pgid = None
+    try:
+        pgid = _wait_for_fetch_group(server_home, proc)
+        start = time.monotonic()
+        proc.send_signal(getattr(signal, "SIG" + sig))
+        out, err = proc.communicate(timeout=60)
+        elapsed = time.monotonic() - start
+        assert proc.returncode == 1, out + err
+        assert elapsed < 5, elapsed
+        assert _group_gone_soon(pgid, timeout=5)
+        assert not (server_home / "platform-data" / "update.failed").exists()
+        assert not (server_home / "platform-data" / "update.lock.d").exists()
+        if lock == "flock":
+            assert _flock_free(server_home)
+        assert not (server_home / "platform-base").exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pgid and _group_alive(pgid):
+            os.killpg(pgid, 9)  # the fetch this test started
+    nxt = _run(server_home, origin.url, **LOCK_MODES[lock])
+    assert nxt.returncode == 0, _out(nxt)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_git_lock_files_left_by_a_killed_fetch_are_cleared(origin, server_home):
+    """A fetch KILLed mid-update can leave refs/...lock in the cache; with its record on disk the
+    next run clears them (the group is gone) instead of failing every cron run."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    cache = server_home / ".platform-base-cache.git"
+    stale = cache / "refs" / "remotes" / "deploy" / "main.lock"
+    stale.write_text("0" * 40 + "\n")
+    (server_home / "platform-data" / "update.fetch").write_text("4194999 Mon Jan  1 00:00:00 2001\n")
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0, _out(proc)
+    assert not stale.exists()
+    assert not (server_home / "platform-data" / "update.fetch").exists()
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)

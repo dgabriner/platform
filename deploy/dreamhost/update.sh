@@ -22,7 +22,7 @@
 # Values are read with python-dotenv from the venv, exactly as the app reads them; once a release
 # is live DATABASE_URL is required and its SQLite file must exist, so nothing migrates unbacked.
 # The read-only token (a GitHub fine-grained token, Contents: Read, for the private releases
-# repo) lives in ~/platform-data/github-token (Danny creates it; agents never hold it). The file
+# repo) lives in ~/platform-data/github-token (Danny saves it there; only Prime holds a copy, per Danny's token exception in docs/deploy-dreamhost.md). The file
 # must be a regular file owned by this user with mode 600. Git reads it through GIT_ASKPASS
 # (this same script), so the token never appears in argv, the environment, the remote URL,
 # process listings, or the log.
@@ -351,6 +351,38 @@ if [ -e "$FAILED_FILE" ] || [ -L "$FAILED_FILE" ]; then
     die "an earlier run failed ($(tr '\n' ' ' < "$FAILED_FILE" 2>/dev/null)); check update.log, fix it, then delete $FAILED_FILE"
 fi
 
+# A fetch left behind by a run that was SIGKILLed (which no trap can catch) may still be
+# writing to the cache. It never holds the lock (fd 9 is closed for it), so stop it here, under
+# the lock, before anything reads or fetches into the cache. The record holds the fetch group's
+# leader pid and its start time: a live pid with another start time is a reused pid and is never
+# signalled; a gone leader whose group still exists is that same orphaned group (a pgid is not
+# reused while the group exists). Then git lock files it may have left are removed.
+FETCH_REC="$DATA_DIR/update.fetch"
+if [ -e "$FETCH_REC" ] || [ -L "$FETCH_REC" ]; then
+    rec_pid=""; rec_start=""
+    read -r rec_pid rec_start < "$FETCH_REC" 2>/dev/null || true
+    if [[ "$rec_pid" =~ ^[123456789][0123456789]*$ ]]; then
+        now_start="$(ps -o lstart= -p "$rec_pid" 2>/dev/null | sed 's/^ *//; s/ *$//' || true)"
+        if [ -z "$now_start" ] || [ "$now_start" = "$rec_start" ]; then
+            if kill -0 -- "-$rec_pid" 2>/dev/null; then
+                kill -KILL -- "-$rec_pid" 2>/dev/null || true
+                for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                    kill -0 -- "-$rec_pid" 2>/dev/null || break
+                    sleep 0.5
+                done
+                kill -0 -- "-$rec_pid" 2>/dev/null \
+                    && die "an orphaned fetch (process group $rec_pid) from an earlier killed run is still running and would not stop"
+                log "stopped an orphaned fetch (process group $rec_pid) left by an earlier killed run"
+            fi
+        fi
+    fi
+    if [ -d "$CACHE" ]; then
+        find "$CACHE" -maxdepth 1 -name '*.lock' -type f -exec rm -f {} + 2>/dev/null || true
+        [ ! -d "$CACHE/refs" ] || find "$CACHE/refs" -name '*.lock' -type f -exec rm -f {} + 2>/dev/null || true
+    fi
+    rm -f "$FETCH_REC"
+fi
+
 # One resolver for the database, used by the backup and by the rollback check, reading
 # DATABASE_URL from the dotenv result above (never the inherited environment). Once a release is
 # live the line is required: without it the app would fall back to a database inside the release
@@ -523,13 +555,33 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 # finishes or a server that trickles bytes, so timeout stops the whole fetch after
 # FETCH_DEADLINE seconds (TERM, then KILL 10 seconds later). stdin is /dev/null so nothing can
 # ever wait on a prompt.
+#
+# Like run_child: the fetch runs in the background in its own process group (setsid), with the
+# lock fd 9 closed, and the script waits, so TERM, INT or HUP reach on_signal at once and it
+# stops the whole group. Before it starts, the subshell records its own pid (which setsid and
+# timeout keep through exec) and start time in FETCH_REC, so a SIGKILLed run's orphan can be
+# found and stopped by the next run (above). The record is removed only after a clean fetch.
+# stdout goes to the log and stderr to FETCH_ERR, so an orphan never holds cron's pipes either.
 git_remote() {
+    local rc=0
     # No stored credential helpers, no prompts, no tracing; the token reaches git only via askpass.
-    timeout -k 10 "$FETCH_DEADLINE" env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
-        DH_UPDATE_ASKPASS=1 DH_UPDATE_TOKEN_FILE="$TOKEN_FILE" GIT_ASKPASS="$SELF" \
-        GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
-        git -c credential.helper= -c core.askPass="$SELF" \
-        -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$STALL_SECONDS" -C "$CACHE" "$@" </dev/null
+    (
+        printf '%s %s\n' "$BASHPID" "$(ps -o lstart= -p "$BASHPID" 2>/dev/null | sed 's/^ *//; s/ *$//')" \
+            > "$FETCH_REC" || exit 1
+        exec $SETSID timeout -k 10 "$FETCH_DEADLINE" \
+            env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
+            DH_UPDATE_ASKPASS=1 DH_UPDATE_TOKEN_FILE="$TOKEN_FILE" GIT_ASKPASS="$SELF" \
+            GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
+            git -c credential.helper= -c core.askPass="$SELF" -c gc.auto=0 -c maintenance.auto=false \
+            -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$STALL_SECONDS" -C "$CACHE" "$@"
+    ) </dev/null >> "$LOG_FILE" 9>&- &
+    CHILD=$!
+    [ -z "$SETSID" ] || CHILD_GROUP=1
+    wait "$CHILD" || rc=$?
+    CHILD=""
+    CHILD_GROUP=0
+    [ "$rc" -ne 0 ] || rm -f "$FETCH_REC"
+    return "$rc"
 }
 
 [ -d "$CACHE" ] || git init -q --bare "$CACHE"
