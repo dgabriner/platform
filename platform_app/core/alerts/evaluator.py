@@ -182,16 +182,17 @@ def enqueue_evaluation(series_ids, *, trigger: str = "refresh"):
     return enqueue("evaluate_alerts", series_ids=ids, trigger=trigger)
 
 
-def enqueue_daily_alerts():
+def enqueue_daily_alerts(today: str | None = None):
     """Queue one full evaluation for today (series rules and thesis/task rules).
 
     The nightly scheduler calls this so task due dates are checked even when no series
-    was refreshed. A second call the same day returns the existing job."""
+    was refreshed. A second call the same day returns the existing job. ``today`` is the
+    local date (ISO) in DISPLAY_TZ; default: now (``flask jobs tick`` passes its own)."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     from flask import current_app
 
     from platform_app.core.jobs import enqueue
-    today = datetime.now(ZoneInfo(current_app.config["DISPLAY_TZ"])).date().isoformat()
+    today = today or datetime.now(ZoneInfo(current_app.config["DISPLAY_TZ"])).date().isoformat()
     return enqueue("evaluate_alerts", trigger="nightly", dedupe_key=f"evaluate_alerts:nightly:{today}")

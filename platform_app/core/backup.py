@@ -12,6 +12,7 @@ yes, and on staging or production it also needs --allow-env naming that
 environment. Stop the app first. See docs/backups.md.
 """
 import os
+import re
 import sqlite3
 import subprocess
 from datetime import datetime, timezone
@@ -109,10 +110,37 @@ def _copy_sqlite(src: Path, dest: Path) -> None:
     os.replace(partial, dest)
 
 
-def default_backup_path(url: str) -> Path:
+PREFIX_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+# Only files this command wrote with --prefix nightly; a hand named nightly-* file never matches.
+NIGHTLY_RE = re.compile(r"nightly-\d{8}T\d{6}Z\.(sqlite|dump)")
+
+
+def backup_dir(configured: str | None = None) -> Path:
+    """BACKUP_DIR when set, else backups/ in the code folder (the dev default)."""
+    return Path(configured) if configured else Path(BASE_DIR) / "backups"
+
+
+def default_backup_path(url: str, directory: Path | None = None, prefix: str = "hello-db") -> Path:
+    if not PREFIX_RE.fullmatch(prefix or ""):
+        raise BackupError("--prefix takes lower case letters, digits, _ and - (at most 32).")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     ext = "dump" if is_postgres(url) else "sqlite"
-    return Path(BASE_DIR) / "backups" / f"hello-db-{stamp}.{ext}"
+    return (directory or backup_dir()) / f"{prefix}-{stamp}.{ext}"
+
+
+def prune_nightly(directory: Path, keep: int) -> list[Path]:
+    """Delete all but the newest ``keep`` nightly-<utc stamp>.sqlite/.dump regular files.
+
+    Nothing else in the directory is touched (hello-db-*, update.sh copies, symlinks,
+    .partial files, folders). The stamp sorts by time, so newest is the largest name."""
+    if keep < 1:
+        raise BackupError("--keep must be at least 1.")
+    found = sorted(p for p in Path(directory).iterdir()
+                   if NIGHTLY_RE.fullmatch(p.name) and p.is_file() and not p.is_symlink())
+    doomed = found[:-keep]
+    for path in doomed:
+        path.unlink()
+    return doomed
 
 
 def perform_backup(url: str, dest: Path | None = None) -> Path:
@@ -173,15 +201,27 @@ def _run(cmd: list[str], env: dict | None = None) -> None:
 
 
 @click.command("backup")
-@click.option("--dest", default=None, help="File to write. Default: backups/hello-db-<utc>.sqlite or .dump")
+@click.option("--dest", default=None,
+              help="File to write. Default: BACKUP_DIR (or backups/)/<prefix>-<utc>.sqlite or .dump")
+@click.option("--prefix", default="hello-db", show_default=True, help="File name prefix, e.g. nightly.")
+@click.option("--keep", type=int, default=None,
+              help="After the backup, keep only the newest N nightly-<utc> files in that folder.")
 @with_appcontext
-def backup_cmd(dest):
+def backup_cmd(dest, prefix, keep):
     """Write a consistent backup of DATABASE_URL."""
+    url = current_app.config["SQLALCHEMY_DATABASE_URI"]
     try:
-        path = perform_backup(current_app.config["SQLALCHEMY_DATABASE_URI"], dest)
+        if keep is not None and keep < 1:
+            raise BackupError("--keep must be at least 1.")
+        if not dest:
+            dest = default_backup_path(url, backup_dir(current_app.config.get("BACKUP_DIR")), prefix)
+        path = perform_backup(url, dest)
+        pruned = prune_nightly(path.parent, keep) if keep is not None else []
     except BackupError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(path)
+    for old in pruned:
+        click.echo(f"pruned {old}")
 
 
 @click.command("restore")
