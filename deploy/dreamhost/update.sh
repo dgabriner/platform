@@ -488,12 +488,19 @@ fi
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 [ -x "$SELF" ] || die "$SELF is not executable; run chmod 700 on it"
 
+# A server that stops sending must fail the fetch, not hold the lock forever: git gives up when
+# fewer than 1 byte/s arrives for this many seconds (curl's low speed limit, which also covers
+# waiting for the first byte). stdin is /dev/null so nothing can ever wait on a prompt.
+STALL_SECONDS="${PLATFORM_GIT_STALL_SECONDS:-120}"
+[[ "$STALL_SECONDS" =~ ^[1-9][0-9]{0,3}$ ]] || die "PLATFORM_GIT_STALL_SECONDS must be a whole number of seconds from 1 to 9999"
+
 git_remote() {
     # No stored credential helpers, no prompts, no tracing; the token reaches git only via askpass.
     env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
         DH_UPDATE_ASKPASS=1 DH_UPDATE_TOKEN_FILE="$TOKEN_FILE" GIT_ASKPASS="$SELF" \
         GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
-        git -c credential.helper= -c core.askPass="$SELF" -C "$CACHE" "$@"
+        git -c credential.helper= -c core.askPass="$SELF" \
+        -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$STALL_SECONDS" -C "$CACHE" "$@" </dev/null
 }
 
 [ -d "$CACHE" ] || git init -q --bare "$CACHE"

@@ -1,0 +1,5 @@
+- **Date:** 2026-10-18
+- **Source:** branch d1-dreamhost-shared / chain7 STRICT red on a1d9353 (test_repo_url_in_platform_env_works hit its 60s cap once; 0 failures in 3 full-file runs, 30 single-test runs and 100 direct runs, max 0.13s)
+- **Observation:** update.sh ran git fetch with no stall limit, so a remote that stops answering would hang it forever while it holds the deploy lock, and the test cap gave no clue where it stopped.
+- **Proposed lesson:** Every network call in a deploy script gets a stall limit (git http.lowSpeedTime, curl --max-time) and stdin from /dev/null, with a fast test against a server that never answers; test caps report the script's own log when they fire.
+- **Seen before:** first time

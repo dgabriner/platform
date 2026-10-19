@@ -260,10 +260,19 @@ def _env(home, origin_url, env_extra):
     return script, env
 
 
+# A normal run takes about 0.1s. The cap only stops a real hang; it has headroom for a loaded box
+# (chain7 hit 60s once under a global OOM), and a hit says what update.sh last logged.
+RUN_TIMEOUT = 180
+
+
 def _run(home, origin_url, *args, **env_extra):
     script, env = _env(home, origin_url, env_extra)
-    return subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True,
-                          timeout=60)
+    try:
+        return subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=RUN_TIMEOUT)
+    except subprocess.TimeoutExpired as exc:
+        pytest.fail(f"update.sh ran over {RUN_TIMEOUT}s; update.log:\n{_log(home)}\n"
+                    f"stdout: {exc.stdout!r}\nstderr: {exc.stderr!r}")
 
 
 def _start(home, origin_url, *args, **env_extra):
@@ -355,6 +364,69 @@ def test_wrong_token_fails_without_echoing_it(origin, server_home):
     assert "could not fetch main" in _msgs(proc, server_home)
     assert "wrong-token-value-xyz" not in _out(proc)
     assert not (server_home / "platform-base").exists()
+
+
+@pytest.fixture
+def stalled_server():
+    """Accepts connections and reads the request, then never answers: a hung remote."""
+    import socket
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+    conns, stop = [], threading.Event()
+
+    def serve():
+        sock.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                conn, _ = sock.accept()
+            except OSError:
+                continue
+            conns.append(conn)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{sock.getsockname()[1]}/platform-base.git"
+    stop.set()
+    thread.join(2)
+    for conn in conns:
+        conn.close()
+    sock.close()
+
+
+def test_stalled_remote_fails_fast_instead_of_hanging(origin, server_home, stalled_server):
+    import time
+    _pin(server_home, origin.second)
+    start = time.monotonic()
+    proc = _run(server_home, stalled_server, PLATFORM_GIT_STALL_SECONDS="2")
+    elapsed = time.monotonic() - start
+    assert proc.returncode == 1, _out(proc)
+    assert "could not fetch main" in proc.stderr
+    assert elapsed < 30, elapsed
+    assert not (server_home / "platform-base").exists()
+    assert not (server_home / "platform-data" / "update.failed").exists()
+
+
+@pytest.mark.parametrize("value", ["0", "abc", "10000", "5s", "-1"])
+def test_bad_stall_seconds_refuses(origin, server_home, value):
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, PLATFORM_GIT_STALL_SECONDS=value)
+    assert proc.returncode == 1 and "PLATFORM_GIT_STALL_SECONDS" in proc.stderr
+    assert origin.seen == []
+
+
+def test_git_never_reads_the_callers_stdin(origin, server_home):
+    """stdin is an open pipe nobody writes to; the fetch must not wait on it."""
+    _pin(server_home, origin.second)
+    script, env = _env(server_home, origin.url, {})
+    proc = subprocess.Popen(["bash", str(script)], env=env, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        out, err = proc.communicate(timeout=RUN_TIMEOUT)
+    finally:
+        proc.kill() if proc.poll() is None else None
+    assert proc.returncode == 0, out + err
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
 
 
 def test_second_cron_run_is_a_no_op(origin, server_home):
