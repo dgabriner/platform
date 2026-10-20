@@ -36,7 +36,13 @@ _REDACT_KEYS = {
 }
 # Any key ending in one of these is a secret too (smtp_password, fred_api_key, auth_token).
 _REDACT_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_database_url")
-_URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@", re.I)
+# A URL password runs to the last @ in its whitespace free run, so u:pa@SECRET@host and
+# u:pa/SECRET@host both hide the whole password. The scheme is bounded (32 chars) and the last @
+# is found with rfind once per run, so a 100KB line with no @ (or thousands of a://) stays
+# linear. A plain regex with an unbounded scheme or (\S+)@ backtracks quadratically, and this
+# runs on every log line (Reviewer, p0-jobs-tick-lows @ 7dd2630).
+_URL_SCHEME_USER = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@]+:", re.I)
+_NON_SPACE_RUN = re.compile(r"\S+")
 _BEARER = re.compile(r"\b(Bearer\s+)\S+", re.I)
 _APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
 _RESET_PATH = re.compile(r"(/reset/)[^/\s\"']+")
@@ -53,9 +59,27 @@ _CSP = (
 _CSP_RELAXED = _CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
 
 
+def _redact_url_run(match):
+    run = match.group(0)
+    at = run.rfind("@")
+    if at < 0:
+        return run
+    head = _URL_SCHEME_USER.search(run, 0, at)
+    if not head or head.end() >= at:
+        return run
+    return run[:head.end()] + "[redacted]" + run[at:]
+
+
+def _redact_urls(text: str) -> str:
+    if "://" not in text or "@" not in text:
+        return text
+    return _NON_SPACE_RUN.sub(_redact_url_run, text)
+
+
 def redact_text(text: str) -> str:
-    """Strip passwords in URLs, bearer tokens, app tokens, and reset paths from a log line."""
-    text = _URL_USERINFO.sub(r"\1:[redacted]@", text)
+    """Strip passwords in URLs, bearer tokens, app tokens, and reset paths from a log line.
+    Every step is linear in the length of the text (tests/test_redaction_linear.py)."""
+    text = _redact_urls(text)
     text = _BEARER.sub(r"\1[redacted]", text)
     text = _APP_TOKEN.sub("[redacted-token]", text)
     text = _RESET_PATH.sub(r"\1<redacted>", text)
