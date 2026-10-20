@@ -40,10 +40,22 @@ _REDACT_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_database_url
 # u:pa/SECRET@host both hide the whole password. The scheme is bounded (32 chars) and the last @
 # is found with rfind once per run, so a 100KB line with no @ (or thousands of a://) stays
 # linear. A plain regex with an unbounded scheme or (\S+)@ backtracks quadratically, and this
-# runs on every log line (Reviewer, p0-jobs-tick-lows @ 7dd2630).
-_URL_SCHEME_USER = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@]+:", re.I)
+# runs on every log line (Reviewer, p0-jobs-tick-lows @ 7dd2630). The user may be empty
+# (redis://:pw@cache), so the userinfo class is * not + (Reviewer Low, redaction-lows-2).
+_URL_SCHEME_USER = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@]*:", re.I)
 _NON_SPACE_RUN = re.compile(r"\S+")
 _BEARER = re.compile(r"\b(Bearer\s+)\S+", re.I)
+# Any other Authorization scheme (GitHub's "token ghp_x", Digest, ApiKey): keep the header name
+# and the scheme word, hide the credential. Header, dict repr and env shapes; the scheme word
+# is optional so a bare "Authorization: x" is hidden too.
+_AUTH_HEADER = re.compile(
+    r"\b((?:proxy-)?authorization['\"]?[ \t]*[=:][ \t]*['\"]?"
+    r"(?:[a-z][a-z0-9._~+-]*[ \t]+)?)"
+    r"[^\s'\",]+",
+    re.I)
+# GitHub token shapes (classic ghp_, gho_, ghu_, ghs_, ghr_ and fine grained github_pat_)
+# wherever they appear, since the deploy token is one of these.
+_GITHUB_TOKEN = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")
 # Basic credentials: a base64 style token of 8+ chars with a digit, +, /, = or an inner capital,
 # so prose such as "Basic usage:" or "Basic authentication" is left alone. Not re.I on purpose:
 # the capital check needs case.
@@ -57,16 +69,19 @@ _BASIC = re.compile(
 # around the = (password = x), and JSON or dict reprs ("password": "x"). The name may carry a
 # prefix (PG, SMTP_, FRED_, X-). A bare key= only counts as the whole name, so dedupe_key= and
 # series_key= stay readable. A quoted value is hidden whole, spaces included, and a quote that
-# never closes (a cut off line) hides the rest of that line.
+# never closes (a cut off line) hides the rest of that line. A backslash escaped quote inside a
+# quoted value ("a\"b") does not end it (Reviewer Low, redaction-lows-2).
 _KEY_VALUE = re.compile(
     r"(?<![a-z0-9_-])"
     r"([a-z0-9_-]*?(?:password|passwd|pwd|passphrase|api[_-]?key|secret[_-]?key|private[_-]?key"
     r"|access[_-]?key|token|secret)|key)"
     r"(['\"]?[ \t]*[=:][ \t]*)"
-    r"(?:(')[^'\n]*'?|(\")[^\"\n]*\"?|[^&\s'\"]+)",
+    r"(?:(')(?:[^'\\\n]|\\.)*'?|(\")(?:[^\"\\\n]|\\.)*\"?|[^&\s'\"]+)",
     re.I)
 # SQLAlchemy errors print the bound values, which can be a password or a token. The block ends
-# at the first ] followed by the Background line, a newline, or the end of the text.
+# at the first ] followed by the Background line, a newline, or the end of the text, and never
+# past the end of the line it opened on: a [parameters: with no close on its line hides the rest
+# of that line only (Reviewer Low, redaction-lows-2).
 _SQL_PARAMS_START = "[parameters: "
 _SQL_PARAMS_END = re.compile(r"\](?=\s*(?:\(Background on this error|\n|\Z))")
 _APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
@@ -107,29 +122,37 @@ def _redact_key_value(match):
 
 
 def _redact_sql_params(text: str) -> str:
-    # Linear: if no end follows one start, none follows a later start either, so stop there.
+    # Linear: each start searches only to the end of its own line, and the next search begins
+    # after that block or that line, so every character is scanned a bounded number of times.
+    if _SQL_PARAMS_START not in text:
+        return text
     out, pos = [], 0
     while True:
         start = text.find(_SQL_PARAMS_START, pos)
         if start < 0:
             break
-        end = _SQL_PARAMS_END.search(text, start + len(_SQL_PARAMS_START))
-        if not end:
-            break
+        line_end = text.find("\n", start)
+        if line_end < 0:
+            line_end = len(text)
+        end = _SQL_PARAMS_END.search(text, start + len(_SQL_PARAMS_START), line_end)
         out.append(text[pos:start])
         out.append("[parameters: [redacted]]")
-        pos = end.end()
+        pos = end.end() if end else line_end
     out.append(text[pos:])
     return "".join(out)
 
 
 def redact_text(text: str) -> str:
-    """Strip passwords in URLs, Bearer and Basic credentials, name=value secrets, SQL bound
-    parameters, app tokens, and reset paths from a log line (or a traceback). Every step is
-    linear in the length of the text (tests/test_redaction_shapes.py times 100KB inputs)."""
+    """Strip passwords in URLs, Bearer, Basic and other Authorization credentials, GitHub
+    tokens, name=value secrets, SQL bound parameters, app tokens, and reset paths from a log
+    line (or a traceback). Every step is linear in the length of the text
+    (tests/test_redaction_lows_2.py times 1MB inputs and checks that 10x the input costs well
+    under 100x the time)."""
     text = _redact_urls(text)
     text = _BEARER.sub(r"\1[redacted]", text)
     text = _BASIC.sub(r"\1[redacted]", text)
+    text = _AUTH_HEADER.sub(r"\1[redacted]", text)
+    text = _GITHUB_TOKEN.sub("[redacted-token]", text)
     text = _KEY_VALUE.sub(_redact_key_value, text)
     text = _redact_sql_params(text)
     text = _APP_TOKEN.sub("[redacted-token]", text)
