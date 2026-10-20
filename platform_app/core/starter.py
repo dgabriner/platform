@@ -2,7 +2,10 @@
 
 Each app may define ``starter_data() -> dict`` in its package (like ``seed()``). It loads only
 real content: no fake series, no observations, no example rows, no network. Every row it writes
-carries STARTER_LABEL. Running it again adds nothing. See docs/specs/p0-starter-data.md.
+carries STARTER_LABEL. Running it again over unchanged starter rows adds nothing; rows are
+matched by title or name, so a renamed or deleted starter row is added again. Each app commits
+on its own, so a failure leaves the apps before it loaded and a rerun finishes the rest. See
+docs/specs/p0-starter-data.md (What a rerun does).
 """
 import re
 

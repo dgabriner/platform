@@ -181,3 +181,63 @@ def test_existing_fake_series_are_never_linked_or_labeled(app, db):
     assert links and {link.series.source for link in links} <= {"fred", "derived"}
     fake = db.session.execute(db.select(Series).filter_by(source="fake")).scalars().all()
     assert fake and all("source_label" not in (s.meta or {}) for s in fake)
+
+
+# starter-data-lows (Reviewer Lows on p0-starter-data @ 716934c): the docs say exactly what a
+# rerun does. These tests pin that behavior so the docs cannot drift from it.
+
+def test_rerun_after_a_rename_adds_the_starter_row_again(app, db):
+    """A rerun matches theses by title and commodities by name, so a renamed starter row is not
+    recognized and the original comes back next to it (docs/specs/p0-starter-data.md)."""
+    assert _run(app).exit_code == 0
+    thesis = db.session.execute(db.select(Thesis).filter_by(title=TITLES[0])).scalar_one()
+    thesis.title = "Oil thesis (my wording)"
+    commodity = db.session.execute(db.select(Commodity).filter_by(name=WATCHLIST[0][0])).scalar_one()
+    commodity.name = "My wheat"
+    db.session.commit()
+    before = _counts(db)
+    res = _run(app)
+    assert res.exit_code == 0, res.output
+    after = _counts(db)
+    assert after["Thesis"] == before["Thesis"] + 1 and after["Commodity"] == before["Commodity"] + 1
+    assert db.session.execute(db.select(db.func.count()).select_from(Thesis)
+                              .filter_by(title=TITLES[0])).scalar() == 1
+    assert db.session.execute(db.select(db.func.count()).select_from(Thesis)
+                              .filter_by(title="Oil thesis (my wording)")).scalar() == 1
+
+
+def test_a_thesis_kept_by_title_gets_no_claims_back(app, db):
+    """A rerun never edits a thesis it finds by title: a deleted claim stays deleted."""
+    assert _run(app).exit_code == 0
+    thesis = db.session.execute(db.select(Thesis).filter_by(title=TITLES[0])).scalar_one()
+    claim = db.session.execute(db.select(Claim).filter_by(thesis_id=thesis.id)).scalars().first()
+    db.session.delete(claim)
+    db.session.commit()
+    before = _counts(db)
+    assert _run(app).exit_code == 0
+    assert _counts(db)["Claim"] == before["Claim"]
+
+
+def test_an_app_that_fails_keeps_the_apps_before_it_and_a_rerun_finishes(app, db, monkeypatch):
+    """Each app commits on its own: when commodities fails, World Data is already committed and
+    commodities wrote nothing; a rerun adds only the commodities rows."""
+    package = registry.app_package("commodities")
+    real = package.starter_data
+
+    def boom():
+        raise RuntimeError("commodities failed")
+
+    monkeypatch.setattr(package, "starter_data", boom)
+    res = _run(app, "--apps", "worlddata,commodities")
+    assert res.exit_code != 0
+    db.session.rollback()
+    partial = _counts(db)
+    assert partial["Thesis"] == 4 and partial["Commodity"] == 0
+    monkeypatch.setattr(package, "starter_data", real)
+    res = _run(app, "--apps", "worlddata,commodities")
+    assert res.exit_code == 0, res.output
+    after = _counts(db)
+    assert after["Commodity"] == len(WATCHLIST)
+    assert {k: v for k, v in after.items() if k not in ("Commodity", "Series")} == \
+        {k: v for k, v in partial.items() if k not in ("Commodity", "Series")}
+    assert "starter-data worlddata: theses=0 claims=0 edges=0 series_links=0 series=0" in res.output

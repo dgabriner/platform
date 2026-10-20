@@ -5,7 +5,7 @@
 - **Risk tier:** T2   **Date:** 2026-10-19
 
 ## Outcome (one sentence, observable)
-On a fresh production database, `flask starter-data` loads the four World Data theses and a real commodity watchlist with no fake rows, no observations and no example data, and a second run adds nothing.
+On a fresh production database, `flask starter-data` loads the four World Data theses and a real commodity watchlist with no fake rows, no observations and no example data, and a second run over unchanged rows adds nothing (renamed or deleted starter rows are added again; see Scope).
 
 ## Why now
 platform.sourflour.org is live and empty. `flask seed` is a dev command: it writes "(fake)" rows, fake series, fixture news and `meta.example` data, so it must never run there.
@@ -17,6 +17,7 @@ platform.sourflour.org is live and empty. `flask seed` is a dev command: it writ
   - Commodities `starter_data()`: a watchlist whose every series id already appears in this repo's connectors or fixtures (see Data and sources). One `cmd_commodities` row per name, linked to a `series` row (definition only, `fetch_metadata=False`, no observations, no schedule). No alert thresholds.
   - Source label "starter: research note Oct 2026" on every row it writes: thesis summary, related edge note, commodity notes, and `meta.source_label` on each series it creates. Claims and series links have no free text field; they carry the label through their thesis (`thesis_id`). No migration.
   - Idempotent by thesis title (per workspace), by (from, to) for edges, by (thesis, series, role, claim) for links, by commodity name (per workspace), and by (source, external_id) for series.
+  - What a rerun does (Reviewer Lows on 716934c, starter-data-lows): a second run over unchanged starter rows adds nothing. Matching is by those keys only, so a starter thesis or commodity that was renamed is not recognized and the original is added again next to it; a deleted starter row comes back; a thesis found by title is never edited, so its claims are not repaired or restored. Each app's rows are committed on their own (World Data, then commodities; World Data's series definitions commit first), so if a later app fails, the apps before it stay loaded and the failed app wrote nothing; rerunning the same command finishes the rest and adds nothing twice.
   - Docs line in `docs/deploy-dreamhost.md`: after the first deploy, run starter-data once.
 - Out (non-goals): turning on schedules or live fetch, evidence, feeds, prices, thresholds, a `source_label` column (a later migration if Reviewer wants one on claims and links).
 
