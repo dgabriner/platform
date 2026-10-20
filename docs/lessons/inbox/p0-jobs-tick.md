@@ -1,0 +1,5 @@
+- **Date:** 2026-10-19
+- **Source:** branch p0-jobs-tick (S2 of PLAN_V1_TO_DEEP.md), mutants in hello-db-status/proof/p0-jobs-tick-mutants.log
+- **Observation:** DreamHost runs with SCHEDULER_ENABLED=false and step 7 only ran `flask jobs run`, so nothing ever enqueued the nightly digest, the daily alert check or due series refreshes, and app log records go to stdout, so a cron line that sends stdout to a log file would hide a crash from cron mail unless the command writes its own stderr line.
+- **Proposed lesson:** Every scheduler job has a cron equivalent (`flask jobs tick`) that reuses the scheduler's own dedupe keys, and every cron command writes a crash to stderr itself (name and exception type only) because app logs go to stdout.
+- **Seen before:** first time

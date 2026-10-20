@@ -1,0 +1,5 @@
+- **Date:** 2026-10-17
+- **Source:** d1-dreamhost-shared@4aa637c, Platform Reviewer CHANGES NEEDED
+- **Observation:** platform.env.example shipped SECRET_KEY=replace-me and production only refused an empty key, so the copied example would have started with a known secret; several check_safe conditions (ENV_NAME, the remember cookie half, the APP_ENV default) had no test that failed when the condition was removed.
+- **Proposed lesson:** Every secret placeholder shipped in an example file or doc has a test proving startup refuses it, and every guard condition has its own test that fails if that condition is removed.
+- **Seen before:** first time

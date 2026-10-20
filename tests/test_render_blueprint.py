@@ -244,7 +244,7 @@ def _predeploy_env(tmp_path, **extra):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("ENV_FILE", "TEST_DATABASE_URL", "REQUIRE_DB_ENGINE", "DEV_OWNER_PASSWORD",
                                 "DATABASE_URL", "WORLDDATA_"))}
-    env.update(APP_ENV="staging", SECRET_KEY="c6-offline-test-only", CONNECTOR_ALLOW_NETWORK="false",
+    env.update(APP_ENV="staging", SECRET_KEY="c6-offline-test-only-not-a-real-key-0000", CONNECTOR_ALLOW_NETWORK="false",
                CONNECTOR_RAW_ARCHIVE="false", SEED_ON_DEPLOY="1", LOG_JSON="false",
                DATABASE_URL=f"sqlite:///{tmp_path / 'predeploy.db'}",
                PATH=os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", ""))

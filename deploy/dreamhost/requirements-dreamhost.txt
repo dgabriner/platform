@@ -1,0 +1,8 @@
+# DreamHost shared hosting (FastCGI) extra, installed after the main requirements:
+#   pip install -r requirements.txt
+#   pip install --require-hashes -r deploy/dreamhost/requirements-dreamhost.txt
+# Needs Python 3.13 (SQLAlchemy 2.1 needs 3.11 or newer, and the suite runs on 3.13).
+# flup is the FastCGI server that mod_fcgid talks to. Hashes from PyPI for flup 1.0.3.
+flup==1.0.3 \
+    --hash=sha256:ca9fd78e1cc0431da1236f73fafd1c01db684675b4d369460d5f5c62e6f0b8d6 \
+    --hash=sha256:5eb09f26eb0751f8380d8ac43d1dfb20e1d42eca0fa45ea9289fa532a79cd159

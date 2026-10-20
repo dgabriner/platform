@@ -11,6 +11,8 @@ An in-memory SQLite URL is refused. The database password is not put in the file
 
 `make restore FILE=backups/<file> CONFIRM=yes` replaces the configured database. It refuses to run without the file or without `CONFIRM=yes`. The flask command is `flask --app wsgi restore PATH --yes`. Without `--yes` it stops. On staging or production (`APP_ENV`) it also refuses unless you add `--allow-env staging` (or `production`), naming the environment you mean; `make restore` never passes that flag.
 
+`BACKUP_DIR`, when set, replaces `backups/` as the default folder (DreamHost: `~/platform-data/backups`). `flask backup --prefix nightly` names the file `nightly-<utc stamp>.sqlite` (or `.dump`), and `--keep N` (N at least 1) then deletes all but the newest N files in that folder whose names are exactly `nightly-YYYYMMDDTHHMMSSZ.sqlite` or `.dump`. Nothing else there is ever pruned: not `hello-db-*`, not `update.sh` copies, not symlinks or `.partial` files.
+
 Backup files are written mode 600 in a mode 700 `backups/` directory, including the `.partial` file while a backup is being written. On Postgres the password is taken out of the URL and handed to `pg_dump` and `pg_restore` in `PGPASSWORD`, so it never appears on the command line or in `ps`.
 
 Stop the app before a restore. On SQLite the restore replaces the file. On Postgres `pg_restore --clean --if-exists` drops and recreates objects in that database. Take a fresh backup first if the current data might still be needed.
