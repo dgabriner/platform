@@ -52,6 +52,12 @@ EXAMPLES = [
 ]
 
 
+def starter_data():
+    """Called by `flask starter-data`: real content only, safe in production. See starter.py."""
+    from platform_app.apps.commodities.starter import load
+    return load()
+
+
 def seed():
     """Called by `flask seed` when the app is enabled: example watchlist rows in the default
     workspace. Adds any missing EXAMPLE names (idempotent by name). Links known fake series."""

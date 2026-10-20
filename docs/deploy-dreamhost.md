@@ -147,6 +147,8 @@ chmod 644 ~/platform.sourflour.org/.htaccess
 curl -sS https://platform.sourflour.org/health/live
 ```
 
+After the first deploy, run starter-data once: `ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi starter-data` (from `~/platform-base`). It loads the four World Data theses and the commodity watchlist with real series ids and no prices (definitions only; live fetch stays off), labels every row "starter: research note Oct 2026", and a second run adds nothing. Never run `flask seed` on the server: it writes fake and example rows.
+
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
 - the settings file is missing, not owned by the shell user, or readable by group or others;
