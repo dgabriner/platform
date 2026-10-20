@@ -5,6 +5,8 @@ pointing into tmp_path, and git reads no global or system config.
 """
 import os
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,10 @@ MERGE = ROOT / "scripts" / "merge_reviewed.sh"
 STRICT = ROOT / "scripts" / "strict_run.sh"
 BRANCH = "feat/x"
 SAFE = "feat__x"
+
+
+PREFLIGHT_OK = "print('{name} preflight ok')\n"
+PREFLIGHT_BAD = "import sys\nprint('docs/lessons/inbox/x.md: line 3 is not a field')\nsys.exit(1)\n"
 
 
 class Box:
@@ -31,7 +37,8 @@ class Box:
                     if not k.startswith("GIT_") and k not in ("ENV_FILE", "STRICT", "MAKEFLAGS", "MFLAGS")}
         self.env.update(GIT_CONFIG_GLOBAL=str(gitcfg), GIT_CONFIG_NOSYSTEM="1",
                         HELLO_DB_REPO=str(self.repo), STATUS_DIR=str(self.status),
-                        PROOF_DIR=str(self.proof), WORKTREES_DIR=str(self.wts))
+                        PROOF_DIR=str(self.proof), WORKTREES_DIR=str(self.wts),
+                        STRICT_PY=sys.executable)
         for d in (self.repo, self.reviews, self.wts):
             d.mkdir(parents=True)
         self.git("init", "-q")
@@ -39,6 +46,11 @@ class Box:
         (self.repo / "app.txt").write_text("one\ntwo\nthree\n")
         (self.repo / "Makefile").write_text(
             "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE STRICT=$$STRICT\"\n")
+        # Stand-ins for the two preflight gates; strict_run.sh runs them with STRICT_PY.
+        (self.repo / "scripts").mkdir()
+        (self.repo / "scripts" / "lessons_index.py").write_text(PREFLIGHT_OK.format(name="lessons"))
+        (self.repo / ".cursor" / "hooks").mkdir(parents=True)
+        (self.repo / ".cursor" / "hooks" / "test_guard.py").write_text(PREFLIGHT_OK.format(name="hooks"))
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
         self.wt = self.wts / "feat-x"
@@ -238,7 +250,8 @@ def test_strict_run_writes_checkable_logs_and_merges(box):
         assert lines[-1].startswith("exit 0 end 20")
     assert box.git("rev-parse", "main^2") == sha
     assert not (box.wts / f"strict-{sha[:7]}").exists()
-    assert " MERGED " in box.results_lines()[-1]
+    [line] = box.results_lines()  # merge_reviewed's own line only, no STRICT duplicate
+    assert " MERGED " in line and "STRICT-ONLY" not in line
 
 
 def test_strict_run_stops_after_failing_sqlite_and_never_merges(box):
@@ -255,7 +268,9 @@ def test_strict_run_stops_after_failing_sqlite_and_never_merges(box):
     assert sqlite[-1].startswith("exit 2 end ")  # make reports 2 when a recipe fails
     assert pg[3].startswith("not run: the SQLite STRICT run failed")
     assert not pg[-1].startswith("exit 0 ")
-    assert box.tip("main") == main_before and box.results_lines() == []
+    assert box.tip("main") == main_before
+    [line] = box.results_lines()  # exactly one line, the STRICT failure (no merge was tried)
+    assert line.endswith(f" {BRANCH} {sha} STRICT-ONLY FAILED sqlite rc=2")
 
 
 FAIL_ALWAYS = "check:\n\t@echo boom; exit 3\n"
@@ -335,3 +350,123 @@ def test_defaults_are_the_real_absolute_paths():
     assert 'STATUS_DIR="${STATUS_DIR:-/workspace/hello-db-status}"' in text
     assert 'PROOF_DIR="${PROOF_DIR:-$STATUS_DIR/proof}"' in text
     assert 'RESULTS_LOG="${RESULTS_LOG:-$PROOF_DIR/merge-results.log}"' in text
+
+
+# Preflight (lessons index and hooks test) and the one results line per run.
+
+ISO = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d"
+
+
+def break_preflight(box, which, cwd=None):
+    path = {"lessons": "scripts/lessons_index.py", "hooks": ".cursor/hooks/test_guard.py"}[which]
+    root = cwd or box.wt
+    (root / path).write_text(PREFLIGHT_BAD)
+    box.git("commit", "-qam", f"break {which}", cwd=root)
+
+
+@pytest.mark.parametrize("which", ["lessons", "hooks"])
+def test_failing_preflight_stops_in_seconds_and_skips_both_long_runs(box, which):
+    import re
+    # A Makefile that would leave a marker (and take a while) if the long runs ever started.
+    marker = box.tmp / "make-ran"
+    (box.wt / "Makefile").write_text(f"check:\n\t@touch {marker}; sleep 20\n")
+    box.git("commit", "-qam", "slow check", cwd=box.wt)
+    break_preflight(box, which)
+    sha = box.tip()
+    box.write_pass(sha)
+    main_before = box.tip("main")
+    started = time.monotonic()
+    r = box.run(STRICT, BRANCH, "--merge")
+    assert time.monotonic() - started < 15
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert not marker.exists()
+    assert "preflight FAILED" in r.stderr and "line 3 is not a field" in r.stderr
+    pre = (box.proof / f"{SAFE}-strict-preflight.log").read_text().splitlines()
+    assert pre[0].startswith(f"branch {BRANCH} tip {sha} start 20")
+    assert any("line 3 is not a field" in ln for ln in pre) and pre[-1].startswith("exit 1 end 20")
+    for kind in ("sqlite", "pg"):
+        lines = (box.proof / f"{SAFE}-strict-{kind}.log").read_text().splitlines()
+        assert lines[3].startswith("not run: preflight failed (exit 1)")
+        assert lines[-1].startswith("exit 1 end ")
+    assert box.tip("main") == main_before
+    [line] = box.results_lines()
+    assert re.fullmatch(rf"{ISO} {BRANCH} {sha} STRICT-ONLY FAILED preflight", line), line
+    # merge_reviewed.sh still refuses on these logs
+    assert box.merge().returncode == 1
+
+
+def test_lessons_preflight_runs_before_hooks(box):
+    break_preflight(box, "lessons")
+    (box.wt / ".cursor" / "hooks" / "test_guard.py").write_text(
+        f"open({str(box.tmp / 'hooks-ran')!r}, 'w').close()\n")
+    box.git("commit", "-qam", "hooks marker", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 1
+    assert not (box.tmp / "hooks-ran").exists()
+
+
+def test_preflight_missing_gate_file_fails_closed(box):
+    box.git("rm", "-q", ".cursor/hooks/test_guard.py", cwd=box.wt)
+    box.git("commit", "-qm", "drop hooks test", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode != 0
+    assert box.results_lines()[-1].endswith("STRICT-ONLY FAILED preflight")
+
+
+def test_green_strict_only_run_logs_one_pass_line(box):
+    import re
+    sha = box.tip()
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 0, r.stdout + r.stderr
+    [line] = box.results_lines()
+    assert re.fullmatch(rf"{ISO} {BRANCH} {sha} STRICT-ONLY PASS", line), line
+    pre = (box.proof / f"{SAFE}-strict-preflight.log").read_text().splitlines()
+    assert "lessons preflight ok" in pre and "hooks preflight ok" in pre
+    assert pre[-1].startswith("exit 0 end ")
+
+
+def test_pg_failure_logs_its_rc(box):
+    (box.wt / "Makefile").write_text(FAIL_ON_PG)
+    box.git("commit", "-qam", "break pg only", cwd=box.wt)
+    sha = box.tip()
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 2
+    [line] = box.results_lines()
+    assert line.endswith(f" {BRANCH} {sha} STRICT-ONLY FAILED pg rc=2")
+
+
+def test_merge_refused_after_green_strict_writes_only_merge_reviewed_line(box):
+    sha = box.tip()  # no pass file: merge_reviewed.sh refuses
+    r = box.run(STRICT, BRANCH, "--merge")
+    assert r.returncode == 1
+    [line] = box.results_lines()
+    assert f" {BRANCH} {sha} REFUSED " in line and "STRICT-ONLY" not in line
+
+
+def test_main_runs_log_results_and_preflight_failure_holds_main(box):
+    sha = box.tip("main")
+    assert box.run(STRICT, "main").returncode == 0
+    assert box.results_lines()[-1].endswith(f" main {sha} STRICT-ONLY PASS")
+    break_preflight(box, "lessons", cwd=box.repo)
+    red = box.tip("main")
+    r = box.run(STRICT, "main")
+    assert r.returncode == 1
+    assert box.results_lines()[-1].endswith(f" main {red} STRICT-ONLY FAILED preflight")
+    [hold] = hold_lines(box)
+    assert hold.startswith(f"red main {red}: {box.proof / f'main-{red[:7]}-strict-preflight.log'}, ")
+
+
+def test_setup_refusal_after_the_tip_is_known_still_logs_one_line(box):
+    sha = box.tip()
+    (box.wts / f"strict-{sha[:7]}").mkdir()  # in the way, not a worktree
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 2 and "not touching it" in r.stderr
+    [line] = box.results_lines()
+    assert line.endswith(f" {BRANCH} {sha} STRICT-ONLY FAILED setup")
+
+
+def test_results_log_and_timestamp_match_merge_reviewed():
+    text = STRICT.read_text()
+    assert 'RESULTS_LOG="${RESULTS_LOG:-$PROOF_DIR/merge-results.log}"' in text
+    assert '$(date -Iseconds) $BRANCH $TIP STRICT-ONLY' in text
+    assert "make hooks-test" not in text.split("set -uo pipefail", 1)[1]  # called directly, not via make
