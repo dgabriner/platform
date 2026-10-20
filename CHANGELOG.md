@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Land Intelligence is pinned to one workspace with `LAND_WORKSPACE_ID` (empty: pages 404 and no card); keys the dossier route cannot reach are listed by `key_is_routable`, and dossier links accept keys with `:`, spaces and `/` (land-view).
 - New read only `land` app at `/land/` (top list and workbench groups, dossier, map, compare) over the Land Intelligence snapshot file at `LAND_SNAPSHOT_PATH`, opened with sqlite3 `mode=ro&immutable=1`; session login plus `LAND_ALLOWED_ROLES` (default owner), noindex, no API or export, http and https listing links only, `LAND_MAP_STYLE_URL` for land maps, and a home card only when a supported snapshot exists; apps may define `home_visible(user)` to hide their card (land-view).
 - `CHANGELOG.md` merges with git's built in union driver (`.gitattributes`), so two branches that each add a top entry no longer conflict with main once one of them merges; only `CHANGELOG.md` has the rule (changelog-union).
 - `flask jobs tick` does one cron pass for hosts with no worker: due series refreshes, the nightly digest and daily alert check once per local day after `NIGHTLY_HOUR`, then due jobs, with one summary line and exit 1 only when a step crashed; `flask backup` writes to `BACKUP_DIR` when set, takes `--prefix`, and `--keep N` prunes only older `nightly-<utc>` backups; DreamHost step 7 uses both (p0-jobs-tick).

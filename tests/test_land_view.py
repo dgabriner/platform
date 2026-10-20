@@ -18,6 +18,14 @@ _spec.loader.exec_module(make_snapshot)
 PAGES = ("/land/", "/land/ex-oak", "/land/map", "/land/compare?ids=ex-oak,ex-creek")
 
 
+@pytest.fixture(autouse=True)
+def land_workspace(app):
+    """Pin land to the default workspace (LAND_WORKSPACE_ID); tests that need it unset clear it."""
+    from platform_app.core.workspaces import ensure_default_workspace
+    app.config["LAND_WORKSPACE_ID"] = ensure_default_workspace().id
+    return app.config["LAND_WORKSPACE_ID"]
+
+
 @pytest.fixture()
 def snap_path(app, tmp_path):
     path = make_snapshot.build(tmp_path / "current.sqlite")
@@ -261,3 +269,61 @@ def test_compare_takes_opaque_keys(client, login, owner, odd_snap):
         assert name in html
     one = client.get("/land/compare", query_string={"ids": "property:42,apn/123-456"}).data.decode()
     assert "Example Oak Flat (fake)" in one and "Example Ridge View (fake)" in one
+
+
+# --- LAND_WORKSPACE_ID -------------------------------------------------------------------------
+def test_unset_workspace_id_means_unconfigured(app, client, login, owner, snap_path):
+    app.config["LAND_WORKSPACE_ID"] = None
+    login(owner)
+    for url in PAGES:
+        assert client.get(url).status_code == 404, url
+    assert not _home_has_card(client)
+    client.post("/logout")
+    assert client.get("/land/").status_code == 404  # anonymous too: the app looks absent
+
+
+def test_right_workspace_owner_gets_200(app, client, login, owner, snap_path, land_workspace):
+    login(owner)
+    assert client.get("/land/").status_code == 200 and _home_has_card(client)
+
+
+def test_wrong_workspace_gets_403(app, client, login, make_user, make_workspace, snap_path, owner):
+    other = make_workspace("other-ws")
+    stranger = make_user("stranger@test.local", "owner", workspace=other)  # owner, but elsewhere
+    login(stranger)
+    for url in PAGES:
+        assert client.get(url).status_code in (403, 404), url
+    assert client.get("/land/").status_code == 403
+    assert not _home_has_card(client)
+    client.post("/logout")
+    from platform_app.core.workspaces import set_membership
+    from platform_app.core.extensions import db
+    set_membership(owner, other, "owner")  # owner of both: only the land workspace opens it
+    db.session.commit()
+    login(owner)
+    assert client.get("/land/", headers={"X-Workspace": "other-ws"}).status_code == 403
+    assert client.get("/land/").status_code == 200
+
+
+def test_pinning_to_another_workspace_locks_out_the_default_one(app, client, login, owner, snap_path,
+                                                                make_workspace):
+    app.config["LAND_WORKSPACE_ID"] = make_workspace("land-only").id
+    login(owner)
+    assert client.get("/land/").status_code == 403 and not _home_has_card(client)
+
+
+# --- keys the route cannot reach (refused by the import) -----------------------------------------
+def test_unreachable_keys_are_documented(client, login, owner, snap_path):
+    from flask import url_for
+
+    from platform_app.apps.land.snapshot import key_is_routable
+    login(owner)
+    with client.application.test_request_context():
+        lead = url_for("land.detail", property_id="/lead")
+    assert lead == "/land//lead" and client.get(lead).status_code == 308  # slashes merged: not the dossier
+    assert "data-land-dossier" not in client.get("/land/map").data.decode()       # 'map' is the map page
+    assert "data-land-compare-form" in client.get("/land/compare").data.decode()  # 'compare' is compare
+    for key in ("/lead", "a//b", "map", "compare", "x/../y", "./x", "x/.", "", "k" * 513, None, 42):
+        assert not key_is_routable(key), key
+    for key in ("property:42", "a key with space", "apn/123-456", "trail/", "q?x#y", "..x", "a.b/c"):
+        assert key_is_routable(key), key

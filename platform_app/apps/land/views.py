@@ -7,7 +7,7 @@ from functools import wraps
 from flask import Blueprint, abort, current_app, render_template, request
 from flask_login import current_user
 
-from platform_app.apps.land.access import user_may_view, via_token
+from platform_app.apps.land.access import in_land_workspace, land_workspace_id, user_may_view, via_token
 from platform_app.apps.land.snapshot import (
     MAX_COMPARE, MAX_KEY_LENGTH, SORT_COLUMNS, SnapshotMissing, SnapshotUnsupported, open_snapshot,
 )
@@ -19,13 +19,18 @@ bp = Blueprint("land", __name__, url_prefix="/land")
 
 
 def land_access(fn):
-    """Session login plus a LAND_ALLOWED_ROLES role. Tokens get 403 even with a good role."""
+    """LAND_WORKSPACE_ID set (else 404 for everyone), session login, the current workspace is
+    that one, and a LAND_ALLOWED_ROLES role there. Tokens get 403 even with a good role."""
     @wraps(fn)
     def wrapper(*args, **kwargs):
+        if land_workspace_id() is None:
+            abort(404)
         if via_token():
             abort(403, description="Land Intelligence is not available to API tokens.")
         if not current_user.is_authenticated:
             return login_manager.unauthorized()
+        if not in_land_workspace():
+            abort(403, description="Land Intelligence belongs to another workspace.")
         if not user_may_view(current_user):
             abort(403, description="Land Intelligence is limited to the roles in LAND_ALLOWED_ROLES.")
         return fn(*args, **kwargs)

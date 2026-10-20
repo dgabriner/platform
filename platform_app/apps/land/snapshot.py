@@ -37,6 +37,19 @@ LIST_COLUMNS = ("property_id", "profile", "rank", "name", "county", "score", "sc
 MAX_ROWS = 500
 MAX_COMPARE = 6
 MAX_KEY_LENGTH = 512  # property keys are opaque text (parcel keys, property:<id>, ...)
+# Keys the dossier path route cannot reach (other page names, or slashes Werkzeug collapses).
+RESERVED_KEYS = frozenset({"map", "compare"})
+
+
+def key_is_routable(key) -> bool:
+    """True when /land/<key> reaches the dossier: non-empty text up to MAX_KEY_LENGTH, not
+    starting with '/', without '//', no '.' or '..' path segment (browsers rewrite those), and
+    not a page name. The import refuses every other key."""
+    if not isinstance(key, str) or not 0 < len(key) <= MAX_KEY_LENGTH:
+        return False
+    if key.startswith("/") or "//" in key or key in RESERVED_KEYS:
+        return False
+    return not any(seg in (".", "..") for seg in key.split("/"))
 
 
 class SnapshotMissing(Exception):

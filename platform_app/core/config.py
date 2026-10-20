@@ -212,6 +212,10 @@ class BaseConfig:
     LAND_SNAPSHOT_PATH = os.environ.get("LAND_SNAPSHOT_PATH", "").strip() or "~/platform-data/land/current.sqlite"
     # Workspace roles that may open /land/ (comma list). Others get 403; tokens always do.
     LAND_ALLOWED_ROLES = os.environ.get("LAND_ALLOWED_ROLES", "").strip() or "owner"
+    # The one workspace that owns Land Intelligence (its id). Empty: the land app is unconfigured
+    # (pages 404, no card, imports 404) even when a snapshot file exists.
+    LAND_WORKSPACE_ID = (parse_int(os.environ["LAND_WORKSPACE_ID"], min=1, field="LAND_WORKSPACE_ID")
+                         if os.environ.get("LAND_WORKSPACE_ID", "").strip() else None)
     # Map style for land pages only. Empty: land pages use MAP_STYLE_URL like other apps.
     LAND_MAP_STYLE_URL = os.environ.get("LAND_MAP_STYLE_URL", "").strip() or None
 
@@ -262,6 +266,7 @@ class TestingConfig(BaseConfig):
     ALERT_EMAIL_BASE_URL = None
     DEV_OWNER_PASSWORD = "test-owner-pass"
     LAND_SNAPSHOT_PATH = ""   # no snapshot unless a test points this at a tmp file
+    LAND_WORKSPACE_ID = None  # tests pin it to the default workspace when they need land
     LAND_MAP_STYLE_URL = None
     # Tests never call real APIs: no key from the environment, and the default HTTP transport
     # refuses to connect. Tests replay recorded responses through a fake transport.

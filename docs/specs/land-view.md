@@ -26,7 +26,7 @@ This is the contract until Land ships `docs/contracts/platform-snapshot.schema-v
 - `map_points(property_id, profile, lat, lng, label, score_band)`.
 - `notes(id, property_id, created_at, author, body)`, `states(property_id, decision, updated_at)`, `research_tasks(id, property_id, title, status, updated_at)`, `listing_history(id, property_id, observed_at, status, price, url)`.
 - Profiles are the distinct `profile` values in `properties_view`.
-- `property_id` is an opaque key (a parcel key, `property:<id>`, or anything else up to 512 characters). It is never parsed. The dossier route uses a path converter and every link is built with `url_for`, so keys with `:`, spaces or `/` work. `/land/compare` takes repeated `ids=` values verbatim; a value that is not itself a key is read as a comma list. Known limits: a key that starts with `/`, contains `//`, or is exactly `map` or `compare` cannot be addressed by path.
+- `property_id` is an opaque key (a parcel key, `property:<id>`, or anything else up to 512 characters). It is never parsed. The dossier route uses a path converter and every link is built with `url_for`, so keys with `:`, spaces or `/` work. `/land/compare` takes repeated `ids=` values verbatim; a value that is not itself a key is read as a comma list. Keys the route cannot reach are refused by the import (`snapshot.key_is_routable`): a key that starts with `/` (Werkzeug merges the slashes and redirects), contains `//`, has a `.` or `..` path segment (browsers rewrite those before sending), or is exactly `map` or `compare` (other pages). `tests/test_land_view.py::test_unreachable_keys_are_documented` shows each case.
 
 ## Reading the file
 - Setting `LAND_SNAPSHOT_PATH`, default `~/platform-data/land/current.sqlite` (with `~` expanded). Outside the release folder and git. Empty in the testing config.
@@ -36,10 +36,11 @@ This is the contract until Land ships `docs/contracts/platform-snapshot.schema-v
 - Missing required tables, an unreadable file, or a `schema_version` other than `1`: a "Snapshot not supported" page (503), a warning in the log, and no home card.
 
 ## Roles and access
+- Land belongs to one workspace: `LAND_WORKSPACE_ID` (its numeric id, empty by default). While it is empty the app is unconfigured: every land page answers 404 (signed in or not) and the home card is hidden, even when a snapshot file exists. Startup refuses a value that is not a positive whole number.
 - Session login required; anonymous users are sent to login.
-- The current workspace role must be in `LAND_ALLOWED_ROLES` (comma list, default `owner`). Everyone else gets 403. Startup refuses an unknown role name.
-- Requests authenticated by a Bearer token (scoped or legacy) get 403 on every land page. There are no land API routes and no download or export route.
-- The nav entry shows to signed in users, like the other apps; the pages and the home card follow `LAND_ALLOWED_ROLES`.
+- The current workspace must be `LAND_WORKSPACE_ID` (otherwise 403), and the role there must be in `LAND_ALLOWED_ROLES` (comma list, default `owner`; otherwise 403). A user who belongs to several workspaces sees land only while the land workspace is current. Startup refuses an unknown role name.
+- Requests authenticated by a Bearer token (scoped or legacy) get 403 on every land page. There is no download or export route.
+- The app has no nav entry and no home endpoint. The home card is the way in, and it shows only to users who pass the checks above.
 
 ## Untrusted data
 All snapshot values are untrusted. Templates rely on Jinja autoescape and never use `|safe` on snapshot data. Dossier JSON is rendered as nested lists and definition lists of text. A listing link becomes an `<a>` only when its URL is absolute http or https with a host, and then with `rel="noopener noreferrer"` and `target="_blank"`; anything else (for example `javascript:`) is shown as plain text. URLs inside the dossier are never links. Map popups use MapLibre `setText`.
@@ -61,7 +62,7 @@ Expected staleness is hours: the box pushes after syncs and once a day. Every pa
 
 ## Acceptance criteria (`tests/test_land_view.py`)
 1. Anonymous users are redirected to login on all four pages.
-2. Viewer, member and admin get 403 by default; admin gets 200 with `LAND_ALLOWED_ROLES=owner,admin`.
+2. Viewer, member and admin get 403 by default; admin gets 200 with `LAND_ALLOWED_ROLES=owner,admin`. `LAND_WORKSPACE_ID` unset gives 404 and no card; another workspace (or the land workspace not current) gives 403; the land workspace's owner gets 200.
 3. Owner gets 200 on all four pages, with noindex meta, the X-Robots-Tag header and the footer line.
 4. Bearer tokens get 401 or 403; no `/api/v1/land` route exists.
 5. Profile, sort and filter query args change the list; junk values fall back.
@@ -75,7 +76,7 @@ Expected staleness is hours: the box pushes after syncs and once a day. Every pa
 12. `tests/fixtures/land/schema-v1.json` matches the tables the fixture builds.
 
 ## Rollout
-- The app is on with the others. With no snapshot file it only shows the empty state to owners, and no card.
+- The app is on with the others but answers 404 until `LAND_WORKSPACE_ID` is set. Then, with no snapshot file, it shows the empty state to allowed users, and no card.
 - No migration. Rollback: delete or move the snapshot file (empty state), set `ENABLED_APPS` without `land`, or revert the merge.
 
 ## Open questions
