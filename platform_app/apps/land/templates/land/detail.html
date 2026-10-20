@@ -1,54 +1,41 @@
 {% extends "land/_layout.html" %}
-{% from "land/_macros.html" import num, listing_links, structured %}
-{% block title %}{{ row.name or row.property_id }} &middot; Land Intelligence{% endblock %}
-{% block land_heading %}{{ row.name or row.property_id }}{% endblock %}
+{% from "land/_macros.html" import num, listing_links, drive %}
+{% block title %}{{ row.display_address }} &middot; Land Intelligence{% endblock %}
+{% block land_heading %}{{ row.display_address }}{% endblock %}
 {% block land_body %}
 {% if profiles|length > 1 %}
 <p class="small">Profile:
-{% for p in profiles %}{% if p == profile %}<b>{{ p }}</b>{% else %}<a href="{{ url_for('land.detail', property_id=row.property_id, profile=p) }}">{{ p }}</a>{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}
+{% for p in profiles %}{% if p.id == profile %}<b>{{ p.name }}</b>{% else %}<a href="{{ url_for('land.detail', property_id=row.parcel_key, profile=p.id) }}">{{ p.name }}</a>{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}
 </p>
 {% endif %}
 <section class="card" data-land-summary>
   <dl class="land-dl">
+    <dt>Group</dt><dd>{{ row.group_title }}{% if row.group_label and row.group_label != row.group_title %} <span class="small">({{ row.group_label }})</span>{% endif %}</dd>
     <dt>Rank</dt><dd>{{ num(row.rank) }}</dd>
-    <dt>Score</dt><dd>{{ num(row.score, 1) }}{% if row.score_band %} ({{ row.score_band }}){% endif %}</dd>
-    <dt>Group</dt><dd>{{ row.workbench_group or '' }}</dd>
+    <dt>Score</dt><dd>{{ num(row.score, 1) }}</dd>
     <dt>County</dt><dd>{{ row.county or '' }}</dd>
-    <dt>Drive</dt><dd>{{ num(row.drive_minutes, 0, suffix=' min') }}</dd>
-    <dt>Status</dt><dd>{{ row.status or '' }}</dd>
+    <dt>Drive</dt><dd>{{ drive(row) }}</dd>
+    <dt>Status</dt><dd>{{ row.listing_status or '' }}</dd>
     <dt>Price</dt><dd>{{ num(row.price, 0, prefix='$') }}</dd>
-    <dt>Acres</dt><dd>{{ num(row.acreage, 1) }}</dd>
-    <dt>Decision</dt><dd>{% if state %}{{ state.decision }} <span class="small">({{ state.updated_at }})</span>{% else %}<span class="muted">none</span>{% endif %}</dd>
+    <dt>Acres</dt><dd>{{ num(row.acres, 1) }}</dd>
+    <dt>Location</dt><dd>{% if row.lat is not none %}{{ num(row.lat, 4) }}, {{ num(row.lon, 4) }}{% else %}<span class="muted">unknown</span>{% endif %}</dd>
     <dt>Listing</dt><dd>{{ listing_links(row.links) }}</dd>
   </dl>
-  {% if row.reasons %}<h3>Reasons</h3><ul class="list">{% for r in row.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
 </section>
 
 <section class="card" data-land-dossier>
   <h2>Dossier</h2>
-  {% if dossier is none %}<p class="muted">No dossier in the snapshot for this profile.</p>{% else %}{{ structured(dossier) }}{% endif %}
-</section>
-
-<section class="card" data-land-notes>
-  <h2>Notes</h2>
-  {% for n in notes %}
-  <div class="land-note" data-land-note><p class="small">{{ n.created_at }}{% if n.author %} &middot; {{ n.author }}{% endif %}</p><p>{{ n.body }}</p></div>
-  {% else %}<p class="muted">No notes.</p>{% endfor %}
-</section>
-
-<section class="card" data-land-tasks>
-  <h2>Research tasks</h2>
-  {% if tasks %}<ul class="list">{% for t in tasks %}<li>{{ t.title }} <span class="small">({{ t.status }}{% if t.updated_at %}, {{ t.updated_at }}{% endif %})</span></li>{% endfor %}</ul>
-  {% else %}<p class="muted">No research tasks.</p>{% endif %}
-</section>
-
-<section class="card" data-land-history>
-  <h2>Listing history</h2>
-  {% if history %}
-  <table class="table"><thead><tr><th>Seen</th><th>Status</th><th>Price</th><th>Link</th></tr></thead><tbody>
-  {% for h in history %}<tr><td>{{ h.observed_at }}</td><td>{{ h.status or '' }}</td><td>{{ num(h.price, 0, prefix='$') }}</td>
-    <td>{% if h.safe_url %}<a href="{{ h.safe_url }}" rel="noopener noreferrer" target="_blank" data-land-link>listing</a>{% elif h.url %}<span class="muted" data-land-link-blocked>{{ h.url }}</span>{% endif %}</td></tr>{% endfor %}
-  </tbody></table>
-  {% else %}<p class="muted">No listing history.</p>{% endif %}
+  {# Dossier text is plain text: autoescaped, never |safe; only http(s) sources become links. #}
+  {% for s in dossier %}
+  <h3 data-land-section="{{ s.section }}">{{ s.title }}</h3>
+  <ul class="list">
+  {% for item in s["items"] %}
+    <li class="land-text">{{ item.text }}{% if item.source_label or item.raw_url %} <span class="small">(
+      {%- if item.source_url %}<a href="{{ item.source_url }}" rel="noopener noreferrer" target="_blank" data-land-link>{{ item.source_label or item.source_url }}</a>
+      {%- elif item.raw_url %}<span class="muted" data-land-link-blocked>{{ item.source_label ~ ': ' if item.source_label else '' }}{{ item.raw_url }}</span>
+      {%- else %}{{ item.source_label }}{% endif %})</span>{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No dossier in the snapshot for this profile.</p>{% endfor %}
 </section>
 {% endblock %}

@@ -1,6 +1,7 @@
 """Read only access to the Land Intelligence snapshot (docs/specs/land-view.md).
 
-The snapshot is a SQLite file the box exports (schema version 1). This module opens it with
+The snapshot is a SQLite file the box exports under Land's platform snapshot contract v1
+(contract.py, platform-snapshot.schema-v1.json). This module opens it with
 the stdlib sqlite3 driver and the URI ``file:<path>?mode=ro&immutable=1``, never through
 SQLAlchemy and never against platform.db. Each request opens its own connection, so a new file
 swapped in with os.replace is seen on the next request and never blocks a reader.
@@ -16,27 +17,34 @@ from zoneinfo import ZoneInfo
 
 from flask import current_app
 
-from platform_app.core.numbers import loads_finite
+from platform_app.apps.land import contract
+from platform_app.core.numbers import finite, loads_finite
 
 log = logging.getLogger(__name__)
 
-KNOWN_SCHEMA_VERSIONS = ("1",)
+KNOWN_SCHEMA_VERSIONS = (contract.SCHEMA_VERSION,)
 DEFAULT_PATH = "~/platform-data/land/current.sqlite"
 PT = ZoneInfo("America/Los_Angeles")
-REQUIRED_TABLES = ("meta", "properties_view", "dossier_view", "map_points", "notes", "states",
-                   "research_tasks", "listing_history")
+REQUIRED_TABLES = tuple(contract.TABLE_COLUMNS)
 
 # Query arg -> exported column. Only these names ever reach SQL as identifiers.
 SORT_COLUMNS = {
-    "rank": "rank", "score": "score", "drive": "drive_minutes", "price": "price",
-    "acres": "acreage", "name": "name", "county": "county", "status": "status",
+    "rank": "pp.rank", "score": "pp.score", "drive": "pp.drive_minutes", "price": "p.price",
+    "acres": "p.acres", "name": "p.display_address", "county": "p.county", "status": "p.listing_status",
 }
-LIST_COLUMNS = ("property_id", "profile", "rank", "name", "county", "score", "score_band",
-                "workbench_group", "reasons_json", "drive_minutes", "status", "price", "acreage",
-                "listing_links_json")
+FILTER_COLUMNS = {"group": "pp.group_key", "status": "p.listing_status", "county": "p.county"}
+ROW_SQL = ("SELECT p.parcel_key, p.display_address, p.county, p.acres, p.listing_status, p.price, p.lat, p.lon, "
+           "pp.group_key, pp.group_label, pp.score, pp.rank, pp.drive_minutes, pp.drive_method "
+           "FROM property_profiles pp JOIN properties p ON p.parcel_key = pp.parcel_key")
+GROUP_TITLES = {"ranked": "Ranked", "below_county_bar": "Below county bar", "excluded": "Excluded",
+                "under_contract": "Under contract", "auction": "Auction", "rejected": "Rejected"}
+SECTION_TITLES = {"snapshot": "Snapshot", "why": "Why it fits", "concerns": "Concerns", "dimensions": "Dimensions",
+                  "evidence": "Evidence", "sources": "Sources", "research": "Research", "county": "County",
+                  "notes": "Notes", "checklist": "Site visit checklist", "decision": "Decision",
+                  "attribution": "Attribution"}
 MAX_ROWS = 500
 MAX_COMPARE = 6
-MAX_KEY_LENGTH = 512  # property keys are opaque text (parcel keys, property:<id>, ...)
+MAX_KEY_LENGTH = 120  # parcel_key maxLength in the contract; keys are opaque and never parsed
 # Keys the dossier path route cannot reach (other page names, or slashes Werkzeug collapses).
 RESERVED_KEYS = frozenset({"map", "compare"})
 
@@ -80,10 +88,6 @@ def connect(path: str) -> sqlite3.Connection:
     return conn
 
 
-def _read_meta(conn) -> dict:
-    return {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta")}
-
-
 class Snapshot:
     """One open snapshot for one request. Use as a context manager."""
 
@@ -103,103 +107,155 @@ class Snapshot:
         return format_pt(self.meta.get("generated_at"))
 
     @property
-    def cli_short_sha(self) -> str:
-        return (self.meta.get("cli_sha") or "unknown")[:7]
+    def source_short_sha(self) -> str:
+        sha = self.meta.get("source_sha")
+        return sha[:7] if isinstance(sha, str) and sha else "unknown"
 
-    def profiles(self) -> list[str]:
-        return [r[0] for r in self.conn.execute(
-            "SELECT DISTINCT profile FROM properties_view ORDER BY profile")]
+    def profiles(self) -> list[dict]:
+        """Profiles in meta.profile_ids order, then any others by id."""
+        order = self.meta.get("profile_ids") if isinstance(self.meta.get("profile_ids"), list) else []
+        rows = [dict(r) for r in self.conn.execute("SELECT id, slug, name FROM profiles ORDER BY id")]
+        rank = {pid: i for i, pid in enumerate(order)}
+        return sorted(rows, key=lambda r: (rank.get(r["id"], len(rank)), r["id"]))
 
     def pick_profile(self, wanted: str | None) -> str | None:
-        names = self.profiles()
-        if wanted in names:
+        ids = [p["id"] for p in self.profiles()]
+        if wanted in ids:
             return wanted
-        default = self.meta.get("default_profile")
-        return default if default in names else (names[0] if names else None)
+        return ids[0] if ids else None
 
     def property_count(self) -> int:
-        return self.conn.execute("SELECT COUNT(DISTINCT property_id) FROM properties_view").fetchone()[0]
+        return self.conn.execute("SELECT COUNT(*) FROM properties").fetchone()[0]
 
     # --- lists ---------------------------------------------------------------------------
     def rows(self, profile, *, sort="rank", direction="asc", group=None, status=None,
              county=None, max_drive=None, min_score=None, q=None, limit=MAX_ROWS) -> list[dict]:
-        col = SORT_COLUMNS.get(sort, "rank")
+        col = SORT_COLUMNS.get(sort, "pp.rank")
         order = "DESC" if direction == "desc" else "ASC"
-        where, args = ["profile = ?"], [profile]
-        for column, value in (("workbench_group", group), ("status", status), ("county", county)):
+        where, args = ["pp.profile_id = ?"], [profile]
+        for name, value in (("group", group), ("status", status), ("county", county)):
             if value:
-                where.append(f"{column} = ?")
+                where.append(f"{FILTER_COLUMNS[name]} = ?")
                 args.append(value)
         if max_drive is not None:
-            where.append("drive_minutes IS NOT NULL AND drive_minutes <= ?")
+            where.append("pp.drive_minutes IS NOT NULL AND pp.drive_minutes <= ?")
             args.append(max_drive)
         if min_score is not None:
-            where.append("score IS NOT NULL AND score >= ?")
+            where.append("pp.score IS NOT NULL AND pp.score >= ?")
             args.append(min_score)
         if q:
-            where.append("instr(lower(name), ?) > 0")
+            where.append("instr(lower(p.display_address), ?) > 0")
             args.append(q.lower())
-        sql = (f"SELECT {', '.join(LIST_COLUMNS)} FROM properties_view WHERE {' AND '.join(where)} "
-               f"ORDER BY {col} IS NULL, {col} {order}, rank IS NULL, rank, property_id LIMIT ?")
+        sql = (f"{ROW_SQL} WHERE {' AND '.join(where)} "
+               f"ORDER BY {col} IS NULL, {col} {order}, pp.rank IS NULL, pp.rank, pp.score IS NULL, "
+               f"pp.score DESC, p.parcel_key LIMIT ?")
         args.append(int(limit))
-        return [_list_row(r) for r in self.conn.execute(sql, args)]
+        return self._with_links([_row(r) for r in self.conn.execute(sql, args)])
 
-    def distinct(self, profile, column) -> list[str]:
-        if column not in ("workbench_group", "status", "county"):
-            raise ValueError(column)
-        return [r[0] for r in self.conn.execute(
-            f"SELECT DISTINCT {column} FROM properties_view WHERE profile = ? AND {column} IS NOT NULL "
-            f"ORDER BY {column}", (profile,))]
+    def top(self, profile, limit=10) -> list[dict]:
+        """Ranked rows by rank (the CLI's own order)."""
+        sql = f"{ROW_SQL} WHERE pp.profile_id = ? AND pp.group_key = 'ranked' ORDER BY pp.rank IS NULL, pp.rank, " \
+              "p.parcel_key LIMIT ?"
+        return self._with_links([_row(r) for r in self.conn.execute(sql, (profile, int(limit)))])
 
-    def row(self, property_id, profile) -> dict | None:
-        r = self.conn.execute(
-            f"SELECT {', '.join(LIST_COLUMNS)} FROM properties_view WHERE property_id = ? AND profile = ?",
-            (property_id, profile)).fetchone()
-        return _list_row(r) if r else None
+    def distinct(self, profile, name) -> list[str]:
+        column = FILTER_COLUMNS[name]
+        values = [r[0] for r in self.conn.execute(
+            f"SELECT DISTINCT {column} FROM property_profiles pp JOIN properties p ON p.parcel_key = pp.parcel_key "
+            f"WHERE pp.profile_id = ? AND {column} IS NOT NULL ORDER BY {column}", (profile,))]
+        if name == "group":
+            values.sort(key=lambda g: contract.GROUP_KEYS.index(g) if g in contract.GROUP_KEYS else 99)
+        return values
 
-    def compare(self, ids, profile) -> list[dict]:
+    def row(self, parcel_key, profile) -> dict | None:
+        r = self.conn.execute(f"{ROW_SQL} WHERE pp.parcel_key = ? AND pp.profile_id = ?",
+                              (parcel_key, profile)).fetchone()
+        return self._with_links([_row(r)])[0] if r else None
+
+    def compare(self, keys, profile) -> list[dict]:
         out = []
-        for pid in ids[:MAX_COMPARE]:
-            r = self.row(pid, profile)
+        for key in keys[:MAX_COMPARE]:
+            r = self.row(key, profile)
             if r:
                 out.append(r)
         return out
 
-    # --- dossier -------------------------------------------------------------------------
-    def dossier(self, property_id, profile):
-        r = self.conn.execute("SELECT dossier_json FROM dossier_view WHERE property_id = ? AND profile = ?",
-                              (property_id, profile)).fetchone()
-        return _json(r[0], None) if r else None
+    def links(self, parcel_key) -> list[dict]:
+        return [{"label": r["label"], "url": safe_link(r["url"]), "raw": r["url"] or ""}
+                for r in self.conn.execute("SELECT label, url FROM listing_links WHERE parcel_key = ? "
+                                           "ORDER BY position", (parcel_key,))]
 
-    def notes(self, property_id) -> list[dict]:
-        return [dict(r) for r in self.conn.execute(
-            "SELECT created_at, author, body FROM notes WHERE property_id = ? ORDER BY created_at DESC, id DESC",
-            (property_id,))]
-
-    def state(self, property_id) -> dict | None:
-        r = self.conn.execute("SELECT decision, updated_at FROM states WHERE property_id = ?",
-                              (property_id,)).fetchone()
-        return dict(r) if r else None
-
-    def research_tasks(self, property_id) -> list[dict]:
-        return [dict(r) for r in self.conn.execute(
-            "SELECT title, status, updated_at FROM research_tasks WHERE property_id = ? ORDER BY id",
-            (property_id,))]
-
-    def listing_history(self, property_id) -> list[dict]:
-        rows = []
-        for r in self.conn.execute(
-                "SELECT observed_at, status, price, url FROM listing_history WHERE property_id = ? "
-                "ORDER BY observed_at DESC, id DESC", (property_id,)):
-            d = dict(r)
-            d["safe_url"] = safe_link(d.get("url"))
-            rows.append(d)
+    def _with_links(self, rows):
+        for r in rows:
+            r["links"] = self.links(r["parcel_key"])
         return rows
 
-    def map_points(self, profile) -> list[dict]:
+    # --- dossier -------------------------------------------------------------------------
+    def dossier(self, parcel_key, profile) -> list[dict]:
+        """Sections in the contract's order, each a list of plain text items."""
+        by_section = {}
+        for r in self.conn.execute(
+                "SELECT section, text, source_label, source_url FROM dossier_items "
+                "WHERE parcel_key = ? AND profile_id = ? ORDER BY position", (parcel_key, profile)):
+            by_section.setdefault(r["section"], []).append(
+                {"text": r["text"], "source_label": r["source_label"], "source_url": safe_link(r["source_url"]),
+                 "raw_url": r["source_url"] or ""})
+        known = [s for s in contract.SECTIONS if s in by_section]
+        extra = sorted(s for s in by_section if s not in contract.SECTIONS)
+        return [{"section": s, "title": SECTION_TITLES.get(s, str(s)), "items": by_section[s]}
+                for s in known + extra]
+
+    # --- comparison sets -----------------------------------------------------------------
+    def comparison_sets(self, profile) -> list[dict]:
         return [dict(r) for r in self.conn.execute(
-            "SELECT property_id, lat, lng, label, score_band FROM map_points WHERE profile = ? "
-            "AND lat IS NOT NULL AND lng IS NOT NULL ORDER BY label, property_id", (profile,))]
+            "SELECT set_id, name FROM comparison_sets WHERE profile_id = ? ORDER BY name, set_id", (profile,))]
+
+    def comparison(self, set_id, profile) -> dict | None:
+        head = self.conn.execute("SELECT set_id, name FROM comparison_sets WHERE set_id = ? AND profile_id = ?",
+                                 (set_id, profile)).fetchone()
+        if head is None:
+            return None
+        members = []
+        for r in self.conn.execute(
+                "SELECT m.position, m.parcel_key, p.display_address FROM comparison_members m "
+                "LEFT JOIN properties p ON p.parcel_key = m.parcel_key WHERE m.set_id = ? AND m.profile_id = ? "
+                "ORDER BY m.position", (set_id, profile)):
+            members.append(dict(r))
+        rows = {}
+        for c in self.conn.execute(
+                "SELECT row_position, column_position, row_id, row_label, row_group, text, is_best "
+                "FROM comparison_cells WHERE set_id = ? AND profile_id = ? ORDER BY row_position, column_position",
+                (set_id, profile)):
+            row = rows.setdefault(c["row_position"], {"label": c["row_label"], "group": c["row_group"],
+                                                      "row_id": c["row_id"], "cells": {}})
+            row["cells"][c["column_position"]] = {"text": c["text"], "best": c["is_best"] == 1}
+        columns = [m["position"] for m in members]
+        table = [{**row, "cells": [row["cells"].get(col) for col in columns]} for _pos, row in sorted(rows.items())]
+        return {"set_id": head["set_id"], "name": head["name"], "members": members, "rows": table}
+
+    # --- map -----------------------------------------------------------------------------
+    def map_features(self, profile) -> list[dict]:
+        """The profile's map layer as rows: key, address, lat, lon, score, group, visible."""
+        r = self.conn.execute("SELECT geojson FROM map_layers WHERE profile_id = ?", (profile,)).fetchone()
+        layer = _json(r[0], None) if r else None
+        features = layer.get("features") if isinstance(layer, dict) else None
+        names = {k: a for k, a in self.conn.execute("SELECT parcel_key, display_address FROM properties")}
+        out = []
+        for f in features if isinstance(features, list) else []:
+            try:
+                geom, props = f["geometry"], f["properties"]
+                if geom.get("type") != "Point":
+                    continue
+                lon, lat = finite(geom["coordinates"][0]), finite(geom["coordinates"][1])
+                key = props["parcel_key"]
+            except (KeyError, IndexError, TypeError, AttributeError):
+                continue
+            if lat is None or lon is None or not isinstance(key, str):
+                continue
+            out.append({"parcel_key": key, "name": names.get(key) or key, "lat": lat, "lon": lon,
+                        "score": finite(props.get("score")), "group_key": props.get("group_key"),
+                        "visible": props.get("visible") is True})
+        return sorted(out, key=lambda x: (not x["visible"], x["name"], x["parcel_key"]))
 
 
 def open_snapshot() -> Snapshot:
@@ -217,10 +273,13 @@ def open_snapshot() -> Snapshot:
         missing = [t for t in REQUIRED_TABLES if t not in tables]
         if missing:
             raise SnapshotUnsupported(f"missing tables {missing}")
-        meta = _read_meta(conn)
-        version = str(meta.get("schema_version") or "")
-        if version not in KNOWN_SCHEMA_VERSIONS:
-            raise SnapshotUnsupported(f"schema_version {version[:20]!r} is not supported")
+        try:
+            meta = contract.read_meta(conn)
+        except contract.ContractError as err:
+            raise SnapshotUnsupported(str(err)) from None
+        version = meta.get("schema_version")
+        if isinstance(version, bool) or version not in KNOWN_SCHEMA_VERSIONS:
+            raise SnapshotUnsupported(f"schema_version {str(version)[:20]!r} is not supported")
     except SnapshotUnsupported as err:
         conn.close()
         log.warning("land snapshot not supported: %s", err)
@@ -237,8 +296,8 @@ def snapshot_summary() -> dict | None:
     try:
         with open_snapshot() as snap:
             return {"properties": snap.property_count(), "generated_at_pt": snap.generated_at_pt,
-                    "cli_short_sha": snap.cli_short_sha}
-    except (SnapshotMissing, SnapshotUnsupported):
+                    "source_short_sha": snap.source_short_sha}
+    except (SnapshotMissing, SnapshotUnsupported, sqlite3.Error):
         return None
 
 
@@ -276,17 +335,9 @@ def _json(raw, default):
         return default
 
 
-def _list_row(r) -> dict:
+def _row(r) -> dict:
     d = dict(r)
-    reasons = _json(d.pop("reasons_json"), [])
-    d["reasons"] = [str(x) for x in reasons] if isinstance(reasons, list) else []
-    links = _json(d.pop("listing_links_json"), [])
-    d["links"] = []
-    for item in links if isinstance(links, list) else []:
-        if isinstance(item, dict):
-            label, url = str(item.get("label") or "Listing"), item.get("url")
-        else:
-            label, url = "Listing", item
-        d["links"].append({"label": label, "url": safe_link(url), "raw": "" if url is None else str(url)})
+    for col in ("acres", "price", "lat", "lon", "score", "drive_minutes"):
+        d[col] = finite(d.get(col)) if d.get(col) is not None else None
+    d["group_title"] = GROUP_TITLES.get(d["group_key"], d["group_key"])
     return d
-

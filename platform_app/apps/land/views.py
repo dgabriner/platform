@@ -8,8 +8,9 @@ from flask import Blueprint, abort, current_app, render_template, request
 from flask_login import current_user
 
 from platform_app.apps.land.access import in_land_workspace, land_workspace_id, user_may_view, via_token
+from platform_app.apps.land.contract import GROUP_KEYS
 from platform_app.apps.land.snapshot import (
-    MAX_COMPARE, MAX_KEY_LENGTH, SORT_COLUMNS, SnapshotMissing, SnapshotUnsupported, open_snapshot,
+    GROUP_TITLES, MAX_COMPARE, MAX_KEY_LENGTH, SORT_COLUMNS, SnapshotMissing, SnapshotUnsupported, open_snapshot,
 )
 from platform_app.core.extensions import login_manager
 from platform_app.core.numbers import parse_finite
@@ -91,16 +92,19 @@ def home(snap):
         "group": _text_arg("group"), "status": _text_arg("status"), "county": _text_arg("county"),
         "max_drive": _number_arg("max_drive"), "min_score": _number_arg("min_score"), "q": _text_arg("q"),
     }
-    top = snap.rows(profile, limit=10)
     listed = snap.rows(profile, sort=filters["sort"], direction=filters["dir"], group=filters["group"],
                        status=filters["status"], county=filters["county"], max_drive=filters["max_drive"],
                        min_score=filters["min_score"], q=filters["q"])
     groups = {}
     for row in listed:
-        groups.setdefault(row["workbench_group"] or "Ungrouped", []).append(row)
-    choices = {c: snap.distinct(profile, c) for c in ("workbench_group", "status", "county")}
-    return render_template("land/home.html", top=top, groups=list(groups.items()), filters=filters,
-                           sort_columns=SORT_COLUMNS, choices=choices, **_common(snap, profile))
+        groups.setdefault(row["group_key"], []).append(row)
+    order = {g: i for i, g in enumerate(GROUP_KEYS)}
+    grouped = [(key, GROUP_TITLES.get(key, key), rows)
+               for key, rows in sorted(groups.items(), key=lambda kv: (order.get(kv[0], 99), str(kv[0])))]
+    choices = {name: snap.distinct(profile, name) for name in ("group", "status", "county")}
+    return render_template("land/home.html", top=snap.top(profile), groups=grouped, filters=filters,
+                           sort_columns=SORT_COLUMNS, choices=choices, group_titles=GROUP_TITLES,
+                           **_common(snap, profile))
 
 
 @bp.get("/map")
@@ -108,18 +112,22 @@ def home(snap):
 @with_snapshot
 def map_view(snap):
     profile = snap.pick_profile(request.args.get("profile"))
-    rows = snap.map_points(profile) if profile else []
-    points = [{"name": r["label"] or r["property_id"], "lat": r["lat"], "lon": r["lng"]} for r in rows]
+    rows = snap.map_features(profile) if profile else []
+    points = [{"name": r["name"], "lat": r["lat"], "lon": r["lon"]} for r in rows if r["visible"]]
     style = current_app.config.get("LAND_MAP_STYLE_URL") or current_app.config.get("MAP_STYLE_URL")
     return render_template("land/map.html", rows=rows, map_points=points, map_style_url=style,
-                           **_common(snap, profile))
+                           group_titles=GROUP_TITLES, **_common(snap, profile))
 
 
 @bp.get("/compare")
 @land_access
 @with_snapshot
 def compare(snap):
+    """Land's saved comparison sets (?set=<set_id>), or an ad hoc side by side (?ids=...)."""
     profile = snap.pick_profile(request.args.get("profile"))
+    sets = snap.comparison_sets(profile) if profile else []
+    wanted = _text_arg("set", 200)
+    chosen = snap.comparison(wanted, profile) if profile and wanted else None
     ids = []
     for value in request.args.getlist("ids"):
         # Keys are opaque. A value that is itself a key is used whole (it may hold commas);
@@ -130,8 +138,9 @@ def compare(snap):
             if part and part not in ids:
                 ids.append(part)
     rows = snap.compare(ids, profile) if profile else []
-    return render_template("land/compare.html", rows=rows, ids=ids[:MAX_COMPARE],
-                           too_many=len(ids) > MAX_COMPARE, max_compare=MAX_COMPARE, **_common(snap, profile))
+    return render_template("land/compare.html", rows=rows, ids=ids[:MAX_COMPARE], sets=sets, chosen=chosen,
+                           wanted=wanted, too_many=len(ids) > MAX_COMPARE, max_compare=MAX_COMPARE,
+                           **_common(snap, profile))
 
 
 @bp.get("/<path:property_id>")  # keys are opaque: ':', spaces and '/' all reach this view
@@ -142,8 +151,5 @@ def detail(snap, property_id):
     row = snap.row(property_id, profile) if profile else None
     if row is None:
         abort(404, description="That property is not in the current snapshot for this profile.")
-    return render_template(
-        "land/detail.html", row=row, dossier=snap.dossier(property_id, profile),
-        notes=snap.notes(property_id), state=snap.state(property_id),
-        tasks=snap.research_tasks(property_id), history=snap.listing_history(property_id),
-        **_common(snap, profile))
+    return render_template("land/detail.html", row=row, dossier=snap.dossier(property_id, profile),
+                           **_common(snap, profile))

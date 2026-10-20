@@ -1,6 +1,6 @@
 """Land Intelligence (land app): a read only view of the California Land Intelligence snapshot.
 
-The box exports a SQLite view model (schema version 1) that lands at LAND_SNAPSHOT_PATH. These
+The box exports a SQLite snapshot under Land's platform snapshot contract v1 that lands at LAND_SNAPSHOT_PATH. These
 pages render, sort and filter its exported values; nothing is scored here and nothing is
 written. No platform.db tables, no API, no export. See docs/specs/land-view.md.
 """
@@ -38,4 +38,4 @@ def home_summary(user):
         return None
     noun = "property" if s["properties"] == 1 else "properties"
     return card("land", "Land Intelligence", url_for("land.home"), f"{s['properties']} {noun}",
-                f"Data as of {s['generated_at_pt']}, CLI {s['cli_short_sha']}. Read only.")
+                f"Data as of {s['generated_at_pt']}, CLI {s['source_short_sha']}. Read only.")

@@ -6,7 +6,7 @@
 <p class="state state-empty" data-land-empty>The snapshot has no properties.</p>
 {% else %}
 <section class="card" data-land-top>
-  <h2>Top 10</h2>
+  <h2>Top 10 ranked</h2>
   {{ row_table(top, profile) }}
 </section>
 
@@ -16,7 +16,7 @@
     <input type="hidden" name="profile" value="{{ profile }}">
     <label>Sort <select name="sort">{% for key in sort_columns %}<option value="{{ key }}"{% if key == filters.sort %} selected{% endif %}>{{ key }}</option>{% endfor %}</select></label>
     <label>Order <select name="dir"><option value="asc"{% if filters.dir == 'asc' %} selected{% endif %}>ascending</option><option value="desc"{% if filters.dir == 'desc' %} selected{% endif %}>descending</option></select></label>
-    <label>Group <select name="group"><option value="">any</option>{% for g in choices.workbench_group %}<option value="{{ g }}"{% if g == filters.group %} selected{% endif %}>{{ g }}</option>{% endfor %}</select></label>
+    <label>Group <select name="group"><option value="">any</option>{% for g in choices.group %}<option value="{{ g }}"{% if g == filters.group %} selected{% endif %}>{{ group_titles.get(g, g) }}</option>{% endfor %}</select></label>
     <label>Status <select name="status"><option value="">any</option>{% for s in choices.status %}<option value="{{ s }}"{% if s == filters.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
     <label>County <select name="county"><option value="">any</option>{% for c in choices.county %}<option value="{{ c }}"{% if c == filters.county %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
     <label>Max drive (min) <input name="max_drive" inputmode="decimal" size="4" value="{{ filters.max_drive if filters.max_drive is not none else '' }}"></label>
@@ -24,8 +24,8 @@
     <label>Name <input name="q" size="12" value="{{ filters.q or '' }}"></label>
     <button type="submit" class="btn btn-sm">Apply</button>
   </form>
-  {% for name, rows in groups %}
-  <h3 data-land-group="{{ name }}">{{ name }} <span class="small">({{ rows|length }})</span></h3>
+  {% for key, title, rows in groups %}
+  <h3 data-land-group="{{ key }}">{{ title }} <span class="small">({{ rows|length }})</span></h3>
   {{ row_table(rows, profile) }}
   {% else %}
   <p class="state state-empty">No properties match these filters.</p>

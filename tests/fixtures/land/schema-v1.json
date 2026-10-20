@@ -1,414 +1,296 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "platform-base/tests/fixtures/land/schema-v1.json",
-  "title": "Land Intelligence platform snapshot, schema version 1 (as implemented by Platform Base land-view)",
-  "description": "Each property is one SQLite table in the snapshot file; its value is the list of rows. Platform Base reads these tables and columns only. Compare with the CLI contract docs/contracts/platform-snapshot.schema-v1.json when Land ships it.",
+  "$id": "platform-snapshot.schema-v1.json",
+  "title": "Platform snapshot v1",
+  "description": "Display rows for Platform Base (Flask and plain SQLite, no PostGIS or SpatiaLite) at /land/. SQLite uses tables and indexes only: no views, no triggers, journal_mode DELETE, foreign keys on. parcel_key is the only parcel identity. Listing URLs are http or https. Dossier text is plain text. Each dossier section is stored in full for that property and profile. Item text does not point at another parcel_key. Research gap lines are repeated on every property and profile. The map layer is a GeoJSON FeatureCollection of Point features. Coordinates are rounded to 4 decimal places. The point bbox is that same point.",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "meta",
-    "properties_view",
-    "dossier_view",
-    "map_points",
-    "notes",
-    "states",
-    "research_tasks",
-    "listing_history"
+    "profiles",
+    "properties",
+    "property_profiles",
+    "listing_links",
+    "dossier_items",
+    "comparison_sets",
+    "comparison_members",
+    "comparison_cells",
+    "map_layers"
   ],
   "properties": {
     "meta": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "key",
-          "value"
-        ],
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "generated_at", "source_sha", "profile_ids", "row_counts"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "generated_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" },
+        "source_sha": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "profile_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+        "row_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "profiles",
+            "properties",
+            "property_profiles",
+            "listing_links",
+            "dossier_items",
+            "comparison_sets",
+            "comparison_members",
+            "comparison_cells",
+            "map_layers"
+          ],
+          "properties": {
+            "profiles": { "type": "integer", "minimum": 0 },
+            "properties": { "type": "integer", "minimum": 0 },
+            "property_profiles": { "type": "integer", "minimum": 0 },
+            "listing_links": { "type": "integer", "minimum": 0 },
+            "dossier_items": { "type": "integer", "minimum": 0 },
+            "comparison_sets": { "type": "integer", "minimum": 0 },
+            "comparison_members": { "type": "integer", "minimum": 0 },
+            "comparison_cells": { "type": "integer", "minimum": 0 },
+            "map_layers": { "type": "integer", "minimum": 0 }
           }
         }
-      },
-      "description": "Key and value rows. Required keys listed below. Values are text.",
-      "x-primary-key": [
-        "key"
-      ],
-      "x-required-keys": {
-        "schema_version": "Must be \"1\".",
-        "generated_at": "ISO 8601 time, UTC when no offset (shown in PT).",
-        "cli_sha": "Full git SHA of the CLI export (first 7 shown).",
-        "scoring_version": "Scoring code version label.",
-        "row_counts": "JSON object: table name to row count.",
-        "sha256": "sha256 of the snapshot as exported."
-      },
-      "x-optional-keys": {
-        "default_profile": "Profile shown first when it exists in properties_view."
       }
     },
-    "properties_view": {
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "slug", "name", "origin_label", "origin_lat", "origin_lng"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "origin_label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "origin_lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "origin_lng": { "type": "number", "minimum": -180, "maximum": 180 }
+        }
+      }
+    },
+    "properties": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "property_id",
-          "profile",
-          "rank",
-          "name",
+          "parcel_key",
+          "display_address",
           "county",
-          "score",
-          "score_band",
-          "workbench_group",
-          "reasons_json",
-          "drive_minutes",
-          "status",
+          "acres",
+          "listing_status",
           "price",
-          "acreage",
-          "listing_links_json"
-        ],
-        "properties": {
-          "property_id": {
-            "type": "string"
-          },
-          "profile": {
-            "type": "string"
-          },
-          "rank": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "county": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "score": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "score_band": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "workbench_group": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reasons_json": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "contentMediaType": "application/json",
-            "description": "JSON array of strings."
-          },
-          "drive_minutes": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "price": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "acreage": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "listing_links_json": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "contentMediaType": "application/json",
-            "description": "JSON array of {label, url}. Only http and https URLs become links."
-          }
-        }
-      },
-      "description": "One row per property and profile. Display ready; Platform Base only sorts and filters.",
-      "x-primary-key": [
-        "property_id",
-        "profile"
-      ]
-    },
-    "dossier_view": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "property_id",
-          "profile",
-          "dossier_json"
-        ],
-        "properties": {
-          "property_id": {
-            "type": "string"
-          },
-          "profile": {
-            "type": "string"
-          },
-          "dossier_json": {
-            "type": "string",
-            "contentMediaType": "application/json"
-          }
-        }
-      },
-      "description": "Dossier per property and profile as one JSON value, rendered as structured text.",
-      "x-primary-key": [
-        "property_id",
-        "profile"
-      ]
-    },
-    "map_points": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "property_id",
-          "profile",
           "lat",
-          "lng",
-          "label",
-          "score_band"
+          "lon",
+          "bbox_west",
+          "bbox_south",
+          "bbox_east",
+          "bbox_north"
         ],
         "properties": {
-          "property_id": {
-            "type": "string"
-          },
-          "profile": {
-            "type": "string"
-          },
-          "lat": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "lng": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "label": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "score_band": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "display_address": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "county": { "type": ["string", "null"], "maxLength": 80 },
+          "acres": { "type": ["number", "null"], "minimum": 0 },
+          "listing_status": { "type": ["string", "null"], "maxLength": 80 },
+          "price": { "type": ["integer", "null"], "minimum": 0 },
+          "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+          "lon": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "bbox_west": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "bbox_south": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+          "bbox_east": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "bbox_north": { "type": ["number", "null"], "minimum": -90, "maximum": 90 }
         }
-      },
-      "x-primary-key": [
-        "property_id",
-        "profile"
-      ]
+      }
     },
-    "notes": {
+    "property_profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parcel_key", "profile_id", "group_key", "group_label", "score", "rank", "drive_minutes", "drive_method"],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "group_key": {
+            "type": "string",
+            "enum": ["ranked", "below_county_bar", "excluded", "under_contract", "auction", "rejected"]
+          },
+          "group_label": { "type": "string", "minLength": 1, "maxLength": 400 },
+          "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "rank": { "type": ["integer", "null"], "minimum": 1 },
+          "drive_minutes": { "type": ["number", "null"], "minimum": 0 },
+          "drive_method": { "type": ["string", "null"], "enum": ["measured", "routed", "estimated", null] }
+        }
+      }
+    },
+    "listing_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parcel_key", "position", "label", "url"],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "position": { "type": "integer", "minimum": 0 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "url": { "type": "string", "minLength": 8, "maxLength": 2000, "pattern": "^https?://\\S+$" }
+        }
+      }
+    },
+    "dossier_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parcel_key", "profile_id", "section", "position", "text", "source_label", "source_url"],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "section": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "why",
+              "concerns",
+              "dimensions",
+              "evidence",
+              "sources",
+              "research",
+              "county",
+              "notes",
+              "checklist",
+              "decision",
+              "attribution"
+            ]
+          },
+          "position": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "source_label": { "type": ["string", "null"], "maxLength": 500 },
+          "source_url": { "type": ["string", "null"], "maxLength": 2000, "pattern": "^https?://\\S+$" }
+        }
+      }
+    },
+    "comparison_sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["set_id", "profile_id", "name"],
+        "properties": {
+          "set_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "comparison_members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["set_id", "profile_id", "position", "parcel_key"],
+        "properties": {
+          "set_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "position": { "type": "integer", "minimum": 0 },
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    },
+    "comparison_cells": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "id",
-          "property_id",
-          "created_at",
-          "author",
-          "body"
+          "set_id",
+          "profile_id",
+          "row_position",
+          "column_position",
+          "row_id",
+          "row_label",
+          "row_group",
+          "higher_is_better",
+          "text",
+          "numeric_value",
+          "is_best"
         ],
         "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "property_id": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "author": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "body": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
+          "set_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "row_position": { "type": "integer", "minimum": 0 },
+          "column_position": { "type": "integer", "minimum": 0 },
+          "row_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "row_label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "row_group": { "type": ["string", "null"], "maxLength": 80 },
+          "higher_is_better": { "type": ["integer", "null"], "enum": [0, 1, null] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "numeric_value": { "type": ["number", "null"] },
+          "is_best": { "type": "integer", "enum": [0, 1] }
         }
-      },
-      "x-primary-key": [
-        "id"
-      ]
+      }
     },
-    "states": {
+    "map_layers": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "property_id",
-          "decision",
-          "updated_at"
-        ],
+        "required": ["profile_id", "geojson"],
         "properties": {
-          "property_id": {
-            "type": "string"
-          },
-          "decision": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "geojson": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "features"],
+            "properties": {
+              "type": { "const": "FeatureCollection" },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["type", "geometry", "properties"],
+                  "properties": {
+                    "type": { "const": "Feature" },
+                    "geometry": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["type", "coordinates"],
+                      "properties": {
+                        "type": { "const": "Point" },
+                        "coordinates": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": { "type": "number" }
+                        }
+                      }
+                    },
+                    "properties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["parcel_key", "score", "group_key", "visible"],
+                      "properties": {
+                        "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+                        "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+                        "group_key": {
+                          "type": "string",
+                          "enum": ["ranked", "below_county_bar", "excluded", "under_contract", "auction", "rejected"]
+                        },
+                        "visible": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
-      },
-      "x-primary-key": [
-        "property_id"
-      ]
-    },
-    "research_tasks": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "property_id",
-          "title",
-          "status",
-          "updated_at"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "property_id": {
-            "type": "string"
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "x-primary-key": [
-        "id"
-      ]
-    },
-    "listing_history": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "property_id",
-          "observed_at",
-          "status",
-          "price",
-          "url"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "property_id": {
-            "type": "string"
-          },
-          "observed_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "price": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Only http and https URLs become links."
-          }
-        }
-      },
-      "x-primary-key": [
-        "id"
-      ]
+      }
     }
   }
 }

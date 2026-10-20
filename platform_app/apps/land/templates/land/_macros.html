@@ -11,30 +11,22 @@
 {% endfor %}
 {%- endmacro %}
 
-{% macro structured(value, depth=0) -%}
-{% if depth > 8 %}<span class="muted">(nested too deep to show)</span>
-{% elif value is mapping %}
-<dl class="land-dl">{% for k, v in value.items() %}<dt>{{ k }}</dt><dd>{{ structured(v, depth + 1) }}</dd>{% endfor %}</dl>
-{% elif value is string %}{{ value }}
-{% elif value is iterable %}
-<ul class="list">{% for v in value %}<li>{{ structured(v, depth + 1) }}</li>{% else %}<li class="muted">none</li>{% endfor %}</ul>
-{% elif value is none %}<span class="muted">unknown</span>
-{% elif value is sameas true %}yes{% elif value is sameas false %}no
-{% else %}{{ value }}{% endif %}
-{%- endmacro %}
-
 {% macro profile_picker(profiles, profile, endpoint, extra={}) -%}
 {% if profiles|length > 1 %}
 <form method="get" action="{{ url_for(endpoint) }}" class="small" data-land-profile>
   {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <label>Profile
     <select name="profile" data-auto-submit>
-      {% for p in profiles %}<option value="{{ p }}"{% if p == profile %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      {% for p in profiles %}<option value="{{ p.id }}"{% if p.id == profile %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
     </select>
   </label>
   <noscript><button type="submit" class="btn btn-sm">Show</button></noscript>
 </form>
-{% elif profile %}<p class="small">Profile: {{ profile }}</p>{% endif %}
+{% elif profiles %}<p class="small">Profile: {{ profiles[0].name }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro drive(r) -%}
+{{ num(r.drive_minutes, 0, suffix=' min') }}{% if r.drive_minutes is not none and r.drive_method %} <span class="small muted">({{ r.drive_method }})</span>{% endif %}
 {%- endmacro %}
 
 {% macro row_table(rows, profile, show_group=false) -%}
@@ -42,17 +34,17 @@
   <thead><tr><th>Rank</th><th>Property</th><th>County</th><th>Score</th>{% if show_group %}<th>Group</th>{% endif %}<th>Drive</th><th>Status</th><th>Price</th><th>Acres</th><th>Listing</th></tr></thead>
   <tbody>
   {% for r in rows %}
-  <tr data-row="land-property" data-property-id="{{ r.property_id }}">
+  <tr data-row="land-property" data-property-id="{{ r.parcel_key }}">
     <td>{{ num(r.rank) }}</td>
-    <td><a href="{{ url_for('land.detail', property_id=r.property_id, profile=profile) }}">{{ r.name or r.property_id }}</a>
-      {% if r.reasons %}<br><span class="small muted">{{ r.reasons|join('; ') }}</span>{% endif %}</td>
+    <td><a href="{{ url_for('land.detail', property_id=r.parcel_key, profile=profile) }}">{{ r.display_address }}</a>
+      {% if r.group_label and r.group_label != r.group_title %}<br><span class="small muted" data-land-group-label>{{ r.group_label }}</span>{% endif %}</td>
     <td>{{ r.county or '' }}</td>
-    <td>{{ num(r.score, 1) }}{% if r.score_band %} <span class="small">({{ r.score_band }})</span>{% endif %}</td>
-    {% if show_group %}<td>{{ r.workbench_group or '' }}</td>{% endif %}
-    <td>{{ num(r.drive_minutes, 0, suffix=' min') }}</td>
-    <td>{{ r.status or '' }}</td>
+    <td>{{ num(r.score, 1) }}</td>
+    {% if show_group %}<td>{{ r.group_title }}</td>{% endif %}
+    <td>{{ drive(r) }}</td>
+    <td>{{ r.listing_status or '' }}</td>
     <td>{{ num(r.price, 0, prefix='$') }}</td>
-    <td>{{ num(r.acreage, 1) }}</td>
+    <td>{{ num(r.acres, 1) }}</td>
     <td>{{ listing_links(r.links) }}</td>
   </tr>
   {% endfor %}

@@ -12,12 +12,13 @@
 {{ profile_picker(profiles, profile, 'land.map_view') }}
 {{ property_map(map_points, map_style_url, 'land-map-table') }}
 <table class="table" id="land-map-table" data-land-map-table>
-  <thead><tr><th>Property</th><th>Band</th><th>Lat</th><th>Lng</th></tr></thead>
+  <thead><tr><th>Property</th><th>Group</th><th>Score</th><th>Lat</th><th>Lon</th><th>On map</th></tr></thead>
   <tbody>
   {% for r in rows %}
-  <tr><td><a href="{{ url_for('land.detail', property_id=r.property_id, profile=profile) }}">{{ r.label or r.property_id }}</a></td>
-    <td>{{ r.score_band or '' }}</td><td>{{ num(r.lat, 4) }}</td><td>{{ num(r.lng, 4) }}</td></tr>
-  {% else %}<tr><td colspan="4" class="muted">No map points in this snapshot.</td></tr>{% endfor %}
+  <tr><td><a href="{{ url_for('land.detail', property_id=r.parcel_key, profile=profile) }}">{{ r.name }}</a></td>
+    <td>{{ group_titles.get(r.group_key, r.group_key or '') }}</td><td>{{ num(r.score, 1) }}</td>
+    <td>{{ num(r.lat, 4) }}</td><td>{{ num(r.lon, 4) }}</td><td>{{ 'yes' if r.visible else 'hidden' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No map points in this snapshot.</td></tr>{% endfor %}
   </tbody>
 </table>
 {% endblock %}

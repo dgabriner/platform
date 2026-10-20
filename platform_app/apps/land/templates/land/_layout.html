@@ -18,6 +18,6 @@
 </section>
 {% block land_body %}{% endblock %}
 {% if snap is defined %}
-<p class="small" data-land-asof>Data as of {{ snap.generated_at_pt }}, CLI {{ snap.cli_short_sha }}</p>
+<p class="small" data-land-asof>Data as of {{ snap.generated_at_pt }}, CLI {{ snap.source_short_sha }}</p>
 {% endif %}
 {% endblock %}

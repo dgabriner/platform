@@ -1,29 +1,47 @@
 {% extends "land/_layout.html" %}
-{% from "land/_macros.html" import num, listing_links %}
+{% from "land/_macros.html" import num, listing_links, drive %}
 {% block title %}Compare &middot; Land Intelligence{% endblock %}
 {% block land_body %}
+{% if sets %}
+<section class="card" data-land-sets>
+  <h2>Comparison sets</h2>
+  <ul class="list">{% for s in sets %}<li>{% if chosen and chosen.set_id == s.set_id %}<b>{{ s.name }}</b>{% else %}<a href="{{ url_for('land.compare', profile=profile, set=s.set_id) }}">{{ s.name }}</a>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if chosen %}
+<table class="table" data-land-set="{{ chosen.set_id }}">
+  <thead><tr><th>{{ chosen.name }}</th>{% for m in chosen.members %}<th><a href="{{ url_for('land.detail', property_id=m.parcel_key, profile=profile) }}">{{ m.display_address or m.parcel_key }}</a></th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in chosen.rows %}
+    <tr><th>{{ r.label }}{% if r.group %} <span class="small muted">({{ r.group }})</span>{% endif %}</th>
+    {% for c in r.cells %}<td{% if c and c.best %} data-land-best{% endif %}>{% if c %}{% if c.best %}<b>{{ c.text }}</b>{% else %}{{ c.text }}{% endif %}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% elif wanted %}<p class="state state-empty">That comparison set is not in the snapshot for this profile.</p>{% endif %}
+
 <form method="get" action="{{ url_for('land.compare') }}" class="small" data-land-compare-form>
   <input type="hidden" name="profile" value="{{ profile or '' }}">
-  <label>Property ids (comma separated, up to {{ max_compare }}) <input name="ids" size="40" value="{{ ids|join(',') }}"></label>
+  <label>Property keys (comma separated, up to {{ max_compare }}) <input name="ids" size="40" value="{{ ids|join(',') }}"></label>
   <button type="submit" class="btn btn-sm">Compare</button>
 </form>
 {% if too_many %}<p class="small">Showing the first {{ max_compare }}.</p>{% endif %}
 {% if rows %}
 <table class="table" data-land-compare>
-  <thead><tr><th></th>{% for r in rows %}<th><a href="{{ url_for('land.detail', property_id=r.property_id, profile=profile) }}">{{ r.name or r.property_id }}</a></th>{% endfor %}</tr></thead>
+  <thead><tr><th></th>{% for r in rows %}<th><a href="{{ url_for('land.detail', property_id=r.parcel_key, profile=profile) }}">{{ r.display_address }}</a></th>{% endfor %}</tr></thead>
   <tbody>
+    <tr><th>Group</th>{% for r in rows %}<td>{{ r.group_title }}</td>{% endfor %}</tr>
     <tr><th>Rank</th>{% for r in rows %}<td>{{ num(r.rank) }}</td>{% endfor %}</tr>
-    <tr><th>Score</th>{% for r in rows %}<td>{{ num(r.score, 1) }}{% if r.score_band %} ({{ r.score_band }}){% endif %}</td>{% endfor %}</tr>
-    <tr><th>Group</th>{% for r in rows %}<td>{{ r.workbench_group or '' }}</td>{% endfor %}</tr>
+    <tr><th>Score</th>{% for r in rows %}<td>{{ num(r.score, 1) }}</td>{% endfor %}</tr>
     <tr><th>County</th>{% for r in rows %}<td>{{ r.county or '' }}</td>{% endfor %}</tr>
-    <tr><th>Drive</th>{% for r in rows %}<td>{{ num(r.drive_minutes, 0, suffix=' min') }}</td>{% endfor %}</tr>
-    <tr><th>Status</th>{% for r in rows %}<td>{{ r.status or '' }}</td>{% endfor %}</tr>
+    <tr><th>Drive</th>{% for r in rows %}<td>{{ drive(r) }}</td>{% endfor %}</tr>
+    <tr><th>Status</th>{% for r in rows %}<td>{{ r.listing_status or '' }}</td>{% endfor %}</tr>
     <tr><th>Price</th>{% for r in rows %}<td>{{ num(r.price, 0, prefix='$') }}</td>{% endfor %}</tr>
-    <tr><th>Acres</th>{% for r in rows %}<td>{{ num(r.acreage, 1) }}</td>{% endfor %}</tr>
-    <tr><th>Reasons</th>{% for r in rows %}<td>{{ r.reasons|join('; ') }}</td>{% endfor %}</tr>
+    <tr><th>Acres</th>{% for r in rows %}<td>{{ num(r.acres, 1) }}</td>{% endfor %}</tr>
+    <tr><th>Notes</th>{% for r in rows %}<td>{{ r.group_label if r.group_label != r.group_title else '' }}</td>{% endfor %}</tr>
     <tr><th>Listing</th>{% for r in rows %}<td>{{ listing_links(r.links) }}</td>{% endfor %}</tr>
   </tbody>
 </table>
-{% elif ids %}<p class="state state-empty">None of those ids are in the snapshot for this profile.</p>
-{% else %}<p class="small">Add property ids from the top list to compare them side by side.</p>{% endif %}
+{% elif ids %}<p class="state state-empty">None of those keys are in the snapshot for this profile.</p>
+{% elif not chosen %}<p class="small">Pick a comparison set, or add property keys from the top list to compare them side by side.</p>{% endif %}
 {% endblock %}
