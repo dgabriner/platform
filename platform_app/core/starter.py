@@ -3,8 +3,9 @@
 Each app may define ``starter_data() -> dict`` in its package (like ``seed()``). It loads only
 real content: no fake series, no observations, no example rows, no network. Every row it writes
 carries STARTER_LABEL. Running it again over unchanged starter rows adds nothing; rows are
-matched by title or name, so a renamed or deleted starter row is added again. Each app commits
-on its own, so a failure leaves the apps before it loaded and a rerun finishes the rest. See
+matched by title or name, so a renamed or deleted starter row is added again. Apps run in
+registry order (commodities, then worlddata). The app that fails may already have committed some
+rows (add_series() commits each new series); a rerun finishes it with no duplicates. See
 docs/specs/p0-starter-data.md (What a rerun does).
 """
 import re
