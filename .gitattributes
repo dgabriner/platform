@@ -1,0 +1,2 @@
+# Each branch adds its own top line to CHANGELOG.md; union keeps both instead of a conflict.
+CHANGELOG.md merge=union

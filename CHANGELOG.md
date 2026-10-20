@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `CHANGELOG.md` merges with git's built in union driver (`.gitattributes`), so two branches that each add a top entry no longer conflict with main once one of them merges; only `CHANGELOG.md` has the rule (changelog-union).
 - `flask jobs tick` does one cron pass for hosts with no worker: due series refreshes, the nightly digest and daily alert check once per local day after `NIGHTLY_HOUR`, then due jobs, with one summary line and exit 1 only when a step crashed; `flask backup` writes to `BACKUP_DIR` when set, takes `--prefix`, and `--keep N` prunes only older `nightly-<utc>` backups; DreamHost step 7 uses both (p0-jobs-tick).
 - `update.sh` gives up on a stalled GitHub fetch after 120 seconds with no data (`PLATFORM_GIT_STALL_SECONDS`) and runs git with stdin from `/dev/null`, so a hung remote fails fast instead of holding the lock; the update tests run with a 180 second cap that reports `update.log` when hit (d1-dreamhost-shared).
 - Log redaction of URL passwords runs in linear time (the old pattern backtracked quadratically, so one long log line could stall a worker for seconds) and hides a password up to the last `@` before the host, including any `/` or `@` inside it (redact-url-bound).
