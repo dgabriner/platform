@@ -36,17 +36,39 @@ _REDACT_KEYS = {
 }
 # Any key ending in one of these is a secret too (smtp_password, fred_api_key, auth_token).
 _REDACT_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_database_url")
-# The password runs to the last @ before the host, so u:pa@SECRET@host hides all of pa@SECRET.
-_URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@]+):([^\s/]+)@", re.I)
+# A URL password runs to the last @ in its whitespace free run, so u:pa@SECRET@host and
+# u:pa/SECRET@host both hide the whole password. The scheme is bounded (32 chars) and the last @
+# is found with rfind once per run, so a 100KB line with no @ (or thousands of a://) stays
+# linear. A plain regex with an unbounded scheme or (\S+)@ backtracks quadratically, and this
+# runs on every log line (Reviewer, p0-jobs-tick-lows @ 7dd2630).
+_URL_SCHEME_USER = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@]+:", re.I)
+_NON_SPACE_RUN = re.compile(r"\S+")
 _BEARER = re.compile(r"\b(Bearer\s+)\S+", re.I)
-_BASIC = re.compile(r"\b(Basic\s+)\S+", re.I)
-# name=value secrets: libpq DSNs (password=...), query strings (?api_key=...), and env style
-# assignments (SECRET_KEY=..., PGPASSWORD=...). The name may carry a prefix (PG, SMTP_, FRED_).
+# Basic credentials: a base64 style token of 8+ chars with a digit, +, /, = or an inner capital,
+# so prose such as "Basic usage:" or "Basic authentication" is left alone. Not re.I on purpose:
+# the capital check needs case.
+_BASIC = re.compile(
+    r"\b((?i:basic)\s+)"
+    r"(?=[A-Za-z0-9+/_-]{8,})"
+    r"(?=[0-9+/_-]|[A-Za-z0-9+/_-][a-z]*?[A-Z0-9+/=_-])"
+    r"[A-Za-z0-9+/_-]+={0,2}")
+# name=value secrets: libpq DSNs (password=...), query strings (?api_key=...), env style
+# assignments (SECRET_KEY=..., PGPASSWORD=...), header shapes (token: x, X-Api-Key: x), spaces
+# around the = (password = x), and JSON or dict reprs ("password": "x"). The name may carry a
+# prefix (PG, SMTP_, FRED_, X-). A bare key= only counts as the whole name, so dedupe_key= and
+# series_key= stay readable. A quoted value is hidden whole, spaces included, and a quote that
+# never closes (a cut off line) hides the rest of that line.
 _KEY_VALUE = re.compile(
-    r"\b([a-z0-9_]*(?:password|passwd|pwd|api[_-]?key|token|secret|key))=(['\"]?)[^&\s'\"]+",
+    r"(?<![a-z0-9_-])"
+    r"([a-z0-9_-]*?(?:password|passwd|pwd|passphrase|api[_-]?key|secret[_-]?key|private[_-]?key"
+    r"|access[_-]?key|token|secret)|key)"
+    r"(['\"]?[ \t]*[=:][ \t]*)"
+    r"(?:(')[^'\n]*'?|(\")[^\"\n]*\"?|[^&\s'\"]+)",
     re.I)
-# SQLAlchemy errors print the bound values, which can be a password or a token.
-_SQL_PARAMS = re.compile(r"\[parameters: .*?\](?=\s*(?:\(Background on this error|\n|\Z))", re.S)
+# SQLAlchemy errors print the bound values, which can be a password or a token. The block ends
+# at the first ] followed by the Background line, a newline, or the end of the text.
+_SQL_PARAMS_START = "[parameters: "
+_SQL_PARAMS_END = re.compile(r"\](?=\s*(?:\(Background on this error|\n|\Z))")
 _APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
 _RESET_PATH = re.compile(r"(/reset/)[^/\s\"']+")
 
@@ -62,14 +84,54 @@ _CSP = (
 _CSP_RELAXED = _CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
 
 
+def _redact_url_run(match):
+    run = match.group(0)
+    at = run.rfind("@")
+    if at < 0:
+        return run
+    head = _URL_SCHEME_USER.search(run, 0, at)
+    if not head or head.end() >= at:
+        return run
+    return run[:head.end()] + "[redacted]" + run[at:]
+
+
+def _redact_urls(text: str) -> str:
+    if "://" not in text or "@" not in text:
+        return text
+    return _NON_SPACE_RUN.sub(_redact_url_run, text)
+
+
+def _redact_key_value(match):
+    quote = match.group(3) or match.group(4) or ""
+    return f"{match.group(1)}{match.group(2)}{quote}[redacted]{quote}"
+
+
+def _redact_sql_params(text: str) -> str:
+    # Linear: if no end follows one start, none follows a later start either, so stop there.
+    out, pos = [], 0
+    while True:
+        start = text.find(_SQL_PARAMS_START, pos)
+        if start < 0:
+            break
+        end = _SQL_PARAMS_END.search(text, start + len(_SQL_PARAMS_START))
+        if not end:
+            break
+        out.append(text[pos:start])
+        out.append("[parameters: [redacted]]")
+        pos = end.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def redact_text(text: str) -> str:
     """Strip passwords in URLs, Bearer and Basic credentials, name=value secrets, SQL bound
-    parameters, app tokens, and reset paths from a log line (or a traceback)."""
-    text = _URL_USERINFO.sub(r"\1:[redacted]@", text)
+    parameters, app tokens, and reset paths from a log line (or a traceback). Every step is
+    linear in the length of the text (tests/test_redaction_shapes.py times 100KB inputs)."""
+    text = _redact_urls(text)
     text = _BEARER.sub(r"\1[redacted]", text)
     text = _BASIC.sub(r"\1[redacted]", text)
-    text = _KEY_VALUE.sub(r"\1=\2[redacted]", text)
-    text = _SQL_PARAMS.sub("[parameters: [redacted]]", text)
+    text = _KEY_VALUE.sub(_redact_key_value, text)
+    text = _redact_sql_params(text)
     text = _APP_TOKEN.sub("[redacted-token]", text)
     text = _RESET_PATH.sub(r"\1<redacted>", text)
     return text
