@@ -19,4 +19,4 @@ from platform_app.core.jobs.queue import (  # noqa: F401  (public API)
     NIGHTLY_CONTRIBUTORS, TASKS, claim_job, enabled_nightly_contributors, enabled_tasks, enqueue, job,
     nightly_contributor, run_job, run_pending,
 )
-from platform_app.core.jobs.scheduler import build_scheduler, init_jobs, schedule_nightly  # noqa: F401
+from platform_app.core.jobs.scheduler import build_scheduler, init_jobs, schedule_nightly, tick  # noqa: F401

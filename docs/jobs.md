@@ -30,3 +30,16 @@ ends the claim transaction.
 Connector limits are shared across workers too: the daily budget (`connector_budgets`) and the
 short-window rate limit (`connector_rate_limits`, see "Shared rate limits" in `docs/data.md`).
 So on Postgres more than one `flask worker` is fine; on SQLite keep one.
+
+## Cron instead of a worker: `flask jobs tick`
+
+On a host with no long running process (DreamHost shared, `SCHEDULER_ENABLED=false`), run
+`flask jobs tick` from cron every 15 minutes. One pass does what the scheduler does: `enqueue_due()`
+for due `series_schedules`, then, once the local hour in `DISPLAY_TZ` is at or after
+`NIGHTLY_HOUR`, `nightly_digest` (key `nightly_digest:<local date>`) and the daily alert check
+(key `evaluate_alerts:nightly:<local date>`), then `run_pending()`. The keys are the scheduler's
+own, so a tick and a worker on the same database still enqueue each once a day. It prints one
+line (`jobs tick: refreshes=0 nightly=queued alerts=queued ran=2 errors=none`). A step that
+raises is logged to stderr and the later steps still run; then the command exits 1. A job that
+fails is retried and alerted as usual and does not change the exit code. Two ticks at once are
+safe: the claim never hands a running job to a second tick. Spec: `docs/specs/p0-jobs-tick.md`.
