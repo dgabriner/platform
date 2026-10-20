@@ -90,11 +90,21 @@ chmod 700 ~/update-platform.sh
 ~/update-platform.sh                       # quiet; update.log says "already at <sha>; nothing to do"
 rm ~/update-platform.sh                    # cron uses the reviewed copy inside the release
 ```
-7. Cron (panel, **Cron Jobs**, every 15 minutes), one line for updates and one for jobs. Routine output goes to `~/platform-data/update.log`, so cron mails only when a line reaches stderr (REFUSED, FAILED, or no pin):
+7. Cron (panel, **Cron Jobs**). First make sure `platform.env` names the backup folder (adds the line only if it is not there yet):
+```
+grep -q '^BACKUP_DIR=' ~/platform-data/platform.env \
+  || printf '%s\n' "BACKUP_DIR=$HOME/platform-data/backups" >> ~/platform-data/platform.env
+```
+Then three cron entries. Every 15 minutes, one line for updates and one for jobs:
 ```
 ~/platform-base/deploy/dreamhost/update.sh >/dev/null
-cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs run
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi jobs tick >>~/platform-data/jobs.log
 ```
+Once a day (for example 03:30), the nightly backup, keeping the newest 14:
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi backup --prefix nightly --keep 14 >>~/platform-data/backup.log
+```
+Routine output goes to `~/platform-data/update.log`, `jobs.log` and `backup.log`, so cron mails only when a line reaches stderr (REFUSED, FAILED, no pin, a crashed tick step, a failed backup). `jobs tick` enqueues due series refreshes, enqueues the nightly digest and the daily alert check once the local hour in `DISPLAY_TZ` reaches `NIGHTLY_HOUR` (once per local day, deduped), runs due jobs, and prints one line. Two ticks at once never run a job twice. `--keep` deletes only older `nightly-<utc stamp>.sqlite` files in `BACKUP_DIR`; the `platform-*-before-*.db` copies `update.sh` makes there are never pruned by it (see Cleaning up old releases). Cron treats `%` as a new line: none of these lines has one, and if you add one (for example `date +%F`), write it as `\%`.
 The cron line needs no repo URL: `update.sh` reads it from `platform.env`. Changing the repo needs Danny's OK; then only that line in `platform.env` changes.
 
 `update.sh` refuses to run unless `PLATFORM_REPO_URL` is set in `platform.env` (the real file, owned by this user, exactly mode 600), `github-token` is a regular file owned by this user with mode 600, and unless `deploy-sha` is a regular file owned by this user that group and others cannot write. It sends the token only as the HTTP Basic password (user `x-access-token`, change it with `PLATFORM_GIT_USER`), read through `GIT_ASKPASS` with every stored credential helper switched off, so it never shows in the command line, the remote URL, a credential store or `update.log`. Under Danny's token exception above, only Prime holds the two tokens (on the box, for Danny); no other agent sees or holds either one, and on the server only `update.sh` reads the read token, from its own copy in `github-token`.

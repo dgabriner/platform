@@ -374,7 +374,8 @@ kill $(pgrep -f "gunicorn -c gunicorn.conf.py wsgi:app" | head -1)   # stop (mas
 | `LOG_LEVEL` / `LOG_JSON` | `INFO` / `true` | |
 | `ALERT_WEBHOOK_URL` | unset | if set, alerts are POSTed as JSON (`{"text": …}` works for Slack/Discord-style hooks) |
 | `SCHEDULER_ENABLED` | `false` (`true` in `.env.example`) | run the job poller + nightly task inside the web process |
-| `JOB_POLL_SECONDS` / `NIGHTLY_HOUR` | `5` / `2` | nightly task runs at `NIGHTLY_HOUR:00` in `DISPLAY_TZ` |
+| `JOB_POLL_SECONDS` / `NIGHTLY_HOUR` | `5` / `2` | nightly task runs at `NIGHTLY_HOUR:00` in `DISPLAY_TZ` (with cron, `flask jobs tick` enqueues it on the first tick at or after that hour) |
+| `BACKUP_DIR` | unset (`backups/`) | default folder for `flask backup` |
 | `PASSWORD_RESET_MAX_AGE` | `3600` | seconds |
 | `SIGNUP_MODE` | `invite` | `invite`: accounts only via `flask create-user` or an owner's invite, `/signup` is 404; `open`: public sign-up |
 | `DEV_OWNER_EMAIL` / `DEV_OWNER_PASSWORD` | see above | dev seeding only |
