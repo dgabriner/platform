@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New read only `land` app at `/land/` (top list and workbench groups, dossier, map, compare) over the Land Intelligence snapshot file at `LAND_SNAPSHOT_PATH`, opened with sqlite3 `mode=ro&immutable=1`; session login plus `LAND_ALLOWED_ROLES` (default owner), noindex, no API or export, http and https listing links only, `LAND_MAP_STYLE_URL` for land maps, and a home card only when a supported snapshot exists; apps may define `home_visible(user)` to hide their card (land-view).
 - `CHANGELOG.md` merges with git's built in union driver (`.gitattributes`), so two branches that each add a top entry no longer conflict with main once one of them merges; only `CHANGELOG.md` has the rule (changelog-union).
 - `flask jobs tick` does one cron pass for hosts with no worker: due series refreshes, the nightly digest and daily alert check once per local day after `NIGHTLY_HOUR`, then due jobs, with one summary line and exit 1 only when a step crashed; `flask backup` writes to `BACKUP_DIR` when set, takes `--prefix`, and `--keep N` prunes only older `nightly-<utc>` backups; DreamHost step 7 uses both (p0-jobs-tick).
 - `update.sh` gives up on a stalled GitHub fetch after 120 seconds with no data (`PLATFORM_GIT_STALL_SECONDS`) and runs git with stdin from `/dev/null`, so a hung remote fails fast instead of holding the lock; the update tests run with a 180 second cap that reports `update.log` when hit (d1-dreamhost-shared).

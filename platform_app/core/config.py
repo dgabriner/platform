@@ -55,6 +55,21 @@ def parse_daily_budgets(raw: str | None) -> dict:
     return out
 
 
+def parse_role_list(raw, *, name: str) -> tuple[str, ...]:
+    """'owner, Admin' -> ('owner', 'admin'). An unknown workspace role raises ValueError."""
+    from platform_app.core.models.workspace import WORKSPACE_ROLES
+    roles = []
+    for part in str(raw or "").split(","):
+        role = part.strip().lower()
+        if not role:
+            continue
+        if role not in WORKSPACE_ROLES:
+            raise ValueError(f"{name}: unknown role {role!r}; use {', '.join(WORKSPACE_ROLES)}")
+        if role not in roles:
+            roles.append(role)
+    return tuple(roles)
+
+
 def assert_safe_test_database_uri(url: str) -> str:
     """Refuse Postgres URLs whose database name does not end in `_test`.
 
@@ -192,6 +207,14 @@ class BaseConfig:
     # Optional MapLibre style URL for Real Estate maps. Unset => table-only fallback (no paid key).
     MAP_STYLE_URL = os.environ.get("MAP_STYLE_URL") or None
 
+    # Land Intelligence (land app, docs/specs/land-view.md): read only snapshot file exported by
+    # the box, opened with sqlite3 mode=ro&immutable=1 (never platform.db). ~ is expanded.
+    LAND_SNAPSHOT_PATH = os.environ.get("LAND_SNAPSHOT_PATH", "").strip() or "~/platform-data/land/current.sqlite"
+    # Workspace roles that may open /land/ (comma list). Others get 403; tokens always do.
+    LAND_ALLOWED_ROLES = os.environ.get("LAND_ALLOWED_ROLES", "").strip() or "owner"
+    # Map style for land pages only. Empty: land pages use MAP_STYLE_URL like other apps.
+    LAND_MAP_STYLE_URL = os.environ.get("LAND_MAP_STYLE_URL", "").strip() or None
+
     # Dev-only seed account (used by `flask seed` outside production)
     DEV_OWNER_EMAIL = os.environ.get("DEV_OWNER_EMAIL", "owner@hello-db.local")
     DEV_OWNER_PASSWORD = os.environ.get("DEV_OWNER_PASSWORD")
@@ -205,6 +228,10 @@ class BaseConfig:
         if cls.CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS < 0 or cls.CONNECTOR_RAW_ARCHIVE_MAX_MB < 0:
             raise RuntimeError("CONNECTOR_RAW_ARCHIVE_MAX_AGE_DAYS and CONNECTOR_RAW_ARCHIVE_MAX_MB must be "
                                "0 (off) or more")
+        try:
+            parse_role_list(cls.LAND_ALLOWED_ROLES, name="LAND_ALLOWED_ROLES")
+        except ValueError as err:
+            raise RuntimeError(str(err)) from None
         if cls.CONNECTOR_RATE_LIMIT_BACKEND not in ("db", "memory"):
             raise RuntimeError("CONNECTOR_RATE_LIMIT_BACKEND must be 'db' or 'memory', "
                                f"not {cls.CONNECTOR_RATE_LIMIT_BACKEND!r}")
@@ -234,6 +261,8 @@ class TestingConfig(BaseConfig):
     ALERT_EMAIL_FROM = None
     ALERT_EMAIL_BASE_URL = None
     DEV_OWNER_PASSWORD = "test-owner-pass"
+    LAND_SNAPSHOT_PATH = ""   # no snapshot unless a test points this at a tmp file
+    LAND_MAP_STYLE_URL = None
     # Tests never call real APIs: no key from the environment, and the default HTTP transport
     # refuses to connect. Tests replay recorded responses through a fake transport.
     FRED_API_KEY = None

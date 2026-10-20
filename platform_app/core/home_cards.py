@@ -1,4 +1,5 @@
-"""Home dashboard cards. Each enabled app may define ``home_summary(user)``.
+"""Home dashboard cards. Each enabled app may define ``home_summary(user)``, and
+``home_visible(user)`` (user is None when signed out) to hide its card entirely.
 
 Core does not import app modules. It calls the hook on the package the registry
 already loaded, then adds watchlists, alerts, and the inbox.
@@ -109,6 +110,15 @@ def home_cards(user):
         if manifest.name in hidden:  # the user hid this app in Settings (PR #13)
             continue
         pkg = registry.app_package(manifest.name)
+        visible = getattr(pkg, "home_visible", None)  # optional: False hides the card entirely
+        if callable(visible):
+            try:
+                shown = visible(user if signed_in else None)
+            except Exception:  # a broken check hides that card, never /home
+                log.exception("home_visible failed for app %s", manifest.name)
+                shown = False
+            if not shown:
+                continue
         fn = getattr(pkg, "home_summary", None)
         built = None
         if signed_in and callable(fn):

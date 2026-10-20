@@ -1,0 +1,414 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "platform-base/tests/fixtures/land/schema-v1.json",
+  "title": "Land Intelligence platform snapshot, schema version 1 (as implemented by Platform Base land-view)",
+  "description": "Each property is one SQLite table in the snapshot file; its value is the list of rows. Platform Base reads these tables and columns only. Compare with the CLI contract docs/contracts/platform-snapshot.schema-v1.json when Land ships it.",
+  "type": "object",
+  "required": [
+    "meta",
+    "properties_view",
+    "dossier_view",
+    "map_points",
+    "notes",
+    "states",
+    "research_tasks",
+    "listing_history"
+  ],
+  "properties": {
+    "meta": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Key and value rows. Required keys listed below. Values are text.",
+      "x-primary-key": [
+        "key"
+      ],
+      "x-required-keys": {
+        "schema_version": "Must be \"1\".",
+        "generated_at": "ISO 8601 time, UTC when no offset (shown in PT).",
+        "cli_sha": "Full git SHA of the CLI export (first 7 shown).",
+        "scoring_version": "Scoring code version label.",
+        "row_counts": "JSON object: table name to row count.",
+        "sha256": "sha256 of the snapshot as exported."
+      },
+      "x-optional-keys": {
+        "default_profile": "Profile shown first when it exists in properties_view."
+      }
+    },
+    "properties_view": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "property_id",
+          "profile",
+          "rank",
+          "name",
+          "county",
+          "score",
+          "score_band",
+          "workbench_group",
+          "reasons_json",
+          "drive_minutes",
+          "status",
+          "price",
+          "acreage",
+          "listing_links_json"
+        ],
+        "properties": {
+          "property_id": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "county": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "score_band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workbench_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasons_json": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentMediaType": "application/json",
+            "description": "JSON array of strings."
+          },
+          "drive_minutes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "acreage": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "listing_links_json": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentMediaType": "application/json",
+            "description": "JSON array of {label, url}. Only http and https URLs become links."
+          }
+        }
+      },
+      "description": "One row per property and profile. Display ready; Platform Base only sorts and filters.",
+      "x-primary-key": [
+        "property_id",
+        "profile"
+      ]
+    },
+    "dossier_view": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "property_id",
+          "profile",
+          "dossier_json"
+        ],
+        "properties": {
+          "property_id": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "dossier_json": {
+            "type": "string",
+            "contentMediaType": "application/json"
+          }
+        }
+      },
+      "description": "Dossier per property and profile as one JSON value, rendered as structured text.",
+      "x-primary-key": [
+        "property_id",
+        "profile"
+      ]
+    },
+    "map_points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "property_id",
+          "profile",
+          "lat",
+          "lng",
+          "label",
+          "score_band"
+        ],
+        "properties": {
+          "property_id": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score_band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "x-primary-key": [
+        "property_id",
+        "profile"
+      ]
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "property_id",
+          "created_at",
+          "author",
+          "body"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "property_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "x-primary-key": [
+        "id"
+      ]
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "property_id",
+          "decision",
+          "updated_at"
+        ],
+        "properties": {
+          "property_id": {
+            "type": "string"
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "x-primary-key": [
+        "property_id"
+      ]
+    },
+    "research_tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "property_id",
+          "title",
+          "status",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "property_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "x-primary-key": [
+        "id"
+      ]
+    },
+    "listing_history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "property_id",
+          "observed_at",
+          "status",
+          "price",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "property_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only http and https URLs become links."
+          }
+        }
+      },
+      "x-primary-key": [
+        "id"
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{% extends "land/_layout.html" %}
+{% from "land/_macros.html" import num, listing_links %}
+{% block title %}Compare &middot; Land Intelligence{% endblock %}
+{% block land_body %}
+<form method="get" action="{{ url_for('land.compare') }}" class="small" data-land-compare-form>
+  <input type="hidden" name="profile" value="{{ profile or '' }}">
+  <label>Property ids (comma separated, up to {{ max_compare }}) <input name="ids" size="40" value="{{ ids|join(',') }}"></label>
+  <button type="submit" class="btn btn-sm">Compare</button>
+</form>
+{% if too_many %}<p class="small">Showing the first {{ max_compare }}.</p>{% endif %}
+{% if rows %}
+<table class="table" data-land-compare>
+  <thead><tr><th></th>{% for r in rows %}<th><a href="{{ url_for('land.detail', property_id=r.property_id, profile=profile) }}">{{ r.name or r.property_id }}</a></th>{% endfor %}</tr></thead>
+  <tbody>
+    <tr><th>Rank</th>{% for r in rows %}<td>{{ num(r.rank) }}</td>{% endfor %}</tr>
+    <tr><th>Score</th>{% for r in rows %}<td>{{ num(r.score, 1) }}{% if r.score_band %} ({{ r.score_band }}){% endif %}</td>{% endfor %}</tr>
+    <tr><th>Group</th>{% for r in rows %}<td>{{ r.workbench_group or '' }}</td>{% endfor %}</tr>
+    <tr><th>County</th>{% for r in rows %}<td>{{ r.county or '' }}</td>{% endfor %}</tr>
+    <tr><th>Drive</th>{% for r in rows %}<td>{{ num(r.drive_minutes, 0, suffix=' min') }}</td>{% endfor %}</tr>
+    <tr><th>Status</th>{% for r in rows %}<td>{{ r.status or '' }}</td>{% endfor %}</tr>
+    <tr><th>Price</th>{% for r in rows %}<td>{{ num(r.price, 0, prefix='$') }}</td>{% endfor %}</tr>
+    <tr><th>Acres</th>{% for r in rows %}<td>{{ num(r.acreage, 1) }}</td>{% endfor %}</tr>
+    <tr><th>Reasons</th>{% for r in rows %}<td>{{ r.reasons|join('; ') }}</td>{% endfor %}</tr>
+    <tr><th>Listing</th>{% for r in rows %}<td>{{ listing_links(r.links) }}</td>{% endfor %}</tr>
+  </tbody>
+</table>
+{% elif ids %}<p class="state state-empty">None of those ids are in the snapshot for this profile.</p>
+{% else %}<p class="small">Add property ids from the top list to compare them side by side.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "land/_layout.html" %}
+{% from "macros/maps.html" import property_map %}
+{% from "land/_macros.html" import num, profile_picker %}
+{% block title %}Map &middot; Land Intelligence{% endblock %}
+{% block land_head %}
+{% if map_style_url and map_points %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/maplibre-gl.css') }}">{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if map_style_url and map_points %}<script src="{{ url_for('static', filename='vendor/maplibre-gl.js') }}"></script>{% endif %}
+{% endblock %}
+{% block land_body %}
+{{ profile_picker(profiles, profile, 'land.map_view') }}
+{{ property_map(map_points, map_style_url, 'land-map-table') }}
+<table class="table" id="land-map-table" data-land-map-table>
+  <thead><tr><th>Property</th><th>Band</th><th>Lat</th><th>Lng</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td><a href="{{ url_for('land.detail', property_id=r.property_id, profile=profile) }}">{{ r.label or r.property_id }}</a></td>
+    <td>{{ r.score_band or '' }}</td><td>{{ num(r.lat, 4) }}</td><td>{{ num(r.lng, 4) }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No map points in this snapshot.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}
