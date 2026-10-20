@@ -149,6 +149,8 @@ class BaseConfig:
     SCHEDULER_ENABLED = _bool("SCHEDULER_ENABLED", False)
     JOB_POLL_SECONDS = env_int("JOB_POLL_SECONDS", 5, min=1, max=3600)
     NIGHTLY_HOUR = env_int("NIGHTLY_HOUR", 2, min=0, max=23)  # in DISPLAY_TZ
+    # Where `flask backup` writes when no --dest is given. Unset: backups/ in the code folder.
+    BACKUP_DIR = os.environ.get("BACKUP_DIR") or None
 
     # Data connectors (platform_app/core/connectors). Keys come only from the environment;
     # an unset key leaves that connector "not configured" and the app still starts.

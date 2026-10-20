@@ -11,11 +11,66 @@ from platform_app.core.jobs.queue import enqueue, run_pending
 log = logging.getLogger("platform.jobs")
 
 
-def schedule_nightly():
-    """Enqueue tonight's digest exactly once, even if several schedulers fire."""
+def schedule_nightly(today: str | None = None):
+    """Enqueue tonight's digest exactly once, even if several schedulers fire.
+
+    ``today`` is the local date (ISO) in DISPLAY_TZ; default: now."""
     from zoneinfo import ZoneInfo
-    today = datetime.now(ZoneInfo(current_app.config["DISPLAY_TZ"])).date().isoformat()
+    today = today or datetime.now(ZoneInfo(current_app.config["DISPLAY_TZ"])).date().isoformat()
     return enqueue("nightly_digest", dedupe_key=f"nightly_digest:{today}")
+
+
+def _nightly_state(key: str, enqueue_fn) -> str:
+    """'queued' when this call created the job, 'exists' when the dedupe key already had one."""
+    from platform_app.core.models import Job
+    if db.session.execute(db.select(Job.id).filter_by(dedupe_key=key)).first() is not None:
+        return "exists"
+    enqueue_fn()  # a tick racing this one may win the insert; enqueue() then dedupes
+    return "queued"
+
+
+def tick(now: datetime | None = None) -> dict:
+    """One cron pass of what the scheduler does (for hosts with no ``flask worker``).
+
+    1. enqueue_due() for due series schedules.
+    2. Once the local hour in DISPLAY_TZ is at or after NIGHTLY_HOUR, the nightly digest
+       (key ``nightly_digest:<local date>``) and the daily alert check, both deduped per day.
+    3. run_pending().
+    A step that raises is logged and rolled back, the later steps still run, and its name is
+    listed in ``errors``. ``now`` is an aware datetime or naive UTC (tests pass one)."""
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    from platform_app.core.alerts.evaluator import enqueue_daily_alerts
+    from platform_app.core.data.schedules import enqueue_due
+
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now_utc = now.astimezone(timezone.utc).replace(tzinfo=None)
+    local = now.astimezone(ZoneInfo(current_app.config["DISPLAY_TZ"]))
+    today = local.date().isoformat()
+    out = {"refreshes": 0, "nightly": "not_due", "alerts": "not_due", "ran": 0, "errors": []}
+
+    def step(name, fn):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001  (one bad step must not stop the others)
+            log.exception("jobs tick step failed", extra={"step": name})
+            db.session.rollback()
+            out["errors"].append(name)
+            out.setdefault("error_types", {})[name] = type(exc).__name__
+            return None
+
+    jobs = step("schedules", lambda: enqueue_due(now=now_utc))
+    out["refreshes"] = len(jobs or [])
+    if local.hour >= current_app.config["NIGHTLY_HOUR"]:
+        out["nightly"] = step("nightly", lambda: _nightly_state(
+            f"nightly_digest:{today}", lambda: schedule_nightly(today))) or "error"
+        out["alerts"] = step("alerts", lambda: _nightly_state(
+            f"evaluate_alerts:nightly:{today}", lambda: enqueue_daily_alerts(today))) or "error"
+    out["ran"] = step("run", run_pending) or 0
+    return out
 
 
 def build_scheduler(app, blocking: bool = False):
