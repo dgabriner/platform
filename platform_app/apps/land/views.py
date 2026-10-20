@@ -9,7 +9,7 @@ from flask_login import current_user
 
 from platform_app.apps.land.access import user_may_view, via_token
 from platform_app.apps.land.snapshot import (
-    MAX_COMPARE, SORT_COLUMNS, SnapshotMissing, SnapshotUnsupported, open_snapshot,
+    MAX_COMPARE, MAX_KEY_LENGTH, SORT_COLUMNS, SnapshotMissing, SnapshotUnsupported, open_snapshot,
 )
 from platform_app.core.extensions import login_manager
 from platform_app.core.numbers import parse_finite
@@ -115,18 +115,21 @@ def map_view(snap):
 @with_snapshot
 def compare(snap):
     profile = snap.pick_profile(request.args.get("profile"))
-    raw = request.args.get("ids", "")
     ids = []
-    for part in raw.split(","):
-        part = part.strip()[:80]
-        if part and part not in ids:
-            ids.append(part)
+    for value in request.args.getlist("ids"):
+        # Keys are opaque. A value that is itself a key is used whole (it may hold commas);
+        # otherwise it is a comma list. Repeat ids= to pass keys verbatim.
+        parts = [value] if profile and snap.row(value, profile) else value.split(",")
+        for part in parts:
+            part = part.strip()[:MAX_KEY_LENGTH]
+            if part and part not in ids:
+                ids.append(part)
     rows = snap.compare(ids, profile) if profile else []
     return render_template("land/compare.html", rows=rows, ids=ids[:MAX_COMPARE],
                            too_many=len(ids) > MAX_COMPARE, max_compare=MAX_COMPARE, **_common(snap, profile))
 
 
-@bp.get("/<property_id>")
+@bp.get("/<path:property_id>")  # keys are opaque: ':', spaces and '/' all reach this view
 @land_access
 @with_snapshot
 def detail(snap, property_id):

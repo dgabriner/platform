@@ -214,3 +214,50 @@ def test_schema_file_matches_fixture_tables(tmp_path):
         assert set(schema["properties"]["meta"]["x-required-keys"]) <= set(meta)
     finally:
         conn.close()
+
+
+ODD_KEYS = {"ex-oak": "property:42", "ex-creek": "a key with space", "ex-ridge": "apn/123-456"}
+
+
+@pytest.fixture()
+def odd_snap(app, tmp_path):
+    """The fake snapshot with opaque keys that hold ':', a space and '/'."""
+    path = make_snapshot.build(tmp_path / "odd.sqlite")
+    conn = sqlite3.connect(path)
+    for table in ("properties_view", "dossier_view", "map_points", "notes", "states", "research_tasks",
+                  "listing_history"):
+        for old, new in ODD_KEYS.items():
+            conn.execute(f"UPDATE {table} SET property_id = ? WHERE property_id = ?", (new, old))
+    conn.commit()
+    conn.close()
+    app.config["LAND_SNAPSHOT_PATH"] = path
+    return path
+
+
+def test_opaque_keys_route_to_the_dossier(client, login, owner, odd_snap):
+    from flask import url_for
+    login(owner)
+    with client.application.test_request_context():
+        urls = {key: url_for("land.detail", property_id=key) for key in ODD_KEYS.values()}
+    assert urls["property:42"] in ("/land/property:42", "/land/property%3A42")
+    assert urls["a key with space"] == "/land/a%20key%20with%20space"
+    assert urls["apn/123-456"] == "/land/apn/123-456"
+    for key, url in urls.items():
+        r = client.get(url)
+        assert r.status_code == 200, (key, url)
+    home = client.get("/land/").data.decode()
+    for url in urls.values():
+        assert f'href="{url}' in home  # links built with url_for land on the dossier
+    assert client.get("/land/map").status_code == 200 and client.get("/land/compare").status_code == 200
+
+
+def test_compare_takes_opaque_keys(client, login, owner, odd_snap):
+    login(owner)
+    r = client.get("/land/compare", query_string=[("ids", "property:42"), ("ids", "a key with space"),
+                                                  ("ids", "apn/123-456")])
+    html = r.data.decode()
+    assert r.status_code == 200
+    for name in ("Example Oak Flat (fake)", "Example Creek Bend (fake)", "Example Ridge View (fake)"):
+        assert name in html
+    one = client.get("/land/compare", query_string={"ids": "property:42,apn/123-456"}).data.decode()
+    assert "Example Oak Flat (fake)" in one and "Example Ridge View (fake)" in one

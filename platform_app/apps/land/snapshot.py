@@ -7,7 +7,6 @@ swapped in with os.replace is seen on the next request and never blocks a reader
 
 Everything here selects and sorts exported values. Nothing computes a score.
 """
-import json
 import logging
 import os
 import sqlite3
@@ -16,6 +15,8 @@ from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
 from flask import current_app
+
+from platform_app.core.numbers import loads_finite
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ LIST_COLUMNS = ("property_id", "profile", "rank", "name", "county", "score", "sc
                 "listing_links_json")
 MAX_ROWS = 500
 MAX_COMPARE = 6
+MAX_KEY_LENGTH = 512  # property keys are opaque text (parcel keys, property:<id>, ...)
 
 
 class SnapshotMissing(Exception):
@@ -256,7 +258,7 @@ def safe_link(url) -> str | None:
 
 def _json(raw, default):
     try:
-        return json.loads(raw) if raw else default
+        return loads_finite(raw) if raw else default
     except (TypeError, ValueError):
         return default
 

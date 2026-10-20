@@ -26,6 +26,7 @@ This is the contract until Land ships `docs/contracts/platform-snapshot.schema-v
 - `map_points(property_id, profile, lat, lng, label, score_band)`.
 - `notes(id, property_id, created_at, author, body)`, `states(property_id, decision, updated_at)`, `research_tasks(id, property_id, title, status, updated_at)`, `listing_history(id, property_id, observed_at, status, price, url)`.
 - Profiles are the distinct `profile` values in `properties_view`.
+- `property_id` is an opaque key (a parcel key, `property:<id>`, or anything else up to 512 characters). It is never parsed. The dossier route uses a path converter and every link is built with `url_for`, so keys with `:`, spaces or `/` work. `/land/compare` takes repeated `ids=` values verbatim; a value that is not itself a key is read as a comma list. Known limits: a key that starts with `/`, contains `//`, or is exactly `map` or `compare` cannot be addressed by path.
 
 ## Reading the file
 - Setting `LAND_SNAPSHOT_PATH`, default `~/platform-data/land/current.sqlite` (with `~` expanded). Outside the release folder and git. Empty in the testing config.
@@ -70,6 +71,7 @@ Expected staleness is hours: the box pushes after syncs and once a day. Every pa
 9. Writes through the app's connection raise, and the file bytes are unchanged.
 10. The map uses `LAND_MAP_STYLE_URL`, then falls back to `MAP_STYLE_URL`.
 11. Replacing the file with `os.replace` between requests shows the new data.
+13. Keys `property:42`, `a key with space` and `apn/123-456` open their dossiers and work in compare.
 12. `tests/fixtures/land/schema-v1.json` matches the tables the fixture builds.
 
 ## Rollout
