@@ -1,0 +1,242 @@
+#!/usr/bin/env bash
+# Put the box back the way make check and scripts/strict_run.sh expect it, after a reboot or reset
+# wipes local installs. Idempotent: every step checks first and only changes what is missing.
+#
+# Usage: scripts/box_restore.sh [--dry-run]
+#
+# Steps (from README "Postgres profile", .env.postgres.example and conftest.py):
+#   1. apt packages: postgresql-$PG_VERSION, postgresql-$PG_VERSION-postgis-3, postgresql-client-$PG_VERSION,
+#      make and gitleaks (make check runs gitleaks; STRICT fails on a skipped gate).
+#   2. cluster $PG_VERSION/main on the port from the env file: created if missing, started if down.
+#   3. pg_isready on that host and port.
+#   4. the role from DATABASE_URL, with LOGIN, its password and CREATEDB (pytest makes hello_test_<pid>_*_test).
+#   5. the app and test databases (DATABASE_URL and TEST_DATABASE_URL) owned by that role, PostGIS on both.
+#   6. a login as that role to the test database.
+#   7. the venv: created with python3 -m venv if missing, then every name==version pin in
+#      requirements-dev.txt (and the files it includes) is checked; pip installs on a mismatch.
+# Then one summary line.
+#
+# --dry-run changes nothing (no apt, no cluster, no SQL writes, no pip): it runs the same read-only
+# checks and prints WOULD for each change it would make.
+#
+# Exit: 0 everything is in place (or was fixed), 1 a step failed, 2 bad usage,
+#       3 --dry-run found changes to make (and nothing failed).
+#
+# Settings (environment): ENV_FILE (default <repo>/.env.postgres) holds DATABASE_URL and TEST_DATABASE_URL
+# with the role, password, host, port and database names; nothing secret lives in this script.
+# PG_VERSION (17), VENV (<repo>/.venv), HELLO_DB_REPO (the repo holding this script), SUDO (sudo; set
+# SUDO= when already root).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="${HELLO_DB_REPO:-$(dirname "$HERE")}"
+ENV_FILE="${ENV_FILE:-$REPO/.env.postgres}"
+PG_VERSION="${PG_VERSION:-17}"
+VENV="${VENV:-$REPO/.venv}"
+SUDO="${SUDO-sudo}"
+
+usage() { echo "usage: $0 [--dry-run]" >&2; exit 2; }
+DRY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run|-n) DRY=1 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+N_OK=0; N_FIXED=0; N_WOULD=0; N_FAIL=0; FAILS=()
+ok()    { N_OK=$((N_OK + 1)); echo "OK     $1"; }
+fixed() { N_FIXED=$((N_FIXED + 1)); echo "FIXED  $1"; }
+would() { N_WOULD=$((N_WOULD + 1)); echo "WOULD  $1"; }
+fail()  { N_FAIL=$((N_FAIL + 1)); FAILS+=("$1"); echo "FAIL   $1"; }
+# act <description> <command...>: run it (or only report it with --dry-run)
+act() {
+  local what=$1; shift
+  if [ "$DRY" = 1 ]; then would "$what"; return 0; fi
+  if "$@"; then fixed "$what"; return 0; fi
+  fail "$what"; return 1
+}
+summary() {
+  if [ "$DRY" = 1 ]; then
+    echo "box_restore: DRY RUN: $N_OK ok, $N_WOULD would change, $N_FAIL failed"
+  elif [ "$N_FAIL" = 0 ]; then
+    echo "box_restore: PASS: $N_OK ok, $N_FIXED fixed"
+  else
+    echo "box_restore: FAIL: $N_OK ok, $N_FIXED fixed, $N_FAIL failed: $(IFS=';'; echo "${FAILS[*]}")"
+  fi
+  [ "$N_FAIL" = 0 ] || exit 1
+  [ "$DRY" = 1 ] && [ "$N_WOULD" -gt 0 ] && exit 3
+  exit 0
+}
+
+# --- settings from the env file -------------------------------------------------------------------
+env_value() {  # env_value KEY: the last KEY=value line, quotes stripped
+  local line
+  line=$(grep -E "^[[:space:]]*$1=" "$ENV_FILE" | tail -n 1) || return 1
+  line=${line#*=}; line=${line%\"}; line=${line#\"}; line=${line%\'}; line=${line#\'}
+  printf '%s' "$line"
+}
+URL_RE='^postgres(ql)?(\+psycopg)?://([^:@/]+):([^@/]*)@([^:/]+):([0-9]+)/([^/?]+)$'
+if [ ! -f "$ENV_FILE" ]; then
+  fail "env file $ENV_FILE not found (copy .env.postgres.example and fill it in)"; summary
+fi
+APP_URL=$(env_value DATABASE_URL || true)
+TEST_URL=$(env_value TEST_DATABASE_URL || true)
+if ! [[ "$APP_URL" =~ $URL_RE ]]; then
+  fail "DATABASE_URL in $ENV_FILE is not postgresql://user:password@host:port/db"; summary
+fi
+PG_ROLE=${BASH_REMATCH[3]}; PG_PASS=${BASH_REMATCH[4]}; PG_HOST=${BASH_REMATCH[5]}
+PG_PORT=${BASH_REMATCH[6]}; APP_DB=${BASH_REMATCH[7]}
+if ! [[ "$TEST_URL" =~ $URL_RE ]]; then
+  fail "TEST_DATABASE_URL in $ENV_FILE is not postgresql://user:password@host:port/db"; summary
+fi
+TEST_DB=${BASH_REMATCH[7]}
+NAME_RE='^[a-z_][a-z0-9_]*$'
+for n in "$PG_ROLE" "$APP_DB" "$TEST_DB"; do
+  [[ "$n" =~ $NAME_RE ]] || { fail "role or database name '$n' is not a plain lower-case identifier"; summary; }
+done
+case "$TEST_DB" in *_test) ;; *) fail "test database '$TEST_DB' must end in _test (TestingConfig refuses it)"; summary ;; esac
+echo "box_restore: Postgres $PG_VERSION at $PG_HOST:$PG_PORT, role $PG_ROLE, databases $APP_DB and $TEST_DB$([ "$DRY" = 1 ] && echo ', dry run')"
+
+# --- 1. packages ----------------------------------------------------------------------------------
+PKGS=("postgresql-$PG_VERSION" "postgresql-$PG_VERSION-postgis-3" "postgresql-client-$PG_VERSION" make gitleaks)
+installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+MISSING=()
+for p in "${PKGS[@]}"; do installed "$p" || MISSING+=("$p"); done
+# shellcheck disable=SC2317  # reached through act and the helpers below
+as_root() { if [ -n "$SUDO" ]; then "$SUDO" "$@"; else "$@"; fi; }
+as_postgres() { if [ -n "$SUDO" ]; then "$SUDO" -u postgres "$@"; else runuser -u postgres -- "$@"; fi; }
+# shellcheck disable=SC2317  # called through act
+apt_install() { as_root apt-get update -q && as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@"; }
+PKGS_READY=1
+if [ ${#MISSING[@]} = 0 ]; then
+  ok "packages: ${PKGS[*]}"
+else
+  act "install packages: ${MISSING[*]}" apt_install "${MISSING[@]}" || PKGS_READY=0
+  [ "$DRY" = 1 ] && PKGS_READY=0
+fi
+
+# --- 2. cluster -----------------------------------------------------------------------------------
+PG_UP=0
+if [ "$PKGS_READY" = 0 ] && [ "$DRY" = 1 ]; then
+  would "check cluster $PG_VERSION/main after the packages are installed"
+elif [ "$PKGS_READY" = 0 ]; then
+  fail "cluster $PG_VERSION/main not checked: packages missing"
+else
+  cl=$(pg_lsclusters 2>/dev/null | awk -v v="$PG_VERSION" '$1 == v && $2 == "main" {print $3, $4}')
+  if [ -z "$cl" ]; then
+    act "create and start cluster $PG_VERSION/main on port $PG_PORT" \
+      as_root pg_createcluster "$PG_VERSION" main --port "$PG_PORT" --start && PG_UP=1
+  else
+    port=${cl%% *}; state=${cl#* }
+    if [ "$port" != "$PG_PORT" ]; then
+      fail "cluster $PG_VERSION/main is on port $port, $ENV_FILE wants $PG_PORT (not changing it)"
+    elif [ "$state" = online ]; then
+      ok "cluster $PG_VERSION/main online on port $PG_PORT"; PG_UP=1
+    else
+      act "start cluster $PG_VERSION/main (was $state)" as_root pg_ctlcluster "$PG_VERSION" main start && PG_UP=1
+    fi
+  fi
+  [ "$DRY" = 1 ] && [ "$N_WOULD" -gt 0 ] && PG_UP=0
+fi
+
+# --- 3. to 6. server, role, databases, PostGIS, login ---------------------------------------------
+admin_sql() { as_postgres psql -X -q -v ON_ERROR_STOP=1 -p "$PG_PORT" "$@"; }
+q() { admin_sql -tA "$@" 2>/dev/null | tr -d '[:space:]'; }
+if [ "$PG_UP" = 0 ]; then
+  if [ "$DRY" = 1 ] && [ "$N_FAIL" = 0 ]; then
+    would "check pg_isready, role $PG_ROLE, databases $APP_DB and $TEST_DB, PostGIS and login once the cluster is up"
+  else
+    fail "Postgres not up, skipped role, database and PostGIS checks"
+  fi
+else
+  ready=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do pg_isready -q -h "$PG_HOST" -p "$PG_PORT" && { ready=1; break; }; sleep 1; done
+  if [ "$ready" = 1 ]; then ok "pg_isready $PG_HOST:$PG_PORT"; else fail "pg_isready $PG_HOST:$PG_PORT"; fi
+
+  if [ "$ready" = 1 ]; then
+    pass_sql=${PG_PASS//\'/\'\'}
+    createdb_flag=$(q -c "SELECT rolcreatedb FROM pg_roles WHERE rolname = '$PG_ROLE'")
+    case "$createdb_flag" in
+      t) ok "role $PG_ROLE with CREATEDB" ;;
+      f) act "grant CREATEDB to role $PG_ROLE" admin_sql -c "ALTER ROLE $PG_ROLE CREATEDB" ;;
+      *) act "create role $PG_ROLE (LOGIN, password from $ENV_FILE, CREATEDB)" \
+           admin_sql -c "CREATE ROLE $PG_ROLE LOGIN PASSWORD '$pass_sql' CREATEDB" ;;
+    esac
+    for db in "$APP_DB" "$TEST_DB"; do
+      if [ "$(q -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" = 1 ]; then
+        ok "database $db"; db_ok=1
+      else
+        db_ok=0
+        act "create database $db owned by $PG_ROLE" admin_sql -c "CREATE DATABASE $db OWNER $PG_ROLE" && [ "$DRY" = 0 ] && db_ok=1
+      fi
+      if [ "$db_ok" = 0 ]; then
+        [ "$DRY" = 1 ] && would "enable PostGIS in $db after it is created"
+      elif [ "$(q -d "$db" -c "SELECT 1 FROM pg_extension WHERE extname = 'postgis'")" = 1 ]; then
+        ok "PostGIS in $db"
+      else
+        act "enable PostGIS in $db" admin_sql -d "$db" -c "CREATE EXTENSION IF NOT EXISTS postgis"
+      fi
+    done
+    if [ "$DRY" = 1 ] && [ "$N_WOULD" -gt 0 ]; then
+      would "check login as $PG_ROLE to $TEST_DB after the changes above"
+    elif [ "$(PGPASSWORD="$PG_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ROLE" -d "$TEST_DB" -tAc 'SELECT 1' 2>/dev/null | tr -d '[:space:]')" = 1 ]; then
+      ok "login as $PG_ROLE to $TEST_DB"
+    else
+      fail "login as $PG_ROLE to $TEST_DB (password in $ENV_FILE may not match the role)"
+    fi
+  fi
+fi
+
+# --- 7. python venv and pinned deps ----------------------------------------------------------------
+REQ="$REPO/requirements-dev.txt"
+pins_ok() {  # every name==version pin in requirements-dev.txt and its -r includes matches the venv
+  "$VENV/bin/python" - "$REQ" <<'PY'
+import re, sys
+from importlib.metadata import version, PackageNotFoundError
+from pathlib import Path
+bad, seen = [], set()
+def walk(path):
+    if path in seen:
+        return
+    seen.add(path)
+    for raw in path.read_text().splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("-r "):
+            walk(path.parent / line[3:].strip())
+            continue
+        m = re.match(r"^([A-Za-z0-9_.-]+)(\[[^\]]*\])?==([^\s;]+)", line)
+        if not m:
+            continue
+        name, want = m.group(1), m.group(3)
+        try:
+            have = version(name)
+        except PackageNotFoundError:
+            have = None
+        if have != want:
+            bad.append(f"{name} {have or 'missing'} (want {want})")
+walk(Path(sys.argv[1]))
+if bad:
+    print("; ".join(bad))
+    sys.exit(1)
+PY
+}
+# shellcheck disable=SC2317  # called through act
+venv_create() { python3 -m venv "$VENV" && "$VENV/bin/pip" install -q -r "$REQ"; }
+if [ ! -x "$VENV/bin/python" ]; then
+  act "create venv $VENV and pip install -r requirements-dev.txt" venv_create
+  if [ "$DRY" = 0 ] && [ -x "$VENV/bin/python" ]; then
+    if out=$(pins_ok); then ok "venv pins match requirements-dev.txt"; else fail "venv pins after install: $out"; fi
+  fi
+elif out=$(pins_ok); then
+  ok "venv $VENV, pins match requirements-dev.txt"
+else
+  echo "       pins off: $out"
+  if act "pip install -r requirements-dev.txt into $VENV" "$VENV/bin/pip" install -q -r "$REQ" && [ "$DRY" = 0 ]; then
+    if out=$(pins_ok); then ok "venv pins match requirements-dev.txt"; else fail "venv pins still off: $out"; fi
+  fi
+fi
+
+summary

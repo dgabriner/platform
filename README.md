@@ -411,6 +411,22 @@ TestingConfig refuses any Postgres URL whose database name does not end in `_tes
 Each pytest process creates `hello_test_<pid>_<id>_test` (the `hello` role needs `CREATEDB`)
 and drops it on exit; leftover DBs whose pid is gone are pruned on the next run.
 
+#### After a box reboot or reset
+
+A reset can wipe the local installs that `make check` and `scripts/strict_run.sh` need: Postgres, PostGIS,
+`make`, `gitleaks` and `.venv`. Check and repair them with:
+
+```bash
+scripts/box_restore.sh --dry-run   # read-only: prints OK or WOULD per step, exit 3 if anything would change
+scripts/box_restore.sh             # installs and creates only what is missing (uses sudo), then PASS or FAIL
+```
+
+It reads the role, password, host, port and database names from `.env.postgres` (or `ENV_FILE`), installs
+`postgresql-17`, `postgresql-17-postgis-3`, `postgresql-client-17`, `make` and `gitleaks` with apt, creates
+or starts cluster `17/main`, creates the role with `CREATEDB`, both databases and PostGIS in each, checks a
+login, and creates `.venv` or reinstalls `requirements-dev.txt` when a pin does not match. Running it twice
+changes nothing the second time. Exit 0 pass, 1 a step failed, 2 bad usage, 3 dry run found changes.
+
 ## Every command
 
 ```bash
