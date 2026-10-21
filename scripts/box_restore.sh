@@ -28,6 +28,11 @@
 # run as `sudo -n` so it fails instead of prompting; set SUDO= when already root).
 #
 # The SQL that sets a password goes to psql on stdin, never in argv, so it is not in ps or sudo logs.
+# That alone is not enough: a failing statement is echoed by psql and logged by the server
+# (log_min_error_statement). So role and database names are plain identifiers that are not SQL
+# reserved words or pg_*, they are double-quoted in SQL, and the CREATE ROLE session first turns off
+# the server statement logs (superuser SETs, it runs as postgres) and psql's statement context, and
+# any psql output from it is scrubbed of the password before it is shown.
 # The venv is shared by every worktree: pip and venv creation refuse while a pytest or make runs.
 #
 # Why `set -uo pipefail` without -e: each step reports OK, FIXED, WOULD or FAIL and the script goes on,
@@ -123,16 +128,23 @@ else
 fi
 # shellcheck disable=SC2317  # called through act
 write_env_file() {  # the example with the generated password; 0600 from the first byte, never echoed
-  local example="$REPO/.env.postgres.example" text tmp
+  local example="$REPO/.env.postgres.example" text
   if [ -f "$example" ]; then text=$(<"$example"); else text=$'DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/hello\nTEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/hello_test'; fi
   text=${text//USER:PASSWORD@/hello:$PG_PASS_NEW@}
   text=${text//SECRET_KEY=replace-me/SECRET_KEY=$(random_hex)}
   text=${text//DEV_OWNER_PASSWORD=replace-me/DEV_OWNER_PASSWORD=$(random_hex)}
-  tmp="$ENV_FILE.tmp-$$"
-  if ( umask 077 && printf '%s\n' "$text" > "$tmp" ) && chmod 600 "$tmp" && mv "$tmp" "$ENV_FILE"; then
-    return 0
-  fi
-  rm -f "$tmp"
+  # mktemp: unpredictable name, O_EXCL (never follows a planted symlink), mode 0600 from creation
+  ENV_TMP=$(umask 077 && mktemp "$(dirname "$ENV_FILE")/.$(basename "$ENV_FILE").XXXXXXXX") || { ENV_TMP=; return 1; }
+  if chmod 600 "$ENV_TMP" && printf '%s\n' "$text" > "$ENV_TMP"; then return 0; fi
+  rm -f "$ENV_TMP"; ENV_TMP=
+  return 1
+}
+# shellcheck disable=SC2317  # called through act
+create_role_and_env() {  # a fresh box: env file written (temp) first, then CREATE ROLE, then the file moved in
+  write_env_file || { echo "box_restore: could not write a temp env file next to $ENV_FILE" >&2; return 1; }
+  if ! create_role; then rm -f "$ENV_TMP"; ENV_TMP=; return 1; fi
+  if mv -f -T "$ENV_TMP" "$ENV_FILE"; then ENV_TMP=; return 0; fi
+  echo "box_restore: role created but moving the env file failed; the password is in $ENV_TMP (mode 600), move it to $ENV_FILE" >&2
   return 1
 }
 if ! [[ "$APP_URL" =~ $URL_RE ]]; then
@@ -148,9 +160,22 @@ if ! [[ "$TEST_URL" =~ $URL_RE ]]; then
   fail "TEST_DATABASE_URL in $ENV_FILE is not postgresql://user:password@host:port/db"; summary
 fi
 TEST_DB=${BASH_REMATCH[7]}
-NAME_RE='^[a-z_][a-z0-9_]*$'
+NAME_RE='^[a-z_][a-z0-9_]{0,62}$'
+# SQL reserved words (pg_get_keywords() catcode R and T on Postgres 17), role keywords and the
+# built-in names: a role called `user` makes CREATE ROLE fail and echo the statement.
+RESERVED=" all analyse analyze and any array as asc asymmetric authorization binary both case cast check
+ collate collation column concurrently constraint create cross current_catalog current_date current_role
+ current_schema current_time current_timestamp current_user default deferrable desc distinct do else end
+ except false fetch for foreign freeze from full grant group having ilike in initially inner intersect into
+ is isnull join lateral leading left like limit localtime localtimestamp natural not notnull null offset on
+ only or order outer overlaps placing primary references returning right select session_user similar some
+ symmetric system_user table tablesample then to trailing true union unique user using variadic verbose
+ when where window with public none postgres template0 template1 "
+RESERVED=${RESERVED//$'\n'/ }
 for n in "$PG_ROLE" "$APP_DB" "$TEST_DB"; do
   [[ "$n" =~ $NAME_RE ]] || { fail "role or database name '$n' is not a plain lower-case identifier"; summary; }
+  case "$n" in pg_*) fail "role or database name '$n' starts with pg_ (reserved by Postgres)"; summary ;; esac
+  case "$RESERVED" in *" $n "*) fail "role or database name '$n' is a Postgres reserved or built-in name"; summary ;; esac
 done
 case "$TEST_DB" in *_test) ;; *) fail "test database '$TEST_DB' must end in _test (TestingConfig refuses it)"; summary ;; esac
 echo "box_restore: Postgres $PG_VERSION at $PG_HOST:$PG_PORT, role $PG_ROLE, databases $APP_DB and $TEST_DB$([ "$DRY" = 1 ] && echo ', dry run')"
@@ -206,6 +231,23 @@ q() { admin_sql -tA "$@" 2>/dev/null | tr -d '[:space:]'; }
 sql_in() {  # sql_in DB SQL: the statement goes on stdin, so a password never reaches argv (ps, sudo logs)
   printf '%s\n' "$2" | admin_sql -d "$1"
 }
+# shellcheck disable=SC2317  # called from create_role
+scrub() {  # scrub TEXT: TEXT with the password (raw and SQL-quoted) replaced
+  local t=$1
+  [ -n "$PG_PASS" ] && { t=${t//"$PG_PASS"/[password hidden]}; t=${t//"$pass_sql"/[password hidden]}; }
+  printf '%s' "$t"
+}
+# shellcheck disable=SC2317  # called through act
+create_role() {  # one psql session on stdin: server statement logs off, terse errors, then CREATE ROLE
+  local out rc
+  out=$(printf '%s\n' '\set VERBOSITY terse' \
+      'SET log_min_error_statement = panic;' "SET log_statement = 'none';" \
+      'SET log_min_duration_statement = -1;' 'SET pg_stat_statements.track_utility = off;' \
+      "CREATE ROLE \"$PG_ROLE\" LOGIN PASSWORD '$pass_sql' CREATEDB;" | admin_sql -d postgres 2>&1)
+  rc=$?
+  [ -n "$out" ] && printf '%s\n' "$(scrub "$out")" >&2
+  return "$rc"
+}
 if [ "$PG_UP" = 0 ]; then
   if [ "$DRY" = 1 ] && [ "$N_FAIL" = 0 ]; then
     would "check pg_isready, role $PG_ROLE, databases $APP_DB and $TEST_DB, PostGIS and login once the cluster is up"
@@ -221,25 +263,29 @@ else
   if [ "$ready" = 1 ]; then
     pass_sql=${PG_PASS//\'/\'\'}
     createdb_flag=$(q -c "SELECT rolcreatedb FROM pg_roles WHERE rolname = '$PG_ROLE'")
-    case "$createdb_flag" in
-      t) ok "role $PG_ROLE with CREATEDB" ;;
-      f) act "grant CREATEDB to role $PG_ROLE" sql_in postgres "ALTER ROLE $PG_ROLE CREATEDB" ;;
-      *) if act "create role $PG_ROLE (LOGIN, password from $ENV_FILE, CREATEDB)" \
-             sql_in postgres "CREATE ROLE $PG_ROLE LOGIN PASSWORD '$pass_sql' CREATEDB" \
-             && [ "$FRESH_ENV" = 1 ]; then
-           act "write $ENV_FILE (mode 600, random password, not shown)" write_env_file
-           FRESH_ENV=0
-         fi ;;
-    esac
     if [ "$FRESH_ENV" = 1 ] && [ -n "$createdb_flag" ]; then
+      # refused before any role change (no ALTER ROLE either)
       fail "role $PG_ROLE exists but $ENV_FILE is missing: not writing a new password or changing the role; copy or symlink the box's .env.postgres there (or rotate on purpose, README)"
+    else
+      case "$createdb_flag" in
+        t) ok "role $PG_ROLE with CREATEDB" ;;
+        f) act "grant CREATEDB to role $PG_ROLE" sql_in postgres "ALTER ROLE \"$PG_ROLE\" CREATEDB" ;;
+        *) if [ "$FRESH_ENV" = 1 ]; then
+             if act "create role $PG_ROLE (LOGIN, random password, CREATEDB)" create_role_and_env; then
+               if [ "$DRY" = 1 ]; then would "write $ENV_FILE (mode 600, random password, not shown) with the new role"
+               else fixed "write $ENV_FILE (mode 600, random password, not shown)"; FRESH_ENV=0; fi
+             fi
+           else
+             act "create role $PG_ROLE (LOGIN, password from $ENV_FILE, CREATEDB)" create_role
+           fi ;;
+      esac
     fi
     for db in "$APP_DB" "$TEST_DB"; do
       if [ "$(q -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" = 1 ]; then
         ok "database $db"; db_ok=1
       else
         db_ok=0
-        act "create database $db owned by $PG_ROLE" sql_in postgres "CREATE DATABASE $db OWNER $PG_ROLE" && [ "$DRY" = 0 ] && db_ok=1
+        act "create database $db owned by $PG_ROLE" sql_in postgres "CREATE DATABASE \"$db\" OWNER \"$PG_ROLE\"" && [ "$DRY" = 0 ] && db_ok=1
       fi
       if [ "$db_ok" = 0 ]; then
         [ "$DRY" = 1 ] && would "enable PostGIS in $db after it is created"
