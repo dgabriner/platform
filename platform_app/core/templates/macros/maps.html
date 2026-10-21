@@ -1,13 +1,14 @@
 {# Optional MapLibre map. {% from "macros/maps.html" import property_map %}
-   When map_style_url is empty, only the fallback slot (usually the table) is shown. #}
+   When map_style_url is empty, only the fallback slot (usually the table) is shown.
+   ``setting`` names the config value the page text points at (land passes LAND_MAP_STYLE_URL). #}
 
-{% macro property_map(points, map_style_url, fallback_id='property-table') -%}
+{% macro property_map(points, map_style_url, fallback_id='property-table', setting='MAP_STYLE_URL') -%}
 {% if map_style_url and points %}
 <div id="property-map" class="map-wrap" data-maplibre
      data-style="{{ map_style_url }}"
      data-points='{{ points|tojson }}'></div>
-<p class="small">Map style from MAP_STYLE_URL. Table below stays available offline.</p>
+<p class="small">Map style from {{ setting }}. Table below stays available offline.</p>
 {% else %}
-<p class="small">Map off: set MAP_STYLE_URL to a style JSON URL (no paid key is hardcoded). Showing the table only.</p>
+<p class="small">Map off: set {{ setting }} to a style JSON URL (no paid key is hardcoded). Showing the table only.</p>
 {% endif %}
 {%- endmacro %}
