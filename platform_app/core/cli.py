@@ -26,6 +26,8 @@ def register_cli(app):
     app.cli.add_command(new_app)
     from platform_app.core.backup import register_cli as register_backup
     register_backup(app)
+    from platform_app.core.starter import starter_data_cmd
+    app.cli.add_command(starter_data_cmd)
     app.cli.add_command(set_password_cmd)
 
 

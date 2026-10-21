@@ -1,0 +1,5 @@
+- **Date:** 2026-10-19
+- **Source:** branch p0-starter-data (S3 of PLAN_V1_TO_DEEP.md), mutants in hello-db-status/proof/p0-starter-data-mutants.log
+- **Observation:** The only copy of the four World Data theses lived in the dev seed with "(fake seed)" titles and demo sentences, next to fake evidence and fake series links, and the World Data and commodity tables have no source column, so production content had to be derived from seed text and its label carried in summaries, notes and series meta.
+- **Proposed lesson:** Keep real content in a module that both `seed()` and `starter_data()` read, mark dev only text with one suffix a test can strip and check, and give every app table that holds research content a source label column when it is created.
+- **Seen before:** first time

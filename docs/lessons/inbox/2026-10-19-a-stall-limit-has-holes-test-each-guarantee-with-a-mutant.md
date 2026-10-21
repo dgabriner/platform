@@ -1,0 +1,5 @@
+- **Date:** 2026-10-19
+- **Source:** branch d1-lows / Platform Reviewer Lows on d1 @ 76b05a1 (Oct 18, 9:35 PM PT)
+- **Observation:** git's http.lowSpeedTime did not cover an https TLS handshake that never finishes (curl waited for its 300s connect timeout), and the stdin test still passed with </dev/null removed because git never prompted anyway.
+- **Proposed lesson:** A stall limit needs a whole-call backstop too (timeout -k derived from the same setting), tested over both http and https; a test named for a guarantee must observe that guarantee directly (here, the fd git actually got) and be proven by a mutant that removes it.
+- **Seen before:** yes, 2026-10-18-network-calls-need-a-stall-limit.md added the stall limit this closes the gaps in
