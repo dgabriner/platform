@@ -352,3 +352,31 @@ def test_docs_settings_appends_are_idempotent_and_read_like_the_app():
     assert "python-dotenv's `dotenv_values`" in doc
     assert "a migration never runs without a backup" in doc
     assert "write `postgresql://`" in doc
+
+
+def test_docs_tick_cron_line_holds_a_flock():
+    """A slow tick must not be joined by the next one (SQLite "database is locked", exit 1, mail)."""
+    doc = (ROOT / "docs" / "deploy-dreamhost.md").read_text()
+    cron = doc[doc.index("7. Cron"):doc.index("The cron line needs no repo URL")]
+    tick_lines = [line for line in cron.splitlines() if "jobs tick" in line and "flask" in line]
+    assert tick_lines == ["cd ~/platform-base && ENV_FILE=~/platform-data/platform.env "
+                          "flock -n ~/platform-data/jobs.lock ~/venv-platform/bin/flask --app wsgi "
+                          "jobs tick >>~/platform-data/jobs.log"]
+    assert "jobs run" not in cron
+    # setup checks for flock before the tick line goes in, so a host without it is told once
+    check = ('command -v flock >/dev/null 2>&1 && echo "flock ok" \\\n'
+             '  || echo "STOP: flock is missing; do not add the jobs tick line, tell Coder" >&2\n')
+    assert check in cron
+    assert cron.index(check) < cron.index(tick_lines[0])
+    import shutil
+    import subprocess
+    bash = shutil.which("bash")
+    missing = subprocess.run([bash, "-c", check], env={"PATH": "/nonexistent"}, capture_output=True,
+                             text=True, timeout=10)
+    assert missing.stdout == "" and "STOP: flock is missing" in missing.stderr
+    if shutil.which("flock"):
+        found = subprocess.run([bash, "-c", check], capture_output=True, text=True, timeout=10)
+        assert found.stdout == "flock ok\n" and found.stderr == ""
+    jobs = (ROOT / "docs" / "jobs.md").read_text()
+    assert "flock -n ~/platform-data/jobs.lock" in jobs
+    assert "the traceback, redacted by `redact_text`" in jobs and "is logged to stderr" not in jobs

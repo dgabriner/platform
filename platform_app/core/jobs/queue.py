@@ -51,6 +51,10 @@ def enabled_nightly_contributors() -> list:
 
 def enqueue(name: str, *, run_at: datetime | None = None, dedupe_key: str | None = None,
             max_attempts: int = 3, **payload):
+    """Add a job and return it. When ``dedupe_key`` already has a job, return that one instead.
+
+    The returned job's ``deduplicated`` attribute (plain Python, not a column) is True when no
+    new row was written, so a caller that lost an insert race can tell it apart."""
     from platform_app.core.models import Job
 
     tasks = enabled_tasks()
@@ -65,8 +69,11 @@ def enqueue(name: str, *, run_at: datetime | None = None, dedupe_key: str | None
         db.session.rollback()
         existing = db.session.execute(db.select(Job).filter_by(dedupe_key=dedupe_key)).scalar()
         log.info("job deduplicated", extra={"job": name, "dedupe_key": dedupe_key})
+        if existing is not None:
+            existing.deduplicated = True
         return existing
     log.info("job enqueued", extra={"job": name, "job_id": j.id})
+    j.deduplicated = False
     return j
 
 
