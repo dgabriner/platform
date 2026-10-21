@@ -426,6 +426,9 @@ It reads the role, password, host, port and database names from `.env.postgres` 
 or starts cluster `17/main`, creates the role with `CREATEDB`, both databases and PostGIS in each, checks a
 login, and creates `.venv` or reinstalls `requirements-dev.txt` when a pin does not match. Running it twice
 changes nothing the second time. Exit 0 pass, 1 a step failed, 2 bad usage, 3 dry run found changes.
+It runs `sudo -n` (it fails rather than prompts), sends any SQL that holds the password to `psql` on stdin
+(never argv), URL-decodes the password from the env file, and refuses to touch `.venv` while a `pytest` or
+`make` process runs, since every worktree shares it.
 
 ## Every command
 

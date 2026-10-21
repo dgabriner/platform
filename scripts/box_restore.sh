@@ -24,8 +24,16 @@
 #
 # Settings (environment): ENV_FILE (default <repo>/.env.postgres) holds DATABASE_URL and TEST_DATABASE_URL
 # with the role, password, host, port and database names; nothing secret lives in this script.
-# PG_VERSION (17), VENV (<repo>/.venv), HELLO_DB_REPO (the repo holding this script), SUDO (sudo; set
-# SUDO= when already root).
+# PG_VERSION (17), VENV (<repo>/.venv), HELLO_DB_REPO (the repo holding this script), SUDO (sudo, always
+# run as `sudo -n` so it fails instead of prompting; set SUDO= when already root).
+#
+# The SQL that sets a password goes to psql on stdin, never in argv, so it is not in ps or sudo logs.
+# The venv is shared by every worktree: pip and venv creation refuse while a pytest or make runs.
+#
+# Why `set -uo pipefail` without -e: each step reports OK, FIXED, WOULD or FAIL and the script goes on,
+# so one summary lists every problem. Read-only checks fail by design (a missing package, a role
+# that does not exist yet); -e would stop at the first of them. Every command that matters is
+# checked explicitly through act() or an if.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -35,12 +43,22 @@ PG_VERSION="${PG_VERSION:-17}"
 VENV="${VENV:-$REPO/.venv}"
 SUDO="${SUDO-sudo}"
 
-usage() { echo "usage: $0 [--dry-run]" >&2; exit 2; }
+usage_text() {
+  cat <<USAGE
+usage: scripts/box_restore.sh [--dry-run]
+  Check and repair Postgres $PG_VERSION + PostGIS, make, gitleaks, the cluster, role, databases and
+  .venv pins that make check and scripts/strict_run.sh need. Settings come from \$ENV_FILE.
+  --dry-run, -n  change nothing; print WOULD for each change
+  -h, --help     this text
+  exit: 0 ok or fixed, 1 a step failed, 2 bad usage, 3 dry run found changes
+USAGE
+}
+usage() { usage_text >&2; exit 2; }
 DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run|-n) DRY=1 ;;
-    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    -h|--help) usage_text; exit 0 ;;
     *) usage ;;
   esac
   shift
@@ -87,7 +105,11 @@ TEST_URL=$(env_value TEST_DATABASE_URL || true)
 if ! [[ "$APP_URL" =~ $URL_RE ]]; then
   fail "DATABASE_URL in $ENV_FILE is not postgresql://user:password@host:port/db"; summary
 fi
-PG_ROLE=${BASH_REMATCH[3]}; PG_PASS=${BASH_REMATCH[4]}; PG_HOST=${BASH_REMATCH[5]}
+urldecode() {  # %XX escapes in the URL's userinfo (a literal backslash stays a backslash)
+  local s=${1//\\/\\\\}
+  printf '%b' "${s//%/\\x}"
+}
+PG_ROLE=${BASH_REMATCH[3]}; PG_PASS=$(urldecode "${BASH_REMATCH[4]}"); PG_HOST=${BASH_REMATCH[5]}
 PG_PORT=${BASH_REMATCH[6]}; APP_DB=${BASH_REMATCH[7]}
 if ! [[ "$TEST_URL" =~ $URL_RE ]]; then
   fail "TEST_DATABASE_URL in $ENV_FILE is not postgresql://user:password@host:port/db"; summary
@@ -106,8 +128,8 @@ installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install o
 MISSING=()
 for p in "${PKGS[@]}"; do installed "$p" || MISSING+=("$p"); done
 # shellcheck disable=SC2317  # reached through act and the helpers below
-as_root() { if [ -n "$SUDO" ]; then "$SUDO" "$@"; else "$@"; fi; }
-as_postgres() { if [ -n "$SUDO" ]; then "$SUDO" -u postgres "$@"; else runuser -u postgres -- "$@"; fi; }
+as_root() { if [ -n "$SUDO" ]; then "$SUDO" -n "$@"; else "$@"; fi; }
+as_postgres() { if [ -n "$SUDO" ]; then "$SUDO" -n -u postgres "$@"; else runuser -u postgres -- "$@"; fi; }
 # shellcheck disable=SC2317  # called through act
 apt_install() { as_root apt-get update -q && as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@"; }
 PKGS_READY=1
@@ -145,6 +167,10 @@ fi
 # --- 3. to 6. server, role, databases, PostGIS, login ---------------------------------------------
 admin_sql() { as_postgres psql -X -q -v ON_ERROR_STOP=1 -p "$PG_PORT" "$@"; }
 q() { admin_sql -tA "$@" 2>/dev/null | tr -d '[:space:]'; }
+# shellcheck disable=SC2317  # called through act
+sql_in() {  # sql_in DB SQL: the statement goes on stdin, so a password never reaches argv (ps, sudo logs)
+  printf '%s\n' "$2" | admin_sql -d "$1"
+}
 if [ "$PG_UP" = 0 ]; then
   if [ "$DRY" = 1 ] && [ "$N_FAIL" = 0 ]; then
     would "check pg_isready, role $PG_ROLE, databases $APP_DB and $TEST_DB, PostGIS and login once the cluster is up"
@@ -161,23 +187,23 @@ else
     createdb_flag=$(q -c "SELECT rolcreatedb FROM pg_roles WHERE rolname = '$PG_ROLE'")
     case "$createdb_flag" in
       t) ok "role $PG_ROLE with CREATEDB" ;;
-      f) act "grant CREATEDB to role $PG_ROLE" admin_sql -c "ALTER ROLE $PG_ROLE CREATEDB" ;;
+      f) act "grant CREATEDB to role $PG_ROLE" sql_in postgres "ALTER ROLE $PG_ROLE CREATEDB" ;;
       *) act "create role $PG_ROLE (LOGIN, password from $ENV_FILE, CREATEDB)" \
-           admin_sql -c "CREATE ROLE $PG_ROLE LOGIN PASSWORD '$pass_sql' CREATEDB" ;;
+           sql_in postgres "CREATE ROLE $PG_ROLE LOGIN PASSWORD '$pass_sql' CREATEDB" ;;
     esac
     for db in "$APP_DB" "$TEST_DB"; do
       if [ "$(q -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" = 1 ]; then
         ok "database $db"; db_ok=1
       else
         db_ok=0
-        act "create database $db owned by $PG_ROLE" admin_sql -c "CREATE DATABASE $db OWNER $PG_ROLE" && [ "$DRY" = 0 ] && db_ok=1
+        act "create database $db owned by $PG_ROLE" sql_in postgres "CREATE DATABASE $db OWNER $PG_ROLE" && [ "$DRY" = 0 ] && db_ok=1
       fi
       if [ "$db_ok" = 0 ]; then
         [ "$DRY" = 1 ] && would "enable PostGIS in $db after it is created"
       elif [ "$(q -d "$db" -c "SELECT 1 FROM pg_extension WHERE extname = 'postgis'")" = 1 ]; then
         ok "PostGIS in $db"
       else
-        act "enable PostGIS in $db" admin_sql -d "$db" -c "CREATE EXTENSION IF NOT EXISTS postgis"
+        act "enable PostGIS in $db" sql_in "$db" "CREATE EXTENSION IF NOT EXISTS postgis"
       fi
     done
     if [ "$DRY" = 1 ] && [ "$N_WOULD" -gt 0 ]; then
@@ -225,16 +251,31 @@ PY
 }
 # shellcheck disable=SC2317  # called through act
 venv_create() { python3 -m venv "$VENV" && "$VENV/bin/pip" install -q -r "$REQ"; }
+# shellcheck disable=SC2317  # called through act
+pip_sync() { "$VENV/bin/pip" install -q -r "$REQ"; }
+venv_busy() {  # a pytest or make run would be using the shared venv
+  pgrep -x make >/dev/null 2>&1 || pgrep -f -- '(^|[ /])pytest( |$)|-m pytest' >/dev/null 2>&1
+}
+venv_change() {  # venv_change <description> <command...>: refuse while busy, warn otherwise
+  local what=$1; shift
+  if [ "$DRY" = 1 ]; then would "$what"; return 1; fi
+  if venv_busy; then
+    fail "$what: refused, a pytest or make process is running and shares $VENV (retry when idle)"
+    return 1
+  fi
+  echo "WARN   $what changes the venv every worktree shares; nothing else is running now"
+  act "$what" "$@"
+}
 if [ ! -x "$VENV/bin/python" ]; then
-  act "create venv $VENV and pip install -r requirements-dev.txt" venv_create
-  if [ "$DRY" = 0 ] && [ -x "$VENV/bin/python" ]; then
+  if venv_change "create venv $VENV and pip install -r requirements-dev.txt" venv_create \
+      && [ -x "$VENV/bin/python" ]; then
     if out=$(pins_ok); then ok "venv pins match requirements-dev.txt"; else fail "venv pins after install: $out"; fi
   fi
 elif out=$(pins_ok); then
   ok "venv $VENV, pins match requirements-dev.txt"
 else
   echo "       pins off: $out"
-  if act "pip install -r requirements-dev.txt into $VENV" "$VENV/bin/pip" install -q -r "$REQ" && [ "$DRY" = 0 ]; then
+  if venv_change "pip install -r requirements-dev.txt into $VENV" pip_sync; then
     if out=$(pins_ok); then ok "venv pins match requirements-dev.txt"; else fail "venv pins still off: $out"; fi
   fi
 fi
