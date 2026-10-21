@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `scripts/box_restore.sh [--dry-run]` checks and repairs what a box reset wipes: Postgres 17, PostGIS, `make`, `gitleaks`, cluster `17/main`, the role with `CREATEDB`, both databases with PostGIS, and `.venv` pins, reading names and the password from `.env.postgres`; idempotent, with one PASS or FAIL line (box-restore).
+- `scripts/box_restore.sh` writes a missing `.env.postgres` with mode 0600 and a random password it never prints (only with a new role), and sets an existing group- or world-readable one to 0600 (box-restore).
 - `CHANGELOG.md` merges with git's built in union driver (`.gitattributes`), so two branches that each add a top entry no longer conflict with main once one of them merges; only `CHANGELOG.md` has the rule (changelog-union).
 - `flask starter-data [--apps worlddata,commodities]` loads production safe content: the four World Data theses with their claims, falsifiers, related edges and macro series definitions (no evidence, feeds or observations), and an 18 row commodity watchlist whose series ids all come from the repo's connectors and fixtures, every row labeled "starter: research note Oct 2026", idempotent, never calling any dev seed path (p0-starter-data).
 - `scripts/strict_run.sh` runs the seconds-long lessons index and hooks test before the long SQLite and Postgres STRICT runs and stops on the first failure, and every run, merging or not, appends one PASS or FAILED line with the full SHA to `proof/merge-results.log` (strict-fast-fail).

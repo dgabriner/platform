@@ -97,11 +97,44 @@ env_value() {  # env_value KEY: the last KEY=value line, quotes stripped
   printf '%s' "$line"
 }
 URL_RE='^postgres(ql)?(\+psycopg)?://([^:@/]+):([^@/]*)@([^:/]+):([0-9]+)/([^/?]+)$'
-if [ ! -f "$ENV_FILE" ]; then
-  fail "env file $ENV_FILE not found (copy .env.postgres.example and fill it in)"; summary
+random_hex() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+FRESH_ENV=0
+if [ -L "$ENV_FILE" ] && [ ! -e "$ENV_FILE" ]; then
+  fail "env file $ENV_FILE is a dangling symlink (not replacing it)"; summary
+elif [ ! -e "$ENV_FILE" ]; then
+  # A fresh box: the role and env file are made together later (step 4), with a random password
+  # that is kept in memory and never printed. If the role already exists the file is not written,
+  # since this run cannot know its password (copy or symlink the box's file instead).
+  FRESH_ENV=1
+  PG_PASS_NEW=$(random_hex)
+  APP_URL="postgresql://hello:$PG_PASS_NEW@127.0.0.1:5432/hello"
+  TEST_URL="postgresql://hello:$PG_PASS_NEW@127.0.0.1:5432/hello_test"
+  echo "       env file $ENV_FILE is missing: role hello, 127.0.0.1:5432, databases hello and hello_test"
+else
+  mode=$(stat -L -c '%a' "$ENV_FILE")
+  if (( 8#$mode & 8#077 )); then
+    echo "WARN   $ENV_FILE is mode $mode: the database password is readable by other users"
+    act "chmod 600 $ENV_FILE (was $mode)" chmod 600 "$ENV_FILE"
+  else
+    ok "env file $ENV_FILE mode $mode"
+  fi
+  APP_URL=$(env_value DATABASE_URL || true)
+  TEST_URL=$(env_value TEST_DATABASE_URL || true)
 fi
-APP_URL=$(env_value DATABASE_URL || true)
-TEST_URL=$(env_value TEST_DATABASE_URL || true)
+# shellcheck disable=SC2317  # called through act
+write_env_file() {  # the example with the generated password; 0600 from the first byte, never echoed
+  local example="$REPO/.env.postgres.example" text tmp
+  if [ -f "$example" ]; then text=$(<"$example"); else text=$'DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/hello\nTEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/hello_test'; fi
+  text=${text//USER:PASSWORD@/hello:$PG_PASS_NEW@}
+  text=${text//SECRET_KEY=replace-me/SECRET_KEY=$(random_hex)}
+  text=${text//DEV_OWNER_PASSWORD=replace-me/DEV_OWNER_PASSWORD=$(random_hex)}
+  tmp="$ENV_FILE.tmp-$$"
+  if ( umask 077 && printf '%s\n' "$text" > "$tmp" ) && chmod 600 "$tmp" && mv "$tmp" "$ENV_FILE"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  return 1
+}
 if ! [[ "$APP_URL" =~ $URL_RE ]]; then
   fail "DATABASE_URL in $ENV_FILE is not postgresql://user:password@host:port/db"; summary
 fi
@@ -121,6 +154,8 @@ for n in "$PG_ROLE" "$APP_DB" "$TEST_DB"; do
 done
 case "$TEST_DB" in *_test) ;; *) fail "test database '$TEST_DB' must end in _test (TestingConfig refuses it)"; summary ;; esac
 echo "box_restore: Postgres $PG_VERSION at $PG_HOST:$PG_PORT, role $PG_ROLE, databases $APP_DB and $TEST_DB$([ "$DRY" = 1 ] && echo ', dry run')"
+
+N_WOULD_ENV=$N_WOULD  # a dry-run chmod of the env file does not stop the database checks below
 
 # --- 1. packages ----------------------------------------------------------------------------------
 PKGS=("postgresql-$PG_VERSION" "postgresql-$PG_VERSION-postgis-3" "postgresql-client-$PG_VERSION" make gitleaks)
@@ -161,7 +196,7 @@ else
       act "start cluster $PG_VERSION/main (was $state)" as_root pg_ctlcluster "$PG_VERSION" main start && PG_UP=1
     fi
   fi
-  [ "$DRY" = 1 ] && [ "$N_WOULD" -gt 0 ] && PG_UP=0
+  [ "$DRY" = 1 ] && [ "$N_WOULD" -gt "$N_WOULD_ENV" ] && PG_UP=0
 fi
 
 # --- 3. to 6. server, role, databases, PostGIS, login ---------------------------------------------
@@ -174,6 +209,7 @@ sql_in() {  # sql_in DB SQL: the statement goes on stdin, so a password never re
 if [ "$PG_UP" = 0 ]; then
   if [ "$DRY" = 1 ] && [ "$N_FAIL" = 0 ]; then
     would "check pg_isready, role $PG_ROLE, databases $APP_DB and $TEST_DB, PostGIS and login once the cluster is up"
+    [ "$FRESH_ENV" = 1 ] && would "write $ENV_FILE (mode 600, random password, not shown) with the new role"
   else
     fail "Postgres not up, skipped role, database and PostGIS checks"
   fi
@@ -188,9 +224,16 @@ else
     case "$createdb_flag" in
       t) ok "role $PG_ROLE with CREATEDB" ;;
       f) act "grant CREATEDB to role $PG_ROLE" sql_in postgres "ALTER ROLE $PG_ROLE CREATEDB" ;;
-      *) act "create role $PG_ROLE (LOGIN, password from $ENV_FILE, CREATEDB)" \
-           sql_in postgres "CREATE ROLE $PG_ROLE LOGIN PASSWORD '$pass_sql' CREATEDB" ;;
+      *) if act "create role $PG_ROLE (LOGIN, password from $ENV_FILE, CREATEDB)" \
+             sql_in postgres "CREATE ROLE $PG_ROLE LOGIN PASSWORD '$pass_sql' CREATEDB" \
+             && [ "$FRESH_ENV" = 1 ]; then
+           act "write $ENV_FILE (mode 600, random password, not shown)" write_env_file
+           FRESH_ENV=0
+         fi ;;
     esac
+    if [ "$FRESH_ENV" = 1 ] && [ -n "$createdb_flag" ]; then
+      fail "role $PG_ROLE exists but $ENV_FILE is missing: not writing a new password or changing the role; copy or symlink the box's .env.postgres there (or rotate on purpose, README)"
+    fi
     for db in "$APP_DB" "$TEST_DB"; do
       if [ "$(q -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" = 1 ]; then
         ok "database $db"; db_ok=1
@@ -206,7 +249,9 @@ else
         act "enable PostGIS in $db" sql_in "$db" "CREATE EXTENSION IF NOT EXISTS postgis"
       fi
     done
-    if [ "$DRY" = 1 ] && [ "$N_WOULD" -gt 0 ]; then
+    if [ "$FRESH_ENV" = 1 ] && [ "$DRY" = 0 ]; then
+      :  # no env file to log in with (reported above)
+    elif [ "$DRY" = 1 ] && [ "$N_WOULD" -gt "$N_WOULD_ENV" ]; then
       would "check login as $PG_ROLE to $TEST_DB after the changes above"
     elif [ "$(PGPASSWORD="$PG_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ROLE" -d "$TEST_DB" -tAc 'SELECT 1' 2>/dev/null | tr -d '[:space:]')" = 1 ]; then
       ok "login as $PG_ROLE to $TEST_DB"

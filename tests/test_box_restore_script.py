@@ -76,6 +76,7 @@ class Box:
         self.stdin.write_text("")
         self.env_file = tmp / ".env.postgres"
         self.env_file.write_text(env_text())
+        self.env_file.chmod(0o600)
         self.venv = tmp / "venv"
         (self.venv / "bin").mkdir(parents=True)
         shutil.copy(tmp / "venv-python", self.venv / "bin" / "python")
@@ -140,7 +141,7 @@ def test_help_prints_only_usage_and_bad_flag(box):
 def test_dry_run_all_in_place(box):
     r = box.run("--dry-run")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "DRY RUN: 10 ok, 0 would change, 0 failed" in r.stdout
+    assert "DRY RUN: 11 ok, 0 would change, 0 failed" in r.stdout
     assert_no_changes(box)
     assert PASSWORD not in r.stdout
 
@@ -247,10 +248,64 @@ def test_venv_change_refused_while_pytest_or_make_runs(box, missing):
 
 
 # --- settings ----------------------------------------------------------------------------------
-def test_missing_env_file_fails(box, tmp_path):
-    r = box.run("--dry-run", ENV_FILE=str(tmp_path / "nope"))
-    assert r.returncode == 1
-    assert "env file" in r.stdout and "not found" in r.stdout
+# --- the env file --------------------------------------------------------------------------------
+def _secret_in(box, env_path):
+    text = env_path.read_text()
+    pw = text.split("postgresql://hello:", 1)[1].split("@", 1)[0]
+    assert len(pw) == 48 and all(c in "0123456789abcdef" for c in pw)
+    return pw, text
+
+
+def test_dry_run_missing_env_file_writes_nothing(box, tmp_path):
+    env = tmp_path / "fresh.env"
+    r = box.run("--dry-run", ENV_FILE=str(env), STUB_ROLE="")
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "WOULD  create role hello" in r.stdout and f"WOULD  write {env} (mode 600" in r.stdout
+    assert not env.exists()
+    assert_no_changes(box)
+
+
+def test_missing_env_file_is_created_0600_with_a_random_password_never_shown(box, tmp_path):
+    env = tmp_path / "fresh.env"
+    r = box.run(ENV_FILE=str(env), STUB_ROLE="", STUB_DB="", STUB_EXT="")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert oct(env.stat().st_mode & 0o777) == "0o600"
+    pw, text = _secret_in(box, env)
+    assert "hello_test" in text and "replace-me" not in text and "USER:PASSWORD" not in text
+    assert pw not in r.stdout + r.stderr and pw not in box.calls()       # never echoed, never in argv
+    assert f"CREATE ROLE hello LOGIN PASSWORD '{pw}' CREATEDB" in box.stdin.read_text()
+    assert not list(tmp_path.glob("fresh.env.tmp-*"))
+    r2 = box.run(ENV_FILE=str(env))                                       # idempotent: same file, same password
+    assert r2.returncode == 0 and _secret_in(box, env)[0] == pw
+
+
+def test_missing_env_file_with_existing_role_changes_nothing(box, tmp_path):
+    env = tmp_path / "fresh.env"
+    r = box.run(ENV_FILE=str(env), STUB_ROLE="t")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "role hello exists but" in r.stdout and "copy or symlink" in r.stdout
+    assert not env.exists()
+    assert "ALTER" not in box.stdin.read_text() and "PASSWORD" not in box.stdin.read_text()
+
+
+def test_group_readable_env_file_is_reported_then_chmodded(box):
+    box.env_file.chmod(0o644)
+    r = box.run("--dry-run")
+    assert r.returncode == 3 and "WARN" in r.stdout and "WOULD  chmod 600" in r.stdout
+    assert oct(box.env_file.stat().st_mode & 0o777) == "0o644"            # dry run only reports
+    assert "OK     login as hello to hello_test" in r.stdout                  # and still checks the database
+    r = box.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "FIXED  chmod 600" in r.stdout
+    assert oct(box.env_file.stat().st_mode & 0o777) == "0o600"
+    assert PASSWORD not in r.stdout
+
+
+def test_dangling_env_symlink_is_refused(box, tmp_path):
+    link = tmp_path / "link.env"
+    link.symlink_to(tmp_path / "gone.env")
+    r = box.run("--dry-run", ENV_FILE=str(link))
+    assert r.returncode == 1 and "dangling symlink" in r.stdout
 
 
 def test_test_db_must_end_in_test(box):

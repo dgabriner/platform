@@ -429,6 +429,10 @@ changes nothing the second time. Exit 0 pass, 1 a step failed, 2 bad usage, 3 dr
 It runs `sudo -n` (it fails rather than prompts), sends any SQL that holds the password to `psql` on stdin
 (never argv), URL-decodes the password from the env file, and refuses to touch `.venv` while a `pytest` or
 `make` process runs, since every worktree shares it.
+If `.env.postgres` is missing and the role does not exist yet, it writes the file (mode 0600) with a random
+password it never prints; if the role already exists it stops instead of changing the password (copy or
+symlink the box's file). An existing file readable by group or others is warned about and set to 0600
+(the dry run only reports it).
 
 ## Every command
 
