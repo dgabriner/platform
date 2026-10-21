@@ -1,0 +1,5 @@
+- **Date:** 2026-10-19
+- **Source:** branch d1-lows / Platform Reviewer Lows on d1-lows @ 6d5773a (fetch under timeout ran in the foreground with the flock fd open)
+- **Observation:** SIGKILL of update.sh cannot be trapped, so its git fetch lived on as an orphan; while it ran with fd 9 open it kept the flock, and with the mkdir fallback the next run would fetch into the same cache beside it. A foreground fetch also kept TERM and Ctrl-C waiting until the fetch ended.
+- **Proposed lesson:** Run every long child of a locking script in the background in its own process group with the lock fd closed and wait for it, so traps fire at once; record the group's pid and start time on disk so the next run, under the lock, stops a SIGKILL orphan before touching shared state. Test it with a real SIGKILL under each lock mode.
+- **Seen before:** partly, 2026-10-18-deploy-failed-latch-and-rollback.md covered SIGKILL and the latch, not orphaned children or the lock

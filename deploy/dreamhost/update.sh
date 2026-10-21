@@ -22,10 +22,16 @@
 # Values are read with python-dotenv from the venv, exactly as the app reads them; once a release
 # is live DATABASE_URL is required and its SQLite file must exist, so nothing migrates unbacked.
 # The read-only token (a GitHub fine-grained token, Contents: Read, for the private releases
-# repo) lives in ~/platform-data/github-token (Danny creates it; agents never hold it). The file
+# repo) lives in ~/platform-data/github-token (Danny saves it there; only Prime holds a copy, per Danny's token exception in docs/deploy-dreamhost.md). The file
 # must be a regular file owned by this user with mode 600. Git reads it through GIT_ASKPASS
 # (this same script), so the token never appears in argv, the environment, the remote URL,
 # process listings, or the log.
+#
+# Stalls: git gives up when under 1 byte/s arrives for PLATFORM_GIT_STALL_SECONDS (default 120,
+# whole seconds 1 to 9999; a line in platform.env wins over the environment, an empty value is
+# refused). That curl limit does not cover an https server stuck in the TLS handshake, or one that
+# trickles bytes, so the fetch also runs under `timeout -k 10` and is stopped after three times
+# the stall seconds. Without GNU timeout the script refuses before anything changes.
 #
 # Layout: ~/releases/<sha> holds a git archive of the commit, ~/platform-base is a symlink to
 # the live release, swapped atomically. Before the swap the database is backed up, requirements
@@ -142,7 +148,7 @@ fi
 # "flask db upgrade" (which inherits this environment). Each line is KEY=absent, KEY=novalue,
 # KEY=multiline or KEY=set:<value>.
 read_settings() {
-    "$VENV/bin/python" - "$ENV_FILE_PATH" PLATFORM_REPO_URL DATABASE_URL 9>&- <<'PY'
+    "$VENV/bin/python" - "$ENV_FILE_PATH" PLATFORM_REPO_URL DATABASE_URL PLATFORM_GIT_STALL_SECONDS 9>&- <<'PY'
 import sys
 try:
     from dotenv import dotenv_values
@@ -188,7 +194,8 @@ if [ -x "$VENV/bin/python" ]; then
 fi
 if [ "$rc" -eq 7 ]; then
     SETTINGS_BY="strict"
-    SETTINGS="$(strict_setting PLATFORM_REPO_URL && strict_setting DATABASE_URL)" || exit 1
+    SETTINGS="$(strict_setting PLATFORM_REPO_URL && strict_setting DATABASE_URL \
+        && strict_setting PLATFORM_GIT_STALL_SECONDS)" || exit 1
 elif [ "$rc" -ne 0 ]; then
     die "could not read $ENV_FILE_PATH with python-dotenv"
 fi
@@ -223,6 +230,28 @@ if [ "$ROLLBACK" = "0" ]; then
         *@*) die "repo URL must not carry a user or token; the token belongs in $TOKEN_FILE" ;;
         *[[:space:]]*) die "repo URL in $ENV_FILE_PATH contains spaces" ;;
     esac
+
+    # How long a fetch may stall. A line in platform.env wins (it is read like every other
+    # setting); without one the environment is used, then the default 120. An empty value in
+    # either place is refused, never taken as the default.
+    rc=0
+    STALL_SECONDS="$(setting PLATFORM_GIT_STALL_SECONDS)" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        STALL_FROM="$ENV_FILE_PATH"
+    elif [ "$rc" -eq 3 ] && [ -n "${PLATFORM_GIT_STALL_SECONDS+set}" ]; then
+        STALL_SECONDS="$PLATFORM_GIT_STALL_SECONDS"; STALL_FROM="the environment"
+    elif [ "$rc" -eq 3 ]; then
+        STALL_SECONDS=120; STALL_FROM="the default"
+    else
+        exit 1
+    fi
+    [ -n "$STALL_SECONDS" ] || die "PLATFORM_GIT_STALL_SECONDS from $STALL_FROM is empty; set a whole number of seconds from 1 to 9999 or remove it (default 120)"
+    # Spelled-out digits: a [0-9] range could match other characters in some locales.
+    [[ "$STALL_SECONDS" =~ ^[123456789][0123456789]{0,3}$ ]] \
+        || die "PLATFORM_GIT_STALL_SECONDS from $STALL_FROM must be a whole number of seconds from 1 to 9999"
+    FETCH_DEADLINE=$(( STALL_SECONDS * 3 ))
+    command -v timeout >/dev/null 2>&1 \
+        || die "timeout (GNU coreutils) is missing, so a stalled fetch could hold the lock; install coreutils or put timeout on PATH"
 fi
 
 # One run at a time: flock when the system has it, else an atomic mkdir with a pid file.
@@ -310,8 +339,24 @@ else
             log "another update is running (pid ${old_pid:-starting}); nothing to do"
             exit 0
         fi
-        rm -rf "$DATA_DIR/update.lock.d"
-        mkdir "$DATA_DIR/update.lock.d" || die "could not take the lock $DATA_DIR/update.lock.d"
+        # Two runs can both see the same dead pid. Move the stale dir aside atomically (only one
+        # mv can win), check it is still the dead run's lock, and only then delete it. If another
+        # run already replaced it, give it back and stand down; never rm a lock we did not check.
+        stale="$DATA_DIR/update.lock.d.stale.$$"
+        if ! mv -T "$DATA_DIR/update.lock.d" "$stale" 2>/dev/null; then
+            log "another update is running (lock just changed hands); nothing to do"
+            exit 0
+        fi
+        if [ "$(cat "$stale/pid" 2>/dev/null || true)" != "$old_pid" ]; then
+            mv -n -T "$stale" "$DATA_DIR/update.lock.d" 2>/dev/null || true  # never over a newer lock
+            log "another update is running (lock just changed hands); nothing to do"
+            exit 0
+        fi
+        rm -rf "$stale"
+        if ! mkdir "$DATA_DIR/update.lock.d" 2>/dev/null; then
+            log "another update is running (lock just changed hands); nothing to do"
+            exit 0
+        fi
     fi
     LOCK_DIR="$DATA_DIR/update.lock.d"
     printf '%s\n' "$$" > "$LOCK_DIR/pid"
@@ -320,6 +365,61 @@ fi
 # We hold the lock, so a latch on disk belongs to a run that failed or was killed.
 if [ -e "$FAILED_FILE" ] || [ -L "$FAILED_FILE" ]; then
     die "an earlier run failed ($(tr '\n' ' ' < "$FAILED_FILE" 2>/dev/null)); check update.log, fix it, then delete $FAILED_FILE"
+fi
+
+# A fetch left behind by a run that was SIGKILLed (which no trap can catch) may still be
+# writing to the cache. It never holds the lock (fd 9 is closed for it), so stop it here, under
+# the lock, before anything reads or fetches into the cache. The record holds the fetch group's
+# leader pid and its start time: a live pid with another start time is a reused pid and is never
+# signalled; a gone leader whose group still exists is that same orphaned group (a pgid is not
+# reused while the group exists). Then git lock files it may have left are removed.
+# The start time is the kernel's "time since boot" from /proc/<pid>/stat (field 22), never
+# ps -o lstart, which prints local time and so changes with TZ or locale between cron and a
+# login shell (Reviewer Medium on adb93ab). Without /proc it falls back to ps with TZ and the
+# locale pinned. It prints nothing for a pid that is gone.
+proc_start() {
+    local stat
+    if [ -r /proc/self/stat ]; then
+        stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 0
+        stat="${stat##*) }"  # drop "pid (comm) ", comm may hold spaces or parens
+        set -f; set -- $stat; set +f
+        [ -z "${20:-}" ] || printf 'boot:%s' "${20}"
+    else
+        TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//; s/^./utc:&/' || true
+    fi
+    return 0
+}
+
+# The kernel's id for this boot. Field 22 counts from boot, so a record from before a reboot
+# could match a new process; a record with another boot id is stale (its processes died with
+# the reboot) and nothing is signalled (Handoff, adb93ab review).
+boot_id() { cat /proc/sys/kernel/random/boot_id 2>/dev/null || true; }
+
+FETCH_REC="$DATA_DIR/update.fetch"
+if [ -e "$FETCH_REC" ] || [ -L "$FETCH_REC" ]; then
+    rec_pid=""; rec_start=""; rec_boot=""
+    read -r rec_pid rec_start rec_boot < "$FETCH_REC" 2>/dev/null || true
+    if [[ "$rec_pid" =~ ^[123456789][0123456789]*$ ]] && [ "$rec_boot" = "$(boot_id)" ]; then
+        now_start="$(proc_start "$rec_pid")"
+        if [ -z "$now_start" ] || [ "$now_start" = "$rec_start" ]; then
+            # Check again right before signalling, so a pid reused in between is never hit.
+            if kill -0 -- "-$rec_pid" 2>/dev/null && [ "$(proc_start "$rec_pid")" = "$now_start" ]; then
+                kill -KILL -- "-$rec_pid" 2>/dev/null || true
+                for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                    kill -0 -- "-$rec_pid" 2>/dev/null || break
+                    sleep 0.5
+                done
+                kill -0 -- "-$rec_pid" 2>/dev/null \
+                    && die "an orphaned fetch (process group $rec_pid) from an earlier killed run is still running and would not stop"
+                log "stopped an orphaned fetch (process group $rec_pid) left by an earlier killed run"
+            fi
+        fi
+    fi
+    if [ -d "$CACHE" ]; then
+        find "$CACHE" -maxdepth 1 -name '*.lock' -type f -exec rm -f {} + 2>/dev/null || true
+        [ ! -d "$CACHE/refs" ] || find "$CACHE/refs" -name '*.lock' -type f -exec rm -f {} + 2>/dev/null || true
+    fi
+    rm -f "$FETCH_REC"
 fi
 
 # One resolver for the database, used by the backup and by the rollback check, reading
@@ -489,27 +589,55 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 [ -x "$SELF" ] || die "$SELF is not executable; run chmod 700 on it"
 
 # A server that stops sending must fail the fetch, not hold the lock forever: git gives up when
-# fewer than 1 byte/s arrives for this many seconds (curl's low speed limit, which also covers
-# waiting for the first byte). stdin is /dev/null so nothing can ever wait on a prompt.
-STALL_SECONDS="${PLATFORM_GIT_STALL_SECONDS:-120}"
-[[ "$STALL_SECONDS" =~ ^[1-9][0-9]{0,3}$ ]] || die "PLATFORM_GIT_STALL_SECONDS must be a whole number of seconds from 1 to 9999"
-
+# fewer than 1 byte/s arrives for STALL_SECONDS (curl's low speed limit, which also covers
+# waiting for the first HTTP byte). That limit does not cover a TLS handshake that never
+# finishes or a server that trickles bytes, so timeout stops the whole fetch after
+# FETCH_DEADLINE seconds (TERM, then KILL 10 seconds later). stdin is /dev/null so nothing can
+# ever wait on a prompt.
+#
+# Like run_child: the fetch runs in the background in its own process group (setsid), with the
+# lock fd 9 closed, and the script waits, so TERM, INT or HUP reach on_signal at once and it
+# stops the whole group. Before it starts, the subshell records its own pid (which setsid and
+# timeout keep through exec) and start time in FETCH_REC, so a SIGKILLed run's orphan can be
+# found and stopped by the next run (above). The record is removed only after a clean fetch.
+# stdout goes to the log and stderr to FETCH_ERR, so an orphan never holds cron's pipes either.
 git_remote() {
+    local rc=0
     # No stored credential helpers, no prompts, no tracing; the token reaches git only via askpass.
-    env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
-        DH_UPDATE_ASKPASS=1 DH_UPDATE_TOKEN_FILE="$TOKEN_FILE" GIT_ASKPASS="$SELF" \
-        GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
-        git -c credential.helper= -c core.askPass="$SELF" \
-        -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$STALL_SECONDS" -C "$CACHE" "$@" </dev/null
+    (
+        # Read $BASHPID here, once: inside $(...) it would be the command substitution's own pid,
+        # whose start ticks can differ from the leader's (Reviewer Medium on ddab073).
+        me=$BASHPID
+        printf '%s %s %s\n' "$me" "$(proc_start "$me")" "$(boot_id)" \
+            > "$FETCH_REC" || exit 1
+        exec $SETSID timeout -k 10 "$FETCH_DEADLINE" \
+            env -u GIT_TRACE -u GIT_TRACE_CURL -u GIT_CURL_VERBOSE -u GIT_TRACE_PACKET \
+            DH_UPDATE_ASKPASS=1 DH_UPDATE_TOKEN_FILE="$TOKEN_FILE" GIT_ASKPASS="$SELF" \
+            GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
+            git -c credential.helper= -c core.askPass="$SELF" -c gc.auto=0 -c maintenance.auto=false \
+            -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$STALL_SECONDS" -C "$CACHE" "$@"
+    ) </dev/null >> "$LOG_FILE" 9>&- &
+    CHILD=$!
+    [ -z "$SETSID" ] || CHILD_GROUP=1
+    wait "$CHILD" || rc=$?
+    CHILD=""
+    CHILD_GROUP=0
+    [ "$rc" -ne 0 ] || rm -f "$FETCH_REC"
+    return "$rc"
 }
 
 [ -d "$CACHE" ] || git init -q --bare "$CACHE"
 
 # Fetch only main from the remote. A failed fetch is not latched (GitHub may just be down).
 FETCH_ERR="$DATA_DIR/.update-fetch.err"
-if ! git_remote fetch -q --no-tags "$REPO_URL" "+refs/heads/main:refs/remotes/deploy/main" 2>"$FETCH_ERR"; then
+rc=0
+git_remote fetch -q --no-tags "$REPO_URL" "+refs/heads/main:refs/remotes/deploy/main" 2>"$FETCH_ERR" || rc=$?
+if [ "$rc" -ne 0 ]; then
     while IFS= read -r l; do log "  git: $l"; done < <(head -n 5 "$FETCH_ERR")
     rm -f "$FETCH_ERR"
+    case "$rc" in
+        124|137) die "could not fetch main from $REPO_URL: the fetch did not finish within $FETCH_DEADLINE seconds (3 x PLATFORM_GIT_STALL_SECONDS), so it was stopped" ;;
+    esac
     die "could not fetch main from $REPO_URL"
 fi
 rm -f "$FETCH_ERR"

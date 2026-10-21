@@ -253,7 +253,8 @@ def _env(home, origin_url, env_extra):
     if env_extra.pop("_write_url", True):
         _set_repo_url(home, origin_url)
     env = {k: v for k, v in os.environ.items()
-           if "proxy" not in k.lower() and k not in ("DATABASE_URL", "PLATFORM_REPO_URL")}
+           if "proxy" not in k.lower() and k not in ("DATABASE_URL", "PLATFORM_REPO_URL",
+                                                          "PLATFORM_GIT_STALL_SECONDS")}
     env.update({"HOME": str(home), "NO_PROXY": "127.0.0.1",
                 "GIT_CONFIG_GLOBAL": "/dev/null", "PLATFORM_TEST_ALLOW_LOOPBACK_HTTP": "1"})
     env.update(env_extra)
@@ -275,10 +276,19 @@ def _run(home, origin_url, *args, **env_extra):
                     f"stdout: {exc.stdout!r}\nstderr: {exc.stderr!r}")
 
 
+def _default_signals():
+    """make, nohup and a backgrounded chain start pytest with INT, QUIT and HUP ignored, and a
+    non-interactive bash cannot trap a signal that was ignored at entry. Cron starts update.sh
+    with them at default, so the signal tests do too (chain12: INT tests hung only under STRICT)."""
+    import signal
+    for sig in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_DFL)
+
+
 def _start(home, origin_url, *args, **env_extra):
     script, env = _env(home, origin_url, env_extra)
     return subprocess.Popen(["bash", str(script), *args], env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True)
+                            stderr=subprocess.PIPE, text=True, preexec_fn=_default_signals)
 
 
 def _out(proc):
@@ -367,8 +377,8 @@ def test_wrong_token_fails_without_echoing_it(origin, server_home):
 
 
 @pytest.fixture
-def stalled_server():
-    """Accepts connections and reads the request, then never answers: a hung remote."""
+def stalled_port():
+    """Accepts connections, then never answers: a hung remote (http) or TLS handshake (https)."""
     import socket
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -386,7 +396,7 @@ def stalled_server():
 
     thread = threading.Thread(target=serve, daemon=True)
     thread.start()
-    yield f"http://127.0.0.1:{sock.getsockname()[1]}/platform-base.git"
+    yield sock.getsockname()[1]
     stop.set()
     thread.join(2)
     for conn in conns:
@@ -394,31 +404,150 @@ def stalled_server():
     sock.close()
 
 
-def test_stalled_remote_fails_fast_instead_of_hanging(origin, server_home, stalled_server):
+def test_stalled_remote_fails_fast_instead_of_hanging(origin, server_home, stalled_port):
+    """Over http the low speed limit fires (about 2s), well before the 6s timeout backstop."""
     import time
     _pin(server_home, origin.second)
     start = time.monotonic()
-    proc = _run(server_home, stalled_server, PLATFORM_GIT_STALL_SECONDS="2")
+    proc = _run(server_home, f"http://127.0.0.1:{stalled_port}/platform-base.git",
+                PLATFORM_GIT_STALL_SECONDS="2")
     elapsed = time.monotonic() - start
     assert proc.returncode == 1, _out(proc)
     assert "could not fetch main" in proc.stderr
+    assert "did not finish within" not in proc.stderr  # git gave up by itself
     assert elapsed < 30, elapsed
     assert not (server_home / "platform-base").exists()
     assert not (server_home / "platform-data" / "update.failed").exists()
 
 
-@pytest.mark.parametrize("value", ["0", "abc", "10000", "5s", "-1"])
+def test_stalled_tls_handshake_is_stopped_by_the_timeout(origin, server_home, stalled_port):
+    """https to a socket that never answers the handshake: curl's low speed limit does not
+    apply there (its own connect timeout is 300s), so timeout stops the fetch at 3 x 2s."""
+    import time
+    _pin(server_home, origin.second)
+    start = time.monotonic()
+    proc = _run(server_home, f"https://127.0.0.1:{stalled_port}/platform-base.git",
+                PLATFORM_GIT_STALL_SECONDS="2", PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
+    elapsed = time.monotonic() - start
+    assert proc.returncode == 1, _out(proc)
+    assert "could not fetch main" in proc.stderr
+    assert "did not finish within 6 seconds" in proc.stderr
+    assert elapsed < 30, elapsed
+    assert not (server_home / "platform-base").exists()
+    assert not (server_home / "platform-data" / "update.failed").exists()
+    # The lock is free again: the next run deploys.
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_missing_timeout_refuses_before_anything_changes(origin, server_home, tmp_path):
+    """A PATH with every usual tool except timeout."""
+    bin_dir = tmp_path / "no-timeout-bin"
+    bin_dir.mkdir()
+    for folder in os.environ["PATH"].split(os.pathsep):
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            target = os.path.join(folder, name)
+            if name != "timeout" and not (bin_dir / name).exists() and os.access(target, os.X_OK):
+                (bin_dir / name).symlink_to(target)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, PATH=str(bin_dir))
+    assert proc.returncode == 1 and "timeout (GNU coreutils) is missing" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
+BAD_STALL_VALUES = ["0", "abc", "10000", "5s", "-1", "0120", " 120", "120 ", "1e3",
+                    "\u0661\u0662\u0660", "\uff11\uff12\uff10", "12\u0663"]
+
+
+@pytest.mark.parametrize("value", [*BAD_STALL_VALUES, ""])
 def test_bad_stall_seconds_refuses(origin, server_home, value):
+    """From the environment; an exported empty value is refused, not taken as 120."""
     _pin(server_home, origin.second)
     proc = _run(server_home, origin.url, PLATFORM_GIT_STALL_SECONDS=value)
-    assert proc.returncode == 1 and "PLATFORM_GIT_STALL_SECONDS" in proc.stderr
-    assert origin.seen == []
+    assert proc.returncode == 1 and "PLATFORM_GIT_STALL_SECONDS" in proc.stderr, _out(proc)
+    _nothing_changed(server_home, origin)
 
 
-def test_git_never_reads_the_callers_stdin(origin, server_home):
-    """stdin is an open pipe nobody writes to; the fetch must not wait on it."""
+def _stall_line(home, line, origin_url):
+    env_file = home / "platform-data" / "platform.env"
+    env_file.write_text(f"SECRET_KEY=x\nPLATFORM_REPO_URL={origin_url}\n{line}\n")
+    env_file.chmod(0o600)
+
+
+@pytest.mark.parametrize("reader", ["dotenv", "strict"])
+@pytest.mark.parametrize("line", [
+    "PLATFORM_GIT_STALL_SECONDS=",
+    "export PLATFORM_GIT_STALL_SECONDS=",
+    "PLATFORM_GIT_STALL_SECONDS=0120",
+    "PLATFORM_GIT_STALL_SECONDS='1e3'",
+    "PLATFORM_GIT_STALL_SECONDS=abc",
+    "PLATFORM_GIT_STALL_SECONDS=\u0661\u0662\u0660",
+])
+def test_bad_stall_seconds_in_platform_env_refuses(origin, server_home, reader, line):
+    if reader == "dotenv":
+        _fake_venv(server_home)
+    _stall_line(server_home, line, origin.url)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1 and "PLATFORM_GIT_STALL_SECONDS" in proc.stderr, _out(proc)
+    _nothing_changed(server_home, origin)
+
+
+@pytest.mark.parametrize("reader", ["dotenv", "strict"])
+def test_platform_env_stall_seconds_wins_over_the_environment(origin, server_home, reader):
+    if reader == "dotenv":
+        _fake_venv(server_home)
+    _stall_line(server_home, "PLATFORM_GIT_STALL_SECONDS=abc", origin.url)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False, PLATFORM_GIT_STALL_SECONDS="5")
+    assert proc.returncode == 1, _out(proc)
+    assert f"PLATFORM_GIT_STALL_SECONDS from {server_home}/platform-data/platform.env" in proc.stderr
+    # A good line in the file is used even when the environment holds a bad value.
+    _stall_line(server_home, "export PLATFORM_GIT_STALL_SECONDS=30", origin.url)
+    proc = _run(server_home, origin.url, _write_url=False, PLATFORM_GIT_STALL_SECONDS="")
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_stall_seconds_from_platform_env_reach_git(origin, server_home, stalled_port):
+    """With no environment value, a 2s line in platform.env (not the 120s default) stops a stall."""
+    import time
+    _fake_venv(server_home)
+    _stall_line(server_home, "PLATFORM_GIT_STALL_SECONDS=2",
+                f"http://127.0.0.1:{stalled_port}/platform-base.git")
+    _pin(server_home, origin.second)
+    start = time.monotonic()
+    proc = _run(server_home, origin.url, _write_url=False)
+    elapsed = time.monotonic() - start
+    assert proc.returncode == 1 and "could not fetch main" in proc.stderr, _out(proc)
+    assert elapsed < 30, elapsed
+
+
+def _stdin_spy(home):
+    """A git on PATH that records what its stdin is, then runs the real git."""
+    real = shutil.which("git")
+    spy_dir = home / "spy-bin"
+    spy_dir.mkdir()
+    record = home / "git-stdin.log"
+    (spy_dir / "git").write_text(
+        f'#!/bin/sh\necho "$(readlink /proc/$$/fd/0) $*" >> {record}\nexec {real} "$@"\n')
+    (spy_dir / "git").chmod(0o755)
+    return spy_dir, record
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs /proc")
+def test_git_fetch_stdin_is_dev_null_not_the_callers(origin, server_home):
+    """The caller's stdin is an open pipe; the remote git must get /dev/null instead. This fails
+    whenever git would get the caller's pipe: a `<&0` on the fetch, or a foreground fetch without
+    </dev/null. (The fetch now runs with &, where bash itself gives it /dev/null, so dropping
+    only the explicit </dev/null is caught by bash, not by this test.)"""
+    spy_dir, record = _stdin_spy(server_home)
     _pin(server_home, origin.second)
     script, env = _env(server_home, origin.url, {})
+    env["PATH"] = f"{spy_dir}{os.pathsep}{env['PATH']}"
     proc = subprocess.Popen(["bash", str(script)], env=env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
@@ -427,6 +556,9 @@ def test_git_never_reads_the_callers_stdin(origin, server_home):
         proc.kill() if proc.poll() is None else None
     assert proc.returncode == 0, out + err
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
+    fetches = [ln for ln in record.read_text().splitlines() if " fetch " in ln]
+    assert len(fetches) == 1, record.read_text()
+    assert fetches[0].split(" ", 1)[0] == "/dev/null", fetches[0]
 
 
 def test_second_cron_run_is_a_no_op(origin, server_home):
@@ -631,6 +763,38 @@ def test_bad_repo_url_refuses(server_home, url, problem):
     assert proc.returncode == 1 and problem in _msgs(proc, server_home)
 
 
+@pytest.mark.parametrize("line", [
+    "PLATFORM_REPO_URL=https://127.0.0.1:9/platform base.git",
+    'PLATFORM_REPO_URL="https://127.0.0.1:9/platform\\tbase.git"',
+])
+def test_repo_url_with_whitespace_refuses(origin, server_home, line):
+    """dotenv keeps an inner space (or a quoted \\t), so update.sh itself must refuse it."""
+    _fake_venv(server_home)
+    _write_settings(server_home, line)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1 and "contains spaces" in proc.stderr, _out(proc)
+    _nothing_changed(server_home, origin)
+
+
+@pytest.mark.parametrize("key, lines", [
+    ("PLATFORM_REPO_URL", ["PLATFORM_REPO_URL={url}", "PLATFORM_REPO_URL={url}"]),
+    ("PLATFORM_REPO_URL", ["PLATFORM_REPO_URL={url}", "export PLATFORM_REPO_URL = {url}"]),
+    ("DATABASE_URL", ["PLATFORM_REPO_URL={url}", "DATABASE_URL=sqlite:////a.db",
+                      "  DATABASE_URL=sqlite:////b.db"]),
+    ("PLATFORM_GIT_STALL_SECONDS", ["PLATFORM_REPO_URL={url}", "PLATFORM_GIT_STALL_SECONDS=5",
+                                    "PLATFORM_GIT_STALL_SECONDS=6"]),
+])
+def test_strict_reader_refuses_a_repeated_key(origin, server_home, key, lines):
+    """Before the venv exists dotenv cannot say which repeat wins, so the strict reader refuses."""
+    _write_settings(server_home, *(ln.format(url=origin.url) for ln in lines))
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, _write_url=False)
+    assert proc.returncode == 1, _out(proc)
+    assert f"{key} appears more than once" in proc.stderr
+    _nothing_changed(server_home, origin)
+
+
 def test_loopback_http_needs_the_test_flag(origin, server_home):
     proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
     assert proc.returncode == 1 and "must be https://" in _msgs(proc, server_home)
@@ -681,7 +845,75 @@ def test_mkdir_lock_with_dead_pid_is_cleared(origin, server_home):
     proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
     assert proc.returncode == 0, _out(proc)
     assert not lock.exists()
+    assert not list((server_home / "platform-data").glob("update.lock.d.stale.*"))  # moved aside, then removed
     assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_mkdir_stale_lock_taken_over_meanwhile_is_given_back(origin, server_home):
+    """Two runs see the same dead pid; if the lock changed hands before this run moved it aside,
+    the moved dir holds another pid, so it is given back and this run stands down. The pid file is
+    a FIFO so the test decides exactly what each read sees: first the dead pid, then a live one."""
+    import threading
+    lock = server_home / "platform-data" / "update.lock.d"
+    lock.mkdir()
+    fifo = lock / "pid"
+    os.mkfifo(fifo)
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    stale = server_home / "platform-data"
+
+    fed = []
+
+    def feed():
+        import time
+        with open(fifo, "w") as fh:  # the first read: the dead run's pid
+            fh.write(f"{dead.pid}\n")
+        fed.append("dead")
+        for _ in range(600):  # the second read is of the moved-aside dir
+            moved = list(stale.glob("update.lock.d.stale.*"))
+            if moved:
+                with open(moved[0] / "pid", "w") as fh:
+                    fh.write(f"{os.getpid()}\n")  # a live pid: the lock changed hands
+                fed.append("live")
+                return
+            time.sleep(0.05)
+
+    t = threading.Thread(target=feed, daemon=True)
+    t.start()
+    proc = _run(server_home, origin.url, origin.second, PLATFORM_TEST_NO_FLOCK="1")
+    t.join(timeout=30)
+    assert proc.returncode == 0, _out(proc)
+    assert fed == ["dead", "live"]  # it moved the lock aside and re-read it, so the give-back ran
+    assert "lock just changed hands" in _log(server_home)
+    assert lock.is_dir() and (lock / "pid").exists()  # given back, with its FIFO
+    assert not list(stale.glob("update.lock.d.stale.*"))
+    assert not (server_home / "platform-base").exists()  # stood down, no deploy
+
+
+def _proc_start_sh(pid):
+    script = Path(__file__).resolve().parents[1] / "deploy" / "dreamhost" / "update.sh"
+    body = script.read_text()
+    fn = body[body.index("proc_start() {"):]
+    fn = fn[:fn.index("\n}\n") + 3]
+    return subprocess.run(["bash", "-c", fn + f'proc_start {pid}'], capture_output=True,
+                          text=True, check=True).stdout
+
+
+def test_proc_start_parses_after_the_last_paren_even_when_comm_has_one(tmp_path):
+    """comm can hold ") " (any executable name), so field 22 is read after the LAST ") "."""
+    import shutil
+    odd = tmp_path / "a) b c"
+    shutil.copy("/bin/sleep", odd)
+    proc = subprocess.Popen([str(odd), "30"])
+    try:
+        import time
+        time.sleep(0.2)
+        stat = open(f"/proc/{proc.pid}/stat").read()
+        assert ") b c) " in stat  # the comm really holds the paren
+        assert _proc_start_sh(proc.pid) == "boot:" + stat.rsplit(") ", 1)[1].split()[19]
+    finally:
+        proc.kill()
+        proc.wait()
 
 
 def test_backup_then_migrate_then_swap(origin, server_home):
@@ -1622,3 +1854,283 @@ def test_sigterm_stops_the_whole_pip_process_group(origin, server_home):
             if pid and _alive(pid):
                 os.kill(pid, 9)  # processes this test started
     assert "step=pip failed" in (server_home / "platform-data" / "update.failed").read_text()
+
+
+def test_sigterm_falls_back_to_the_child_when_it_does_not_lead_a_group(origin, server_home, tmp_path):
+    """The pgid check: if setsid did not make the child a group leader, TERM goes to the child
+    itself (a group signal to "-pid" would hit no group and leave pip running)."""
+    import signal
+    fake = tmp_path / "fake-setsid"
+    fake.mkdir()
+    (fake / "setsid").write_text('#!/bin/sh\nexec "$@"\n')  # no new session or group
+    (fake / "setsid").chmod(0o755)
+    _live_site(origin, server_home)
+    _fake_venv(server_home, slow_pip=True)
+    proc = _start(server_home, origin.url, origin.second,
+                  PATH=f"{fake}{os.pathsep}{os.environ['PATH']}")
+    pip_pid = None
+    try:
+        pip_pid = _wait_for_pip(server_home, proc)
+        assert os.getpgid(pip_pid) != pip_pid  # not a group leader
+        assert os.getpgid(pip_pid) == os.getpgid(proc.pid)
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=20)
+        assert proc.returncode == 1 and "FAILED at step pip" in err
+        assert _gone_soon(pip_pid)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pip_pid and _alive(pip_pid):
+            os.kill(pip_pid, 9)  # the fake pip this test started
+    assert "step=pip failed" in (server_home / "platform-data" / "update.failed").read_text()
+
+
+# The fetch runs in its own process group with the lock fd closed (Reviewer Lows on 6d5773a).
+
+def _group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _wait_for_fetch_group(home, proc, timeout=30):
+    """The fetch's process group id, once update.sh has recorded it and the group is running."""
+    import time
+    rec = home / "platform-data" / "update.fetch"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        text = rec.read_text().split() if rec.exists() else []
+        if text and text[0].isdigit() and len(text) > 1:
+            pgid = int(text[0])
+            if _group_alive(pgid) and os.getpgid(pgid) == pgid:
+                time.sleep(0.5)  # let git connect and stall
+                return pgid
+        assert proc.poll() is None, proc.communicate()
+        time.sleep(0.05)
+    raise AssertionError("update.sh never started a recorded fetch group")
+
+
+def _group_gone_soon(pgid, timeout=10):
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _group_alive(pgid):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _flock_free(home):
+    import fcntl
+    path = home / "platform-data" / "update.lock"
+    with open(path, "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        fcntl.flock(fh, fcntl.LOCK_UN)
+    return True
+
+
+LOCK_MODES = {"flock": {}, "mkdir": {"PLATFORM_TEST_NO_FLOCK": "1"}}
+
+
+@pytest.mark.parametrize("lock", list(LOCK_MODES))
+def test_sigkill_during_a_stalled_fetch_leaves_no_lock_and_the_next_run_stops_the_orphan(
+        origin, server_home, stalled_port, lock):
+    """SIGKILL cannot be trapped, so the fetch group lives on. It must not hold the lock, and the
+    next run (either lock kind) must stop it before using the cache, then deploy correctly."""
+    import signal
+    _pin(server_home, origin.second)
+    stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
+    proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="", TZ="America/Los_Angeles",
+                  **LOCK_MODES[lock])
+    pgid = None
+    try:
+        pgid = _wait_for_fetch_group(server_home, proc)
+        assert pgid != os.getpgid(proc.pid)  # its own group, outside update.sh's
+        proc.send_signal(signal.SIGKILL)
+        out, err = proc.communicate(timeout=20)  # the orphan holds none of our pipes
+        assert _group_alive(pgid)  # the orphaned fetch is still running
+        if lock == "flock":
+            assert _flock_free(server_home)  # the orphan does not hold the lock
+        else:
+            lock_dir = server_home / "platform-data" / "update.lock.d"
+            assert int((lock_dir / "pid").read_text()) == proc.pid  # stale, its owner is dead
+        assert not (server_home / "platform-data" / "update.failed").exists()
+        # The next run has another TZ (cron versus a login shell); the start-time check must
+        # still match (Reviewer Medium on adb93ab: ps lstart is local time).
+        nxt = _run(server_home, origin.url, TZ="UTC", LC_ALL="C", **LOCK_MODES[lock])
+        assert nxt.returncode == 0, _out(nxt)
+        assert f"stopped an orphaned fetch (process group {pgid})" in _log(server_home)
+        assert _group_gone_soon(pgid, timeout=2)
+        assert os.readlink(server_home / "platform-base").endswith(origin.second)
+        assert not (server_home / "platform-data" / "update.fetch").exists()
+        assert not (server_home / "platform-data" / "update.lock.d").exists()
+        assert not (server_home / "platform-data" / "update.failed").exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pgid and _group_alive(pgid):
+            os.killpg(pgid, 9)  # the fetch this test started
+
+
+def test_the_fetch_record_holds_the_leaders_own_start_ticks(origin, server_home, stalled_port):
+    """The record update.sh itself writes (not one written by a test) must pair the fetch leader's
+    pid with that same process's /proc field 22 and this boot's id (Reviewer Medium on ddab073:
+    $BASHPID inside $(...) named the command substitution's child, off by a tick in ~3% of runs)."""
+    _pin(server_home, origin.second)
+    stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
+    proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="")
+    pgid = None
+    try:
+        pgid = _wait_for_fetch_group(server_home, proc)
+        pid, start, boot = (server_home / "platform-data" / "update.fetch").read_text().split()
+        assert int(pid) == pgid
+        assert start == _boot_start(pgid)
+        assert boot == open("/proc/sys/kernel/random/boot_id").read().strip()
+    finally:
+        proc.kill()
+        proc.wait()
+        if pgid and _group_alive(pgid):
+            os.killpg(pgid, 9)  # the fetch this test started
+
+
+@pytest.mark.parametrize("lock", list(LOCK_MODES))
+@pytest.mark.parametrize("sig", ["TERM", "INT"])
+def test_term_or_ctrl_c_during_a_stalled_fetch_stops_at_once(
+        origin, server_home, stalled_port, sig, lock):
+    """TERM or INT stops the stalled fetch group at once (not after 3 x 30s), frees the lock and
+    leaves no latch, so the next run deploys."""
+    import signal
+    import time
+    _pin(server_home, origin.second)
+    stalled = f"https://127.0.0.1:{stalled_port}/platform-base.git"
+    proc = _start(server_home, stalled, PLATFORM_GIT_STALL_SECONDS="30",
+                  PLATFORM_TEST_ALLOW_LOOPBACK_HTTP="", **LOCK_MODES[lock])
+    pgid = None
+    try:
+        pgid = _wait_for_fetch_group(server_home, proc)
+        start = time.monotonic()
+        proc.send_signal(getattr(signal, "SIG" + sig))
+        out, err = proc.communicate(timeout=60)
+        elapsed = time.monotonic() - start
+        assert proc.returncode == 1, out + err
+        assert elapsed < 5, elapsed
+        assert _group_gone_soon(pgid, timeout=5)
+        assert not (server_home / "platform-data" / "update.failed").exists()
+        assert not (server_home / "platform-data" / "update.lock.d").exists()
+        if lock == "flock":
+            assert _flock_free(server_home)
+        assert not (server_home / "platform-base").exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pgid and _group_alive(pgid):
+            os.killpg(pgid, 9)  # the fetch this test started
+    nxt = _run(server_home, origin.url, **LOCK_MODES[lock])
+    assert nxt.returncode == 0, _out(nxt)
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def test_git_lock_files_left_by_a_killed_fetch_are_cleared(origin, server_home):
+    """A fetch KILLed mid-update can leave refs/...lock in the cache; with its record on disk the
+    next run clears them (the group is gone) instead of failing every cron run."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    cache = server_home / ".platform-base-cache.git"
+    stale = cache / "refs" / "remotes" / "deploy" / "main.lock"
+    stale.write_text("0" * 40 + "\n")
+    top = [cache / "packed-refs.lock", cache / "shallow.lock"]  # top-level locks too (Reviewer Low 3)
+    for path in top:
+        path.write_text("")
+    (server_home / "platform-data" / "update.fetch").write_text("4194999 Mon Jan  1 00:00:00 2001\n")
+    proc = _run(server_home, origin.url, origin.second)
+    assert proc.returncode == 0, _out(proc)
+    assert not stale.exists()
+    assert not any(path.exists() for path in top)
+    assert not (server_home / "platform-data" / "update.fetch").exists()
+    assert os.readlink(server_home / "platform-base").endswith(origin.second)
+
+
+def _boot_start(pid):
+    stat = open(f"/proc/{pid}/stat").read()
+    return "boot:" + stat.rsplit(") ", 1)[1].split()[19]
+
+
+def _record_group(server_home, start, boot=None):
+    """A live group leader (like an orphaned fetch) and a fetch record naming it."""
+    # Not our child (setsid in a shell that exits), so a KILLed leader is reaped by init and no
+    # zombie keeps the group looking alive, as with a real orphan.
+    out = subprocess.run(["sh", "-c", "setsid sleep 60 </dev/null >/dev/null 2>&1 & echo $!"],
+                         capture_output=True, text=True, check=True)
+    pid = int(out.stdout)
+    rec = start if start is not None else _boot_start(pid)
+    if boot is None:
+        boot = open("/proc/sys/kernel/random/boot_id").read().strip()
+    (server_home / "platform-data" / "update.fetch").write_text(f"{pid} {rec} {boot}\n")
+    return pid
+
+
+@pytest.mark.parametrize("tz", ["UTC", "America/Los_Angeles", "Asia/Kolkata"])
+def test_a_live_pid_with_another_start_time_is_never_signalled(origin, server_home, tz):
+    """A recorded pid that now belongs to another process (reused pid) is left alone, whatever
+    the TZ, while the cache cleanup and the deploy still go ahead."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    other = _record_group(server_home, "boot:1")
+    try:
+        proc = _run(server_home, origin.url, origin.second, TZ=tz, LC_ALL="C")
+        assert proc.returncode == 0, _out(proc)
+        assert _group_alive(other)  # never signalled
+        assert "stopped an orphaned fetch" not in _log(server_home)
+        assert not (server_home / "platform-data" / "update.fetch").exists()
+    finally:
+        if _group_alive(other):
+            os.killpg(other, 9)  # the sleep this test started
+
+
+@pytest.mark.parametrize("tz", ["UTC", "America/Los_Angeles"])
+def test_a_recorded_group_is_stopped_whatever_the_tz(origin, server_home, tz):
+    """The record's start time comes from /proc, so a TZ that differs from the killed run's still
+    matches, and the orphan group is stopped before the cache is used."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    orphan = _record_group(server_home, None)
+    try:
+        proc = _run(server_home, origin.url, origin.second, TZ=tz, LC_ALL="C")
+        assert proc.returncode == 0, _out(proc)
+        assert _group_gone_soon(orphan, timeout=2)
+        assert f"stopped an orphaned fetch (process group {orphan})" in _log(server_home)
+    finally:
+        if _group_alive(orphan):
+            os.killpg(orphan, 9)  # the sleep this test started
+
+
+def test_a_record_from_another_boot_is_stale_and_nothing_is_signalled(origin, server_home):
+    """A matching pid and start time under another boot id is a new process after a reboot, so
+    it is never signalled; the record and the cache locks are still cleared and the run deploys."""
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    lock = server_home / ".platform-base-cache.git" / "packed-refs.lock"
+    lock.write_text("")
+    other = _record_group(server_home, None, boot="00000000-0000-0000-0000-000000000000")
+    try:
+        proc = _run(server_home, origin.url, origin.second)
+        assert proc.returncode == 0, _out(proc)
+        assert _group_alive(other)
+        assert "stopped an orphaned fetch" not in _log(server_home)
+        assert not lock.exists()
+        assert not (server_home / "platform-data" / "update.fetch").exists()
+    finally:
+        if _group_alive(other):
+            os.killpg(other, 9)  # the sleep this test started

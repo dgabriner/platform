@@ -187,6 +187,12 @@ def _ensure_related_links(ws, by_domain):
             role=role, note=note))
 
 
+def starter_data():
+    """Called by `flask starter-data`: real content only, safe in production. See starter.py."""
+    from platform_app.apps.worlddata.starter import load
+    return load()
+
+
 def seed():
     """Called by `flask seed` when the app is enabled: oil, rates, BTC, and shipping
     theses with claims, falsifiers, series links (when series exist), sample evidence,

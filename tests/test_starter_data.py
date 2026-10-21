@@ -1,0 +1,183 @@
+"""`flask starter-data`: real content only, idempotent, never touches dev seed paths. Offline.
+
+Runs on whatever engine the suite uses (SQLite by default; Postgres with
+ENV_FILE=.env.postgres REQUIRE_DB_ENGINE=postgresql)."""
+from pathlib import Path
+
+import pytest
+
+from platform_app.apps.commodities.models.commodity import Commodity
+from platform_app.apps.commodities.starter import WATCHLIST
+from platform_app.apps.worlddata.macro_series import MACRO_DEFINITIONS
+from platform_app.apps.worlddata.models.claim import Claim
+from platform_app.apps.worlddata.models.evidence import Evidence
+from platform_app.apps.worlddata.models.feed import Feed
+from platform_app.apps.worlddata.models.news_item import NewsItem
+from platform_app.apps.worlddata.models.related_thesis import RelatedThesis
+from platform_app.apps.worlddata.models.series_link import SeriesLink
+from platform_app.apps.worlddata.models.thesis import Thesis
+from platform_app.apps.worlddata.seed_data import RELATED_EDGES, SEEDED_THESES
+from platform_app.apps.worlddata.starter import starter_summary
+from platform_app.core import registry
+from platform_app.core.config import BASE_DIR
+from platform_app.core.connectors.pinksheet import SERIES as PINKSHEET_SERIES
+from platform_app.core.connectors.testing import FakeTransport
+from platform_app.core.models import Observation, Series
+from platform_app.core.starter import STARTER_LABEL, FORBIDDEN_WORDS, StarterError, check_clean
+
+ROOT = Path(BASE_DIR)
+TITLES = [
+    "Oil more scarce, valuable, costly, and volatile",
+    "Higher for longer: sticky inflation vs cut cycle",
+    "BTC as leveraged liquidity risk asset",
+    "Container shipping stays route-constrained and volatile",
+]
+TABLES = (Thesis, Claim, RelatedThesis, SeriesLink, Evidence, Feed, NewsItem, Commodity, Series, Observation)
+
+
+def _run(app, *args):
+    app.extensions["connector_transport"] = FakeTransport()  # any HTTP request fails the test
+    return app.test_cli_runner().invoke(args=["starter-data", *args])
+
+
+def _counts(db):
+    return {m.__name__: db.session.execute(db.select(db.func.count()).select_from(m)).scalar() for m in TABLES}
+
+
+def _all_text(db):
+    out = []
+    for t in db.session.execute(db.select(Thesis)).scalars():
+        out += [t.title, t.summary]
+    out += list(db.session.execute(db.select(Claim.text)).scalars())
+    out += list(db.session.execute(db.select(RelatedThesis.note)).scalars())
+    for c in db.session.execute(db.select(Commodity)).scalars():
+        out += [c.name, c.notes]
+    return out
+
+
+def test_loads_the_four_theses_word_for_word_with_no_fake_rows(app, db):
+    res = _run(app)
+    assert res.exit_code == 0, res.output
+    theses = {t.title: t for t in db.session.execute(db.select(Thesis)).scalars()}
+    assert sorted(theses) == sorted(TITLES)
+    for (seed_thesis, claims, _prefs, _ev), title in zip(SEEDED_THESES, TITLES):
+        t = theses[title]
+        assert t.domain == seed_thesis["domain"] and t.status == seed_thesis["status"]
+        assert t.summary.endswith(f"Source: {STARTER_LABEL}.")
+        got = sorted((c.text, c.kind, c.expected_effect, c.sort_order) for c in t.claims)
+        assert got == sorted(claims)  # every claim and falsifier, word for word
+    edges = db.session.execute(db.select(RelatedThesis)).scalars().all()
+    assert len(edges) == len(RELATED_EDGES) == 8
+    assert all(e.note.endswith(f"Source: {STARTER_LABEL}.") for e in edges)
+    for text in _all_text(db):
+        assert text and not FORBIDDEN_WORDS.search(text), text
+    counts = _counts(db)
+    assert counts["Evidence"] == counts["Feed"] == counts["NewsItem"] == counts["Observation"] == 0
+    series = db.session.execute(db.select(Series)).scalars().all()
+    assert {s.source for s in series} <= {"fred", "derived", "pinksheet", "eia", "usda"}
+    assert all(not (s.meta or {}).get("example") for s in series)
+    assert all((s.meta or {}).get("source_label") == STARTER_LABEL for s in series)
+    keys = {(s.source, s.external_id) for s in series}
+    assert {("fred", ext) for ext, *_ in MACRO_DEFINITIONS} | {("derived", "DGS10_MINUS_DGS2")} <= keys
+    links = db.session.execute(db.select(SeriesLink)).scalars().all()
+    assert links and all(link.series.source in {"fred", "derived"} for link in links)
+
+
+def test_second_run_adds_nothing(app, db):
+    assert _run(app).exit_code == 0
+    first = _counts(db)
+    res = _run(app)
+    assert res.exit_code == 0, res.output
+    assert _counts(db) == first
+    lines = res.output.strip().splitlines()
+    assert len(lines) == 2
+    values = [kv.split("=")[1] for line in lines for kv in line.split(": ", 1)[1].split()]
+    assert values and set(values) == {"0"}, res.output
+    spread = db.session.execute(db.select(Series).filter_by(source="derived")).scalar_one()
+    assert spread.meta["source_label"] == STARTER_LABEL  # put back after recompute_yield_spread
+
+
+def test_production_never_calls_dev_seed_paths(app, db, monkeypatch):
+    app.config["ENV_NAME"] = "production"
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("starter-data called a dev seed path")
+
+    for target in ("platform_app.core.data.fake_seed.ensure_fake_series",
+                   "platform_app.core.data.ensure_fake_series",
+                   "platform_app.core.alerts.seed.seed_demo",
+                   "platform_app.core.data.bls_demo_seed.ensure_bls_cpi_demo",
+                   "platform_app.apps.worlddata._ensure_evidence",
+                   "platform_app.apps.worlddata._ensure_demo_feeds",
+                   "platform_app.apps.worlddata.rss.ingest_feed",
+                   "platform_app.apps.commodities.sources.ensure_catalog_series",
+                   "platform_app.apps.commodities.sources.link_commodity_source_keys",
+                   "platform_app.apps.worlddata.macro_series.load_bundle"):
+        monkeypatch.setattr(target, forbidden)
+    for pkg in registry.app_packages():
+        if hasattr(pkg, "seed"):
+            monkeypatch.setattr(pkg, "seed", forbidden)
+    res = _run(app)
+    assert res.exit_code == 0, (res.output, res.exception)
+    assert "theses=4" in res.output and "commodities=18" in res.output
+
+
+def test_watchlist_ids_all_come_from_this_repo(app, db):
+    eia_src = (ROOT / "platform_app/core/connectors/eia.py").read_text()
+    eia_fixture = (ROOT / "tests/fixtures/eia/seriesid_gas.json").read_text()
+    usda_src = (ROOT / "platform_app/core/connectors/usda.py").read_text()
+    fred_ids = {ext for ext, *_ in MACRO_DEFINITIONS}
+
+    def in_repo(source, ext):
+        if source == "pinksheet":
+            return ext in PINKSHEET_SERIES and ext != "DIESEL_US"  # DIESEL_US is fixture only
+        if source == "fred":
+            return ext in fred_ids
+        if source == "eia":
+            return ext in eia_src and ext.split(".")[1] in eia_fixture
+        if source == "usda":
+            return ext in usda_src
+        return False
+
+    assert all(in_repo(row[3], row[4]) for row in WATCHLIST)
+    assert _run(app, "--apps", "commodities").exit_code == 0
+    rows = db.session.execute(db.select(Commodity)).scalars().all()
+    assert sorted(c.name for c in rows) == sorted(row[0] for row in WATCHLIST)
+    for c in rows:
+        assert in_repo(c.series_source, c.series_key), c.name
+        assert c.series_id is not None and c.watching
+        assert c.alert_above is None and c.alert_below is None
+        assert c.notes.startswith(f"Source: {STARTER_LABEL}.")
+        s = db.session.get(Series, c.series_id)
+        assert (s.source, s.external_id) == (c.series_source, c.series_key)
+        assert s.schedule is None and s.meta["source_label"] == STARTER_LABEL
+    assert _counts(db)["Observation"] == 0 and _counts(db)["Thesis"] == 0  # --apps limited it
+
+
+def test_unknown_app_is_refused_before_any_write(app, db):
+    before = _counts(db)
+    res = _run(app, "--apps", "commodities,nope")
+    assert res.exit_code != 0 and "Unknown app 'nope'" in res.output
+    assert _counts(db) == before
+    res = _run(app, "--apps", "portfolio")
+    assert res.exit_code != 0 and "has no starter data" in res.output
+
+
+def test_seed_like_text_is_refused():
+    with pytest.raises(StarterError):
+        check_clean("Wheat (fake)")
+    with pytest.raises(StarterError):
+        check_clean("see https://meta.example/x")
+    with pytest.raises(ValueError):
+        starter_summary("A summary with no seed sentence at the end.")
+
+
+def test_existing_fake_series_are_never_linked_or_labeled(app, db):
+    """A dev database that ran `flask seed` first: starter links only real series."""
+    from platform_app.core.data.fake_seed import ensure_fake_series
+    ensure_fake_series(commit=True)
+    assert _run(app).exit_code == 0
+    links = db.session.execute(db.select(SeriesLink)).scalars().all()
+    assert links and {link.series.source for link in links} <= {"fred", "derived"}
+    fake = db.session.execute(db.select(Series).filter_by(source="fake")).scalars().all()
+    assert fake and all("source_label" not in (s.meta or {}) for s in fake)

@@ -6,7 +6,11 @@
 #
 # 1. Creates (or reuses) a detached checkout $WORKTREES_DIR/strict-<shortsha> at the tip,
 #    with .venv and .env.postgres symlinked to the main checkout.
-# 2. Runs `STRICT=1 make check` (SQLite) then `ENV_FILE=.env.postgres STRICT=1 make check`,
+# 2. Preflight, seconds long, in the STRICT checkout: scripts/lessons_index.py and the hooks test
+#    (.cursor/hooks/test_guard.py, what `make hooks-test` runs, called directly, not via make).
+#    Log $PROOF_DIR/<name>-strict-preflight.log. If either fails it prints the reason, writes
+#    "not run: preflight failed" into both STRICT logs and exits non-zero without the long runs.
+#    Then it runs `STRICT=1 make check` (SQLite) then `ENV_FILE=.env.postgres STRICT=1 make check`,
 #    one after the other, into $PROOF_DIR/<name>-strict-sqlite.log and -pg.log.
 #    <name> is the branch with "/" mapped to "__"; for main it is main-<shortsha>.
 #    Log layout: line 1 "branch <branch> tip <full sha> start <date -Iseconds>",
@@ -18,6 +22,12 @@
 #    to $STATUS_DIR/HOLD_MERGES (created if missing, never overwritten), so
 #    merge_reviewed.sh refuses to stack branches on a broken main. A person clears it.
 #
+# 5. Results line: every run that got as far as resolving the tip appends exactly one line to
+#    $RESULTS_LOG (default $PROOF_DIR/merge-results.log, same file and date -Iseconds format as
+#    merge_reviewed.sh): "<iso> <branch> <full sha> STRICT-ONLY PASS" or "... STRICT-ONLY FAILED
+#    <preflight|sqlite rc=N|pg rc=N|setup>". With --merge a green run writes no STRICT line,
+#    since merge_reviewed.sh writes its own; a red one writes the FAILED line.
+#
 # Exit code: the first failing run's code, else merge_reviewed.sh's code with --merge, else 0.
 set -uo pipefail
 
@@ -27,6 +37,8 @@ PROOF_DIR="${PROOF_DIR:-$STATUS_DIR/proof}"
 WORKTREES_DIR="${WORKTREES_DIR:-/workspace/worktrees}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MERGE_SCRIPT="${MERGE_SCRIPT:-$HERE/merge_reviewed.sh}"
+RESULTS_LOG="${RESULTS_LOG:-$PROOF_DIR/merge-results.log}"
+PREFLIGHT_TIMEOUT="${PREFLIGHT_TIMEOUT:-120}"
 
 usage() { echo "usage: $0 <branch-or-main> [--merge] [--waiting \"text\"]" >&2; exit 2; }
 
@@ -35,7 +47,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --merge) MERGE=1 ;;
     --waiting) [ $# -ge 2 ] || usage; WAITING="$2"; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     -*) usage ;;
     *) [ -z "$BRANCH" ] || usage; BRANCH="$1" ;;
   esac
@@ -50,20 +62,30 @@ SHORT=${TIP:0:7}
 if [ "$BRANCH" = main ]; then NAME="main-$SHORT"; else NAME="${BRANCH//\//__}"; fi
 if [ "$MERGE" = 1 ] && [ -z "$WAITING" ]; then WAITING="merge_reviewed.sh auto-merge on exit 0"; fi
 
+result() {  # result PASS|FAILED [detail]: the one results line for this run
+  local line
+  line="$(date -Iseconds) $BRANCH $TIP STRICT-ONLY $1${2:+ $2}"
+  mkdir -p "$(dirname "$RESULTS_LOG")"
+  echo "$line" >> "$RESULTS_LOG"
+  echo "strict_run: $line"
+}
+setup_fail() { echo "strict_run: $1" >&2; result FAILED setup; exit 2; }
+
 CHECKOUT="$WORKTREES_DIR/strict-$SHORT"
 if git -C "$REPO" worktree list --porcelain | grep -xF "worktree $CHECKOUT" >/dev/null; then
   have=$(git -C "$CHECKOUT" rev-parse HEAD)
   if [ "$have" != "$TIP" ] || git -C "$CHECKOUT" symbolic-ref -q HEAD >/dev/null; then
-    echo "strict_run: $CHECKOUT exists but is not a detached checkout of $TIP; not touching it" >&2; exit 2
+    setup_fail "$CHECKOUT exists but is not a detached checkout of $TIP; not touching it"
   fi
 elif [ -e "$CHECKOUT" ]; then
-  echo "strict_run: $CHECKOUT exists and is not a worktree; not touching it" >&2; exit 2
+  setup_fail "$CHECKOUT exists and is not a worktree; not touching it"
 else
-  git -C "$REPO" worktree add --detach "$CHECKOUT" "$TIP" >/dev/null || exit 2
+  git -C "$REPO" worktree add --detach "$CHECKOUT" "$TIP" >/dev/null || setup_fail "could not add worktree $CHECKOUT"
 fi
 for l in .venv .env.postgres; do
   [ -e "$CHECKOUT/$l" ] || [ -L "$CHECKOUT/$l" ] || ln -s "$REPO/$l" "$CHECKOUT/$l"
 done
+STRICT_PY="${STRICT_PY:-$CHECKOUT/.venv/bin/python}"
 
 mkdir -p "$PROOF_DIR"
 header() {  # header <log> <cmd>
@@ -96,26 +118,68 @@ hold_red_main() {  # hold_red_main <failing log>; main runs only, appends, never
   echo "strict_run: main $SHORT is red; wrote merge hold $hold" >&2
 }
 
-run sqlite "STRICT=1 make check" env -u ENV_FILE STRICT=1 make check
+not_run() {  # not_run <kind> <cmd text> <reason> <rc>: a log that says this run never started
+  local log="$PROOF_DIR/$NAME-strict-$1.log"
+  header "$log" "$2"
+  { echo "not run: $3"; echo "exit $4 end $(date -Iseconds)"; } >> "$log"
+}
+
+SQLITE_CMD="STRICT=1 make check"
+PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check"
+
+# Preflight: the seconds-long gates first, so a lesson-format slip fails in seconds, not hours.
+preflight() {
+  local log="$PROOF_DIR/$NAME-strict-preflight.log" rc=0 step lim=()
+  command -v timeout >/dev/null 2>&1 && lim=(timeout "$PREFLIGHT_TIMEOUT")
+  header "$log" "preflight: scripts/lessons_index.py; .cursor/hooks/test_guard.py"
+  echo "strict_run: preflight started, log $log"
+  for step in scripts/lessons_index.py .cursor/hooks/test_guard.py; do
+    echo "== $step" >> "$log"
+    (cd "$CHECKOUT" && "${lim[@]}" "$STRICT_PY" "$step") >> "$log" 2>&1
+    rc=$?
+    if [ "$rc" != 0 ]; then
+      echo "preflight FAILED: $step exit $rc" >> "$log"
+      echo "exit $rc end $(date -Iseconds)" >> "$log"
+      echo "strict_run: preflight FAILED: $step exit $rc, see $log" >&2
+      tail -n 5 "$log" | sed 's/^/strict_run:   /' >&2
+      return "$rc"
+    fi
+  done
+  echo "exit 0 end $(date -Iseconds)" >> "$log"
+  echo "strict_run: preflight exit 0"
+}
+
+preflight
 rc=$?
 if [ "$rc" != 0 ]; then
-  pglog="$PROOF_DIR/$NAME-strict-pg.log"
-  header "$pglog" "ENV_FILE=.env.postgres STRICT=1 make check"
-  { echo "not run: the SQLite STRICT run failed (exit $rc), see $NAME-strict-sqlite.log"
-    echo "exit $rc end $(date -Iseconds)"; } >> "$pglog"
-  hold_red_main "$PROOF_DIR/$NAME-strict-sqlite.log"
+  why="preflight failed (exit $rc), see $NAME-strict-preflight.log"
+  not_run sqlite "$SQLITE_CMD" "$why" "$rc"
+  not_run pg "$PG_CMD" "$why" "$rc"
+  hold_red_main "$PROOF_DIR/$NAME-strict-preflight.log"
+  result FAILED preflight
   exit "$rc"
 fi
-run pg "ENV_FILE=.env.postgres STRICT=1 make check" env ENV_FILE=.env.postgres STRICT=1 make check
+
+run sqlite "$SQLITE_CMD" env -u ENV_FILE STRICT=1 make check
+rc=$?
+if [ "$rc" != 0 ]; then
+  not_run pg "$PG_CMD" "the SQLite STRICT run failed (exit $rc), see $NAME-strict-sqlite.log" "$rc"
+  hold_red_main "$PROOF_DIR/$NAME-strict-sqlite.log"
+  result FAILED "sqlite rc=$rc"
+  exit "$rc"
+fi
+run pg "$PG_CMD" env ENV_FILE=.env.postgres STRICT=1 make check
 rc=$?
 if [ "$rc" != 0 ]; then
   hold_red_main "$PROOF_DIR/$NAME-strict-pg.log"
+  result FAILED "pg rc=$rc"
   exit "$rc"
 fi
 
 if [ "$MERGE" = 1 ]; then
   cd "$REPO" || exit 1   # leave the STRICT checkout so cleanup can remove it
-  "$MERGE_SCRIPT" "$BRANCH"
+  "$MERGE_SCRIPT" "$BRANCH"   # writes its own results line
   exit $?
 fi
+result PASS
 exit 0
