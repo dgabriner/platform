@@ -1,0 +1,5 @@
+- **Date:** 2026-10-19
+- **Source:** Platform Reviewer Lows on p0-starter-data @ 716934c (pass file proof/reviews/p0-starter-data@716934ccdad7bb2395a059a83b66cdffb9d80e4b.pass), branch starter-data-lows
+- **Observation:** The spec, deploy doc, CHANGELOG and command docstring said "a second run adds nothing" and "idempotent", but rows are matched by thesis title and commodity name, so a renamed starter row comes back on a rerun, and each app commits on its own, so a failure part way leaves earlier apps loaded; Reviewer found both by reading the code, not from any test or doc.
+- **Proposed lesson:** A doc that says "idempotent" or "safe to run again" names the match keys and states what a rerun does after a rename, a delete and a failure part way, and a test pins each of those cases.
+- **Seen before:** first time
