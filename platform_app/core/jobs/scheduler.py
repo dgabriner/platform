@@ -1,6 +1,7 @@
 """Scheduling: in-process/blocking APScheduler that polls the queue, enqueues due series
 refreshes (series_schedules) and runs the nightly digest."""
 import logging
+import traceback
 from datetime import datetime
 
 from flask import current_app
@@ -25,8 +26,8 @@ def _nightly_state(key: str, enqueue_fn) -> str:
     from platform_app.core.models import Job
     if db.session.execute(db.select(Job.id).filter_by(dedupe_key=key)).first() is not None:
         return "exists"
-    enqueue_fn()  # a tick racing this one may win the insert; enqueue() then dedupes
-    return "queued"
+    job = enqueue_fn()  # a tick racing this one may win the insert; enqueue() then dedupes
+    return "exists" if getattr(job, "deduplicated", False) else "queued"
 
 
 def tick(now: datetime | None = None) -> dict:
@@ -60,6 +61,8 @@ def tick(now: datetime | None = None) -> dict:
             db.session.rollback()
             out["errors"].append(name)
             out.setdefault("error_types", {})[name] = type(exc).__name__
+            # for the CLI's stderr (app log records go to stdout, so to jobs.log under cron)
+            out.setdefault("tracebacks", {})[name] = traceback.format_exc()
             return None
 
     jobs = step("schedules", lambda: enqueue_due(now=now_utc))

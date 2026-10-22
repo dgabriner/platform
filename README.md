@@ -411,6 +411,29 @@ TestingConfig refuses any Postgres URL whose database name does not end in `_tes
 Each pytest process creates `hello_test_<pid>_<id>_test` (the `hello` role needs `CREATEDB`)
 and drops it on exit; leftover DBs whose pid is gone are pruned on the next run.
 
+#### After a box reboot or reset
+
+A reset can wipe the local installs that `make check` and `scripts/strict_run.sh` need: Postgres, PostGIS,
+`make`, `gitleaks` and `.venv`. Check and repair them with:
+
+```bash
+scripts/box_restore.sh --dry-run   # read-only: prints OK or WOULD per step, exit 3 if anything would change
+scripts/box_restore.sh             # installs and creates only what is missing (uses sudo), then PASS or FAIL
+```
+
+It reads the role, password, host, port and database names from `.env.postgres` (or `ENV_FILE`), installs
+`postgresql-17`, `postgresql-17-postgis-3`, `postgresql-client-17`, `make` and `gitleaks` with apt, creates
+or starts cluster `17/main`, creates the role with `CREATEDB`, both databases and PostGIS in each, checks a
+login, and creates `.venv` or reinstalls `requirements-dev.txt` when a pin does not match. Running it twice
+changes nothing the second time. Exit 0 pass, 1 a step failed, 2 bad usage, 3 dry run found changes.
+It runs `sudo -n` (it fails rather than prompts), sends any SQL that holds the password to `psql` on stdin
+(never argv), URL-decodes the password from the env file, and refuses to touch `.venv` while a `pytest` or
+`make` process runs, since every worktree shares it.
+If `.env.postgres` is missing and the role does not exist yet, it writes the file (mode 0600) with a random
+password it never prints; if the role already exists it stops instead of changing the password (copy or
+symlink the box's file). An existing file readable by group or others is warned about and set to 0600
+(the dry run only reports it).
+
 ## Every command
 
 ```bash

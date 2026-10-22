@@ -4,6 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from platform_app import create_app
+from platform_app.core.alerts import evaluator
 from platform_app.core.data.refresh import add_series
 from platform_app.core.data.schedules import set_schedule
 from platform_app.core.extensions import db as _db
@@ -115,6 +116,59 @@ def test_cli_prints_one_line_and_exits_1_only_on_a_crash(app, db, monkeypatch):
     assert res.exit_code == 1
     line = res.stdout.strip().splitlines()
     assert len(line) == 1 and "errors=schedules" in line[0]
-    assert res.stderr.strip() == "jobs tick: step schedules failed (RuntimeError); see the log"
+    err = res.stderr.strip().splitlines()
+    assert err[0] == "jobs tick: step schedules failed (RuntimeError)"
+    assert err[1] == "Traceback (most recent call last):"  # the traceback reaches cron mail too
+    assert err[-1] == "RuntimeError: schedules table is broken"
     welcome = db.session.execute(db.select(Job).filter_by(name="welcome_email")).scalar_one()
     assert welcome.status == "done"  # the later steps still ran
+
+
+def test_crash_traceback_on_stderr_is_redacted(app, db, monkeypatch):
+    def boom(**kwargs):
+        raise RuntimeError("cannot reach postgresql://hello:hunter2secret@db.local/x")
+    monkeypatch.setattr("platform_app.core.data.schedules.enqueue_due", boom)
+    res = app.test_cli_runner().invoke(args=["jobs", "tick"])
+    assert res.exit_code == 1
+    assert "hunter2secret" not in res.stderr and "[redacted]" in res.stderr
+    assert res.stderr.strip().splitlines()[-1].startswith("RuntimeError: cannot reach postgresql://")
+
+
+def test_tick_that_loses_the_insert_race_reports_exists(app, db, monkeypatch):
+    """Another tick inserts the day's job between this tick's check and its insert."""
+    from platform_app.core.jobs import scheduler
+
+    app.config.update(DISPLAY_TZ="America/Los_Angeles", NIGHTLY_HOUR=2)
+    real_nightly = scheduler.schedule_nightly
+    real_alerts = evaluator.enqueue_daily_alerts
+
+    def nightly_after_rival(today=None):
+        enqueue("nightly_digest", dedupe_key=f"nightly_digest:{today}")  # the rival tick's insert
+        return real_nightly(today)
+
+    def alerts_after_rival(today=None):
+        enqueue("evaluate_alerts", trigger="nightly", dedupe_key=f"evaluate_alerts:nightly:{today}")
+        return real_alerts(today)
+
+    monkeypatch.setattr(scheduler, "schedule_nightly", nightly_after_rival)
+    monkeypatch.setattr(evaluator, "enqueue_daily_alerts", alerts_after_rival)
+    out = tick(_at(19, 3, 0))
+    assert out["nightly"] == "exists" and out["alerts"] == "exists" and out["errors"] == []
+    assert _count(db, "nightly_digest") == 1 and _count(db, "evaluate_alerts") == 1
+    monkeypatch.undo()
+    app.config.update(DISPLAY_TZ="America/Los_Angeles", NIGHTLY_HOUR=2)
+    assert tick(_at(20, 3, 0))["nightly"] == "queued"  # no rival: this tick made it
+
+
+def test_a_crashed_step_leaves_nothing_behind(app, db, monkeypatch):
+    """The step's rollback: rows a crashed step added must not ride along on a later commit."""
+    app.config.update(DISPLAY_TZ="America/Los_Angeles", NIGHTLY_HOUR=2)
+
+    def half_done(**kwargs):
+        db.session.add(Job(name="welcome_email", payload={"user_id": 1}, dedupe_key="stray:half-done"))
+        raise RuntimeError("schedules table is broken")
+    monkeypatch.setattr("platform_app.core.data.schedules.enqueue_due", half_done)
+    out = tick(_at(19, 3, 0))
+    assert out["errors"] == ["schedules"] and out["nightly"] == "queued" and out["alerts"] == "queued"
+    db.session.expire_all()
+    assert db.session.execute(db.select(Job).filter_by(dedupe_key="stray:half-done")).first() is None
