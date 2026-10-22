@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block head_extra %}
+<meta name="robots" content="noindex, nofollow">
+{% block land_head %}{% endblock %}
+{% endblock %}
+{% block title %}Land Intelligence &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="land">
+  <h1>{% block land_heading %}Land Intelligence{% endblock %}</h1>
+  <p class="small">Read only. Values come from the Land Intelligence snapshot; nothing is scored here.</p>
+  {% if snap is defined and profiles %}
+  <nav class="small" data-land-nav>
+    <a href="{{ url_for('land.home', profile=profile) }}">Top list</a> &middot;
+    <a href="{{ url_for('land.map_view', profile=profile) }}">Map</a> &middot;
+    <a href="{{ url_for('land.compare', profile=profile) }}">Compare</a>
+  </nav>
+  {% endif %}
+</section>
+{% block land_body %}{% endblock %}
+{% if snap is defined %}
+<p class="small" data-land-asof>Data as of {{ snap.generated_at_pt }}, CLI {{ snap.source_short_sha }}</p>
+{% endif %}
+{% endblock %}

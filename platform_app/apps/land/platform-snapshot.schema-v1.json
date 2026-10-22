@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "platform-snapshot.schema-v1.json",
+  "title": "Platform snapshot v1",
+  "description": "Display rows for Platform Base (Flask and plain SQLite, no PostGIS or SpatiaLite) at /land/. SQLite uses tables and indexes only: no views, no triggers, journal_mode DELETE, foreign keys on. parcel_key is the only parcel identity. Listing URLs are http or https. Dossier text is plain text. Each dossier section is stored in full for that property and profile. Item text does not point at another parcel_key. Research gap lines are repeated on every property and profile. The map layer is a GeoJSON FeatureCollection of Point features. Coordinates are rounded to 4 decimal places. The point bbox is that same point.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meta",
+    "profiles",
+    "properties",
+    "property_profiles",
+    "listing_links",
+    "dossier_items",
+    "comparison_sets",
+    "comparison_members",
+    "comparison_cells",
+    "map_layers"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "generated_at", "source_sha", "profile_ids", "row_counts"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "generated_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" },
+        "source_sha": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "profile_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+        "row_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "profiles",
+            "properties",
+            "property_profiles",
+            "listing_links",
+            "dossier_items",
+            "comparison_sets",
+            "comparison_members",
+            "comparison_cells",
+            "map_layers"
+          ],
+          "properties": {
+            "profiles": { "type": "integer", "minimum": 0 },
+            "properties": { "type": "integer", "minimum": 0 },
+            "property_profiles": { "type": "integer", "minimum": 0 },
+            "listing_links": { "type": "integer", "minimum": 0 },
+            "dossier_items": { "type": "integer", "minimum": 0 },
+            "comparison_sets": { "type": "integer", "minimum": 0 },
+            "comparison_members": { "type": "integer", "minimum": 0 },
+            "comparison_cells": { "type": "integer", "minimum": 0 },
+            "map_layers": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "slug", "name", "origin_label", "origin_lat", "origin_lng"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "origin_label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "origin_lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "origin_lng": { "type": "number", "minimum": -180, "maximum": 180 }
+        }
+      }
+    },
+    "properties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcel_key",
+          "display_address",
+          "county",
+          "acres",
+          "listing_status",
+          "price",
+          "lat",
+          "lon",
+          "bbox_west",
+          "bbox_south",
+          "bbox_east",
+          "bbox_north"
+        ],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "display_address": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "county": { "type": ["string", "null"], "maxLength": 80 },
+          "acres": { "type": ["number", "null"], "minimum": 0 },
+          "listing_status": { "type": ["string", "null"], "maxLength": 80 },
+          "price": { "type": ["integer", "null"], "minimum": 0 },
+          "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+          "lon": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "bbox_west": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "bbox_south": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+          "bbox_east": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+          "bbox_north": { "type": ["number", "null"], "minimum": -90, "maximum": 90 }
+        }
+      }
+    },
+    "property_profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parcel_key", "profile_id", "group_key", "group_label", "score", "rank", "drive_minutes", "drive_method"],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "group_key": {
+            "type": "string",
+            "enum": ["ranked", "below_county_bar", "excluded", "under_contract", "auction", "rejected"]
+          },
+          "group_label": { "type": "string", "minLength": 1, "maxLength": 400 },
+          "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "rank": { "type": ["integer", "null"], "minimum": 1 },
+          "drive_minutes": { "type": ["number", "null"], "minimum": 0 },
+          "drive_method": { "type": ["string", "null"], "enum": ["measured", "routed", "estimated", null] }
+        }
+      }
+    },
+    "listing_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parcel_key", "position", "label", "url"],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "position": { "type": "integer", "minimum": 0 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "url": { "type": "string", "minLength": 8, "maxLength": 2000, "pattern": "^https?://\\S+$" }
+        }
+      }
+    },
+    "dossier_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parcel_key", "profile_id", "section", "position", "text", "source_label", "source_url"],
+        "properties": {
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "section": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "why",
+              "concerns",
+              "dimensions",
+              "evidence",
+              "sources",
+              "research",
+              "county",
+              "notes",
+              "checklist",
+              "decision",
+              "attribution"
+            ]
+          },
+          "position": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "source_label": { "type": ["string", "null"], "maxLength": 500 },
+          "source_url": { "type": ["string", "null"], "maxLength": 2000, "pattern": "^https?://\\S+$" }
+        }
+      }
+    },
+    "comparison_sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["set_id", "profile_id", "name"],
+        "properties": {
+          "set_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "comparison_members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["set_id", "profile_id", "position", "parcel_key"],
+        "properties": {
+          "set_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "position": { "type": "integer", "minimum": 0 },
+          "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    },
+    "comparison_cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "set_id",
+          "profile_id",
+          "row_position",
+          "column_position",
+          "row_id",
+          "row_label",
+          "row_group",
+          "higher_is_better",
+          "text",
+          "numeric_value",
+          "is_best"
+        ],
+        "properties": {
+          "set_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "row_position": { "type": "integer", "minimum": 0 },
+          "column_position": { "type": "integer", "minimum": 0 },
+          "row_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "row_label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "row_group": { "type": ["string", "null"], "maxLength": 80 },
+          "higher_is_better": { "type": ["integer", "null"], "enum": [0, 1, null] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "numeric_value": { "type": ["number", "null"] },
+          "is_best": { "type": "integer", "enum": [0, 1] }
+        }
+      }
+    },
+    "map_layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["profile_id", "geojson"],
+        "properties": {
+          "profile_id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "geojson": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "features"],
+            "properties": {
+              "type": { "const": "FeatureCollection" },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["type", "geometry", "properties"],
+                  "properties": {
+                    "type": { "const": "Feature" },
+                    "geometry": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["type", "coordinates"],
+                      "properties": {
+                        "type": { "const": "Point" },
+                        "coordinates": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": { "type": "number" }
+                        }
+                      }
+                    },
+                    "properties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["parcel_key", "score", "group_key", "visible"],
+                      "properties": {
+                        "parcel_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+                        "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+                        "group_key": {
+                          "type": "string",
+                          "enum": ["ranked", "below_county_bar", "excluded", "under_contract", "auction", "rejected"]
+                        },
+                        "visible": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

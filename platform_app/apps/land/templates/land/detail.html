@@ -1,0 +1,41 @@
+{% extends "land/_layout.html" %}
+{% from "land/_macros.html" import num, listing_links, drive %}
+{% block title %}{{ row.display_address }} &middot; Land Intelligence{% endblock %}
+{% block land_heading %}{{ row.display_address }}{% endblock %}
+{% block land_body %}
+{% if profiles|length > 1 %}
+<p class="small">Profile:
+{% for p in profiles %}{% if p.id == profile %}<b>{{ p.name }}</b>{% else %}<a href="{{ url_for('land.detail', property_id=row.parcel_key, profile=p.id) }}">{{ p.name }}</a>{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}
+</p>
+{% endif %}
+<section class="card" data-land-summary>
+  <dl class="land-dl">
+    <dt>Group</dt><dd>{{ row.group_title }}{% if row.group_label and row.group_label != row.group_title %} <span class="small">({{ row.group_label }})</span>{% endif %}</dd>
+    <dt>Rank</dt><dd>{{ num(row.rank) }}</dd>
+    <dt>Score</dt><dd>{{ num(row.score, 1) }}</dd>
+    <dt>County</dt><dd>{{ row.county or '' }}</dd>
+    <dt>Drive</dt><dd>{{ drive(row) }}</dd>
+    <dt>Status</dt><dd>{{ row.listing_status or '' }}</dd>
+    <dt>Price</dt><dd>{{ num(row.price, 0, prefix='$') }}</dd>
+    <dt>Acres</dt><dd>{{ num(row.acres, 1) }}</dd>
+    <dt>Location</dt><dd>{% if row.lat is not none %}{{ num(row.lat, 4) }}, {{ num(row.lon, 4) }}{% else %}<span class="muted">unknown</span>{% endif %}</dd>
+    <dt>Listing</dt><dd>{{ listing_links(row.links) }}</dd>
+  </dl>
+</section>
+
+<section class="card" data-land-dossier>
+  <h2>Dossier</h2>
+  {# Dossier text is plain text: autoescaped, never |safe; only http(s) sources become links. #}
+  {% for s in dossier %}
+  <h3 data-land-section="{{ s.section }}">{{ s.title }}</h3>
+  <ul class="list">
+  {% for item in s["items"] %}
+    <li class="land-text">{{ item.text }}{% if item.source_label or item.raw_url %} <span class="small">(
+      {%- if item.source_url %}<a href="{{ item.source_url }}" rel="noopener noreferrer" target="_blank" data-land-link>{{ item.source_label or item.source_url }}</a>
+      {%- elif item.raw_url %}<span class="muted" data-land-link-blocked>{{ item.source_label ~ ': ' if item.source_label else '' }}{{ item.raw_url }}</span>
+      {%- else %}{{ item.source_label }}{% endif %})</span>{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No dossier in the snapshot for this profile.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "land/_layout.html" %}
+{% from "macros/maps.html" import property_map %}
+{% from "land/_macros.html" import num, profile_picker %}
+{% block title %}Map &middot; Land Intelligence{% endblock %}
+{% block land_head %}
+{% if map_style_url and map_points %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/maplibre-gl.css') }}">{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if map_style_url and map_points %}<script src="{{ url_for('static', filename='vendor/maplibre-gl.js') }}"></script>{% endif %}
+{% endblock %}
+{% block land_body %}
+{{ profile_picker(profiles, profile, 'land.map_view') }}
+{{ property_map(map_points, map_style_url, 'land-map-table') }}
+<table class="table" id="land-map-table" data-land-map-table>
+  <thead><tr><th>Property</th><th>Group</th><th>Score</th><th>Lat</th><th>Lon</th><th>On map</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td><a href="{{ url_for('land.detail', property_id=r.parcel_key, profile=profile) }}">{{ r.name }}</a></td>
+    <td>{{ group_titles.get(r.group_key, r.group_key or '') }}</td><td>{{ num(r.score, 1) }}</td>
+    <td>{{ num(r.lat, 4) }}</td><td>{{ num(r.lon, 4) }}</td><td>{{ 'yes' if r.visible else 'hidden' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No map points in this snapshot.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

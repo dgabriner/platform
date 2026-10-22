@@ -1,0 +1,53 @@
+{# Land macros. Snapshot values are untrusted: autoescape only, never |safe. #}
+
+{% macro num(value, digits=0, prefix='', suffix='') -%}
+{% if value is none %}<span class="muted">unknown</span>{% elif value is number and value is not boolean %}{{ prefix }}{{ "{:,.{}f}".format(value, digits) }}{{ suffix }}{% else %}{{ value }}{% endif %}
+{%- endmacro %}
+
+{% macro listing_links(links) -%}
+{% for l in links %}
+  {% if l.url %}<a href="{{ l.url }}" rel="noopener noreferrer" target="_blank" data-land-link>{{ l.label }}</a>
+  {% else %}<span class="muted" data-land-link-blocked title="Not an http or https link">{{ l.label }}: {{ l.raw }}</span>{% endif %}{% if not loop.last %} &middot; {% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{% macro profile_picker(profiles, profile, endpoint, extra={}) -%}
+{% if profiles|length > 1 %}
+<form method="get" action="{{ url_for(endpoint) }}" class="small" data-land-profile>
+  {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <label>Profile
+    <select name="profile" data-auto-submit>
+      {% for p in profiles %}<option value="{{ p.id }}"{% if p.id == profile %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit" class="btn btn-sm">Show</button></noscript>
+</form>
+{% elif profiles %}<p class="small">Profile: {{ profiles[0].name }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro drive(r) -%}
+{{ num(r.drive_minutes, 0, suffix=' min') }}{% if r.drive_minutes is not none and r.drive_method %} <span class="small muted">({{ r.drive_method }})</span>{% endif %}
+{%- endmacro %}
+
+{% macro row_table(rows, profile, show_group=false) -%}
+<table class="table" data-land-table>
+  <thead><tr><th>Rank</th><th>Property</th><th>County</th><th>Score</th>{% if show_group %}<th>Group</th>{% endif %}<th>Drive</th><th>Status</th><th>Price</th><th>Acres</th><th>Listing</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr data-row="land-property" data-property-id="{{ r.parcel_key }}">
+    <td>{{ num(r.rank) }}</td>
+    <td><a href="{{ url_for('land.detail', property_id=r.parcel_key, profile=profile) }}">{{ r.display_address }}</a>
+      {% if r.group_label and r.group_label != r.group_title %}<br><span class="small muted" data-land-group-label>{{ r.group_label }}</span>{% endif %}</td>
+    <td>{{ r.county or '' }}</td>
+    <td>{{ num(r.score, 1) }}</td>
+    {% if show_group %}<td>{{ r.group_title }}</td>{% endif %}
+    <td>{{ drive(r) }}</td>
+    <td>{{ r.listing_status or '' }}</td>
+    <td>{{ num(r.price, 0, prefix='$') }}</td>
+    <td>{{ num(r.acres, 1) }}</td>
+    <td>{{ listing_links(r.links) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
