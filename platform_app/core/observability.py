@@ -1,5 +1,5 @@
 """Observability: structured JSON logging, request IDs + access logs, error hook + alerts.
-(/health lives in core/health.py.)
+(/health lives in core/health.py. /version lives in core/version.py.)
 
 Alerts are pluggable: `alert()` always logs; if ALERT_WEBHOOK_URL is set it also POSTs JSON
 (Slack/Discord/any webhook-compatible URL). Register extra sinks with `register_alert_handler`.
@@ -19,6 +19,7 @@ from flask import current_app, g, has_request_context, jsonify, render_template,
 from werkzeug.exceptions import HTTPException
 
 from platform_app.core.extensions import db
+from platform_app.core.version import bp as version_bp
 
 log = logging.getLogger("platform.alerts")
 _STD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
@@ -261,6 +262,7 @@ def init_observability(app):
     configure_logging(app)
     from platform_app.core.health import bp as health_bp
     app.register_blueprint(health_bp)
+    app.register_blueprint(version_bp)
     access = logging.getLogger("platform.access")
 
     @app.before_request
