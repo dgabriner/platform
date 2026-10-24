@@ -334,10 +334,14 @@ def test_lands_own_fixture_when_given(app, client, login, owner, tmp_path):
         keys = {(r[0], r[1]) for r in conn.execute("SELECT profile_id, parcel_key FROM property_profiles")}
         sets = {(r[0], r[1]) for r in conn.execute("SELECT profile_id, set_id FROM comparison_sets")}
         sha = conn.execute("SELECT source_sha FROM meta").fetchone()[0]
+        first = json.loads(conn.execute("SELECT profile_ids FROM meta").fetchone()[0])[0]
     finally:
         conn.close()
     app.config["LAND_SNAPSHOT_PATH"] = str(path)
     login(owner)
+    if len(profiles) > 1:  # the default view (no ?profile=) picks meta.profile_ids[0]
+        assert f'<option value="{first}" selected>' in client.get("/land/").data.decode()
+    print("LAND_CONTRACT_FIXTURE default profile", first)
     from flask import url_for
     with client.application.test_request_context():
         urls = [url_for("land.home", profile=p) for p in profiles]
@@ -470,3 +474,93 @@ def test_unreachable_keys_are_documented(client, login, owner, snap_path):
         assert not key_is_routable(key), key
     for key in ("property:42", "a key with space", "apn/123-456", "trail/", "q?x#y", "..x", "a.b/c"):
         assert key_is_routable(key), key
+
+
+# --- land-view-lows ----------------------------------------------------------------------------
+def test_map_text_names_the_setting_in_use(app, client, login, owner, snap_path):
+    login(owner)
+    app.config.update(MAP_STYLE_URL="https://global.example.test/style.json",
+                      LAND_MAP_STYLE_URL="https://land-tiles.example.test/style.json")
+    assert "Map style from LAND_MAP_STYLE_URL." in client.get("/land/map").data.decode()
+    app.config["LAND_MAP_STYLE_URL"] = None
+    assert "Map style from MAP_STYLE_URL." in client.get("/land/map").data.decode()
+    app.config["MAP_STYLE_URL"] = None
+    html = client.get("/land/map").data.decode()
+    assert "Map off: set LAND_MAP_STYLE_URL (or MAP_STYLE_URL) to a style JSON URL" in html
+
+
+def test_other_apps_map_text_still_names_map_style_url(app):
+    with app.test_request_context():
+        from flask import render_template_string
+        tpl = '{% from "macros/maps.html" import property_map %}{{ property_map([], None) }}'
+        assert "set MAP_STYLE_URL to a style JSON URL" in render_template_string(tpl)
+
+
+@pytest.mark.parametrize("profile_ids", [
+    '["danny-default", ["nested"], {"x": 1}, 7, null, "quiet-retreat"]',
+    '[["only"], {"bad": true}]',
+])
+def test_non_text_profile_ids_are_skipped_not_500(client, login, owner, snap_path, profile_ids):
+    _edit(snap_path, ("UPDATE meta SET profile_ids = ?", (profile_ids,)))
+    login(owner)
+    for url in ("/land/", "/land/map", "/land/compare?ids=ex-oak"):
+        r = client.get(url)
+        assert r.status_code == 200, (url, r.status_code)
+    assert '<option value="danny-default" selected>' in client.get("/land/").data.decode()
+
+
+def test_compare_cuts_to_max_ids_before_any_lookup(app, client, login, owner, snap_path, monkeypatch):
+    from platform_app.apps.land import snapshot
+    from platform_app.apps.land.snapshot import MAX_COMPARE
+    lookups = []
+    real_row = snapshot.Snapshot.row
+
+    def counting_row(self, key, profile):
+        lookups.append(key)
+        return real_row(self, key, profile)
+    monkeypatch.setattr(snapshot.Snapshot, "row", counting_row)
+    login(owner)
+    many = "&".join(f"ids=k{i}" for i in range(500))
+    r = client.get(f"/land/compare?{many}")
+    assert r.status_code == 200
+    assert len(lookups) <= 2 * MAX_COMPARE  # the whole-key probe and the compare, each at most MAX_COMPARE
+    assert set(lookups) <= {f"k{i}" for i in range(MAX_COMPARE)}
+    lookups.clear()
+    r = client.get("/land/compare?ids=" + ",".join(f"k{i}" for i in range(500)))
+    assert r.status_code == 200 and len(lookups) <= 1 + MAX_COMPARE
+    lookups.clear()
+    assert client.get("/land/compare?ids=ex-oak,ex-creek").status_code == 200
+    assert "Example Creek Bend (fake)" in client.get("/land/compare?ids=ex-oak,ex-creek").data.decode()
+
+
+def test_home_opens_the_snapshot_once(app, client, login, owner, snap_path, monkeypatch):
+    from platform_app.apps.land import snapshot
+    opens = []
+    real_open = snapshot.open_snapshot
+
+    def counting_open():
+        opens.append(1)
+        return real_open()
+    monkeypatch.setattr(snapshot, "open_snapshot", counting_open)
+    login(owner)
+    assert 'data-home-card="land"' in client.get("/home").data.decode()
+    assert len(opens) == 1
+    opens.clear()
+    assert 'data-home-card="land"' in client.get("/home").data.decode()  # no cache across requests
+    assert len(opens) == 1
+
+
+@pytest.mark.parametrize("order,default", [
+    (None, "danny-default"),                                  # Land's order: danny-default first
+    (["quiet-retreat", "danny-default"], "quiet-retreat"),    # not id order: profile_ids[0] wins
+])
+def test_default_view_uses_first_profile_id(app, client, login, owner, tmp_path, order, default):
+    path = make_snapshot.build(tmp_path / "order.sqlite", profile_order=order)
+    app.config["LAND_SNAPSHOT_PATH"] = path
+    conn = sqlite3.connect(path)
+    first = json.loads(conn.execute("SELECT profile_ids FROM meta").fetchone()[0])[0]
+    conn.close()
+    assert first == default
+    login(owner)
+    for url in ("/land/", "/land/map"):  # compare has no picker
+        assert f'<option value="{default}" selected>' in client.get(url).data.decode(), url
