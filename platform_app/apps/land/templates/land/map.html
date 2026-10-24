@@ -10,7 +10,7 @@
 {% endblock %}
 {% block land_body %}
 {{ profile_picker(profiles, profile, 'land.map_view') }}
-{{ property_map(map_points, map_style_url, 'land-map-table') }}
+{{ property_map(map_points, map_style_url, 'land-map-table', map_style_setting) }}
 <table class="table" id="land-map-table" data-land-map-table>
   <thead><tr><th>Property</th><th>Group</th><th>Score</th><th>Lat</th><th>Lon</th><th>On map</th></tr></thead>
   <tbody>

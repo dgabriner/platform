@@ -162,9 +162,10 @@ def _dossier(key, name, profile):
     yield ("attribution", 0, "Screening only. Example data (fake).", None, None)
 
 
-def build(path, *, schema_version=1, meta_overrides=None, rename=None) -> str:
+def build(path, *, schema_version=1, meta_overrides=None, rename=None, profile_order=None) -> str:
     """Write the fake snapshot to ``path`` and return it. ``rename`` changes display addresses
-    (used to prove a swapped file is picked up). A schema_version other than 1 is written with
+    (used to prove a swapped file is picked up). ``profile_order`` sets meta.profile_ids (default:
+    danny-default first, as Land writes it). A schema_version other than 1 is written with
     CHECK rules off, to test refusal."""
     conn = sqlite3.connect(path)
     conn.execute("PRAGMA journal_mode = DELETE")
@@ -208,7 +209,7 @@ def build(path, *, schema_version=1, meta_overrides=None, rename=None) -> str:
                              ("oak-vs-creek", profile, row_pos, col, row_id, row_label, row_group, hib,
                               texts[col], nums[col], best[col]))
     counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in DATA_TABLES}
-    meta = dict(META, schema_version=schema_version, profile_ids=json.dumps([p[0] for p in PROFILES]),
+    meta = dict(META, schema_version=schema_version, profile_ids=json.dumps(list(profile_order or [p[0] for p in PROFILES])),
                 row_counts=json.dumps(counts, separators=(",", ":")))
     meta.update(meta_overrides or {})
     if meta["schema_version"] != 1:

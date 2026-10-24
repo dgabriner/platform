@@ -113,7 +113,8 @@ class Snapshot:
 
     def profiles(self) -> list[dict]:
         """Profiles in meta.profile_ids order, then any others by id."""
-        order = self.meta.get("profile_ids") if isinstance(self.meta.get("profile_ids"), list) else []
+        raw = self.meta.get("profile_ids") if isinstance(self.meta.get("profile_ids"), list) else []
+        order = [pid for pid in raw if isinstance(pid, str)]  # skip non-text entries (no 500)
         rows = [dict(r) for r in self.conn.execute("SELECT id, slug, name FROM profiles ORDER BY id")]
         rank = {pid: i for i, pid in enumerate(order)}
         return sorted(rows, key=lambda r: (rank.get(r["id"], len(rank)), r["id"]))
@@ -292,7 +293,20 @@ def open_snapshot() -> Snapshot:
 
 
 def snapshot_summary() -> dict | None:
-    """Counts and freshness for the home card, or None when there is no usable snapshot."""
+    """Counts and freshness for the home card, or None when there is no usable snapshot.
+    Inside a request the result is kept in the request's WSGI environ (not ``g``, which lives as
+    long as the app context and can span requests), so /home opens the snapshot once although
+    home_visible and home_summary both ask."""
+    from flask import has_request_context, request
+    if has_request_context():
+        key = "platform.land.snapshot_summary"
+        if key not in request.environ:
+            request.environ[key] = _read_summary()
+        return request.environ[key]
+    return _read_summary()
+
+
+def _read_summary() -> dict | None:
     try:
         with open_snapshot() as snap:
             return {"properties": snap.property_count(), "generated_at_pt": snap.generated_at_pt,

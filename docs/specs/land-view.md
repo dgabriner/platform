@@ -13,7 +13,7 @@ Show California Land Intelligence (CLI) on platform.sourflour.org without runnin
 | `/land/` | Top 10 of the `ranked` group by exported rank, then the workbench grouped by `group_key` in the contract's order (ranked, below county bar, excluded, under contract, auction, rejected), each row with its `group_label`. Query args: `profile` (a profile id), `sort` (rank, score, drive, price, acres, name, county, status), `dir` (asc, desc), `group` (a group_key), `status`, `county`, `max_drive`, `min_score`, `q` (address contains). Unknown values fall back to defaults. |
 | `/land/<parcel_key>` | The property's row for the profile (group, rank, score, drive with its method, price, acres, location, listing links) and the dossier: `dossier_items` by section in the contract's order, each item as plain text with its source. Profile links switch the profile. |
 | `/land/map` | The profile's `map_layers` GeoJSON points (visible ones as MapLibre pins, with the existing vendored MapLibre and `macros/maps.html`), plus a table of every point, including hidden ones, that works without a map style. |
-| `/land/compare` | Land's comparison sets for the profile (`?set=<set_id>`: rows by `row_position`, one column per member, `is_best` cells in bold), and an ad hoc side by side of up to 6 keys (`?ids=a,b`). |
+| `/land/compare` | Land's comparison sets for the profile (`?set=<set_id>`: rows by `row_position`, one column per member, `is_best` cells in bold), and an ad hoc side by side of up to 6 keys (`?ids=a,b`). Only the first 6 `ids` values are read, and the list is cut to 6 keys before any snapshot lookup; more shows the too-many note. |
 
 Every page has `<meta name="robots" content="noindex, nofollow">`, the header `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store`, and the footer line `Data as of <generated_at in PT>, CLI <first 7 of source_sha>`.
 
@@ -21,7 +21,7 @@ Every page has `<meta name="robots" content="noindex, nofollow">`, the header `X
 The contract is Land's `docs/contracts/platform-snapshot.schema-v1.json` (merged on CLI main c25e67a). It is copied verbatim to `tests/fixtures/land/schema-v1.json` and to `platform_app/apps/land/platform-snapshot.schema-v1.json` (a test keeps the two byte for byte equal). The schema describes one JSON document; the SQLite file stores each array as a table with the same name and columns, and `meta` as one row. `meta.profile_ids`, `meta.row_counts` and `map_layers.geojson` hold JSON text.
 
 - `meta(schema_version, generated_at, source_sha, profile_ids, row_counts)`: one row, `schema_version` is the integer `1`, `generated_at` is UTC with milliseconds.
-- `profiles(id, slug, name, origin_label, origin_lat, origin_lng)`. The picker lists them in `meta.profile_ids` order; the first is the default.
+- `profiles(id, slug, name, origin_label, origin_lat, origin_lng)`. The picker lists them in `meta.profile_ids` order; the first is the default (Land writes `danny-default` first). Entries of `profile_ids` that are not text are skipped, never a 500.
 - `properties(parcel_key, display_address, county, acres, listing_status, price, lat, lon, bbox_*)`: the bbox of a point is that point.
 - `property_profiles(parcel_key, profile_id, group_key, group_label, score, rank, drive_minutes, drive_method)`.
 - `listing_links(parcel_key, position, label, url)`, `dossier_items(parcel_key, profile_id, section, position, text, source_label, source_url)`.
@@ -44,13 +44,13 @@ The contract is Land's `docs/contracts/platform-snapshot.schema-v1.json` (merged
 - Session login required; anonymous users are sent to login.
 - The current workspace must be `LAND_WORKSPACE_ID` (otherwise 403), and the role there must be in `LAND_ALLOWED_ROLES` (comma list, default `owner`; otherwise 403). A user who belongs to several workspaces sees land only while the land workspace is current. Startup refuses an unknown role name.
 - Requests authenticated by a Bearer token (scoped or legacy) get 403 on every land page. There is no download or export route.
-- The app has no nav entry and no home endpoint. The home card is the way in, and it shows only to users who pass the checks above.
+- The app has no nav entry and no home endpoint. The home card is the way in, and it shows only to users who pass the checks above. `/home` opens the snapshot once per request (the card's visibility check and summary share one read).
 
 ## Untrusted data
 All snapshot values are untrusted. Templates rely on Jinja autoescape and never use `|safe` on snapshot data. Dossier sections are plain text, never HTML: each item's text is escaped as is. A listing link or a dossier `source_url` becomes an `<a>` only when it is absolute http or https with a host, and then with `rel="noopener noreferrer"` and `target="_blank"`; anything else (for example `javascript:`) is shown as plain text. URLs inside item text are never links. Map popups use MapLibre `setText`.
 
 ## Map style
-`LAND_MAP_STYLE_URL` (default empty) is used only by `/land/map`. When empty, land uses `MAP_STYLE_URL` like the other apps; when both are empty the page shows the table only. The global `MAP_STYLE_URL` is unchanged. The app CSP has no named origins today (`img-src` and `connect-src` allow `https:`), so no per response CSP change is needed. If the CSP is ever tightened to named origins, add the land style origin on land responses only.
+`LAND_MAP_STYLE_URL` (default empty) is used only by `/land/map`. When empty, land uses `MAP_STYLE_URL` like the other apps; when both are empty the page shows the table only. The page text names the setting in use (`LAND_MAP_STYLE_URL`, or `MAP_STYLE_URL` when only that is set) and, when the map is off, tells you to set `LAND_MAP_STYLE_URL` (or `MAP_STYLE_URL`). The global `MAP_STYLE_URL` is unchanged. The app CSP has no named origins today (`img-src` and `connect-src` allow `https:`), so no per response CSP change is needed. If the CSP is ever tightened to named origins, add the land style origin on land responses only.
 
 ## Freshness
 Expected staleness is hours: the box pushes after syncs and once a day. Every page shows the as of time in PT and the CLI `source_sha`, so a stale view is visible.

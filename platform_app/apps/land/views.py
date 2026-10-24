@@ -114,9 +114,12 @@ def map_view(snap):
     profile = snap.pick_profile(request.args.get("profile"))
     rows = snap.map_features(profile) if profile else []
     points = [{"name": r["name"], "lat": r["lat"], "lon": r["lon"]} for r in rows if r["visible"]]
-    style = current_app.config.get("LAND_MAP_STYLE_URL") or current_app.config.get("MAP_STYLE_URL")
+    land_style, global_style = current_app.config.get("LAND_MAP_STYLE_URL"), current_app.config.get("MAP_STYLE_URL")
+    style = land_style or global_style
+    setting = ("LAND_MAP_STYLE_URL" if land_style else "MAP_STYLE_URL" if global_style
+               else "LAND_MAP_STYLE_URL (or MAP_STYLE_URL)")
     return render_template("land/map.html", rows=rows, map_points=points, map_style_url=style,
-                           group_titles=GROUP_TITLES, **_common(snap, profile))
+                           map_style_setting=setting, group_titles=GROUP_TITLES, **_common(snap, profile))
 
 
 @bp.get("/compare")
@@ -128,18 +131,25 @@ def compare(snap):
     sets = snap.comparison_sets(profile) if profile else []
     wanted = _text_arg("set", 200)
     chosen = snap.comparison(wanted, profile) if profile and wanted else None
+    values = request.args.getlist("ids")
+    too_many = len(values) > MAX_COMPARE
     ids = []
-    for value in request.args.getlist("ids"):
+    # Cut to MAX_COMPARE values before any lookup, so a long query string costs nothing.
+    for value in values[:MAX_COMPARE]:
         # Keys are opaque. A value that is itself a key is used whole (it may hold commas);
         # otherwise it is a comma list. Repeat ids= to pass keys verbatim.
-        parts = [value] if profile and snap.row(value, profile) else value.split(",")
+        value = value[:MAX_KEY_LENGTH * MAX_COMPARE]
+        whole = value.strip()[:MAX_KEY_LENGTH]
+        parts = [value] if profile and whole and snap.row(whole, profile) else value.split(",", MAX_COMPARE)
         for part in parts:
             part = part.strip()[:MAX_KEY_LENGTH]
             if part and part not in ids:
                 ids.append(part)
+    too_many = too_many or len(ids) > MAX_COMPARE
+    ids = ids[:MAX_COMPARE]
     rows = snap.compare(ids, profile) if profile else []
-    return render_template("land/compare.html", rows=rows, ids=ids[:MAX_COMPARE], sets=sets, chosen=chosen,
-                           wanted=wanted, too_many=len(ids) > MAX_COMPARE, max_compare=MAX_COMPARE,
+    return render_template("land/compare.html", rows=rows, ids=ids, sets=sets, chosen=chosen,
+                           wanted=wanted, too_many=too_many, max_compare=MAX_COMPARE,
                            **_common(snap, profile))
 
 
