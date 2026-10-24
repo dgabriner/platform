@@ -4,7 +4,7 @@ PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
 
-.PHONY: check test test-pg lint finite-check binary-size migrations-check secrets lessons smoke backup restore
+.PHONY: check test test-pg lint finite-check binary-size migrations-check secrets lessons smoke backup restore refresh
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
@@ -74,6 +74,12 @@ demo:
 
 demo-stop:
 	DEMO_DIR=$(DEMO_DIR) DEMO_DB=$(DEMO_DB) DEMO_PORT=$(DEMO_PORT) VENV=$(VENV) ./scripts/demo.sh stop
+
+# Pull the free catalog (flask data refresh-sources). Idempotent.
+# Live fetch stays off unless CONNECTOR_ALLOW_NETWORK=true. A missing key is a skip.
+# One failure does not stop the others.
+refresh:
+	$(VENV)/flask --app wsgi data refresh-sources
 
 # Index of open lessons in docs/lessons/inbox/ (one file per entry, P0.7). Printed, never committed.
 lessons:

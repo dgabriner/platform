@@ -84,7 +84,6 @@ def ensure_bls_cpi_demo(*, commit: bool = False):
     app.config["BLS_API_KEY"] = None
     try:
         s, _created, _note = add_series("bls", CPI)
-        _apply_demo_label(s)
         if latest_date(s.id) is None:
             # Plant one recent point so refresh uses the lookback window (one request for
             # 2024-2026) instead of walking every decade back to 1913 on FakeTransport.
@@ -97,6 +96,9 @@ def ensure_bls_cpi_demo(*, commit: bool = False):
             # If the year window somehow returned nothing, fall back to the full fixture.
             if latest_date(s.id) is None or run.rows_upserted == 0:
                 upsert_observations(s.id, [(p.date, p.value) for p in points], commit=True)
+        # After refresh: a successful fetch clears meta.example. Put it back so the
+        # demo fixture stays example data until a real refresh-sources run.
+        _apply_demo_label(s)
         if commit:
             db.session.commit()
         return s

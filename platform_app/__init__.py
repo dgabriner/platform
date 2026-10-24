@@ -6,6 +6,7 @@ from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from platform_app.core.badges import data_badge_markup
+from platform_app.core.data.provenance import series_badge_markup
 from platform_app.core.extensions import db, migrate
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,6 +117,7 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
 
     from platform_app.core.example import is_example_row, row_badge
     app.jinja_env.globals.update(home_url=home_url, app_nav=app_nav, data_badge=data_badge_markup,
+                                 series_badge=series_badge_markup,
                                  row_badge=row_badge, is_example_row=is_example_row)
 
     from platform_app.core.api import init_api

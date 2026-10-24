@@ -53,6 +53,10 @@ def ensure_fake_series(*, commit: bool = False) -> list:
             db.session.add(s)
             db.session.flush()
         else:
+            meta = dict(s.meta or {})
+            if not meta.get("fake"):
+                meta["fake"] = True
+                s.meta = meta
             mark_example_meta(s, note="Synthetic demo series")
         # Always upsert observations so a partial seed still fills the chart
         points = []

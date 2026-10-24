@@ -143,6 +143,22 @@ def refresh_cmd(refs, all_series, due, enqueue, full):
         raise SystemExit(1)
 
 
+@data_cli.command("refresh-sources")
+@with_appcontext
+def refresh_sources_cmd():
+    """Pull the free catalog, and keyed sources when a key is set.
+
+    Idempotent. One source failing does not stop the others. A missing key is a
+    skip. Live fetch stays off unless CONNECTOR_ALLOW_NETWORK is true.
+    """
+    from platform_app.core.data.sources_refresh import refresh_enabled_sources
+    report = refresh_enabled_sources()
+    for line in report["lines"]:
+        click.echo(line)
+    if report["failed"]:
+        raise SystemExit(1)
+
+
 @data_cli.command("schedule")
 @click.argument("ref")
 @click.option("--every", default=None, help="New interval (30m, 6h, 1d, 1w)")
