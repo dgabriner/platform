@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shared CSV import helper in core: declared fields, header names, size and row caps, per-line errors, workspace upsert, dry-run preview, `flask import`, and a template download. Project tasks use it with the same behavior. Meals recipes import title, servings, minutes, tags, and ingredients. Number cells accept `1,234.50` and `$12` through `parse_finite` (core-import-helper).
 - Land Intelligence reads Land's platform snapshot contract v1 (schema copied verbatim from CLI main c25e67a): profiles, `property_profiles` groups, `dossier_items` as plain text sections, Land's comparison sets and GeoJSON map layers; footer shows `source_sha`; `contract.py` checks a snapshot against the schema; parcel keys are capped at 120 characters (land-view).
 - Land Intelligence is pinned to one workspace with `LAND_WORKSPACE_ID` (empty: pages 404 and no card); keys the dossier route cannot reach are listed by `key_is_routable`, and dossier links accept keys with `:`, spaces and `/` (land-view).
 - New read only `land` app at `/land/` (top list and workbench groups, dossier, map, compare) over the Land Intelligence snapshot file at `LAND_SNAPSHOT_PATH`, opened with sqlite3 `mode=ro&immutable=1`; session login plus `LAND_ALLOWED_ROLES` (default owner), noindex, no API or export, http and https listing links only, `LAND_MAP_STYLE_URL` for land maps, and a home card only when a supported snapshot exists; apps may define `home_visible(user)` to hide their card (land-view).

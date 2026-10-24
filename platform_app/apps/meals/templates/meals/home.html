@@ -85,7 +85,8 @@
 
 <div class="grid">
   <section class="card">
-    <h2>Recipes <span class="small">{{ recipes|length }}</span> {{ export_link(url_for('meals.export_csv')) }}</h2>
+    <h2>Recipes <span class="small">{{ recipes|length }}</span> {{ export_link(url_for('meals.export_csv')) }}
+      <a class="small" href="{{ url_for('meals.import_recipes_template') }}">CSV template</a></h2>
     {% if can_write %}
     <form method="post" action="{{ url_for('meals.create_recipe') }}" class="inline-form" style="margin-bottom:16px"
           hx-post="{{ url_for('meals.create_recipe') }}" hx-swap="none" data-create-form="recipe">
@@ -97,6 +98,15 @@
       {{ field('ingredients', 'Ingredients (one per line)', type='textarea') }}
       {{ actions('Add recipe') }}
     </form>
+    <h3 style="margin-top:16px">Import recipes</h3>
+    <form method="post" action="{{ url_for('meals.import_recipes') }}" enctype="multipart/form-data"
+          class="inline-form" data-import-form="recipes">
+      {{ csrf_field() }}
+      <input type="file" name="file" accept=".csv,text/csv" required>
+      <button type="submit">Import CSV</button>
+      <button type="submit" name="dry_run" value="1">Preview</button>
+    </form>
+    <p class="small" data-import-caps="recipes">Columns: title, servings, minutes, tags, ingredients. Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-import updates the same title.</p>
     {% else %}{{ write_only() }}{% endif %}
     <ul class="list">
       {% for r in recipes %}

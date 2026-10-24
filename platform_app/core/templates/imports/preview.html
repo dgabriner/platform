@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Import preview{% endblock %}
+{% block content %}
+<section class="card" data-import-preview="{{ importer.app }}">
+  <h1>Import preview <span class="small">nothing was written</span></h1>
+  <p data-import-counts>created {{ result.added }}, updated {{ result.updated }}, skipped {{ result.skipped }}</p>
+  {% if result.errors %}
+  <ul data-import-errors>
+    {% for err in result.errors %}<li>{{ err }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <h2>Would create</h2>
+  <ul>
+    {% for row in result.created %}<li data-created>{{ row.title }}</li>
+    {% else %}<li class="small">None</li>{% endfor %}
+  </ul>
+  <h2>Would update</h2>
+  <ul>
+    {% for row in result.updated_rows %}<li data-updated>{{ row.title }}</li>
+    {% else %}<li class="small">None</li>{% endfor %}
+  </ul>
+  <h2>Skipped</h2>
+  <ul>
+    {% for row in result.skipped_rows %}<li data-skipped>{{ row.error }}</li>
+    {% else %}<li class="small">None</li>{% endfor %}
+  </ul>
+  <p class="small"><a href="{{ home }}">Back</a>. Choose Import CSV (not Preview) to write this file.</p>
+</section>
+{% endblock %}
