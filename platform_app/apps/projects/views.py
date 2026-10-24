@@ -5,7 +5,8 @@ from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.projects import DEFAULT_PROJECT, PRIORITIES, SUGGESTED_AREAS, TASK_STATUSES
 from platform_app.apps.projects.inbox import buckets, group_by_area
-from platform_app.apps.projects.import_tasks import MAX_IMPORT_ROWS, MAX_UPLOAD_BYTES
+from platform_app.apps.projects.import_tasks import MAX_IMPORT_ROWS, MAX_UPLOAD_BYTES, tasks_importer
+from platform_app.core.imports import receive_upload, template_response
 from platform_app.apps.projects.models.project import Project
 from platform_app.apps.projects.models.task import Task
 from platform_app.apps.projects.progress import projects_by_urgency
@@ -219,30 +220,18 @@ def quick_add():
 @bp.post("/tasks/import")
 @requires_role("member")
 def import_tasks():
-    """Upload a task CSV: title, area, project, due_date, priority, status."""
-    from platform_app.apps.projects.import_tasks import ImportLimitError, decode_upload, import_tasks_csv
-    f = request.files.get("file")
-    if f is None or not f.filename:
-        flash_error("Choose a CSV file to import")
-        return redirect(url_for("projects.home"))
-    try:
-        result = import_tasks_csv(decode_upload(f.read()))
-    except ImportLimitError as exc:
-        flash_error(str(exc))
-        return redirect(url_for("projects.home")), 400
-    except UnicodeDecodeError:
-        flash_error("CSV must be UTF-8")
-        return redirect(url_for("projects.home"))
-    parts = []
-    if result["added"]:
-        parts.append(f"{result['added']} added")
-    if result["updated"]:
-        parts.append(f"{result['updated']} updated")
-    if parts:
-        flash_ok("Import complete: " + ", ".join(parts) + ".")
-    if result["errors"]:
-        flash_error("; ".join(result["errors"][:5]))
-    return redirect(url_for("projects.home"))
+    """Upload a task CSV: title, area, project, due_date, priority, status.
+
+    ``dry_run=1`` renders a preview and does not write.
+    """
+    return receive_upload(tasks_importer, redirect_endpoint="projects.home")
+
+
+@bp.get("/tasks/import/template")
+@requires_role("viewer")
+def import_tasks_template():
+    """CSV header row for the task importer."""
+    return template_response(tasks_importer)
 
 
 @bp.get("/projects/export")
