@@ -472,3 +472,31 @@ def test_results_log_and_timestamp_match_merge_reviewed():
     assert 'RESULTS_LOG="${RESULTS_LOG:-$PROOF_DIR/merge-results.log}"' in text
     assert '$(date -Iseconds) $BRANCH $TIP STRICT-ONLY' in text
     assert "make hooks-test" not in text.split("set -uo pipefail", 1)[1]  # called directly, not via make
+
+
+OLD_STYLE = ("check:\n\t@echo \"old check ENV_FILE=$$ENV_FILE\"; "
+             "test \"$$ENV_FILE\" != .env.postgres || test -z \"$(BREAK_PG)\"\n")
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_old_branch_without_check_pg_takes_fallback(box, broken):
+    mk = OLD_STYLE.replace("$(BREAK_PG)", "x" if broken else "")
+    (box.wt / "Makefile").write_text(mk)
+    box.git("commit", "-qam", "old-style Makefile", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    pg = (box.proof / f"{SAFE}-strict-pg.log").read_text().splitlines()
+    assert "make check (path: fallback" in pg[1] and "ENV_FILE=.env.postgres" in pg[1] and "STRICT=1" in pg[1]
+    assert "old check ENV_FILE=.env.postgres" in pg
+    if broken:
+        assert r.returncode != 0 and not pg[-1].startswith("exit 0 ")
+        assert box.results_lines()[-1].endswith("STRICT-ONLY FAILED pg rc=2")
+    else:
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert pg[-1].startswith("exit 0 ")
+
+
+def test_new_branch_takes_check_pg_path(box):
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 0, r.stdout + r.stderr
+    pg = (box.proof / f"{SAFE}-strict-pg.log").read_text().splitlines()
+    assert "make check-pg (path: check-pg target)" in pg[1]

@@ -53,8 +53,8 @@ def _gate(tmp_path, venv, fail=""):
 def test_strict_run_uses_the_deduped_commands():
     text = STRICT_RUN.read_text()
     assert re.search(r"^run sqlite .*env -u ENV_FILE STRICT=1 make check PG_IN_CHECK=0$", text, re.M)
-    assert re.search(r"^run pg .*env ENV_FILE=.env.postgres STRICT=1 make check-pg$", text, re.M)
-    assert len(re.findall(r"make check", text.split("SQLITE_CMD=", 1)[1])) == 4  # 2 cmd texts + 2 runs
+    assert re.search(r'^run pg .*env ENV_FILE=.env.postgres STRICT=1 make "\$\{PG_ARGS\[@\]\}"$', text, re.M)
+    assert "PG_ARGS=(check-pg)" in text and "PG_ARGS=(check)" in text
 
 
 def test_gate_runs_one_sqlite_and_one_pg_suite(tmp_path):
@@ -95,3 +95,15 @@ def test_mutant_failing_pg_test_fails_gate(tmp_path):
 def test_mutant_failing_sqlite_test_fails_gate(tmp_path):
     sq, _, _ = _gate(tmp_path, _setup(tmp_path), fail="sqlite")
     assert sq.returncode != 0
+
+
+GATES = ["lint", "finite-check", "binary-size", "hooks-test", "test", "migrations-check", "secrets"]
+
+
+def test_check_without_pg_names_all_seven_gates(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k not in ("ENV_FILE", "STRICT", "MAKEFLAGS")}
+    r = subprocess.run(["make", "-n", "--debug=b", "-f", str(MAKEFILE), f"VENV={tmp_path}/bin",
+                        "check", "PG_IN_CHECK=0"], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    remade = re.findall(r"Must remake target '([^']+)'", r.stdout)
+    assert [t for t in remade if t != "check"] == GATES
