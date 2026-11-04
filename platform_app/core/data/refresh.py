@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from platform_app.core.connectors import BudgetExhausted, NotConfigured, NotFound, PermanentError, get_connector
 from platform_app.core.connectors.budget import check_budget
 from platform_app.core.data.hooks import is_computed_series, run_post_refresh
-from platform_app.core.data.observations import latest_date, upsert_observations
+from platform_app.core.data.observations import latest_date, normalize_points, upsert_observations
 from platform_app.core.data.provenance import clear_example_meta
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
@@ -138,12 +138,15 @@ def refresh_series(series, *, trigger: str = "manual", job_id: int | None = None
         fetched_at = oldest or utcnow()
         if meta is not None:
             apply_meta(series, meta)
-        # A successful fetch is from the source. Drop fixture provenance (meta.example).
-        clear_example_meta(series)
+        # Drop fixture provenance (meta.example) only when the source sent rows that survive
+        # validation (the same set the writer stores). An empty or all-invalid success proves
+        # nothing about the stored values, so the flag stays.
+        raw = [(p.date, p.value) for p in points]
+        if normalize_points(raw):
+            clear_example_meta(series)
         run.since = since
         run.rows_fetched = len(points)
-        run.rows_upserted = upsert_observations(series_id, [(p.date, p.value) for p in points], commit=False,
-                                                fetched_at=fetched_at)
+        run.rows_upserted = upsert_observations(series_id, raw, commit=False, fetched_at=fetched_at)
         series.last_fetched = fetched_at
         run.status = "ok"
         error = None

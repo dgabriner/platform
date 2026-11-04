@@ -38,10 +38,10 @@ PR 11 parked real-data work on an older main. This lane brings back only the cor
 ## Acceptance criteria (testable)
 1. Given no API keys, when the catalog is planned, then BLS and Pink Sheet are refresh and FRED, EIA, USDA, and Tiingo are skip.
 2. Given a recorded BLS body, when refresh runs on a series with no observations, then one year window is requested (not a walk back to 1913), and a second run upserts nothing.
-3. Given `meta.example` on a series whose title is already filled in, when that refresh succeeds, then `example` is gone and `data_badge` is empty (live). The BLS demo seed still shows example data afterwards.
+3. Given `meta.example` on a series whose title is already filled in, when that refresh succeeds and the source returned at least 1 row, then `example` is gone and `data_badge` is empty (live). An empty successful refresh, or a failed fetch, keeps `example`. The BLS demo seed still shows example data afterwards.
 4. Given a recorded BLS body with nan, inf, or 1e400 plus a finite point, when refresh runs, then only the finite point is stored. `-1` is finite, so it is stored.
 5. Given a recorded body over the connector byte cap, when refresh runs, then that series fails, stores no points, and the next series still runs.
-6. Given `CONNECTOR_ALLOW_NETWORK` false and no fake transport, when refresh runs, then the run fails with network disabled and stores nothing.
+6. Given `CONNECTOR_ALLOW_NETWORK` false and no fake transport, when refresh runs, then keyless series are reported as skipped (network off), no IngestRun is written for them, nothing is stored, and the command exits 0 when only skips happen.
 7. Given one source or hook raising, when refresh runs, then the other sources and hooks still run.
 
 ## Test plan

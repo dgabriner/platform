@@ -18,9 +18,10 @@ import logging
 from dataclasses import dataclass
 from datetime import date
 
-from flask import has_app_context
+from flask import current_app, has_app_context
 
 from platform_app.core.connectors import get_connector
+from platform_app.core.connectors.registry import enabled_connectors
 from platform_app.core.data.refresh import add_series, refresh_series
 from platform_app.core.extensions import db
 from platform_app.core.models import Series, SeriesSchedule
@@ -74,6 +75,25 @@ def _configured(source: str) -> tuple[bool, str]:
     return False, connector.not_configured_message()
 
 
+NETWORK_OFF = "network off (CONNECTOR_ALLOW_NETWORK=false), not fetched"
+
+
+def _network_off() -> bool:
+    """True when no fetch can happen: no test transport and live network disabled."""
+    if not has_app_context():
+        return False
+    if current_app.extensions.get("connector_transport") is not None:
+        return False
+    return not current_app.config.get("CONNECTOR_ALLOW_NETWORK", False)
+
+
+def _runnable(source: str) -> tuple[bool, str]:
+    ok, reason = _configured(source)
+    if ok and _network_off():
+        return False, NETWORK_OFF
+    return ok, reason
+
+
 def plan_catalog() -> list[dict]:
     """What a refresh would do with the catalog, without fetching. Keys are never included."""
     rows = []
@@ -109,7 +129,7 @@ def _targets(only: list[tuple[str, str]] | None):
     skipped, specs = [], []
     if only is None:
         for spec in CATALOG:
-            ok, reason = _configured(spec.source)
+            ok, reason = _runnable(spec.source)
             if not ok:
                 skipped.append({"key": f"{spec.source}:{spec.external_id}", "reason": reason})
                 continue
@@ -118,7 +138,7 @@ def _targets(only: list[tuple[str, str]] | None):
         by_key = {(s.source, s.external_id): s for s in CATALOG}
         for source, external_id in only:
             spec = by_key.get((source, external_id)) or LiveSpec(source, external_id, external_id)
-            ok, reason = _configured(spec.source)
+            ok, reason = _runnable(spec.source)
             if not ok:
                 skipped.append({"key": f"{spec.source}:{spec.external_id}", "reason": reason})
                 continue
@@ -134,14 +154,14 @@ def _targets(only: list[tuple[str, str]] | None):
         for series in _enabled_schedule_series():
             if series.id in seen or series.source == "fake":
                 continue
-            ok, reason = _configured(series.source)
+            ok, reason = _runnable(series.source)
             if not ok:
                 skipped.append({"key": series.key, "reason": reason})
                 continue
             seen.add(series.id)
             chosen.append((series, None, ""))
         # Tiingo rows an app prepare hook just added. Core does not create holdings.
-        if _configured("tiingo")[0]:
+        if _runnable("tiingo")[0]:
             extra = db.session.execute(
                 db.select(Series).filter_by(source="tiingo").order_by(Series.id)).scalars().all()
             for series in extra:
@@ -160,6 +180,19 @@ def _apply_label(series, label: str) -> None:
         db.session.commit()
 
 
+def _safe_error(exc: Exception, source: str | None = None) -> str:
+    """Exception text with API keys hidden. With no source (an app hook), every
+    connector's key is redacted, since a hook may call any of them."""
+    text = f"{type(exc).__name__}: {exc}"
+    names = [source] if source else sorted(enabled_connectors())
+    for name in names:
+        try:
+            text = get_connector(name).redact(text)
+        except Exception:  # noqa: BLE001 - redaction must never hide the original failure
+            continue
+    return text
+
+
 def _run_hooks(attr: str) -> list:
     if not has_app_context():
         return []
@@ -170,7 +203,7 @@ def _run_hooks(attr: str) -> list:
         except Exception as exc:  # noqa: BLE001 - one app hook must not abort the others
             db.session.rollback()
             log.warning("refresh hook failed", extra={"hook": attr, "error": type(exc).__name__})
-            out.append({"hook": getattr(fn, "__module__", attr), "error": f"{type(exc).__name__}: {exc}"})
+            out.append({"hook": getattr(fn, "__module__", attr), "error": _safe_error(exc)})
     return out
 
 
@@ -204,7 +237,7 @@ def refresh_enabled_sources(*, only: list[tuple[str, str]] | None = None, hooks:
             run = refresh_series(series, trigger="refresh", since_floor=since_floor)
         except Exception as exc:  # noqa: BLE001
             db.session.rollback()
-            failed.append({"key": series.key, "error": f"{type(exc).__name__}: {exc}"})
+            failed.append({"key": series.key, "error": _safe_error(exc, series.source)})
             log.warning("refresh failed", extra={"series": series.key, "error": type(exc).__name__})
             continue
         if run.status == "ok":

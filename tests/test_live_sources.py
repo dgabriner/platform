@@ -12,9 +12,11 @@ from platform_app.core.connectors.testing import FakeTransport
 from platform_app.core.data.bls_demo_seed import ensure_bls_cpi_demo
 from platform_app.core.data.fake_seed import ensure_fake_series
 from platform_app.core.data.provenance import is_example_series, series_badge
+from platform_app.core.data import sources_refresh
 from platform_app.core.data.sources_refresh import LiveSpec, plan_catalog, refresh_enabled_sources
 from platform_app.core.extensions import db
 from platform_app.core.models import Observation, Series
+from platform_app.core.models.series import IngestRun
 from platform_app.core.utils import utcnow
 
 BLS_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "bls" / "v1_CUUR0000SA0.json"
@@ -140,15 +142,17 @@ def test_one_bls_failure_does_not_stop_the_next(app, db):
     assert all(call[1].startswith(V1) for call in fake.calls)
 
 
-def test_network_off_does_not_fetch(app, db):
+def test_network_off_skips_keyless_without_error_runs(app, db):
     app.extensions.pop("connector_transport", None)
     assert app.config["CONNECTOR_ALLOW_NETWORK"] is False
-    report = refresh_enabled_sources(only=[("bls", CPI)], hooks=False)
-    assert report["ok"] == []
-    assert "CONNECTOR_ALLOW_NETWORK" in report["failed"][0]["error"]
-    series = db.session.execute(db.select(Series).filter_by(source="bls", external_id=CPI)).scalar_one()
-    assert series.last_fetched is None
-    assert _values(series.id) == set()
+    report = refresh_enabled_sources(hooks=False)
+    assert report["failed"] == [] and report["ok"] == []
+    keys = {row["key"] for row in report["skipped"]}
+    assert "bls:CUUR0000SA0" in keys and "pinksheet:CRUDE_BRENT" in keys
+    assert all(row["reason"] for row in report["skipped"])
+    assert any("CONNECTOR_ALLOW_NETWORK" in row["reason"] for row in report["skipped"])
+    assert db.session.execute(db.select(db.func.count()).select_from(IngestRun)).scalar_one() == 0
+    assert db.session.execute(db.select(db.func.count()).select_from(Observation)).scalar_one() == 0
 
 
 def test_hook_error_does_not_stop_the_other_hook(app, db, monkeypatch):
@@ -193,9 +197,11 @@ def test_refresh_sources_command_stays_offline(app, db, monkeypatch):
         "platform_app.core.data.sources_refresh.CATALOG",
         (LiveSpec("bls", CPI, "CPI-U all items"),),
     )
+    app.extensions.pop("connector_transport", None)
     res = app.test_cli_runner().invoke(args=["data", "refresh-sources"])
-    assert res.exit_code == 1
-    assert "CONNECTOR_ALLOW_NETWORK" in res.output
+    assert res.exit_code == 0, res.output
+    assert "bls:CUUR0000SA0 skipped" in res.output and "CONNECTOR_ALLOW_NETWORK" in res.output
+    assert "0 failed" in res.output
     assert "BLS_API_KEY=" not in res.output
 
 
@@ -227,3 +233,115 @@ def test_fake_source_without_the_flag_still_badges_example():
     row = Series(source="fake", external_id="FAKE-X", title="x", meta={})
     assert is_example_series(row)
     assert series_badge(row).state == "example data"
+
+
+EMPTY_BLS = {"status": "REQUEST_SUCCEEDED", "message": [],
+             "Results": {"series": [{"seriesID": CPI, "data": []}]}}
+
+
+def _flag_example(db):
+    series = add_series_for_test(db)
+    series.title = "CPI-U all items"
+    series.meta = {**(series.meta or {}), "example": True}
+    db.session.commit()
+    return series
+
+
+def add_series_for_test(db):
+    from platform_app.core.data.refresh import add_series
+    series, _c, _n = add_series("bls", CPI, fetch_metadata=False)
+    return series
+
+
+def test_empty_successful_refresh_keeps_example(app, db):
+    _bls(app, CPI, json_body=EMPTY_BLS)
+    series = _flag_example(db)
+    report = refresh_enabled_sources(only=[("bls", CPI)], hooks=False)
+    assert report["failed"] == [] and report["ok"][0]["fetched"] == 0
+    db.session.refresh(series)
+    assert series.meta.get("example") is True
+    assert is_example_series(series)
+
+
+def test_failed_fetch_keeps_example(app, db):
+    _bls(app, CPI, status=503)
+    series = _flag_example(db)
+    report = refresh_enabled_sources(only=[("bls", CPI)], hooks=False)
+    assert report["ok"] == [] and report["failed"]
+    db.session.refresh(series)
+    assert series.meta.get("example") is True
+    assert _values(series.id) == set()
+
+
+def test_second_request_uses_incremental_startyear(app, db):
+    fake = _bls(app, CPI, json_file=str(BLS_FIXTURE))
+    refresh_enabled_sources(only=[("bls", CPI)], hooks=False)
+    series = db.session.execute(db.select(Series).filter_by(source="bls", external_id=CPI)).scalar_one()
+    newest = max(row.date for row in db.session.execute(
+        db.select(Observation).filter_by(series_id=series.id)).scalars())
+    lookback = get_connector("bls").lookback_days
+    n = len(fake.calls)
+    refresh_enabled_sources(only=[("bls", CPI)], hooks=False)
+    second = [c[2].get("startyear") for c in fake.calls[n:] if c[2].get("startyear")]
+    from datetime import timedelta
+    assert second == [str((newest - timedelta(days=lookback)).year)]
+
+
+SECRET = "-".join(["zz", "fake", "token", "0042"])  # built at runtime, not a real key
+
+
+def test_refresh_exception_text_is_redacted(app, db, monkeypatch):
+    app.config["FRED_API_KEY"] = SECRET
+    app.extensions["connector_transport"] = FakeTransport()  # never called: refresh_series is stubbed
+
+    def boom(*_a, **_k):
+        raise RuntimeError(f"GET https://api.stlouisfed.org/x?api_key={SECRET} failed")
+
+    monkeypatch.setattr(sources_refresh, "refresh_series", boom)
+    report = refresh_enabled_sources(only=[("fred", "DGS10")], hooks=False)
+    error = report["failed"][0]["error"]
+    assert SECRET not in error and "***" in error
+    assert SECRET not in "\n".join(report["lines"])
+
+
+def test_hook_exception_text_is_redacted(app, db, monkeypatch):
+    app.config["FRED_API_KEY"] = SECRET
+    monkeypatch.setattr(sources_refresh, "CATALOG", ())
+
+    def boom():
+        raise RuntimeError(f"token {SECRET} rejected")
+
+    monkeypatch.setattr(sources_refresh, "collect",
+                        lambda part, attr, names=None: [boom] if attr == "prepare" else [])
+    report = refresh_enabled_sources()
+    text = "\n".join(report["lines"]) + str(report["hooks"])
+    assert SECRET not in text and "***" in text
+
+
+def test_invalid_only_points_keep_example(app, db, monkeypatch):
+    from datetime import date
+
+    from platform_app.core.connectors.base import Point
+    _bls(app, CPI, json_body=EMPTY_BLS)
+    monkeypatch.setattr(BlsConnector, "fetch_observations", lambda self, external_id, since=None: [
+        Point(date(2026, 1, 1), math.nan), Point(date(2026, 2, 1), None)])
+    series = _flag_example(db)
+    report = refresh_enabled_sources(only=[("bls", CPI)], hooks=False)
+    assert report["failed"] == []
+    db.session.refresh(series)
+    assert series.meta.get("example") is True
+    assert is_example_series(series)
+    assert _values(series.id) == set()
+
+
+def test_refresh_sources_command_fails_when_a_live_fetch_fails(app, db, monkeypatch):
+    monkeypatch.setattr(
+        "platform_app.core.data.sources_refresh.CATALOG",
+        (LiveSpec("bls", CPI, "CPI-U all items"),),
+    )
+    monkeypatch.setitem(app.config, "CONNECTOR_ALLOW_NETWORK", True)
+    fake = _bls(app, CPI, status=503)   # fake transport: no real network
+    res = app.test_cli_runner().invoke(args=["data", "refresh-sources"])
+    assert res.exit_code == 1, res.output
+    assert "bls:CUUR0000SA0" in res.output and "1 failed" in res.output
+    assert fake.calls
