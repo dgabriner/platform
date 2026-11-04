@@ -14,7 +14,9 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
            --base URL                                   default https://platform.sourflour.org
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure) or INFO.
-The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b). The
+The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b), or
+while that endpoint answers "sha": null with no other sha-like field (update.sh has not written
+VERSION_FILE yet). The
 first of VERSION_PATHS that answers 200 with a JSON field sha, git_sha, release_sha or version
 holding a 40 character hex SHA is compared with the pin; a mismatch is FAIL.
 
@@ -219,6 +221,11 @@ def find_version(base, t):
                 v = str(j.get(k, "")).strip().lower()
                 if SHA_RE.match(v):
                     return v, p, ""
+            # The endpoint exists but the server has not written its SHA yet (update.sh before
+            # VERSION_FILE): "sha": null with no other sha-like value is unknown, not wrong.
+            others = [j[k] for k in ("git_sha", "release_sha", "version") if k in j and j[k] is not None]
+            if "sha" in j and j["sha"] is None and not others:
+                return None, None, f"{p} answered 200 with sha null (server has not recorded its SHA)"
         return None, p, f"{p} answered 200 without a 40 character sha field"
     return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
 

@@ -127,6 +127,29 @@ class TestCheck(Base):
         self.assertEqual(rc, 1)
         self.assertIn("without a 40 character sha", out)
 
+    def test_version_sha_null_is_unverified_not_fail(self):
+        body = json.dumps({"sha": None, "short": None})
+        rc, out = self.run_pdc(site(**{"/version": (200, {}, body)}))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("| deployed_sha | UNVERIFIED |", out)
+        self.assertIn("sha null", out)
+
+    def test_version_sha_null_with_other_bad_value_still_fails(self):
+        for extra in ({"git_sha": "abc"}, {"version": "1.2"}, {"release_sha": 7}):
+            with self.subTest(extra=extra):
+                body = json.dumps({"sha": None, **extra})
+                rc, out = self.run_pdc(site(**{"/version": (200, {}, body)}))
+                self.assertEqual(rc, 1, out)
+                self.assertIn("| deployed_sha | FAIL |", out)
+
+    def test_version_sha_malformed_non_null_fails(self):
+        for bad in ("abc", "", 0, False, "Z" * 40):
+            with self.subTest(bad=bad):
+                body = json.dumps({"sha": bad})
+                rc, out = self.run_pdc(site(**{"/version": (200, {}, body)}))
+                self.assertEqual(rc, 1, out)
+                self.assertIn("| deployed_sha | FAIL |", out)
+
     def test_bad_health_values_fail(self):
         bad = json.loads(json.dumps(HEALTH_OK))
         bad["env"] = "staging"
