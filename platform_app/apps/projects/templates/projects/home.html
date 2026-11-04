@@ -67,8 +67,10 @@
     {{ csrf_field() }}
     <input type="file" name="file" accept=".csv,text/csv" required>
     <button type="submit">Import CSV</button>
+    <button type="submit" name="dry_run" value="1">Preview</button>
   </form>
-  <p class="small" data-import-caps="tasks">Columns: title, area, project, due_date, priority, status. Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-import updates the same project and title.</p>
+  <p class="small" data-import-caps="tasks">Columns: title, area, project, due_date, priority, status. Max {{ import_max_kib }} KiB and {{ import_max_rows }} rows. Re-import updates the same project and title.
+    <a href="{{ url_for('projects.import_tasks_template') }}">Download template</a></p>
 </section>
 {% endif %}
 

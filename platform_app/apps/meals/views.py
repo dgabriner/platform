@@ -24,6 +24,8 @@ from platform_app.core.ui import (
 )
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.meals import export as csv_export
+from platform_app.apps.meals.import_recipes import MAX_IMPORT_ROWS, MAX_UPLOAD_BYTES, recipes_importer
+from platform_app.core.imports import receive_upload, template_response
 
 bp = Blueprint("meals", __name__, url_prefix="/meals")
 
@@ -78,7 +80,8 @@ def home():
                            next_week=(start + timedelta(days=7)).isoformat(),
                            can_write=require_write(), recipe_choices=_recipe_choices(),
                            meal_choices=[(m, m.capitalize()) for m in MEALS],
-                           shopping=shop, week=start.isoformat())
+                           shopping=shop, week=start.isoformat(),
+                           import_max_kib=MAX_UPLOAD_BYTES // 1024, import_max_rows=MAX_IMPORT_ROWS)
 
 
 @bp.get("/shopping")
@@ -240,6 +243,20 @@ def delete_plan_entry(item_id):
     db.session.commit()
     flash_ok("Removed plan entry.")
     return htmx_redirect(url_for("meals.home", week=week))
+
+
+@bp.post("/recipes/import")
+@requires_role("member")
+def import_recipes():
+    """Upload a recipe CSV. ``dry_run=1`` previews and does not write."""
+    return receive_upload(recipes_importer, redirect_endpoint="meals.home")
+
+
+@bp.get("/recipes/import/template")
+@requires_role("viewer")
+def import_recipes_template():
+    """CSV header row for the recipe importer."""
+    return template_response(recipes_importer)
 
 
 @bp.get("/recipes/export")
