@@ -369,7 +369,8 @@ def watch(a, res, now_local, text):
     with open(tmp, "w") as f:
         json.dump(new_state, f, indent=1, sort_keys=True)
     os.replace(tmp, state_file)
-    if msg and not (first and a.quiet_baseline):
+    has_fail = any(r["state"] == "FAIL" for r in eff)
+    if msg and not (first and a.quiet_baseline and not has_fail):  # quiet hides only a clean baseline
         print(msg)
     return 1 if any(r["state"] == "FAIL" for r in eff) else 0
 

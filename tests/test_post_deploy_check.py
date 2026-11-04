@@ -364,5 +364,11 @@ class TestWatch(Base):
         self.assertTrue(os.path.exists(os.path.join(self.out, "watch-state.json")))
 
 
+    def test_quiet_baseline_still_prints_a_real_fail(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "x")}), "--watch", "--quiet-baseline")
+        self.assertEqual(rc, 1)
+        self.assertIn("ALERT", out)
+        self.assertIn("refused /.env: FAIL", out)
+
 if __name__ == "__main__":
     unittest.main()
