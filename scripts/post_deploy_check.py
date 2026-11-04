@@ -305,8 +305,13 @@ def watch(a, res, now_local, text):
             prev = json.load(f)
     except (OSError, ValueError):
         prev = {}
-    streak = dict(prev.get("transient_streak") or {})
-    rl_streak = dict(prev.get("rate_limit_streak") or {})
+    if not isinstance(prev, dict):  # parsed but wrong shape: start fresh instead of crashing
+        prev = {}
+    streak = prev.get("transient_streak")
+    streak = dict(streak) if isinstance(streak, dict) else {}
+    rl_streak = prev.get("rate_limit_streak")
+    rl_streak = dict(rl_streak) if isinstance(rl_streak, dict) else {}
+    # Known, not changed: a check alternating 429 and 503 never alerts, since each resets the other streak.
     eff = []
     for r in res:  # a 429 UNVERIFIED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
         if r.get("rate_limited"):

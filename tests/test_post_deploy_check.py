@@ -281,6 +281,35 @@ class TestWatch(Base):
         self.assertEqual(rc, 0)
         self.assertTrue(out.startswith("RECOVERED"))
 
+    def test_429_streak_resets_on_404(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        self.run_pdc(slow, "--watch")
+        self.run_pdc(site(**{"/.env": (404, {}, "")}), "--watch")
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertNotIn("FAIL", out)
+        self.assertEqual(rc, 0)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 1})
+
+    def _bad_state(self, state):
+        os.makedirs(self.out, exist_ok=True)
+        with open(os.path.join(self.out, "watch-state.json"), "w") as f:
+            json.dump(state, f)
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertIsInstance(json.load(f), dict)
+
+    def test_state_list_top_level_falls_back(self):
+        self._bad_state([])
+
+    def test_state_list_transient_streak_falls_back(self):
+        self._bad_state({"transient_streak": [1]})
+
+    def test_state_list_rate_limit_streak_falls_back(self):
+        self._bad_state({"rate_limit_streak": ["x"]})
+
     def test_quiet_until_change_then_alert_and_recover(self):
         rc, out = self.run_pdc(site(), "--watch")
         self.assertIn("BASELINE", out)
