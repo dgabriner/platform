@@ -1,5 +1,7 @@
 # Data core: series, connectors, schedules
 
+Source audit and `flask data refresh-sources`: [data-sources.md](data-sources.md).
+
 Shared by every app (`platform_app/core`). An app that needs prices, rates or any other
 dated numbers stores them as **series** with **observations**, filled by a **connector** on
 a **schedule** through the existing job queue. Branch `p2.1-data-core`, migration
@@ -296,6 +298,7 @@ flask data add-series fred DGS10 [--every 1d|6h|none] [--no-fetch] [--refresh]
 flask data series [--source fred]                  # counts, latest date, schedule
 flask data refresh DGS10 [fred:CPIAUCSL ...] [--full] [--enqueue]
 flask data refresh --all | --due
+flask data refresh-sources                         # free catalog; needs CONNECTOR_ALLOW_NETWORK=true to fetch
 flask data schedule DGS10 --every 6h | --pause | --resume | --remove
 flask data runs [--limit 20] [--series DGS10] [--status error]
 flask data prune-archive [--max-age-days 30] [--max-mb 1024] [--dry-run]   # raw archive retention

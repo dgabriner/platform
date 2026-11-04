@@ -474,6 +474,7 @@ flask data connectors               # which connectors are configured (keys neve
 flask data add-series fred DGS10 [--every 1d|6h|none] [--no-fetch] [--refresh]
 flask data series [--source fred]
 flask data refresh REF... [--full] [--enqueue] | --all | --due
+flask data refresh-sources          # free catalog; keyed sources only when a key is set (network off by default)
 flask data schedule REF --every 6h | --pause | --resume | --remove
 flask data runs [--limit 20] [--series REF] [--status error]
 flask data observations REF [--limit 10]

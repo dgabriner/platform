@@ -1,0 +1,10 @@
+{# Series provenance via core data_badge. Example data, or recorded source and date.
+   Live rows render blank. {% from "macros/provenance.html" import provenance_badge, updated_at %} #}
+
+{% macro provenance_badge(series) -%}
+{{ series_badge(series) }}
+{%- endmacro %}
+
+{% macro updated_at(dt) -%}
+{% if dt %}<span class="small" data-updated>{{ dt|localtime }}</span>{% endif %}
+{%- endmacro %}
