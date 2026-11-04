@@ -298,6 +298,11 @@ def signature(res):
     return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED")}
 
 
+def _count(v):
+    """A saved streak count, or 0 when the state file holds anything but a non-negative int."""
+    return v if type(v) is int and v >= 0 else 0
+
+
 def watch(a, res, now_local, text):
     state_file = os.path.join(a.out_dir, "watch-state.json")
     try:
@@ -315,7 +320,7 @@ def watch(a, res, now_local, text):
     eff = []
     for r in res:  # a 429 UNVERIFIED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
         if r.get("rate_limited"):
-            rl_streak[r["name"]] = rl_streak.get(r["name"], 0) + 1
+            rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
             if rl_streak[r["name"]] >= 2:
                 r = dict(r, state="FAIL", detail=r["detail"] + f" ({rl_streak[r['name']]} runs in a row)")
         else:
@@ -324,13 +329,15 @@ def watch(a, res, now_local, text):
     res, eff = eff, []
     for r in res:  # a transient FAIL counts only on the second run in a row
         if r["state"] == "FAIL" and r["transient"]:
-            streak[r["name"]] = streak.get(r["name"], 0) + 1
+            streak[r["name"]] = _count(streak.get(r["name"])) + 1
             if streak[r["name"]] < 2:
                 r = dict(r, state="PENDING")
         else:
             streak.pop(r["name"], None)
         eff.append(r)
     old = prev.get("signature")
+    if old is not None and not isinstance(old, dict):  # wrong shape: treat as a first run
+        old = None
     sig = signature(eff)
     for r in eff:  # a pending transient keeps its last known state, so it is not a change yet
         if r["state"] == "PENDING":

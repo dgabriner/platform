@@ -310,6 +310,27 @@ class TestWatch(Base):
     def test_state_list_rate_limit_streak_falls_back(self):
         self._bad_state({"rate_limit_streak": ["x"]})
 
+    def _bad_count(self, key, bad, page):
+        os.makedirs(self.out, exist_ok=True)
+        with open(os.path.join(self.out, "watch-state.json"), "w") as f:
+            json.dump({key: {"refused /.env": bad}}, f)
+        self.run_pdc(site(**{"/.env": page}), "--watch")
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)[key], {"refused /.env": 1})
+
+    def test_state_bad_rate_limit_count_counts_as_zero(self):
+        for bad in ("x", None, -3, True, 1.5):
+            with self.subTest(bad=bad):
+                self._bad_count("rate_limit_streak", bad, (429, {}, "slow down"))
+
+    def test_state_bad_transient_count_counts_as_zero(self):
+        for bad in ("x", None, -3, True, 1.5):
+            with self.subTest(bad=bad):
+                self._bad_count("transient_streak", bad, (503, {}, "busy"))
+
+    def test_state_list_signature_falls_back(self):
+        self._bad_state({"signature": ["x"]})
+
     def test_quiet_until_change_then_alert_and_recover(self):
         rc, out = self.run_pdc(site(), "--watch")
         self.assertIn("BASELINE", out)
