@@ -1,0 +1,284 @@
+"""Tests for post_deploy_check.py. Offline: a loopback HTTP server and a scratch git repo.
+Run: pytest tests/test_post_deploy_check.py. Never touches the live site; writes only under tmp_path.
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import threading
+import unittest
+import importlib.util
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+_spec = importlib.util.spec_from_file_location(
+    "post_deploy_check", Path(__file__).resolve().parents[1] / "scripts" / "post_deploy_check.py")
+pdc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pdc)
+
+HEALTH_OK = {"status": "ok", "env": "production", "time": "x", "checks": {
+    "database": {"status": "ok", "dialect": "sqlite", "latency_ms": 1},
+    "jobs": {"queued": 0, "failed": 0},
+    "data": {"series": 0, "last_ingest": None, "errors_24h": 0},
+    "scheduler": {"in_process": False}}}
+
+
+def site(**over):
+    routes = {
+        "/health/live": (200, {}, json.dumps({"status": "ok"})),
+        "/health": (200, {}, json.dumps(HEALTH_OK)),
+        "/login": (200, {"Strict-Transport-Security": "max-age=31536000"}, "<html>login</html>"),
+        "/status": (200, {}, "<html>status</html>"),
+    }
+    routes.update(over)
+    return routes
+
+
+class Handler(BaseHTTPRequestHandler):
+    routes = {}
+    seen = []
+
+    def do_GET(self):  # noqa: N802
+        type(self).seen.append((self.command, self.path, self.headers.get("Cookie"), self.headers.get("Authorization")))
+        route = self.routes.get(self.path, (404, {}, "not found"))
+        if isinstance(route, list):  # a queue of answers; the last one repeats
+            route = route.pop(0) if len(route) > 1 else route[0]
+        code, headers, body = route
+        self.send_response(code)
+        for k, v in headers.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *a):
+        pass
+
+
+class Base(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _tmp(self, tmp_path, monkeypatch):
+        self.tmp = str(tmp_path)
+        self.sleeps = []
+        monkeypatch.setattr(pdc, "sleep", self.sleeps.append)
+
+    def setUp(self):
+        Handler.seen = []
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.repo = os.path.join(self.tmp, "repo")
+        g = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+        os.makedirs(self.repo)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        for i in range(2):
+            with open(os.path.join(self.repo, "f"), "w") as fh:
+                fh.write(str(i))
+            g("add", "f")
+            g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", f"c{i}")
+        self.main = g("rev-parse", "main")
+        self.pin = g("rev-parse", "main~1")
+        self.tree = g("rev-parse", "main^{tree}")
+        self.out = os.path.join(self.tmp, "health")
+
+    def tearDown(self):
+        self.srv.shutdown()
+
+    def run_pdc(self, routes, *extra, pin=None):
+        Handler.routes = routes
+        argv = ["--pin", pin or self.pin, "--base", self.base, "--allow-loopback-http",
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", *extra]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.main(argv)
+        return rc, buf.getvalue()
+
+
+class TestCheck(Base):
+    def test_healthy_site_passes_with_sha_unverified(self):
+        rc, out = self.run_pdc(site())
+        self.assertEqual(rc, 0, out)
+        self.assertIn("PASS with UNVERIFIED", out)
+        self.assertIn("| deployed_sha | UNVERIFIED |", out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertIn(f"| refused {p} | PASS | HTTP 404 |", out)
+        self.assertEqual(len(os.listdir(self.out)), 1)
+
+    def test_only_gets_no_credentials(self):
+        self.run_pdc(site())
+        self.assertTrue(Handler.seen)
+        for method, _path, cookie, auth in Handler.seen:
+            self.assertEqual(method, "GET")
+            self.assertIsNone(cookie)
+            self.assertIsNone(auth)
+
+    def test_version_endpoint_match_and_mismatch(self):
+        rc, out = self.run_pdc(site(**{"/health/version": (200, {}, json.dumps({"sha": self.pin}))}))
+        self.assertEqual(rc, 0)
+        self.assertIn("matches pin", out)
+        rc, out = self.run_pdc(site(**{"/version": (200, {}, json.dumps({"git_sha": self.main}))}))
+        self.assertEqual(rc, 1)
+        self.assertIn("| deployed_sha | FAIL |", out)
+
+    def test_version_endpoint_without_sha_fails(self):
+        rc, out = self.run_pdc(site(**{"/version": (200, {}, json.dumps({"v": "1"}))}))
+        self.assertEqual(rc, 1)
+        self.assertIn("without a 40 character sha", out)
+
+    def test_bad_health_values_fail(self):
+        bad = json.loads(json.dumps(HEALTH_OK))
+        bad["env"] = "staging"
+        bad["checks"]["jobs"]["failed"] = 2
+        rc, out = self.run_pdc(site(**{"/health": (200, {}, json.dumps(bad))}))
+        self.assertEqual(rc, 1)
+        self.assertIn("env 'staging'", out)
+        self.assertIn("| jobs_failed | FAIL | failed 2", out)
+
+    def test_missing_hsts_fails(self):
+        rc, out = self.run_pdc(site(**{"/login": (200, {}, "x")}))
+        self.assertEqual(rc, 1)
+        self.assertIn("no Strict-Transport-Security", out)
+
+    def test_served_secret_path_fails_and_redirect_not_followed(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "SECRET"), "/.git/": (302, {"Location": "/health/live"}, "")}))
+        self.assertEqual(rc, 1)
+        self.assertIn("| refused /.env | FAIL | HTTP 200", out)
+        self.assertIn("| refused /.git/ | FAIL | HTTP 302", out)
+        self.assertNotIn("SECRET", out)
+
+    def test_pin_not_on_main_fails(self):
+        rc, out = self.run_pdc(site(), pin="0" * 40)
+        self.assertEqual(rc, 1)
+        self.assertIn("is not a commit", out)
+
+    def test_origin_tree_compare(self):
+        rc, out = self.run_pdc(site(), "--origin-sha", "c" * 40, "--origin-tree", self.tree[:8])
+        self.assertIn("| origin_main | PASS |", out)
+        rc, out = self.run_pdc(site(), "--origin-sha", "c" * 40, "--origin-tree", "deadbeef")
+        self.assertEqual(rc, 1)
+        self.assertIn("Origin sync needed", out)
+
+    def test_ingest_freshness_only_when_asked(self):
+        rc, out = self.run_pdc(site())
+        self.assertIn("freshness check off", out)
+        rc, out = self.run_pdc(site(), "--max-ingest-age-hours", "26")
+        self.assertEqual(rc, 1)
+        self.assertIn("no ingest yet", out)
+
+    def test_pin_file_last_line(self):
+        pf = os.path.join(self.tmp, "pin.txt")
+        with open(pf, "w") as fh:
+            fh.write("# comment\n" + "1" * 40 + " old\n" + self.pin + " chosen by Danny\n")
+        Handler.routes = site()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.main(["--pin-file", pf, "--base", self.base, "--allow-loopback-http",
+                           "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0"])
+        self.assertEqual(rc, 0)
+        self.assertIn(self.pin, buf.getvalue())
+
+    def test_https_required(self):
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                pdc.main(["--pin", self.pin, "--base", "http://example.com"])
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                pdc.main(["--pin", "abc"])
+
+
+class Test429(Base):
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def test_429_on_refused_path_is_unverified_never_pass(self):
+        rc, out = self.run_pdc(site(**{p: (429, {"Retry-After": "1"}, "slow down") for p in pdc.REFUSED_PATHS}))
+        for p in pdc.REFUSED_PATHS:
+            self.assertIn(f"| refused {p} | UNVERIFIED | HTTP 429", out)
+            self.assertNotIn(f"| refused {p} | PASS", out)
+        self.assertIn("PASS with UNVERIFIED", out)
+        self.assertEqual(rc, 0)
+
+    def test_other_4xx_on_refused_path_is_not_pass(self):
+        rc, out = self.run_pdc(site(**{"/.env": (401, {}, "")}))
+        self.assertIn("| refused /.env | FAIL | HTTP 401", out)
+        self.assertEqual(rc, 1)
+
+    def test_health_429_then_ok_retries_once_and_passes(self):
+        rc, out = self.run_pdc(site(**{"/health": [(429, {"Retry-After": "3"}, ""), (200, {}, json.dumps(HEALTH_OK))]}))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.hits("/health"), 2)
+        self.assertEqual(self.sleeps, [3.0])
+
+    def test_health_live_429_twice_fails_after_one_retry(self):
+        rc, out = self.run_pdc(site(**{"/health/live": (429, {"Retry-After": "2"}, "")}))
+        self.assertEqual(rc, 1)
+        self.assertIn("| health_live | FAIL | HTTP 429", out)
+        self.assertEqual(self.hits("/health/live"), 2)
+        self.assertEqual(self.sleeps, [2.0])
+
+    def test_huge_retry_after_capped_at_30(self):
+        self.run_pdc(site(**{"/health": (429, {"Retry-After": "86400"}, "")}))
+        self.assertEqual(self.sleeps, [30.0])
+        self.assertEqual(self.hits("/health"), 2)
+
+    def test_non_numeric_retry_after_uses_short_default(self):
+        self.run_pdc(site(**{"/health": (429, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, "")}))
+        self.assertEqual(self.sleeps, [pdc.RETRY_DEFAULT_WAIT])
+        self.assertLessEqual(pdc.RETRY_DEFAULT_WAIT, pdc.RETRY_AFTER_CAP)
+
+    def test_missing_or_negative_retry_after_uses_default(self):
+        self.assertEqual(pdc.retry_wait({}), pdc.RETRY_DEFAULT_WAIT)
+        self.assertEqual(pdc.retry_wait({"retry-after": "-5"}), pdc.RETRY_DEFAULT_WAIT)
+        self.assertEqual(pdc.retry_wait({"retry-after": "nan"}), pdc.RETRY_DEFAULT_WAIT)
+
+    def test_probe_delay_spaces_requests(self):
+        self.run_pdc(site(), "--probe-delay", "0.25")
+        self.assertTrue(self.sleeps)
+        self.assertEqual(set(self.sleeps), {0.25})
+        self.assertEqual(len(self.sleeps), len(Handler.seen) - 1)
+
+    def test_default_probe_delay_under_one_second(self):
+        self.assertLess(pdc.DEFAULT_PROBE_DELAY, 1.0)
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--probe-delay", "-1"])
+
+
+class TestWatch(Base):
+    def test_quiet_until_change_then_alert_and_recover(self):
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertIn("BASELINE", out)
+        n = len(os.listdir(self.out))
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual((rc, out), (0, ""))
+        self.assertEqual(len(os.listdir(self.out)), n)  # only the state file changed
+        bad = json.loads(json.dumps(HEALTH_OK))
+        bad["checks"]["jobs"]["failed"] = 1
+        rc, out = self.run_pdc(site(**{"/health": (200, {}, json.dumps(bad))}), "--watch")
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("ALERT platform.sourflour.org"))
+        self.assertIn("jobs_failed: PASS -> FAIL", out)
+        rc, out = self.run_pdc(site(**{"/health": (200, {}, json.dumps(bad))}), "--watch")
+        self.assertEqual(out, "")  # same failure, no repeat
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertTrue(out.startswith("RECOVERED"))
+
+    def test_transient_needs_two_runs(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        down = site(**{"/health/live": (503, {}, "down")})
+        rc, out = self.run_pdc(down, "--watch")
+        self.assertEqual(out, "")  # first 5xx is pending
+        rc, out = self.run_pdc(down, "--watch")
+        self.assertIn("ALERT", out)
+        self.assertIn("health_live: FAIL: HTTP 503", out)
+
+    def test_quiet_baseline(self):
+        rc, out = self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.assertEqual(out, "")
+        self.assertTrue(os.path.exists(os.path.join(self.out, "watch-state.json")))
+
+
+if __name__ == "__main__":
+    unittest.main()
