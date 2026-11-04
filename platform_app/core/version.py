@@ -7,6 +7,7 @@ Do not run a shell at request time.
 """
 import os
 import re
+import stat
 
 from flask import Blueprint, current_app, jsonify
 
@@ -29,8 +30,17 @@ def deployed_sha() -> str | None:
 
 
 def _sha_from_file(path: str) -> str | None:
+    # Non-blocking open so a FIFO or device cannot hang the request; only a
+    # regular file is read.
     try:
-        with open(path, "rb") as handle:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            return None
+        with os.fdopen(fd, "rb") as handle:
             blob = handle.readline(_READ_LIMIT)
     except OSError:
         return None

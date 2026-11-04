@@ -122,19 +122,82 @@ def test_missing_or_non_file_version_file_is_null(client, monkeypatch, tmp_path)
     assert str(tmp_path) not in r.get_data(as_text=True)
 
 
-def test_default_deploy_sha_locations_are_not_read(client):
-    parent = Path(BASE_DIR).parent / "deploy-sha"
-    inside = Path(BASE_DIR) / "deploy-sha"
-    parent.write_text(SHA + "\n")
-    inside.write_text(SHA + "\n")
-    try:
-        r = client.get("/version")
-        assert r.json == {"sha": None, "short": None, "app_env": "testing"}
-        assert SHA not in r.get_data(as_text=True)
-        assert deployed_sha() is None
-    finally:
-        parent.unlink(missing_ok=True)
-        inside.unlink(missing_ok=True)
+def test_default_deploy_sha_locations_are_not_read(client, monkeypatch, tmp_path):
+    # Never touch the real app root or its parent: deploy-sha there is Danny's.
+    # A fake app root under tmp_path, plus cwd, both hold a valid deploy-sha.
+    import platform_app
+
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    for folder in (tmp_path, app_root):
+        (folder / "deploy-sha").write_text(SHA + "\n")
+    monkeypatch.setattr(platform_app, "BASE_DIR", str(app_root))
+    monkeypatch.chdir(app_root)
+    r = client.get("/version")
+    assert r.json == {"sha": None, "short": None, "app_env": "testing"}
+    assert SHA not in r.get_data(as_text=True)
+    assert deployed_sha() is None
+
+
+def test_fifo_version_file_does_not_hang(client, monkeypatch, tmp_path):
+    import threading
+
+    fifo = tmp_path / "sha.fifo"
+    os.mkfifo(fifo)
+    monkeypatch.setenv("VERSION_FILE", str(fifo))
+    result = {}
+    worker = threading.Thread(target=lambda: result.update(sha=deployed_sha()), daemon=True)
+    worker.start()
+    worker.join(timeout=5)
+    if worker.is_alive():
+        # Unblock the hung open so the thread can finish, then fail.
+        fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+        os.close(fd)
+        pytest.fail("VERSION_FILE pointing at a FIFO blocked the request")
+    assert result == {"sha": None}
+    assert client.get("/version").json["sha"] is None
+
+
+def test_file_read_is_capped(monkeypatch, tmp_path):
+    path = tmp_path / "sha.txt"
+    path.write_text(SHA + "\n")
+    monkeypatch.setenv("VERSION_FILE", str(path))
+    sizes = []
+    real_fdopen = os.fdopen
+
+    class Spy:
+        def __init__(self, handle):
+            self._handle = handle
+
+        def __enter__(self):
+            self._handle.__enter__()
+            return self
+
+        def __exit__(self, *exc):
+            return self._handle.__exit__(*exc)
+
+        def readline(self, size=-1):
+            sizes.append(size)
+            return self._handle.readline(size)
+
+    monkeypatch.setattr(os, "fdopen", lambda *a, **k: Spy(real_fdopen(*a, **k)))
+    assert deployed_sha() == SHA
+    assert sizes == [64]
+
+
+def test_long_first_line_is_null(client, monkeypatch, tmp_path):
+    path = tmp_path / "sha.txt"
+    path.write_text(SHA + "0" * 100 + "\n")
+    monkeypatch.setenv("VERSION_FILE", str(path))
+    assert client.get("/version").json["sha"] is None
+
+
+@pytest.mark.parametrize("path", ["/version/", "/versions", "/version/x", "/versionx"])
+def test_route_is_exactly_version(client, monkeypatch, path):
+    monkeypatch.setenv("APP_GIT_SHA", SHA)
+    r = client.get(path)
+    assert r.status_code in (302, 404), path
+    assert SHA not in r.get_data(as_text=True)
 
 
 def test_version_is_public_and_not_stored(client):
