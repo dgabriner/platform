@@ -127,6 +127,29 @@ class TestCheck(Base):
         self.assertEqual(rc, 1)
         self.assertIn("without a 40 character sha", out)
 
+    def test_version_sha_null_is_unverified_not_fail(self):
+        body = json.dumps({"sha": None, "short": None})
+        rc, out = self.run_pdc(site(**{"/version": (200, {}, body)}))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("| deployed_sha | UNVERIFIED |", out)
+        self.assertIn("sha null", out)
+
+    def test_version_sha_null_with_other_bad_value_still_fails(self):
+        for extra in ({"git_sha": "abc"}, {"version": "1.2"}, {"release_sha": 7}):
+            with self.subTest(extra=extra):
+                body = json.dumps({"sha": None, **extra})
+                rc, out = self.run_pdc(site(**{"/version": (200, {}, body)}))
+                self.assertEqual(rc, 1, out)
+                self.assertIn("| deployed_sha | FAIL |", out)
+
+    def test_version_sha_malformed_non_null_fails(self):
+        for bad in ("abc", "", 0, False, "Z" * 40):
+            with self.subTest(bad=bad):
+                body = json.dumps({"sha": bad})
+                rc, out = self.run_pdc(site(**{"/version": (200, {}, body)}))
+                self.assertEqual(rc, 1, out)
+                self.assertIn("| deployed_sha | FAIL |", out)
+
     def test_bad_health_values_fail(self):
         bad = json.loads(json.dumps(HEALTH_OK))
         bad["env"] = "staging"
@@ -245,8 +268,92 @@ class Test429(Base):
             with contextlib.redirect_stderr(io.StringIO()):
                 pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--probe-delay", "-1"])
 
+    def test_probe_delay_rejects_nan_inf_negative(self):
+        for bad in ("nan", "inf", "-inf", "-0.5"):
+            err = io.StringIO()
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+                pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--probe-delay=" + bad])
+            self.assertEqual(cm.exception.code, 2, bad)
+            self.assertIn("--probe-delay must be between 0 and 10 seconds", err.getvalue())
+
+    def test_default_delays_literal(self):
+        self.assertEqual(pdc.DEFAULT_PROBE_DELAY, 0.5)
+        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
+        self.assertEqual(pdc.retry_wait({}), 5.0)
+
+    def test_health_503_no_retry_no_sleep(self):
+        rc, out = self.run_pdc(site(**{"/health": (503, {}, "down")}))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.hits("/health"), 1)
+        self.assertEqual(self.sleeps, [])  # probe delay is 0 in run_pdc, so any sleep would be a retry
+
 
 class TestWatch(Base):
+    def test_repeated_429_unverified_escalates_on_second_run(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("FAIL", out)
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1)
+        self.assertIn("refused /.env: FAIL: HTTP 429", out)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 2})
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("RECOVERED"))
+
+    def test_429_streak_resets_on_404(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        self.run_pdc(slow, "--watch")
+        self.run_pdc(site(**{"/.env": (404, {}, "")}), "--watch")
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertNotIn("FAIL", out)
+        self.assertEqual(rc, 0)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 1})
+
+    def _bad_state(self, state):
+        os.makedirs(self.out, exist_ok=True)
+        with open(os.path.join(self.out, "watch-state.json"), "w") as f:
+            json.dump(state, f)
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertIsInstance(json.load(f), dict)
+
+    def test_state_list_top_level_falls_back(self):
+        self._bad_state([])
+
+    def test_state_list_transient_streak_falls_back(self):
+        self._bad_state({"transient_streak": [1]})
+
+    def test_state_list_rate_limit_streak_falls_back(self):
+        self._bad_state({"rate_limit_streak": ["x"]})
+
+    def _bad_count(self, key, bad, page):
+        os.makedirs(self.out, exist_ok=True)
+        with open(os.path.join(self.out, "watch-state.json"), "w") as f:
+            json.dump({key: {"refused /.env": bad}}, f)
+        self.run_pdc(site(**{"/.env": page}), "--watch")
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)[key], {"refused /.env": 1})
+
+    def test_state_bad_rate_limit_count_counts_as_zero(self):
+        for bad in ("x", None, -3, True, 1.5):
+            with self.subTest(bad=bad):
+                self._bad_count("rate_limit_streak", bad, (429, {}, "slow down"))
+
+    def test_state_bad_transient_count_counts_as_zero(self):
+        for bad in ("x", None, -3, True, 1.5):
+            with self.subTest(bad=bad):
+                self._bad_count("transient_streak", bad, (503, {}, "busy"))
+
+    def test_state_list_signature_falls_back(self):
+        self._bad_state({"signature": ["x"]})
+
     def test_quiet_until_change_then_alert_and_recover(self):
         rc, out = self.run_pdc(site(), "--watch")
         self.assertIn("BASELINE", out)
@@ -279,6 +386,12 @@ class TestWatch(Base):
         self.assertEqual(out, "")
         self.assertTrue(os.path.exists(os.path.join(self.out, "watch-state.json")))
 
+
+    def test_quiet_baseline_still_prints_a_real_fail(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "x")}), "--watch", "--quiet-baseline")
+        self.assertEqual(rc, 1)
+        self.assertIn("ALERT", out)
+        self.assertIn("refused /.env: FAIL", out)
 
 if __name__ == "__main__":
     unittest.main()

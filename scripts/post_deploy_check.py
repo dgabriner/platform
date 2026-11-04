@@ -14,7 +14,9 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
            --base URL                                   default https://platform.sourflour.org
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure) or INFO.
-The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b). The
+The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b), or
+while that endpoint answers "sha": null with no other sha-like field (update.sh has not written
+VERSION_FILE yet). The
 first of VERSION_PATHS that answers 200 with a JSON field sha, git_sha, release_sha or version
 holding a 40 character hex SHA is compared with the pin; a mismatch is FAIL.
 
@@ -26,6 +28,7 @@ they alert; content failures (wrong env, jobs failed, a secret path served, SHA 
 alert on the first run.
 """
 import argparse
+import math
 import json
 import os
 import re
@@ -107,8 +110,8 @@ def as_json(body):
         return None
 
 
-def result(name, state, detail, transient=False):
-    return {"name": name, "state": state, "detail": detail, "transient": transient}
+def result(name, state, detail, transient=False, rate_limited=False):
+    return {"name": name, "state": state, "detail": detail, "transient": transient, "rate_limited": rate_limited}
 
 
 def http_fail(name, status, err):
@@ -199,7 +202,8 @@ def check_refused(base, t):
         elif s in (403, 404):
             out.append(result(name, "PASS", f"HTTP {s}"))
         elif s == 429:  # rate limited: the path was never really answered, so it is not proven refused
-            out.append(result(name, "UNVERIFIED", "HTTP 429 rate limited, refusal not proven"))
+            out.append(result(name, "UNVERIFIED", "HTTP 429 rate limited, refusal not proven",
+                              rate_limited=True))
         else:
             out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404", transient=s >= 500))
     return out
@@ -217,6 +221,11 @@ def find_version(base, t):
                 v = str(j.get(k, "")).strip().lower()
                 if SHA_RE.match(v):
                     return v, p, ""
+            # The endpoint exists but the server has not written its SHA yet (update.sh before
+            # VERSION_FILE): "sha": null with no other sha-like value is unknown, not wrong.
+            others = [j[k] for k in ("git_sha", "release_sha", "version") if k in j and j[k] is not None]
+            if "sha" in j and j["sha"] is None and not others:
+                return None, None, f"{p} answered 200 with sha null (server has not recorded its SHA)"
         return None, p, f"{p} answered 200 without a 40 character sha field"
     return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
 
@@ -296,6 +305,11 @@ def signature(res):
     return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED")}
 
 
+def _count(v):
+    """A saved streak count, or 0 when the state file holds anything but a non-negative int."""
+    return v if type(v) is int and v >= 0 else 0
+
+
 def watch(a, res, now_local, text):
     state_file = os.path.join(a.out_dir, "watch-state.json")
     try:
@@ -303,24 +317,42 @@ def watch(a, res, now_local, text):
             prev = json.load(f)
     except (OSError, ValueError):
         prev = {}
-    streak = dict(prev.get("transient_streak") or {})
+    if not isinstance(prev, dict):  # parsed but wrong shape: start fresh instead of crashing
+        prev = {}
+    streak = prev.get("transient_streak")
+    streak = dict(streak) if isinstance(streak, dict) else {}
+    rl_streak = prev.get("rate_limit_streak")
+    rl_streak = dict(rl_streak) if isinstance(rl_streak, dict) else {}
+    # Known, not changed: a check alternating 429 and 503 never alerts, since each resets the other streak.
     eff = []
+    for r in res:  # a 429 UNVERIFIED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
+        if r.get("rate_limited"):
+            rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
+            if rl_streak[r["name"]] >= 2:
+                r = dict(r, state="FAIL", detail=r["detail"] + f" ({rl_streak[r['name']]} runs in a row)")
+        else:
+            rl_streak.pop(r["name"], None)
+        eff.append(r)
+    res, eff = eff, []
     for r in res:  # a transient FAIL counts only on the second run in a row
         if r["state"] == "FAIL" and r["transient"]:
-            streak[r["name"]] = streak.get(r["name"], 0) + 1
+            streak[r["name"]] = _count(streak.get(r["name"])) + 1
             if streak[r["name"]] < 2:
                 r = dict(r, state="PENDING")
         else:
             streak.pop(r["name"], None)
         eff.append(r)
     old = prev.get("signature")
+    if old is not None and not isinstance(old, dict):  # wrong shape: treat as a first run
+        old = None
     sig = signature(eff)
     for r in eff:  # a pending transient keeps its last known state, so it is not a change yet
         if r["state"] == "PENDING":
             sig[r["name"]] = (old or {}).get(r["name"], "PASS")
     changed = old is not None and sig != old
     first = old is None
-    new_state = {"signature": sig, "transient_streak": streak, "pin": a.pin,
+    new_state = {"signature": sig, "transient_streak": streak,
+                 "rate_limit_streak": rl_streak, "pin": a.pin,
                  "last_change": prev.get("last_change"), "last_run": now_local.isoformat()}
     msg = ""
     if changed or first:
@@ -344,7 +376,8 @@ def watch(a, res, now_local, text):
     with open(tmp, "w") as f:
         json.dump(new_state, f, indent=1, sort_keys=True)
     os.replace(tmp, state_file)
-    if msg and not (first and a.quiet_baseline):
+    has_fail = any(r["state"] == "FAIL" for r in eff)
+    if msg and not (first and a.quiet_baseline and not has_fail):  # quiet hides only a clean baseline
         print(msg)
     return 1 if any(r["state"] == "FAIL" for r in eff) else 0
 
@@ -391,7 +424,7 @@ def main(argv=None):
             ap.error("--base must be https:// (plain http only on 127.0.0.1 for the tests)")
     if "@" in a.base:
         ap.error("--base must not carry a user or password")
-    if a.probe_delay < 0 or a.probe_delay > 10:
+    if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
     global PROBE_DELAY, _probes
     PROBE_DELAY, _probes = a.probe_delay, 0
