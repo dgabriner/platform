@@ -26,6 +26,7 @@ they alert; content failures (wrong env, jobs failed, a secret path served, SHA 
 alert on the first run.
 """
 import argparse
+import math
 import json
 import os
 import re
@@ -107,8 +108,8 @@ def as_json(body):
         return None
 
 
-def result(name, state, detail, transient=False):
-    return {"name": name, "state": state, "detail": detail, "transient": transient}
+def result(name, state, detail, transient=False, rate_limited=False):
+    return {"name": name, "state": state, "detail": detail, "transient": transient, "rate_limited": rate_limited}
 
 
 def http_fail(name, status, err):
@@ -199,7 +200,8 @@ def check_refused(base, t):
         elif s in (403, 404):
             out.append(result(name, "PASS", f"HTTP {s}"))
         elif s == 429:  # rate limited: the path was never really answered, so it is not proven refused
-            out.append(result(name, "UNVERIFIED", "HTTP 429 rate limited, refusal not proven"))
+            out.append(result(name, "UNVERIFIED", "HTTP 429 rate limited, refusal not proven",
+                              rate_limited=True))
         else:
             out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404", transient=s >= 500))
     return out
@@ -304,7 +306,17 @@ def watch(a, res, now_local, text):
     except (OSError, ValueError):
         prev = {}
     streak = dict(prev.get("transient_streak") or {})
+    rl_streak = dict(prev.get("rate_limit_streak") or {})
     eff = []
+    for r in res:  # a 429 UNVERIFIED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
+        if r.get("rate_limited"):
+            rl_streak[r["name"]] = rl_streak.get(r["name"], 0) + 1
+            if rl_streak[r["name"]] >= 2:
+                r = dict(r, state="FAIL", detail=r["detail"] + f" ({rl_streak[r['name']]} runs in a row)")
+        else:
+            rl_streak.pop(r["name"], None)
+        eff.append(r)
+    res, eff = eff, []
     for r in res:  # a transient FAIL counts only on the second run in a row
         if r["state"] == "FAIL" and r["transient"]:
             streak[r["name"]] = streak.get(r["name"], 0) + 1
@@ -320,7 +332,8 @@ def watch(a, res, now_local, text):
             sig[r["name"]] = (old or {}).get(r["name"], "PASS")
     changed = old is not None and sig != old
     first = old is None
-    new_state = {"signature": sig, "transient_streak": streak, "pin": a.pin,
+    new_state = {"signature": sig, "transient_streak": streak,
+                 "rate_limit_streak": rl_streak, "pin": a.pin,
                  "last_change": prev.get("last_change"), "last_run": now_local.isoformat()}
     msg = ""
     if changed or first:
@@ -391,7 +404,7 @@ def main(argv=None):
             ap.error("--base must be https:// (plain http only on 127.0.0.1 for the tests)")
     if "@" in a.base:
         ap.error("--base must not carry a user or password")
-    if a.probe_delay < 0 or a.probe_delay > 10:
+    if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
     global PROBE_DELAY, _probes
     PROBE_DELAY, _probes = a.probe_delay, 0

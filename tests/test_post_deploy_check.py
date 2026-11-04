@@ -245,8 +245,42 @@ class Test429(Base):
             with contextlib.redirect_stderr(io.StringIO()):
                 pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--probe-delay", "-1"])
 
+    def test_probe_delay_rejects_nan_inf_negative(self):
+        for bad in ("nan", "inf", "-inf", "-0.5"):
+            err = io.StringIO()
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+                pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--probe-delay=" + bad])
+            self.assertEqual(cm.exception.code, 2, bad)
+            self.assertIn("--probe-delay must be between 0 and 10 seconds", err.getvalue())
+
+    def test_default_delays_literal(self):
+        self.assertEqual(pdc.DEFAULT_PROBE_DELAY, 0.5)
+        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
+        self.assertEqual(pdc.retry_wait({}), 5.0)
+
+    def test_health_503_no_retry_no_sleep(self):
+        rc, out = self.run_pdc(site(**{"/health": (503, {}, "down")}))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.hits("/health"), 1)
+        self.assertEqual(self.sleeps, [])  # probe delay is 0 in run_pdc, so any sleep would be a retry
+
 
 class TestWatch(Base):
+    def test_repeated_429_unverified_escalates_on_second_run(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("FAIL", out)
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1)
+        self.assertIn("refused /.env: FAIL: HTTP 429", out)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 2})
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("RECOVERED"))
+
     def test_quiet_until_change_then_alert_and_recover(self):
         rc, out = self.run_pdc(site(), "--watch")
         self.assertIn("BASELINE", out)
