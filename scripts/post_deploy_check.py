@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Read-only post-deploy check and hourly watch for Platform Base (platform.sourflour.org).
+
+Owner: Skills. Skill: platform-post-deploy-check. Plan brief S6 (PLAN_V1_TO_DEEP.md section 7).
+
+Only HTTPS GETs. Never signs in, never sends a cookie, token or password, never follows a
+redirect, never touches the server. Writes only under --out-dir (default hello-db-status/health).
+
+  post_deploy_check.py --pin <full sha>                 one check, writes <time>-<sha12>.md
+  post_deploy_check.py --pin <full sha> --watch         hourly mode: quiet unless status changes
+  post_deploy_check.py --pin-file health/pin.txt ...    pin from the last non-comment line of a box file
+  options: --origin-sha SHA --origin-tree TREE          Origin main to compare with box main
+           --max-ingest-age-hours N                     turn on the last_ingest freshness check
+           --base URL                                   default https://platform.sourflour.org
+
+Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure) or INFO.
+The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b). The
+first of VERSION_PATHS that answers 200 with a JSON field sha, git_sha, release_sha or version
+holding a 40 character hex SHA is compared with the pin; a mismatch is FAIL.
+
+Exit codes: 0 no FAIL, 1 at least one FAIL, 2 usage error.
+Watch mode prints nothing and writes nothing while the status signature is unchanged; on a
+change it writes a report and prints one ALERT or RECOVERED block for the routine to relay.
+Transient failures (timeout, connection error, 5xx) must repeat on two runs in a row before
+they alert; content failures (wrong env, jobs failed, a secret path served, SHA mismatch)
+alert on the first run.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+DEFAULT_BASE = "https://platform.sourflour.org"
+STATUS_DIR = os.environ.get("STATUS_DIR", "/workspace/hello-db-status")
+VERSION_PATHS = ("/health/version", "/version", "/api/v1/version")
+REFUSED_PATHS = ("/.env", "/platform.db", "/.git/", "/.git/HEAD")
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+UA = "platform-post-deploy-check/1 (read only)"
+RETRY_AFTER_CAP = 30.0  # seconds; a 429 on /health or /health/live waits at most this long, once
+RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
+DEFAULT_PROBE_DELAY = 0.5  # seconds between probes so the checker does not trip rate limits
+
+sleep = time.sleep  # injectable: tests replace it so nothing really waits
+PROBE_DELAY = DEFAULT_PROBE_DELAY
+_probes = 0
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):  # never follow: a redirect is reported as is
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def get(base, path, timeout):
+    """One GET. Returns (status or None, headers dict, body text, error text).
+
+    Waits PROBE_DELAY seconds before every probe except the first, to space requests out.
+    """
+    global _probes
+    if _probes and PROBE_DELAY > 0:
+        sleep(PROBE_DELAY)
+    _probes += 1
+    req = urllib.request.Request(base + path, headers={"User-Agent": UA, "Accept": "*/*"})
+    try:
+        with OPENER.open(req, timeout=timeout) as r:
+            return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read(65536).decode("utf-8", "replace"), ""
+    except urllib.error.HTTPError as e:
+        body = e.read(65536).decode("utf-8", "replace") if e.fp else ""
+        return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, body, ""
+    except Exception as e:  # noqa: BLE001  timeout, DNS, TLS, refused
+        return None, {}, "", f"{type(e).__name__}: {str(e)[:120]}"
+
+
+def retry_wait(headers):
+    """Seconds to wait after a 429: Retry-After capped at RETRY_AFTER_CAP, else the default."""
+    raw = (headers or {}).get("retry-after", "")
+    try:
+        v = float(str(raw).strip())
+    except ValueError:
+        return RETRY_DEFAULT_WAIT
+    if v != v or v < 0:  # nan or negative
+        return RETRY_DEFAULT_WAIT
+    return min(v, RETRY_AFTER_CAP)
+
+
+def get_health(base, path, timeout):
+    """GET for /health and /health/live: on 429 retry at most once after a capped wait."""
+    s, h, body, err = get(base, path, timeout)
+    if s == 429:
+        sleep(retry_wait(h))
+        s, h, body, err = get(base, path, timeout)
+    return s, h, body, err
+
+
+def as_json(body):
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
+def result(name, state, detail, transient=False):
+    return {"name": name, "state": state, "detail": detail, "transient": transient}
+
+
+def http_fail(name, status, err):
+    if status is None:
+        return result(name, "FAIL", f"no answer ({err})", transient=True)
+    return result(name, "FAIL", f"HTTP {status}", transient=status >= 500)
+
+
+def check_live(base, t):
+    s, _, body, err = get_health(base, "/health/live", t)
+    if s != 200:
+        return http_fail("health_live", s, err)
+    j = as_json(body)
+    if isinstance(j, dict) and j.get("status") == "ok":
+        return result("health_live", "PASS", '200 {"status":"ok"}')
+    return result("health_live", "FAIL", f"200 but body is not status ok: {body[:80]!r}")
+
+
+def check_health(base, t, max_ingest_hours, now):
+    out = []
+    s, _, body, err = get_health(base, "/health", t)
+    if s != 200:
+        return [http_fail("health", s, err)]
+    j = as_json(body)
+    if not isinstance(j, dict):
+        return [result("health", "FAIL", "200 but not JSON")]
+    checks = j.get("checks") or {}
+    db = checks.get("database") or {}
+    jobs = checks.get("jobs") or {}
+    data = checks.get("data") or {}
+    problems = []
+    if j.get("status") != "ok":
+        problems.append(f"status {j.get('status')!r}")
+    if j.get("env") != "production":
+        problems.append(f"env {j.get('env')!r}, expected production")
+    if db.get("status") != "ok":
+        problems.append(f"database {db.get('status')!r}")
+    out.append(result("health", "FAIL" if problems else "PASS",
+                      "; ".join(problems) or f"status ok, env production, database ok ({db.get('dialect')})"))
+    failed = jobs.get("failed")
+    if not isinstance(failed, int):
+        out.append(result("jobs_failed", "FAIL", "jobs.failed missing from /health"))
+    else:
+        out.append(result("jobs_failed", "PASS" if failed == 0 else "FAIL",
+                          f"failed {failed}, queued {jobs.get('queued')}"))
+    last = data.get("last_ingest")
+    info = f"series {data.get('series')}, errors_24h {data.get('errors_24h')}, last_ingest {last and last.get('finished_at')}"
+    if max_ingest_hours is None:
+        out.append(result("data", "INFO", info + " (freshness check off until Phase 1 data is on)"))
+    elif not last or not last.get("finished_at"):
+        out.append(result("data", "FAIL", info + f"; no ingest yet, limit {max_ingest_hours} h"))
+    else:
+        try:
+            ts = datetime.fromisoformat(last["finished_at"].replace("Z", "+00:00"))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            age = (now - ts).total_seconds() / 3600
+            out.append(result("data", "PASS" if age <= max_ingest_hours else "FAIL",
+                              info + f"; age {age:.1f} h, limit {max_ingest_hours} h"))
+        except ValueError:
+            out.append(result("data", "FAIL", info + "; finished_at unreadable"))
+    out.append(result("scheduler", "INFO", f"in_process {(checks.get('scheduler') or {}).get('in_process')}"))
+    return out
+
+
+def check_login(base, t):
+    s, h, _, err = get(base, "/login", t)
+    if s != 200:
+        return http_fail("login_hsts", s, err)
+    hsts = h.get("strict-transport-security", "")
+    if "max-age=" in hsts:
+        return result("login_hsts", "PASS", f"200, HSTS {hsts}")
+    return result("login_hsts", "FAIL", "200 but no Strict-Transport-Security header")
+
+
+def check_status_page(base, t):
+    s, _, _, err = get(base, "/status", t)
+    return result("status_page", "INFO", f"HTTP {s}" if s else f"no answer ({err})")
+
+
+def check_refused(base, t):
+    out = []
+    for p in REFUSED_PATHS:
+        s, _, _, err = get(base, p, t)
+        name = "refused " + p
+        if s is None:
+            out.append(result(name, "FAIL", f"no answer ({err})", transient=True))
+        elif s in (403, 404):
+            out.append(result(name, "PASS", f"HTTP {s}"))
+        elif s == 429:  # rate limited: the path was never really answered, so it is not proven refused
+            out.append(result(name, "UNVERIFIED", "HTTP 429 rate limited, refusal not proven"))
+        else:
+            out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404", transient=s >= 500))
+    return out
+
+
+def find_version(base, t):
+    """Returns (sha or None, path or None, note)."""
+    for p in VERSION_PATHS:
+        s, _, body, _ = get(base, p, t)
+        if s != 200:
+            continue
+        j = as_json(body)
+        if isinstance(j, dict):
+            for k in ("sha", "git_sha", "release_sha", "version"):
+                v = str(j.get(k, "")).strip().lower()
+                if SHA_RE.match(v):
+                    return v, p, ""
+        return None, p, f"{p} answered 200 without a 40 character sha field"
+    return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
+
+
+def check_sha(base, t, pin):
+    sha, path, note = find_version(base, t)
+    if sha is None and path is None:
+        return result("deployed_sha", "UNVERIFIED", note + "; deployed SHA cannot be seen from outside yet")
+    if sha is None:
+        return result("deployed_sha", "FAIL", note)
+    if sha == pin:
+        return result("deployed_sha", "PASS", f"{path} says {sha[:12]}, matches pin")
+    return result("deployed_sha", "FAIL", f"{path} says {sha[:12]}, pin is {pin[:12]} (cron deploys within 15 min of a pin move)")
+
+
+def git(repo, *args):
+    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=30)
+    return p.returncode, p.stdout.strip()
+
+
+def check_pin(repo, pin, origin_sha, origin_tree):
+    out = []
+    if not os.path.isdir(repo):
+        return [result("pin_on_main", "UNVERIFIED", f"{repo} not found")]
+    rc, main = git(repo, "rev-parse", "main")
+    rc2, _ = git(repo, "cat-file", "-e", pin + "^{commit}")
+    if rc or rc2:
+        return [result("pin_on_main", "FAIL", f"pin {pin[:12]} is not a commit in {repo}")]
+    rc, _ = git(repo, "merge-base", "--is-ancestor", pin, "main")
+    if rc:
+        out.append(result("pin_on_main", "FAIL", f"pin {pin[:12]} is not on box main {main[:12]}"))
+    else:
+        _, ahead = git(repo, "rev-list", "--count", f"{pin}..main")
+        out.append(result("pin_on_main", "PASS", f"pin {pin[:12]} is on box main {main[:12]} (main is {ahead} commits ahead of the pin)"))
+    if origin_tree:
+        _, tree = git(repo, "rev-parse", "main^{tree}")
+        ot = origin_tree.strip().lower()
+        ok = len(ot) >= 7 and tree.startswith(ot)
+        out.append(result("origin_main", "PASS" if ok else "FAIL",
+                          f"Origin main {(origin_sha or '?')[:12]} tree {origin_tree[:8]} vs box main {main[:12]} tree {tree[:8]}"
+                          + ("" if ok else "; Origin sync needed before the next release")))
+    else:
+        out.append(result("origin_main", "UNVERIFIED", "no --origin-tree given (read it with the Origin list_commits tool)"))
+    return out
+
+
+def run_checks(a, now):
+    t = a.timeout
+    res = [check_live(a.base, t)]
+    res += check_health(a.base, t, a.max_ingest_age_hours, now)
+    res.append(check_login(a.base, t))
+    res.append(check_status_page(a.base, t))
+    res += check_refused(a.base, t)
+    res.append(check_sha(a.base, t, a.pin))
+    res += check_pin(a.repo, a.pin, a.origin_sha, a.origin_tree)
+    return res
+
+
+def overall(res):
+    if any(r["state"] == "FAIL" for r in res):
+        return "FAIL"
+    if any(r["state"] == "UNVERIFIED" for r in res):
+        return "PASS with UNVERIFIED"
+    return "PASS"
+
+
+def report(a, res, now_local):
+    lines = [f"# Post-deploy check {now_local:%Y-%m-%d %I:%M %p} PT",
+             "", f"- Site: {a.base}", f"- Pin (Danny's deploy-sha): {a.pin}",
+             f"- Overall: **{overall(res)}**", "", "| Check | Result | Detail |", "|---|---|---|"]
+    lines += [f"| {r['name']} | {r['state']} | {r['detail'].replace('|', '/')} |" for r in res]
+    lines += ["", "Read only: HTTPS GETs, no sign-in, no cookies, no redirects followed.", ""]
+    return "\n".join(lines)
+
+
+def signature(res):
+    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED")}
+
+
+def watch(a, res, now_local, text):
+    state_file = os.path.join(a.out_dir, "watch-state.json")
+    try:
+        with open(state_file) as f:
+            prev = json.load(f)
+    except (OSError, ValueError):
+        prev = {}
+    streak = dict(prev.get("transient_streak") or {})
+    eff = []
+    for r in res:  # a transient FAIL counts only on the second run in a row
+        if r["state"] == "FAIL" and r["transient"]:
+            streak[r["name"]] = streak.get(r["name"], 0) + 1
+            if streak[r["name"]] < 2:
+                r = dict(r, state="PENDING")
+        else:
+            streak.pop(r["name"], None)
+        eff.append(r)
+    old = prev.get("signature")
+    sig = signature(eff)
+    for r in eff:  # a pending transient keeps its last known state, so it is not a change yet
+        if r["state"] == "PENDING":
+            sig[r["name"]] = (old or {}).get(r["name"], "PASS")
+    changed = old is not None and sig != old
+    first = old is None
+    new_state = {"signature": sig, "transient_streak": streak, "pin": a.pin,
+                 "last_change": prev.get("last_change"), "last_run": now_local.isoformat()}
+    msg = ""
+    if changed or first:
+        fails = [r for r in eff if r["state"] == "FAIL"]
+        old_fails = [k for k, v in (old or {}).items() if v == "FAIL"]
+        if fails:
+            head = "ALERT platform.sourflour.org"
+        elif old_fails:
+            head = "RECOVERED platform.sourflour.org"
+        else:
+            head = "BASELINE platform.sourflour.org" if first else "CHANGED platform.sourflour.org"
+        path = write_report(a, now_local, text)
+        diff = [f"{k}: {(old or {}).get(k, 'new')} -> {v}" for k, v in sig.items() if (old or {}).get(k) != v]
+        diff += [f"{k}: {v} -> gone" for k, v in (old or {}).items() if k not in sig]
+        msg = "\n".join([f"{head} {now_local:%Y-%m-%d %I:%M %p} PT, overall {overall(eff)}, pin {a.pin[:12]}"]
+                        + [f"- {r['name']}: {r['state']}: {r['detail']}" for r in fails]
+                        + [f"- changed: {d}" for d in diff] + [f"- report: {path}"])
+        new_state["last_change"] = now_local.isoformat()
+    os.makedirs(a.out_dir, exist_ok=True)
+    tmp = state_file + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(new_state, f, indent=1, sort_keys=True)
+    os.replace(tmp, state_file)
+    if msg and not (first and a.quiet_baseline):
+        print(msg)
+    return 1 if any(r["state"] == "FAIL" for r in eff) else 0
+
+
+def write_report(a, now_local, text):
+    os.makedirs(a.out_dir, exist_ok=True)
+    path = os.path.join(a.out_dir, f"{now_local:%Y%m%d-%H%M}-{a.pin[:12]}.md")
+    with open(path, "w") as f:
+        f.write(text)
+    return path
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    pin = ap.add_mutually_exclusive_group(required=True)
+    pin.add_argument("--pin", help="full 40 character SHA Danny wrote into deploy-sha")
+    pin.add_argument("--pin-file", help="box file whose last non-empty line starts with the pin SHA")
+    ap.add_argument("--base", default=DEFAULT_BASE)
+    ap.add_argument("--origin-sha")
+    ap.add_argument("--origin-tree")
+    ap.add_argument("--repo", default="/workspace/hello-db")
+    ap.add_argument("--out-dir", default=os.path.join(STATUS_DIR, "health"))
+    ap.add_argument("--timeout", type=float, default=20.0)
+    ap.add_argument("--max-ingest-age-hours", type=float)
+    ap.add_argument("--probe-delay", type=float, default=DEFAULT_PROBE_DELAY,
+                    help="seconds between probes (default %(default)s)")
+    ap.add_argument("--watch", action="store_true")
+    ap.add_argument("--quiet-baseline", action="store_true", help="watch: no output on the very first run")
+    ap.add_argument("--allow-loopback-http", action="store_true", help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    if a.pin_file:
+        try:
+            with open(a.pin_file) as f:
+                lines = [ln.split() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
+        except OSError as e:
+            ap.error(f"cannot read --pin-file: {e}")
+        a.pin = lines[-1][0] if lines else ""
+    a.pin = a.pin.strip().lower()
+    if not SHA_RE.match(a.pin):
+        ap.error("--pin must be a full 40 character lowercase SHA")
+    a.base = a.base.rstrip("/")
+    if not a.base.startswith("https://"):
+        if not (a.allow_loopback_http and re.match(r"^http://127\.0\.0\.1:\d+$", a.base)):
+            ap.error("--base must be https:// (plain http only on 127.0.0.1 for the tests)")
+    if "@" in a.base:
+        ap.error("--base must not carry a user or password")
+    if a.probe_delay < 0 or a.probe_delay > 10:
+        ap.error("--probe-delay must be between 0 and 10 seconds")
+    global PROBE_DELAY, _probes
+    PROBE_DELAY, _probes = a.probe_delay, 0
+    now = datetime.now(timezone.utc)
+    now_local = datetime.now().astimezone()
+    res = run_checks(a, now)
+    text = report(a, res, now_local)
+    if a.watch:
+        return watch(a, res, now_local, text)
+    path = write_report(a, now_local, text)
+    print(text)
+    print(f"report: {path}")
+    return 1 if overall(res) == "FAIL" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
