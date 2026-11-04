@@ -130,14 +130,19 @@ not_run() {  # not_run <kind> <cmd text> <reason> <rc>: a log that says this run
 SQLITE_CMD="STRICT=1 make check PG_IN_CHECK=0"
 # Older branches (not yet merged with main) have no check-pg target: fall back to the old PG run.
 # Probe reads make's rule database only: -p prints it, -n with a no-op probe goal runs no gate
-# recipe, so a missing .env.postgres can never be misread as "no target".
-if (cd "$CHECKOUT" && make --no-print-directory --eval='.strict-run-probe: ; @:' -pn .strict-run-probe 2>/dev/null) \
-     | grep -q '^check-pg:'; then
+# recipe, so a missing .env.postgres can never be misread as "no target". The whole output is
+# captured first (no pipe into grep -q, which hit SIGPIPE under pipefail), make's rc is checked on
+# its own, and check-pg must be a real rule with a recipe line, not just a .PHONY name.
+PG_DB=$(cd "$CHECKOUT" && make --no-print-directory --eval='.strict-run-probe: ; @:' -pn .strict-run-probe 2>/dev/null)
+PG_PROBE_RC=$?
+PG_HAS_RULE=$(awk '/^check-pg:/ {t=1; next} t && /^$/ {t=0} t && /^\t/ {f=1} END {print f ? 1 : 0}' <<<"$PG_DB")
+unset PG_DB
+if [ "$PG_PROBE_RC" = 0 ] && [ "$PG_HAS_RULE" = 1 ]; then
   PG_ARGS=(check-pg)
   PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check-pg (path: check-pg target)"
 else
   PG_ARGS=(check)
-  PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check (path: fallback, no check-pg target in this Makefile)"
+  PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check (path: fallback, no check-pg rule in this Makefile, probe rc=$PG_PROBE_RC)"
 fi
 
 # Preflight: the seconds-long gates first, so a lesson-format slip fails in seconds, not hours.

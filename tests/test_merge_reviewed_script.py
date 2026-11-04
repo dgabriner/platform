@@ -46,7 +46,7 @@ class Box:
         (self.repo / "app.txt").write_text("one\ntwo\nthree\n")
         (self.repo / "Makefile").write_text(
             "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE STRICT=$$STRICT PG_IN_CHECK=$(PG_IN_CHECK)\"\n"
-            "check-pg:\n\t@echo \"check-pg ENV_FILE=$$ENV_FILE STRICT=$$STRICT\"\n")
+            "check-pg:\n\t@echo \"check-pg ENV_FILE=$$ENV_FILE STRICT=$$STRICT\"; echo \"pytest on Postgres (.env.postgres)\"\n")
         # Stand-ins for the two preflight gates; strict_run.sh runs them with STRICT_PY.
         (self.repo / "scripts").mkdir()
         (self.repo / "scripts" / "lessons_index.py").write_text(PREFLIGHT_OK.format(name="lessons"))
@@ -79,7 +79,8 @@ class Box:
         cmd = "STRICT=1 make check PG_IN_CHECK=0" if kind == "sqlite" else "ENV_FILE=.env.postgres STRICT=1 make check-pg"
         (self.proof / f"{SAFE}-strict-{kind}.log").write_text(
             f"branch {branch} tip {sha} start 2026-10-08T14:00:00-07:00\ncmd: {cmd}\n"
-            f"waiting on this: test\n... 12 passed\n{last}\n")
+            f"waiting on this: test\n{'pytest on Postgres (.env.postgres)' + chr(10) if kind == 'pg' else ''}"
+            f"... 12 passed\n{last}\n")
 
     def evidence(self, sha=None):
         sha = sha or self.tip()
@@ -475,6 +476,7 @@ def test_results_log_and_timestamp_match_merge_reviewed():
 
 
 OLD_STYLE = ("check:\n\t@echo \"old check ENV_FILE=$$ENV_FILE\"; "
+             "test \"$$ENV_FILE\" != .env.postgres || echo \"pytest on Postgres (.env.postgres)\"; "
              "test \"$$ENV_FILE\" != .env.postgres || test -z \"$(BREAK_PG)\"\n")
 
 
@@ -500,3 +502,39 @@ def test_new_branch_takes_check_pg_path(box):
     assert r.returncode == 0, r.stdout + r.stderr
     pg = (box.proof / f"{SAFE}-strict-pg.log").read_text().splitlines()
     assert "make check-pg (path: check-pg target)" in pg[1]
+
+
+def test_pg_log_without_suite_line_is_refused(box):
+    main_before = box.tip("main")
+    sha = box.tip()
+    box.evidence(sha)
+    log = box.proof / f"{SAFE}-strict-pg.log"
+    log.write_text(log.read_text().replace("pytest on Postgres (.env.postgres)\n", ""))
+    r = box.run(MERGE, BRANCH)
+    assert r.returncode != 0
+    assert "no 'pytest on Postgres' line" in r.stderr
+    assert box.tip("main") == main_before
+
+
+def test_phony_only_check_pg_takes_fallback(box):
+    mk = ".PHONY: check-pg\n" + OLD_STYLE.replace("$(BREAK_PG)", "")
+    (box.wt / "Makefile").write_text(mk)
+    box.git("commit", "-qam", "phony-only check-pg", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 0, r.stdout + r.stderr
+    pg = (box.proof / f"{SAFE}-strict-pg.log").read_text().splitlines()
+    assert "(path: fallback" in pg[1] and "old check ENV_FILE=.env.postgres" in pg
+
+
+def test_probe_never_flakes_on_real_makefile(box, tmp_path):
+    real = (Path(__file__).resolve().parent.parent / "Makefile").read_text()
+    (box.wt / "Makefile").write_text(real)
+    box.git("commit", "-qam", "real Makefile", cwd=box.wt)
+    probe = STRICT.read_text()
+    start = probe.index("PG_DB=$(")
+    body = probe[start:probe.index("  PG_ARGS=(check-pg)")] + "  echo HIT\nelse\n  echo MISS\nfi\n"
+    script = tmp_path / "probe.sh"
+    script.write_text("set -uo pipefail\nCHECKOUT=\"$1\"\n" + body)
+    for _ in range(50):
+        r = subprocess.run(["bash", str(script), str(box.wt)], capture_output=True, text=True)
+        assert r.stdout.strip() == "HIT", r.stdout + r.stderr
