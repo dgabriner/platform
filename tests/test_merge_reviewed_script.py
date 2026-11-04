@@ -4,6 +4,7 @@ Hermetic: every path comes from HELLO_DB_REPO, STATUS_DIR, PROOF_DIR and WORKTRE
 pointing into tmp_path, and git reads no global or system config.
 """
 import os
+import re
 import subprocess
 import sys
 import time
@@ -538,3 +539,31 @@ def test_probe_never_flakes_on_real_makefile(box, tmp_path):
     for _ in range(50):
         r = subprocess.run(["bash", str(script), str(box.wt)], capture_output=True, text=True)
         assert r.stdout.strip() == "HIT", r.stdout + r.stderr
+
+
+def test_probe_make_failure_takes_fallback_and_logs_rc(box):
+    # A real check-pg recipe, but the probe goal gets a missing prerequisite, so make -p exits 2.
+    mk = (OLD_STYLE.replace("$(BREAK_PG)", "")
+          + "check-pg:\n\t@echo should-not-run\n.strict-run-probe: no-such-prereq\n")
+    (box.wt / "Makefile").write_text(mk)
+    box.git("commit", "-qam", "probe fails", cwd=box.wt)
+    r = box.run(STRICT, BRANCH)
+    assert r.returncode == 0, r.stdout + r.stderr
+    pg = (box.proof / f"{SAFE}-strict-pg.log").read_text().splitlines()
+    assert "(path: fallback" in pg[1], pg[1]
+    m = re.search(r"probe rc=(\d+)\)", pg[1])
+    assert m and m.group(1) != "0", pg[1]
+    assert "should-not-run" not in pg
+
+
+def test_pg_suite_line_must_start_the_line(box):
+    main_before = box.tip("main")
+    sha = box.tip()
+    box.evidence(sha)
+    log = box.proof / f"{SAFE}-strict-pg.log"
+    log.write_text(log.read_text().replace("pytest on Postgres (.env.postgres)\n",
+                                           "note: pytest on Postgres skipped\n"))
+    r = box.run(MERGE, BRANCH)
+    assert r.returncode != 0
+    assert "no 'pytest on Postgres' line" in r.stderr
+    assert box.tip("main") == main_before
