@@ -10,8 +10,9 @@
 #    (.cursor/hooks/test_guard.py, what `make hooks-test` runs, called directly, not via make).
 #    Log $PROOF_DIR/<name>-strict-preflight.log. If either fails it prints the reason, writes
 #    "not run: preflight failed" into both STRICT logs and exits non-zero without the long runs.
-#    Then it runs `STRICT=1 make check` (SQLite) then `ENV_FILE=.env.postgres STRICT=1 make check`,
-#    one after the other, into $PROOF_DIR/<name>-strict-sqlite.log and -pg.log.
+#    Then it runs `STRICT=1 make check PG_IN_CHECK=0` (all gates, suite on SQLite) then
+#    `ENV_FILE=.env.postgres STRICT=1 make check-pg` (suite on Postgres), one after the other:
+#    exactly one full SQLite and one full Postgres suite per gate (was 1 SQLite + 3 Postgres).
 #    <name> is the branch with "/" mapped to "__"; for main it is main-<shortsha>.
 #    Log layout: line 1 "branch <branch> tip <full sha> start <date -Iseconds>",
 #    line 2 "cmd: ...", optional "waiting on this: ...", output, last line "exit N end <date>".
@@ -124,8 +125,8 @@ not_run() {  # not_run <kind> <cmd text> <reason> <rc>: a log that says this run
   { echo "not run: $3"; echo "exit $4 end $(date -Iseconds)"; } >> "$log"
 }
 
-SQLITE_CMD="STRICT=1 make check"
-PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check"
+SQLITE_CMD="STRICT=1 make check PG_IN_CHECK=0"
+PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check-pg"
 
 # Preflight: the seconds-long gates first, so a lesson-format slip fails in seconds, not hours.
 preflight() {
@@ -160,7 +161,7 @@ if [ "$rc" != 0 ]; then
   exit "$rc"
 fi
 
-run sqlite "$SQLITE_CMD" env -u ENV_FILE STRICT=1 make check
+run sqlite "$SQLITE_CMD" env -u ENV_FILE STRICT=1 make check PG_IN_CHECK=0
 rc=$?
 if [ "$rc" != 0 ]; then
   not_run pg "$PG_CMD" "the SQLite STRICT run failed (exit $rc), see $NAME-strict-sqlite.log" "$rc"
@@ -168,7 +169,7 @@ if [ "$rc" != 0 ]; then
   result FAILED "sqlite rc=$rc"
   exit "$rc"
 fi
-run pg "$PG_CMD" env ENV_FILE=.env.postgres STRICT=1 make check
+run pg "$PG_CMD" env ENV_FILE=.env.postgres STRICT=1 make check-pg
 rc=$?
 if [ "$rc" != 0 ]; then
   hold_red_main "$PROOF_DIR/$NAME-strict-pg.log"

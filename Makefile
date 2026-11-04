@@ -3,18 +3,31 @@ VENV   ?= /workspace/hello-db/.venv/bin
 PY     := $(VENV)/python
 # Per-run skip record; check creates it with mktemp and passes it to the sub-make.
 SKIPS    ?= /dev/null
+# PG_IN_CHECK=0 drops test-pg from check; strict_run.sh runs Postgres once via check-pg instead.
+PG_IN_CHECK ?= 1
 
-.PHONY: check test test-pg lint finite-check binary-size migrations-check secrets lessons smoke backup restore
+.PHONY: check check-pg test test-pg lint finite-check binary-size migrations-check secrets lessons smoke backup restore
 
 # STRICT=1 make check fails if any gate was skipped.
 check:
 	@f=$$(mktemp /tmp/hello-db-skips.XXXXXX); \
-	$(MAKE) --no-print-directory lint finite-check binary-size hooks-test test test-pg migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
+	$(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) lint finite-check binary-size hooks-test test $(if $(filter 0,$(PG_IN_CHECK)),,test-pg) migrations-check secrets SKIPS=$$f || { rm -f $$f; exit 1; }; \
 	if [ -s $$f ]; then \
 	  s=$$(paste -sd, $$f); rm -f $$f; \
 	  if [ -n "$(STRICT)" ]; then echo "make check: FAILED in STRICT mode, skipped gates: $$s"; exit 1; fi; \
 	  echo "make check: passed, but SKIPPED: $$s"; \
 	else rm -f $$f; echo "make check: all gates passed (none skipped)"; fi
+
+# One Postgres suite run with the same STRICT skip rule as check:
+# STRICT=1 make check-pg fails when .env.postgres is missing.
+check-pg:
+	@f=$$(mktemp /tmp/hello-db-skips.XXXXXX); \
+	$(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) test-pg SKIPS=$$f || { rm -f $$f; exit 1; }; \
+	if [ -s $$f ]; then \
+	  rm -f $$f; \
+	  if [ -n "$(STRICT)" ]; then echo "make check-pg: FAILED in STRICT mode, skipped gates: test-pg"; exit 1; fi; \
+	  echo "make check-pg: passed, but SKIPPED: test-pg"; \
+	else rm -f $$f; echo "make check-pg: Postgres suite passed"; fi
 
 lint:
 	$(VENV)/ruff check .

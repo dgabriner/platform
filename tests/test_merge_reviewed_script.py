@@ -45,7 +45,8 @@ class Box:
         (self.repo / ".gitignore").write_text(".venv/\n.env.*\n")
         (self.repo / "app.txt").write_text("one\ntwo\nthree\n")
         (self.repo / "Makefile").write_text(
-            "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE STRICT=$$STRICT\"\n")
+            "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE STRICT=$$STRICT PG_IN_CHECK=$(PG_IN_CHECK)\"\n"
+            "check-pg:\n\t@echo \"check-pg ENV_FILE=$$ENV_FILE STRICT=$$STRICT\"\n")
         # Stand-ins for the two preflight gates; strict_run.sh runs them with STRICT_PY.
         (self.repo / "scripts").mkdir()
         (self.repo / "scripts" / "lessons_index.py").write_text(PREFLIGHT_OK.format(name="lessons"))
@@ -75,7 +76,7 @@ class Box:
         (self.reviews / f"{SAFE}@{sha}.pass").write_text(f"{first_line or sha}\nroom 3:01 PM PT\n")
 
     def write_log(self, kind, sha, last="exit 0 end 2026-10-08T15:00:00-07:00", branch=BRANCH):
-        cmd = "STRICT=1 make check" if kind == "sqlite" else "ENV_FILE=.env.postgres STRICT=1 make check"
+        cmd = "STRICT=1 make check PG_IN_CHECK=0" if kind == "sqlite" else "ENV_FILE=.env.postgres STRICT=1 make check-pg"
         (self.proof / f"{SAFE}-strict-{kind}.log").write_text(
             f"branch {branch} tip {sha} start 2026-10-08T14:00:00-07:00\ncmd: {cmd}\n"
             f"waiting on this: test\n... 12 passed\n{last}\n")
@@ -241,12 +242,13 @@ def test_strict_run_writes_checkable_logs_and_merges(box):
     box.write_pass(sha)
     r = box.run(STRICT, BRANCH, "--merge")
     assert r.returncode == 0, r.stdout + r.stderr
-    for kind, env_file in (("sqlite", ""), ("pg", ".env.postgres")):
+    for kind, expect in (("sqlite", "check ENV_FILE= STRICT=1 PG_IN_CHECK=0"),
+                         ("pg", "check-pg ENV_FILE=.env.postgres STRICT=1")):
         lines = (box.proof / f"{SAFE}-strict-{kind}.log").read_text().splitlines()
         assert lines[0].startswith(f"branch {BRANCH} tip {sha} start 20")
         assert lines[1].startswith("cmd: ") and "STRICT=1 make check" in lines[1]
         assert lines[2] == "waiting on this: merge_reviewed.sh auto-merge on exit 0"
-        assert f"check ENV_FILE={env_file} STRICT=1" in lines
+        assert expect in lines
         assert lines[-1].startswith("exit 0 end 20")
     assert box.git("rev-parse", "main^2") == sha
     assert not (box.wts / f"strict-{sha[:7]}").exists()
@@ -274,7 +276,7 @@ def test_strict_run_stops_after_failing_sqlite_and_never_merges(box):
 
 
 FAIL_ALWAYS = "check:\n\t@echo boom; exit 3\n"
-FAIL_ON_PG = "check:\n\t@echo \"check ENV_FILE=$$ENV_FILE\"; test -z \"$$ENV_FILE\"\n"
+FAIL_ON_PG = "check:\n\t@echo sqlite ok\ncheck-pg:\n\t@echo pg boom; exit 3\n"
 
 
 def break_main(box, makefile):
