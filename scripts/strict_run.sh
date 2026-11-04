@@ -13,6 +13,7 @@
 #    Then it runs `STRICT=1 make check PG_IN_CHECK=0` (all gates, suite on SQLite) then
 #    `ENV_FILE=.env.postgres STRICT=1 make check-pg` (suite on Postgres), one after the other:
 #    exactly one full SQLite and one full Postgres suite per gate (was 1 SQLite + 3 Postgres).
+#    A missing .env.postgres still fails under STRICT=1. Logs: $PROOF_DIR/<name>-strict-sqlite.log and -pg.log.
 #    <name> is the branch with "/" mapped to "__"; for main it is main-<shortsha>.
 #    Log layout: line 1 "branch <branch> tip <full sha> start <date -Iseconds>",
 #    line 2 "cmd: ...", optional "waiting on this: ...", output, last line "exit N end <date>".
