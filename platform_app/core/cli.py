@@ -77,6 +77,14 @@ def seed():
         from platform_app.core.alerts.seed import seed_demo
         from platform_app.core.data.bls_demo_seed import ensure_bls_cpi_demo
         ensure_bls_cpi_demo(commit=False)
+        # Apps may link seeded rows once the demo series exist. No app module is
+        # imported here; a missing refresh.relink hook is a no-op.
+        for fn in registry.collect("refresh", "relink", registry.enabled_names()):
+            try:
+                fn()
+            except Exception as exc:  # noqa: BLE001 - one hook must not abort seed
+                db.session.rollback()
+                click.echo(f"Relink hook failed: {type(exc).__name__}")
         seed_demo(ws)
         out = evaluate_alerts()
         click.echo(f"Alerts: {out['rules']} rules checked, {out['fired']} fired")
