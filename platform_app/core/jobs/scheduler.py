@@ -36,7 +36,8 @@ def tick(now: datetime | None = None) -> dict:
     1. enqueue_due() for due series schedules.
     2. Once the local hour in DISPLAY_TZ is at or after NIGHTLY_HOUR, the nightly digest
        (key ``nightly_digest:<local date>``) and the daily alert check, both deduped per day.
-    3. run_pending().
+    3. Enabled apps' ``refresh.tick`` hooks (enqueue only, deduped).
+    4. run_pending().
     A step that raises is logged and rolled back, the later steps still run, and its name is
     listed in ``errors``. ``now`` is an aware datetime or naive UTC (tests pass one)."""
     from datetime import timezone
@@ -72,8 +73,17 @@ def tick(now: datetime | None = None) -> dict:
             f"nightly_digest:{today}", lambda: schedule_nightly(today))) or "error"
         out["alerts"] = step("alerts", lambda: _nightly_state(
             f"evaluate_alerts:nightly:{today}", lambda: enqueue_daily_alerts(today))) or "error"
+    out["apps"] = step("apps", lambda: _app_ticks(now_utc)) or []
     out["ran"] = step("run", run_pending) or 0
     return out
+
+
+def _app_ticks(now_utc: datetime) -> list:
+    """Run each enabled app's ``refresh.tick(now)`` hook (for example World Data feed polls).
+
+    A hook only enqueues (deduped); the jobs run in the same tick's run_pending()."""
+    from platform_app.core.registry import collect, enabled_names
+    return [fn(now=now_utc) for fn in collect("refresh", "tick", enabled_names())]
 
 
 def build_scheduler(app, blocking: bool = False):

@@ -159,6 +159,39 @@ curl -sS https://platform.sourflour.org/health/live
 
 After the first deploy, run starter-data once: `ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi starter-data` (from `~/platform-base`). It loads the four World Data theses and the commodity watchlist with real series ids and no prices (definitions only; live fetch stays off), labels every row "starter: research note Oct 2026", and a second run adds nothing as long as the starter rows are unchanged. Run it once: matching is by thesis title and commodity name, so after you rename or delete a starter thesis or commodity a rerun adds the original again. Apps run in registry order (commodities, then worlddata), and the app that fails may already have committed some rows (a failure at the 10th new series left 9 series and 8 commodities, and World Data had not started); running the same command again finishes it with no duplicates. Never run `flask seed` on the server: it writes fake and example rows.
 
+## Turning on keyless live data (Danny, on the server)
+
+The keyless sources (BLS CPI and unemployment, World Bank Pink Sheet, the EIA and Techmeme
+RSS feeds) need no API key. Network fetch is off until you turn it on. As `platformsf`:
+
+```
+grep -q '^CONNECTOR_ALLOW_NETWORK=' ~/platform-data/platform.env || echo 'CONNECTOR_ALLOW_NETWORK=true' >> ~/platform-data/platform.env
+chmod 600 ~/platform-data/platform.env
+touch ~/platform.sourflour.org/dispatch.fcgi
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi data schedule-catalog --resume
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi data refresh-sources
+crontab -l | grep 'jobs tick'
+```
+
+- `schedule-catalog` creates one daily schedule per keyless catalog series, the real World
+  Data feeds, and schedules for real Commodities watchlist rows. Rows named "(fake)" are
+  skipped. Running it again adds nothing. A keyed source (FRED, EIA, NASS) is skipped until
+  its key is in `platform.env`; rerun the command after adding one.
+- If the first line printed `network off`, the env line did not load: check the file, then
+  rerun with `--resume`.
+- `refresh-sources` does the first pull (a short history window). New schedules first run one
+  day later, so do not skip this step. It should
+  end with `0 failed`.
+- The last line must print the jobs tick cron line from the install steps above. If it prints
+  nothing, add that line first; nothing refreshes without it.
+- After that, each 15 minute tick refreshes a series at most once a day and queues one feed
+  poll per 15 minutes; each feed still waits its own interval (6h EIA, 2h Techmeme), and a
+  failed feed waits a full interval before it is tried again. A failed pull keeps the data
+  already stored.
+- To turn it off: `sed -i '/^CONNECTOR_ALLOW_NETWORK=/d' ~/platform-data/platform.env` and
+  `touch ~/platform.sourflour.org/dispatch.fcgi`. Scheduled refreshes then fail fast without
+  any request; pause them with `flask data schedule <source:id> --pause` if the log noise matters.
+
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
 - the settings file is missing, not owned by the shell user, or readable by group or others;

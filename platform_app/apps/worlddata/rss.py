@@ -185,12 +185,13 @@ def feeds_due(*, now=None, limit: int = 50) -> list:
     ).scalars().all()
     due = []
     for feed in rows:
+        mins = max(int(feed.poll_minutes or 60), 1)
+        if feed.last_error and feed.updated_at and feed.updated_at + timedelta(minutes=mins) > now:
+            continue  # failed inside this interval: back off, do not hammer a down host
         if feed.last_fetched_at is None:
             due.append(feed)
-        else:
-            mins = max(int(feed.poll_minutes or 60), 1)
-            if feed.last_fetched_at + timedelta(minutes=mins) <= now:
-                due.append(feed)
+        elif feed.last_fetched_at + timedelta(minutes=mins) <= now:
+            due.append(feed)
         if len(due) >= limit:
             break
     return due
@@ -202,8 +203,17 @@ def poll_due_feeds(*, now=None, limit: int = 50) -> dict:
     total_added = 0
     errors = 0
     for feed in due:
-        out = ingest_feed(feed, commit=True)
+        try:
+            out = ingest_feed(feed, commit=True)
+        except Exception as exc:  # noqa: BLE001 - one bad feed must not stop the rest
+            db.session.rollback()
+            log.warning("feed poll crashed", extra={"feed_id": feed.id, "error": type(exc).__name__})
+            feed.last_error = f"{type(exc).__name__}: {exc}"[:2000]
+            out = {"feed_id": feed.id, "error": str(exc), "added": 0}
         total_added += int(out.get("added") or 0)
         if out.get("error"):
             errors += 1
+            # Stamp the failure so feeds_due() waits a full poll interval before retrying.
+            feed.updated_at = utcnow()
+            db.session.commit()
     return {"feeds": len(due), "added": total_added, "errors": errors}
