@@ -358,9 +358,13 @@ def test_disabled_app_tick_hook_is_skipped(app, db, monkeypatch):
     from platform_app.core import registry as reg
     real = reg.enabled_names
     monkeypatch.setattr(reg, "enabled_names", lambda app=None: [n for n in real(app) if n != "worlddata"])
+    import platform_app.apps.worlddata.refresh as wd_refresh
+    called = []
+    monkeypatch.setattr(wd_refresh, "tick", lambda *, now: called.append(now) or {"app": "worlddata"})
     app.config["CONNECTOR_ALLOW_NETWORK"] = True
     _transport(app)
     out = tick()
+    assert called == [] and out["errors"] == []
     assert not any(n.get("app") == "worlddata" for n in out["apps"])
     assert db.session.execute(db.select(Job).filter_by(name="poll_worlddata_feeds")).first() is None
 
