@@ -73,8 +73,8 @@ def test_0038_marks_only_demo_rows_and_cleans_real_rows(app_at_prev):
     flask_migrate.upgrade(revision=HEAD)
     db.session.remove()
     demo = dict(db.session.execute(text("SELECT id, is_demo FROM wd_feeds")).all())
-    assert {k for k, v in ids.items() if demo[v]} == {"demo_page"}
-    assert _urls(ids["demo_tm"]) == [] and _urls(ids["demo_eia"]) == []
+    assert {k for k, v in ids.items() if demo[v]} == {"demo_tm", "demo_eia", "demo_page"}
+    assert _urls(ids["demo_tm"]) == sorted(FIX_TM) and _urls(ids["demo_eia"]) == sorted(FIX_EIA)
     assert _urls(ids["demo_page"]) == [PAGE]
     assert _urls(ids["real_eia"]) == ["https://www.eia.gov/todayinenergy/detail.php?id=1"]
     assert _urls(ids["mine_tm"]) == []
@@ -98,9 +98,9 @@ def test_0038_demo_fixtures_still_work_after_upgrade(app_at_prev):
     from platform_app.apps.worlddata import seed
     from platform_app.apps.worlddata.models.feed import Feed
     from platform_app.apps.worlddata.rss import ingest_feed
-    seed()  # browser reused; overlapping legacy RSS rows stay real, so two demos are added
+    seed()  # exact seed names retain their marker despite RSS URL overlap
     db.session.commit()
-    assert db.session.execute(text("SELECT count(*) FROM wd_feeds")).scalar() == len(ids) + 2
+    assert db.session.execute(text("SELECT count(*) FROM wd_feeds")).scalar() == len(ids)
     demo = db.session.execute(db.select(Feed).filter_by(url=EIA, is_demo=True)).scalar_one()
     out = ingest_feed(demo, commit=True)
     assert not out.get("error") and out["added"] == 0
@@ -132,6 +132,7 @@ def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):
     _item(ws, real_name, PAGE, 210)
     wrong_url = _feed(ws, "Renamed page", "browser_page", PAGE + "?real=1")
     _item(ws, wrong_url, PAGE, 212)
+    empty = _feed(ws, "URL only page", "browser_page", PAGE)
     mixed = _feed(ws, "Mixed page", "browser_page", PAGE)
     _item(ws, mixed, PAGE, 213)
     _item(ws, mixed, PAGE + "real", 214)
@@ -151,6 +152,7 @@ def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):
     assert marked[ids["demo_page"]]
     assert not marked[ids["demo_eia"]] and not marked[ids["mine_tm"]]
     assert not marked[real_name] and not marked[wrong_url] and not marked[mixed]
+    assert not marked[empty]
     assert _urls(ids["demo_eia"]) == []
     assert _urls(real_name) == [PAGE]
     assert _urls(ids["mine_tm"]) == sorted(near_links)

@@ -422,3 +422,26 @@ def test_real_browser_live_off_never_reads_fixture(app, db):
     result = ingest_browser_page(feed, commit=True)
     assert result["added"] == 0 and "live fetch is off" in result["error"]
     assert _items(db, feed) == [] and transport.calls == []
+
+
+def test_seed_name_precedence_in_seed_and_real_lookup(app, db):
+    from platform_app.core.testing import make_row
+    from platform_app.apps.worlddata.seed_data import DEMO_FEEDS
+    name, kind, url, minutes = DEMO_FEEDS[0]
+    legacy = make_row(Feed, name=name, kind=kind, url=url, enabled=True,
+                      poll_minutes=minutes, is_demo=False)
+    legacy_id = legacy.id
+    schedule_catalog()
+    db.session.refresh(legacy)
+    assert legacy.name == name and not legacy.is_demo
+    real = db.session.execute(db.select(Feed).filter_by(url=url, is_demo=False)).scalars().all()
+    assert any(row.name == "Techmeme" and row.id != legacy_id for row in real)
+    registry.app_package("worlddata").seed()
+    db.session.commit()
+    db.session.refresh(legacy)
+    assert legacy.is_demo
+    demos = db.session.execute(db.select(Feed).filter_by(url=url, is_demo=True)).scalars().all()
+    assert [row.id for row in demos] == [legacy_id]
+    registry.app_package("worlddata").seed()
+    db.session.commit()
+    assert db.session.execute(db.select(Feed).filter_by(url=url, is_demo=True)).scalar_one().id == legacy_id

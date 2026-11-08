@@ -18,14 +18,19 @@ def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool, paus
     same url stays a separate demo row (is_demo); real rows never share its fixture items.
     ``pause`` turns real rows off (used when network is being turned off)."""
     from platform_app.apps.worlddata.models.feed import Feed
-    from platform_app.apps.worlddata.seed_data import REAL_FEEDS
+    from platform_app.apps.worlddata.seed_data import DEMO_FEEDS, REAL_FEEDS
     from platform_app.core.workspaces import ensure_default_workspace
 
     ws = ensure_default_workspace()
     lines = []
     for name, kind, url, poll_minutes in REAL_FEEDS:
         feed = db.session.execute(db.select(Feed).where(
-            Feed.workspace_id == ws.id, Feed.url == url, Feed.is_demo.is_(False)).limit(1)).scalar()
+            Feed.workspace_id == ws.id, Feed.url == url,
+            Feed.name.not_in([row[0] for row in DEMO_FEEDS]),
+            db.or_(Feed.name.in_([row[0] for row in REAL_FEEDS]), Feed.is_demo.is_(False))
+        ).limit(1)).scalar()
+        if feed is not None:
+            feed.is_demo = False
         if pause:
             if feed is not None and feed.enabled:
                 feed.enabled = False

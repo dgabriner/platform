@@ -238,27 +238,29 @@ Before asking for deploy approval, Danny runs this SELECT on the server database
 at revision 0037 and includes both counts in the decision pack. Do not run the
 upgrade to obtain these counts. This query writes nothing.
 
-Frozen REAL_FEEDS URL or name exclusions win over all fixture evidence, including
-canonical demo names. Both RSS seed URLs overlap real URLs, so those legacy rows
-stay real and their exact fixture items are deleted. A renamed RSS demo cannot
-be recovered safely from these data. Reseeding creates explicitly marked RSS
-demos; it reuses the marked browser demo even when renamed. Only the distinct
-browser seed URL with no nonfixture items can establish renamed-demo provenance.
+Exact frozen demo seed names take precedence over URL overlap, so legacy RSS demos
+keep their items and reseeding reuses them. REAL_FEEDS names stay real. A URL alone
+never marks a demo: renamed RSS rows remain real, including those with legacy RSS
+fixture items. Renamed browser rows require the distinct seed URL and kind, at least
+one exact browser fixture item, and no other items. Empty URL-only browser rows
+stay real. The browser fixture link itself is not deleted from real rows because
+it is also the genuine page URL; cleanup deletes only the five exact RSS links.
 
 ```sql
 WITH flag_candidates AS (
     SELECT f.id FROM wd_feeds f
-    WHERE f.url = 'https://www.eia.gov/todayinenergy/'
-      AND f.kind = 'browser_page'
-      AND f.url NOT IN ('https://www.eia.gov/rss/todayinenergy.xml',
-                        'https://www.techmeme.com/feed.xml')
-      AND f.name NOT IN ('EIA Today in Energy', 'Techmeme')
-      AND NOT EXISTS (
-          SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
-          AND (i.url <> 'https://www.eia.gov/todayinenergy/' OR i.url IS NULL))
-      AND (f.name = 'EIA Today in Energy page (browser fixture)' OR EXISTS (
-          SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
-          AND i.url = 'https://www.eia.gov/todayinenergy/'))
+    WHERE f.name NOT IN ('EIA Today in Energy', 'Techmeme')
+      AND (f.name IN ('Techmeme (demo fixture)',
+                        'EIA Today in Energy (demo fixture)',
+                        'EIA Today in Energy page (browser fixture)')
+        OR (f.url = 'https://www.eia.gov/todayinenergy/'
+          AND f.kind = 'browser_page'
+          AND NOT EXISTS (
+              SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
+              AND (i.url <> 'https://www.eia.gov/todayinenergy/' OR i.url IS NULL))
+          AND EXISTS (
+              SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
+              AND i.url = 'https://www.eia.gov/todayinenergy/')))
 )
 SELECT (SELECT count(*) FROM flag_candidates) AS feeds_to_flag,
        (SELECT count(*) FROM wd_news_items i
