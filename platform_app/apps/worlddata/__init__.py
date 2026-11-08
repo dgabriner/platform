@@ -143,10 +143,10 @@ def _ensure_demo_feeds(ws):
     for name, kind, url, poll_minutes in DEMO_FEEDS:
         feed = db.session.execute(
             db.select(Feed).where(
-                Feed.workspace_id == ws.id, Feed.url == url).limit(1)).scalar()
+                Feed.workspace_id == ws.id, Feed.url == url, Feed.is_demo.is_(True)).limit(1)).scalar()
         if feed is None:
             feed = Feed(workspace_id=ws.id, name=name, kind=kind, url=url,
-                        enabled=True, poll_minutes=poll_minutes)
+                        enabled=True, poll_minutes=poll_minutes, is_demo=True)
             db.session.add(feed)
             db.session.flush()
         if kind == "rss":

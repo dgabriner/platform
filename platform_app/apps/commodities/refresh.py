@@ -16,7 +16,7 @@ def is_fake_row(commodity, series) -> bool:
         or bool((series.meta or {}).get("example"))
 
 
-def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool) -> dict:
+def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool, pause: bool = False) -> dict:
     from platform_app.apps.commodities.models.commodity import Commodity
     from platform_app.core.connectors import get_connector
     from platform_app.core.data.catalog_schedules import ensure_series_schedule
@@ -33,10 +33,10 @@ def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool) -> d
             configured = get_connector(series.source).is_configured()
         except Exception:  # noqa: BLE001 - unknown source: leave it for an operator
             configured = False
-        if not configured:
+        if not configured and not pause:
             lines.append(f"commodities {series.key} skipped: {series.source} not configured")
             continue
-        action = ensure_series_schedule(series, every_seconds, resume=resume, net=network_on)
+        action = ensure_series_schedule(series, every_seconds, resume=resume, net=network_on, pause=pause)
         lines.append(f"commodities {series.key} {action}")
     db.session.flush()
     return {"lines": lines}

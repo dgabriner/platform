@@ -73,17 +73,33 @@ def tick(now: datetime | None = None) -> dict:
             f"nightly_digest:{today}", lambda: schedule_nightly(today))) or "error"
         out["alerts"] = step("alerts", lambda: _nightly_state(
             f"evaluate_alerts:nightly:{today}", lambda: enqueue_daily_alerts(today))) or "error"
-    out["apps"] = step("apps", lambda: _app_ticks(now_utc)) or []
+    out["apps"] = step("apps", lambda: _app_ticks(now_utc, out)) or []
     out["ran"] = step("run", run_pending) or 0
     return out
 
 
-def _app_ticks(now_utc: datetime) -> list:
+def _app_ticks(now_utc: datetime, out: dict) -> list:
     """Run each enabled app's ``refresh.tick(now)`` hook (for example World Data feed polls).
 
-    A hook only enqueues (deduped); the jobs run in the same tick's run_pending()."""
-    from platform_app.core.registry import collect, enabled_names
-    return [fn(now=now_utc) for fn in collect("refresh", "tick", enabled_names())]
+    A hook only enqueues (deduped); the jobs run in the same tick's run_pending(). Each hook
+    has its own try: one that raises is rolled back and listed in ``out["errors"]`` as
+    ``apps:<app>``, and the other hooks still run."""
+    from platform_app.core.registry import enabled_names, import_submodules
+    notes = []
+    for name in enabled_names():
+        for mod in import_submodules(name, "refresh"):
+            fn = getattr(mod, "tick", None)
+            if fn is None:
+                continue
+            try:
+                notes.append(fn(now=now_utc))
+            except Exception as exc:  # noqa: BLE001 - one app must not stop the others
+                log.exception("jobs tick app hook failed", extra={"app": name})
+                db.session.rollback()
+                out["errors"].append(f"apps:{name}")
+                out.setdefault("error_types", {})[f"apps:{name}"] = type(exc).__name__
+                out.setdefault("tracebacks", {})[f"apps:{name}"] = traceback.format_exc()
+    return notes
 
 
 def build_scheduler(app, blocking: bool = False):

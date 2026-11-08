@@ -187,7 +187,7 @@ def ingest_browser_page(feed, *, body: bytes | str | None = None, commit: bool =
         return {"feed_id": feed.id, "error": feed.last_error, "added": 0}
 
     try:
-        raw = body if body is not None else fetch_browser_body(url)
+        raw = body if body is not None else fetch_browser_body(url, allow_fixture=False)
         if isinstance(raw, bytes):
             if body is not None:
                 _archive_html(url, raw)

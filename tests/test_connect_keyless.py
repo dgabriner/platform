@@ -220,12 +220,188 @@ def test_commodities_real_path_never_schedules_or_mixes_fake_rows(app, db):
     assert _counts(db) == before
 
 
-def test_demo_feeds_unchanged_by_real_path(app, db):
+def test_demo_feeds_kept_and_real_rows_are_separate(app, db):
     registry.app_package("worlddata").seed()
     db.session.commit()
-    names = sorted(f.name for f in db.session.execute(db.select(Feed)).scalars())
+    demo = {f.id: (f.name, f.url) for f in db.session.execute(db.select(Feed)).scalars()}
+    assert all(f.is_demo for f in db.session.execute(db.select(Feed)).scalars())
     app.config["CONNECTOR_ALLOW_NETWORK"] = True
     _transport(app)
     schedule_catalog()
-    after = sorted(f.name for f in db.session.execute(db.select(Feed)).scalars())
-    assert after == names  # same urls: demo rows kept as they are, no duplicates
+    schedule_catalog()  # rerun adds nothing
+    rows = db.session.execute(db.select(Feed)).scalars().all()
+    assert {f.id: (f.name, f.url) for f in rows if f.is_demo} == demo  # demo rows untouched
+    real = [f for f in rows if not f.is_demo]
+    assert sorted(f.url for f in real) == sorted(u for _n, _k, u, _m in REAL_FEEDS)
+    assert not any("fixture" in f.name for f in real)
+
+
+def _items(db, feed):
+    return db.session.execute(db.select(NewsItem).filter_by(feed_id=feed.id)).scalars().all()
+
+
+def _real_feeds_net_off(app, db):
+    """Real rows created with network on, then network turned off. Returns (transport, feeds)."""
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    t = _transport(app)
+    schedule_catalog()
+    app.config["CONNECTOR_ALLOW_NETWORK"] = False
+    return t, db.session.execute(db.select(Feed).filter_by(is_demo=False)).scalars().all()
+
+
+def test_real_rows_poll_zero_items_with_network_off_manual_job(app, db):
+    from platform_app.core.jobs import enqueue, run_pending
+    t, feeds = _real_feeds_net_off(app, db)
+    for f in feeds:
+        enqueue("poll_worlddata_feeds", feed_id=f.id, trigger="test")
+    enqueue("poll_worlddata_feeds", trigger="test")  # the all-due path too
+    run_pending()
+    for f in feeds:
+        db.session.refresh(f)
+        assert _items(db, f) == [] and "network off" in (f.last_error or "")
+    assert t.calls == []
+
+
+def test_real_rows_poll_zero_items_with_network_off_api_route(app, db, client, scoped_token):
+    t, feeds = _real_feeds_net_off(app, db)
+    hw = scoped_token(["worlddata:write"], ceiling="member")
+    for f in feeds:
+        r = client.post(f"/api/v1/feeds/{f.id}/poll", headers=hw)
+        assert r.status_code == 200 and r.json["added"] == 0 and "network off" in r.json["error"]
+        assert _items(db, f) == []
+    assert t.calls == []
+
+
+def test_demo_rows_never_fetch_real_items(app, db):
+    from platform_app.apps.worlddata.rss import ingest_feed
+    registry.app_package("worlddata").seed()
+    db.session.commit()
+    app.config.update(CONNECTOR_ALLOW_NETWORK=True, WORLDDATA_BROWSER_LIVE_FETCH=True)
+    t = _transport(app)
+    for f in db.session.execute(db.select(Feed).filter_by(is_demo=True)).scalars().all():
+        before = {i.url for i in _items(db, f)}
+        out = ingest_feed(f, commit=True)
+        assert out.get("added") == 0 and not out.get("error"), out
+        assert {i.url for i in _items(db, f)} == before
+    assert t.calls == []  # network on, live browser on, transport ready: still no request
+
+
+def test_demo_row_without_fixture_errors_not_fetches(app, db):
+    from platform_app.apps.worlddata.rss import ingest_feed
+    from platform_app.core.testing import make_row
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    t = _transport(app)
+    f = make_row(Feed, name="odd demo", kind="rss", url="https://example.test/none.xml",
+                 enabled=True, poll_minutes=60, is_demo=True)
+    out = ingest_feed(f, commit=True)
+    assert out["added"] == 0 and "fixture" in out["error"] and t.calls == []
+
+
+def test_real_row_with_network_on_never_reads_fixture(app, db):
+    from platform_app.apps.worlddata.rss import ingest_feed
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    t = _transport(app)
+    schedule_catalog()
+    eia = db.session.execute(db.select(Feed).filter(
+        Feed.is_demo.is_(False), Feed.url.like("%eia.gov%"))).scalar_one()
+    t.routes = [r for r in t.routes if "todayinenergy" not in r["path"]]
+    t.add("/rss/todayinenergy.xml", status=503)
+    out = ingest_feed(eia, commit=True)
+    assert out["added"] == 0 and "503" in out["error"] and _items(db, eia) == []
+
+
+def test_pause_turns_off_schedules_and_real_feeds(app, db):
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    _transport(app)
+    schedule_catalog()
+    before = _counts(db)
+    out = app.test_cli_runner().invoke(args=["data", "schedule-catalog", "--pause"])
+    assert out.exit_code == 0, out.output
+    assert _counts(db) == before
+    assert not any(s.enabled for s in _scheds(db).values())
+    assert not any(f.enabled for f in db.session.execute(db.select(Feed)).scalars())
+    assert app.test_cli_runner().invoke(args=["data", "schedule-catalog", "--pause", "--resume"]).exit_code != 0
+
+
+def test_resume_rolls_a_stale_next_run_forward(app, db):
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    _transport(app)
+    schedule_catalog()
+    sched = _scheds(db)["bls:CUUR0000SA0"]
+    sched.enabled, sched.next_run_at = False, datetime(2026, 1, 1)
+    fresh = _scheds(db)["bls:LNS14000000"]
+    fresh.enabled, keep = False, fresh.next_run_at
+    db.session.commit()
+    schedule_catalog(resume=True)
+    sched, fresh = _scheds(db)["bls:CUUR0000SA0"], _scheds(db)["bls:LNS14000000"]
+    assert sched.enabled and sched.next_run_at > datetime.utcnow() + timedelta(hours=23)
+    assert fresh.enabled and fresh.next_run_at == keep  # not stale: left as it was
+    assert tick()["refreshes"] == 0
+
+
+def test_one_raising_app_tick_hook_does_not_stop_the_others(app, db, monkeypatch):
+    import platform_app.apps.commodities.refresh as cm_refresh
+
+    def boom(*, now):
+        raise RuntimeError("hook down")
+    monkeypatch.setattr(cm_refresh, "tick", boom, raising=False)
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    _transport(app)
+    out = tick()
+    assert "apps:commodities" in out["errors"]
+    assert {"app": "worlddata", "feeds": "queued"} in out["apps"]  # ran after the failing hook
+    assert out["ran"] >= 1  # later steps still ran
+    assert db.session.execute(db.select(Job).filter_by(name="poll_worlddata_feeds")).first() is not None
+
+
+def test_disabled_app_tick_hook_is_skipped(app, db, monkeypatch):
+    from platform_app.core import registry as reg
+    real = reg.enabled_names
+    monkeypatch.setattr(reg, "enabled_names", lambda app=None: [n for n in real(app) if n != "worlddata"])
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    _transport(app)
+    out = tick()
+    assert not any(n.get("app") == "worlddata" for n in out["apps"])
+    assert db.session.execute(db.select(Job).filter_by(name="poll_worlddata_feeds")).first() is None
+
+
+def test_crashing_feed_does_not_stop_the_others(app, db, monkeypatch):
+    from platform_app.apps.worlddata import rss
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    _transport(app)
+    schedule_catalog()
+    real_ingest = rss.ingest_feed
+
+    def ingest(feed, **kw):
+        if "eia.gov" in feed.url:
+            raise RuntimeError("parser exploded")
+        return real_ingest(feed, **kw)
+    monkeypatch.setattr(rss, "ingest_feed", ingest)
+    out = rss.poll_due_feeds()
+    assert out["feeds"] == 2 and out["errors"] == 1 and out["added"] > 0
+    eia = db.session.execute(db.select(Feed).filter(Feed.url.like("%eia.gov%"))).scalar_one()
+    assert "parser exploded" in eia.last_error
+    assert rss.poll_due_feeds()["feeds"] == 0  # crashed feed backs off too
+
+
+def test_fake_name_alone_marks_a_commodity_fake(app, db):
+    from platform_app.apps.commodities.refresh import is_fake_row
+    real = Series(source="pinksheet", external_id="COCOA", meta={})
+    assert is_fake_row(type("C", (), {"name": "Example Cocoa (fake)"})(), real)
+    assert is_fake_row(type("C", (), {"name": "Example Cocoa (FAKE)"})(), real)
+    assert not is_fake_row(type("C", (), {"name": "Cocoa"})(), real)
+
+
+def test_fake_named_row_on_real_series_is_not_scheduled(app, db):
+    from platform_app.apps.commodities.models.commodity import Commodity
+    from platform_app.core.data.refresh import add_series
+    from platform_app.core.workspaces import ensure_default_workspace
+    app.config["CONNECTOR_ALLOW_NETWORK"] = True
+    _transport(app)
+    s, _c, _n = add_series("pinksheet", "COFFEE_ARABICA", fetch_metadata=False)
+    db.session.add(Commodity(workspace_id=ensure_default_workspace().id, name="Example Coffee (fake)",
+                             category="softs", unit="kg", series_source="pinksheet",
+                             series_key="COFFEE_ARABICA", series_id=s.id, watching=True))
+    db.session.commit()
+    schedule_catalog()
+    assert "pinksheet:COFFEE_ARABICA" not in _scheds(db)

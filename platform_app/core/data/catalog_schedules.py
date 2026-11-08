@@ -10,7 +10,8 @@ interval. A paused schedule stays paused unless ``resume`` is passed.
 
 Network off (``CONNECTOR_ALLOW_NETWORK`` false, the default): new schedules are created
 paused, so the jobs tick never tries a fetch that is bound to fail. Rerun with network on
-and ``--resume`` to turn them on. Never fetches. A new schedule's first run is one
+and ``--resume`` to turn them on. ``--pause`` turns catalog schedules and real feeds off
+and creates nothing. Never fetches. A new schedule's first run is one
 interval out; run ``flask data refresh-sources`` once for the first pull.
 """
 from __future__ import annotations
@@ -34,12 +35,24 @@ def network_on() -> bool:
     return bool(current_app.config.get("CONNECTOR_ALLOW_NETWORK", False))
 
 
-def ensure_series_schedule(series, every_seconds: int, *, resume: bool, net: bool) -> str:
+def ensure_series_schedule(series, every_seconds: int, *, resume: bool, net: bool,
+                           pause: bool = False) -> str:
     """Give ``series`` a schedule if it has none. Returns created, created_paused, resumed,
-    paused (left as is) or unchanged. Does not commit."""
+    paused (left as is), paused_now, absent or unchanged. Does not commit.
+
+    ``pause`` only turns existing schedules off and creates nothing. Resuming a schedule whose
+    next run is already past moves it to one interval from now, so a long paused series is
+    not refreshed (with the full history window) the moment it is turned back on."""
     from platform_app.core.data.schedules import set_schedule
 
     sched = series.schedule
+    if pause:
+        if sched is None:
+            return "absent"
+        if sched.enabled:
+            sched.enabled = False
+            return "paused_now"
+        return "paused"
     if sched is None:
         sched = set_schedule(series, every_seconds, enabled=net, commit=False)
         # First run one interval out, not at once: `flask data refresh-sources` does the first
@@ -51,6 +64,9 @@ def ensure_series_schedule(series, every_seconds: int, *, resume: bool, net: boo
         return "unchanged"
     if resume and net:
         sched.enabled = True
+        now = utcnow()
+        if sched.next_run_at is None or sched.next_run_at < now:
+            sched.next_run_at = now + timedelta(seconds=sched.interval_seconds or every_seconds)
         return "resumed"
     return "paused"
 
@@ -66,11 +82,13 @@ def _series_for(source: str, external_id: str):
     return series
 
 
-def schedule_catalog(every: str | int = "1d", *, resume: bool = False) -> dict:
+def schedule_catalog(every: str | int = "1d", *, resume: bool = False, pause: bool = False) -> dict:
     """Ensure catalog schedules. Returns {"rows": [...], "hooks": [...], "lines": [...]}."""
     from platform_app.core.data.schedules import parse_interval
     from platform_app.core.data.sources_refresh import CATALOG, _configured
 
+    if pause and resume:
+        raise ValueError("pass --pause or --resume, not both")
     seconds = parse_interval(every)
     if seconds < MIN_CATALOG_INTERVAL_SECONDS:
         raise ValueError(f"catalog interval must be at least {MIN_CATALOG_INTERVAL_SECONDS // 3600}h")
@@ -79,8 +97,15 @@ def schedule_catalog(every: str | int = "1d", *, resume: bool = False) -> dict:
     for spec in CATALOG:
         key = f"{spec.source}:{spec.external_id}"
         ok, reason = _configured(spec.source)
-        if not ok:
+        if not ok and not pause:
             rows.append({"key": key, "action": "skipped", "reason": reason})
+            continue
+        if pause:
+            from platform_app.core.models import Series
+            series = db.session.execute(
+                db.select(Series).filter_by(source=spec.source, external_id=spec.external_id)).scalar()
+            rows.append({"key": key, "action": "absent" if series is None else
+                         ensure_series_schedule(series, seconds, resume=False, net=net, pause=True)})
             continue
         series = _series_for(spec.source, spec.external_id)
         if spec.label and (series.title or "") in ("", series.external_id):
@@ -91,7 +116,7 @@ def schedule_catalog(every: str | int = "1d", *, resume: bool = False) -> dict:
     hooks = []
     for fn in collect("refresh", "schedule_catalog", enabled_names()):
         try:
-            hooks.append(fn(every_seconds=seconds, resume=resume, network_on=net))
+            hooks.append(fn(every_seconds=seconds, resume=resume, network_on=net, pause=pause))
             db.session.commit()
         except Exception as exc:  # noqa: BLE001 - one app hook must not stop the others
             db.session.rollback()
@@ -103,7 +128,7 @@ def schedule_catalog(every: str | int = "1d", *, resume: bool = False) -> dict:
         lines.extend(note.get("lines", []))
         if note.get("error"):
             lines.append(f"hook failed: {note['hook']} ({note['error']})")
-    if not net:
+    if not net and not pause:
         lines.append("network off (CONNECTOR_ALLOW_NETWORK=false): new schedules and feeds are paused; "
                      "set it to true and rerun with --resume")
     counts: dict[str, int] = {}

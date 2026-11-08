@@ -11,11 +11,12 @@ from platform_app.core.extensions import db
 FEED_TICK_SECONDS = 900
 
 
-def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool) -> dict:
+def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool, pause: bool = False) -> dict:
     """Ensure REAL_FEEDS rows in the default workspace (matched by url). Idempotent.
 
     New rows start enabled only with network on. A row the demo seed already made for the
-    same url is left as it is (its name and fixture items stay)."""
+    same url stays a separate demo row (is_demo); real rows never share its fixture items.
+    ``pause`` turns real rows off (used when network is being turned off)."""
     from platform_app.apps.worlddata.models.feed import Feed
     from platform_app.apps.worlddata.seed_data import REAL_FEEDS
     from platform_app.core.workspaces import ensure_default_workspace
@@ -24,10 +25,16 @@ def schedule_catalog(*, every_seconds: int, resume: bool, network_on: bool) -> d
     lines = []
     for name, kind, url, poll_minutes in REAL_FEEDS:
         feed = db.session.execute(db.select(Feed).where(
-            Feed.workspace_id == ws.id, Feed.url == url).limit(1)).scalar()
-        if feed is None:
+            Feed.workspace_id == ws.id, Feed.url == url, Feed.is_demo.is_(False)).limit(1)).scalar()
+        if pause:
+            if feed is not None and feed.enabled:
+                feed.enabled = False
+                action = "paused_now"
+            else:
+                action = "paused" if feed is not None else "absent"
+        elif feed is None:
             db.session.add(Feed(workspace_id=ws.id, name=name, kind=kind, url=url,
-                                enabled=network_on, poll_minutes=poll_minutes))
+                                enabled=network_on, poll_minutes=poll_minutes, is_demo=False))
             action = "created" if network_on else "created_paused"
         elif feed.enabled:
             action = "unchanged"

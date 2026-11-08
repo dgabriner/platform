@@ -188,9 +188,18 @@ crontab -l | grep 'jobs tick'
   poll per 15 minutes; each feed still waits its own interval (6h EIA, 2h Techmeme), and a
   failed feed waits a full interval before it is tried again. A failed pull keeps the data
   already stored.
-- To turn it off: `sed -i '/^CONNECTOR_ALLOW_NETWORK=/d' ~/platform-data/platform.env` and
-  `touch ~/platform.sourflour.org/dispatch.fcgi`. Scheduled refreshes then fail fast without
-  any request; pause them with `flask data schedule <source:id> --pause` if the log noise matters.
+- Demo feed rows (named "(demo fixture)") only ever read their offline fixture, and real
+  rows never do. With network off a real feed polls 0 items.
+- To turn it off, pause the schedules and real feeds first, then remove the env line:
+
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi data schedule-catalog --pause
+sed -i '/^CONNECTOR_ALLOW_NETWORK=/d' ~/platform-data/platform.env
+touch ~/platform.sourflour.org/dispatch.fcgi
+```
+
+  To turn it back on, add the env line again and run `schedule-catalog --resume`. A schedule
+  whose next run is already past is moved to one interval from then.
 
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:

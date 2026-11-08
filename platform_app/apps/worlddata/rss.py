@@ -117,10 +117,45 @@ def fetch_feed_body(url: str, *, allow_fixture: bool = True) -> bytes:
     return resp.body or b""
 
 
+class FeedNetworkOff(RuntimeError):
+    pass
+
+
+def _feed_body(feed) -> bytes | None:
+    """Body for a poll, chosen by the row's is_demo flag, never by its URL.
+
+    A demo row reads only its offline fixture and never fetches. A real row never reads a
+    fixture, and with CONNECTOR_ALLOW_NETWORK false it is not fetched at all (0 items)."""
+    from flask import current_app
+    if getattr(feed, "is_demo", False):
+        if feed.kind == "browser_page":
+            from platform_app.apps.worlddata.browser import fixture_path_for_url as browser_fixture
+            path = browser_fixture(feed.url)
+        else:
+            path = fixture_path_for_url(feed.url)
+        if path is None:
+            raise FileNotFoundError("demo feed has no offline fixture; demo feeds never fetch")
+        return path.read_bytes()
+    if not current_app.config.get("CONNECTOR_ALLOW_NETWORK", False):
+        raise FeedNetworkOff("network off (CONNECTOR_ALLOW_NETWORK=false), not fetched")
+    if feed.kind == "browser_page":
+        return None  # ingest_browser_page fetches (allowlist, live flag, archive), no fixture
+    return fetch_feed_body(feed.url, allow_fixture=False)
+
+
 def ingest_feed(feed, *, body: bytes | str | None = None, commit: bool = True) -> dict:
     """Fetch (or use body), parse RSS, insert new NewsItems by fingerprint. Updates feed stamps."""
     from platform_app.apps.worlddata.models.news_item import NewsItem
 
+    if body is None and feed.kind in ("rss", "browser_page"):
+        try:
+            body = _feed_body(feed)
+        except Exception as exc:  # noqa: BLE001 - recorded on the feed, items kept
+            log.warning("feed fetch failed", extra={"feed_id": feed.id, "error": type(exc).__name__})
+            feed.last_error = f"{type(exc).__name__}: {exc}"[:2000]
+            if commit:
+                db.session.commit()
+            return {"feed_id": feed.id, "error": str(exc), "added": 0}
     if feed.kind == "browser_page":
         from platform_app.apps.worlddata.browser import ingest_browser_page
         return ingest_browser_page(feed, body=body, commit=commit)
@@ -131,7 +166,7 @@ def ingest_feed(feed, *, body: bytes | str | None = None, commit: bool = True) -
         return {"feed_id": feed.id, "skipped": "kind", "added": 0}
 
     try:
-        raw = body if body is not None else fetch_feed_body(feed.url)
+        raw = body if body is not None else fetch_feed_body(feed.url, allow_fixture=False)
         if isinstance(raw, bytes):
             text = raw.decode("utf-8", errors="replace")
         else:
