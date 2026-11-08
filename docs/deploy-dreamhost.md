@@ -230,3 +230,44 @@ A normal run cannot go back to an older release: it runs `flask db upgrade` with
 5. Bring the site back up: `mv ~/platform.sourflour.org/dispatch.fcgi.off ~/platform.sourflour.org/dispatch.fcgi`, then `curl -sS https://platform.sourflour.org/health/live`.
 
 Cron then stays on the pinned SHA. To take the site down for any reason, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.
+
+
+### Migration 0038 read-only pre-deploy counts
+
+Before asking for deploy approval, Danny runs this SELECT on the server database
+at revision 0037 and includes both counts in the decision pack. Do not run the
+upgrade to obtain these counts. This query writes nothing.
+
+Frozen REAL_FEEDS URL or name exclusions win over all fixture evidence, including
+canonical demo names. Both RSS seed URLs overlap real URLs, so those legacy rows
+stay real and their exact fixture items are deleted. A renamed RSS demo cannot
+be recovered safely from these data. Reseeding creates explicitly marked RSS
+demos; it reuses the marked browser demo even when renamed. Only the distinct
+browser seed URL with no nonfixture items can establish renamed-demo provenance.
+
+```sql
+WITH flag_candidates AS (
+    SELECT f.id FROM wd_feeds f
+    WHERE f.url = 'https://www.eia.gov/todayinenergy/'
+      AND f.kind = 'browser_page'
+      AND f.url NOT IN ('https://www.eia.gov/rss/todayinenergy.xml',
+                        'https://www.techmeme.com/feed.xml')
+      AND f.name NOT IN ('EIA Today in Energy', 'Techmeme')
+      AND NOT EXISTS (
+          SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
+          AND (i.url <> 'https://www.eia.gov/todayinenergy/' OR i.url IS NULL))
+      AND (f.name = 'EIA Today in Energy page (browser fixture)' OR EXISTS (
+          SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
+          AND i.url = 'https://www.eia.gov/todayinenergy/'))
+)
+SELECT (SELECT count(*) FROM flag_candidates) AS feeds_to_flag,
+       (SELECT count(*) FROM wd_news_items i
+        WHERE i.feed_id IN (SELECT id FROM wd_feeds)
+          AND i.feed_id NOT IN (SELECT id FROM flag_candidates)
+          AND i.url IN (
+              'https://example.test/techmeme/oil-inventories',
+              'https://example.test/techmeme/diesel-cracks',
+              'https://example.test/eia/pet-status',
+              'https://example.test/eia/diesel-update',
+              'https://example.test/eia/brent-wti')) AS items_to_delete;
+```

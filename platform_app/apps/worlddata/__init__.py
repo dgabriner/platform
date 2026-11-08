@@ -132,7 +132,7 @@ def _ensure_oil_evidence(ws, thesis):
 
 
 def _ensure_demo_feeds(ws):
-    """Create demo RSS and browser feeds; ingest offline fixtures (idempotent by url)."""
+    """Create demo RSS and browser feeds; ingest offline fixtures (idempotent by marked URL, including renamed demos)."""
     from platform_app.apps.worlddata.browser import DEMO_BROWSER_FIXTURES
     from platform_app.apps.worlddata.browser import FIXTURE_DIR as BROWSER_FIXTURE_DIR
     from platform_app.apps.worlddata.models.feed import Feed

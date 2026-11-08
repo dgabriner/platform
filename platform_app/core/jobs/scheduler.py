@@ -83,7 +83,7 @@ def _app_ticks(now_utc: datetime, out: dict) -> list:
 
     A hook only enqueues (deduped); the jobs run in the same tick's run_pending(). Each hook
     has its own try: one that raises is rolled back and listed in ``out["errors"]`` as
-    ``apps:<app>``, and the other hooks still run."""
+    ``apps:<app>``, and the other hooks still run. Rollback also discards earlier hooks' uncommitted work."""
     from platform_app.core.registry import enabled_names, import_submodules
     notes = []
     for name in enabled_names():

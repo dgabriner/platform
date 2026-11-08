@@ -4,8 +4,8 @@ Revision ID: 0038_wd_feed_demo
 Revises: 0037_opp_opportunities
 Create Date: 2026-11-08 13:30:00
 
-Adds wd_feeds.is_demo (default false). Backfill marks only rows whose name is exactly one of
-the three names the demo seed has used (frozen below), so a real row is never marked. Then it
+Adds wd_feeds.is_demo (default false). Backfill excludes frozen real feed names and URLs, even when they overlap demo seeds.
+Only the browser demo has a distinct URL; renamed browser demos need exact fixture provenance. Then it
 deletes news items that came from the offline RSS fixtures (exact fixture links on the
 example.test host, frozen below) from rows that are NOT demo rows. Demo rows keep their items.
 Running the upgrade on an already upgraded database is a no-op (Alembic records the head).
@@ -38,9 +38,21 @@ def upgrade():
     with op.batch_alter_table("wd_feeds", schema=None) as batch_op:
         batch_op.add_column(sa.Column("is_demo", sa.Boolean(), nullable=False, server_default=sa.false()))
     feeds = sa.table("wd_feeds", sa.column("id", sa.Integer), sa.column("name", sa.String),
+                     sa.column("url", sa.String), sa.column("kind", sa.String),
                      sa.column("is_demo", sa.Boolean))
     items = sa.table("wd_news_items", sa.column("feed_id", sa.Integer), sa.column("url", sa.String))
-    op.execute(feeds.update().where(feeds.c.name.in_(DEMO_FEED_NAMES)).values(is_demo=True))
+    # Frozen REAL_FEEDS exclusions win over demo names and legacy fixture evidence.
+    real_urls = ("https://www.eia.gov/rss/todayinenergy.xml", "https://www.techmeme.com/feed.xml")
+    real_names = ("EIA Today in Energy", "Techmeme")
+    page = "https://www.eia.gov/todayinenergy/"
+    has_fixture = sa.exists(sa.select(1).where(items.c.feed_id == feeds.c.id, items.c.url == page))
+    has_other = sa.exists(sa.select(1).where(
+        items.c.feed_id == feeds.c.id, sa.or_(items.c.url != page, items.c.url.is_(None))))
+    op.execute(feeds.update().where(
+        feeds.c.url.not_in(real_urls), feeds.c.name.not_in(real_names),
+        feeds.c.url == page, feeds.c.kind == "browser_page", ~has_other,
+        sa.or_(feeds.c.name == DEMO_FEED_NAMES[2], has_fixture),
+    ).values(is_demo=True))
     real_ids = sa.select(feeds.c.id).where(feeds.c.is_demo.is_(False))
     op.execute(items.delete().where(items.c.url.in_(FIXTURE_ITEM_LINKS), items.c.feed_id.in_(real_ids)))
 

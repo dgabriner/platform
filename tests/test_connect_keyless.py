@@ -409,3 +409,16 @@ def test_fake_named_row_on_real_series_is_not_scheduled(app, db):
     db.session.commit()
     schedule_catalog()
     assert "pinksheet:COFFEE_ARABICA" not in _scheds(db)
+
+
+def test_real_browser_live_off_never_reads_fixture(app, db):
+    from platform_app.apps.worlddata.browser import ingest_browser_page
+    from platform_app.core.testing import make_row
+    app.config.update(CONNECTOR_ALLOW_NETWORK=True, WORLDDATA_BROWSER_LIVE_FETCH=False)
+    transport = _transport(app)
+    feed = make_row(Feed, name="Real energy page", kind="browser_page",
+                    url="https://www.eia.gov/todayinenergy/", enabled=True,
+                    poll_minutes=60, is_demo=False)
+    result = ingest_browser_page(feed, commit=True)
+    assert result["added"] == 0 and "live fetch is off" in result["error"]
+    assert _items(db, feed) == [] and transport.calls == []

@@ -73,8 +73,8 @@ def test_0038_marks_only_demo_rows_and_cleans_real_rows(app_at_prev):
     flask_migrate.upgrade(revision=HEAD)
     db.session.remove()
     demo = dict(db.session.execute(text("SELECT id, is_demo FROM wd_feeds")).all())
-    assert {k for k, v in ids.items() if demo[v]} == {"demo_tm", "demo_eia", "demo_page"}
-    assert _urls(ids["demo_tm"]) == sorted(FIX_TM) and _urls(ids["demo_eia"]) == sorted(FIX_EIA)
+    assert {k for k, v in ids.items() if demo[v]} == {"demo_page"}
+    assert _urls(ids["demo_tm"]) == [] and _urls(ids["demo_eia"]) == []
     assert _urls(ids["demo_page"]) == [PAGE]
     assert _urls(ids["real_eia"]) == ["https://www.eia.gov/todayinenergy/detail.php?id=1"]
     assert _urls(ids["mine_tm"]) == []
@@ -98,10 +98,11 @@ def test_0038_demo_fixtures_still_work_after_upgrade(app_at_prev):
     from platform_app.apps.worlddata import seed
     from platform_app.apps.worlddata.models.feed import Feed
     from platform_app.apps.worlddata.rss import ingest_feed
-    seed()  # demo seed again on the upgraded database: matches the marked rows, adds no feed
+    seed()  # browser reused; overlapping legacy RSS rows stay real, so two demos are added
     db.session.commit()
-    assert db.session.execute(text("SELECT count(*) FROM wd_feeds")).scalar() == len(ids)
-    out = ingest_feed(db.session.get(Feed, ids["demo_eia"]), commit=True)
+    assert db.session.execute(text("SELECT count(*) FROM wd_feeds")).scalar() == len(ids) + 2
+    demo = db.session.execute(db.select(Feed).filter_by(url=EIA, is_demo=True)).scalar_one()
+    out = ingest_feed(demo, commit=True)
     assert not out.get("error") and out["added"] == 0
     out = ingest_feed(db.session.get(Feed, ids["real_eia"]), commit=True)
     assert out["added"] == 0 and "network off" in out["error"]  # real row: no fixture, no fetch
@@ -114,3 +115,48 @@ def test_0038_is_the_single_head_on_0037():
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         assert script.get_heads() == [HEAD]
         assert script.get_revision(HEAD).down_revision == PREV
+
+
+def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):
+    ids = _seed_like_c80b2bb()
+    db.session.execute(text("UPDATE wd_feeds SET name = 'Renamed page' WHERE id = :id"),
+                       {"id": ids["demo_page"]})
+    db.session.execute(text("UPDATE wd_feeds SET name = 'Renamed RSS' WHERE id = :id"),
+                       {"id": ids["demo_eia"]})
+    ws = db.session.execute(text("SELECT workspace_id FROM wd_feeds LIMIT 1")).scalar()
+    near_links = [FIX_TM[0] + "/real-article", FIX_TM[1] + "?real=1",
+                  "https://example.test/techmeme/oilXin ventories"]
+    for n, link in enumerate(near_links):
+        _item(ws, ids["mine_tm"], link, 201 + n)
+    real_name = _feed(ws, "EIA Today in Energy", "browser_page", PAGE)
+    _item(ws, real_name, PAGE, 210)
+    wrong_url = _feed(ws, "Renamed page", "browser_page", PAGE + "?real=1")
+    _item(ws, wrong_url, PAGE, 212)
+    mixed = _feed(ws, "Mixed page", "browser_page", PAGE)
+    _item(ws, mixed, PAGE, 213)
+    _item(ws, mixed, PAGE + "real", 214)
+    db.session.commit()
+    from pathlib import Path
+    doc = (Path(__file__).parents[1] / "docs" / "deploy-dreamhost.md").read_text()
+    query = doc.rsplit("```sql\n", 1)[1].split("```", 1)[0]
+    before_items = db.session.execute(text("SELECT count(*) FROM wd_news_items")).scalar()
+    predicted_flags, predicted_deletes = db.session.execute(text(query)).one()
+    flask_migrate.upgrade(revision=HEAD)
+    db.session.remove()
+    after_items = db.session.execute(text("SELECT count(*) FROM wd_news_items")).scalar()
+    assert predicted_deletes == before_items - after_items
+    assert predicted_flags == db.session.execute(
+        text("SELECT count(*) FROM wd_feeds WHERE is_demo")).scalar()
+    marked = dict(db.session.execute(text("SELECT id, is_demo FROM wd_feeds")).all())
+    assert marked[ids["demo_page"]]
+    assert not marked[ids["demo_eia"]] and not marked[ids["mine_tm"]]
+    assert not marked[real_name] and not marked[wrong_url] and not marked[mixed]
+    assert _urls(ids["demo_eia"]) == []
+    assert _urls(real_name) == [PAGE]
+    assert _urls(ids["mine_tm"]) == sorted(near_links)
+    from platform_app.apps.worlddata import seed
+    seed()
+    db.session.commit()
+    pages = db.session.execute(text("SELECT id FROM wd_feeds WHERE is_demo AND url = :url"),
+                               {"url": PAGE}).scalars().all()
+    assert pages == [ids["demo_page"]]
