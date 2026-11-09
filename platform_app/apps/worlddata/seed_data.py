@@ -239,6 +239,14 @@ DEMO_FEEDS = [
      "https://www.eia.gov/todayinenergy/", 360),
 ]
 
+# Real RSS feeds for production (`flask data schedule-catalog`). Fetched live only when
+# CONNECTOR_ALLOW_NETWORK is true; never served from fixtures. Demo seed keeps DEMO_FEEDS.
+# (name, kind, url, poll_minutes)
+REAL_FEEDS = [
+    ("EIA Today in Energy", "rss", "https://www.eia.gov/rss/todayinenergy.xml", 360),
+    ("Techmeme", "rss", "https://www.techmeme.com/feed.xml", 120),
+]
+
 # Ordered list of (thesis_dict, claims, series_prefs, evidence) for seed().
 SEEDED_THESES = [
     (OIL_THESIS, OIL_CLAIMS, OIL_SERIES_PREFS, OIL_EVIDENCE),

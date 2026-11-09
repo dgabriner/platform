@@ -52,5 +52,5 @@ def test_0037_is_the_single_head_on_0034():
         from alembic.script import ScriptDirectory
         cfg = app.extensions["migrate"].migrate.get_config()
         script = ScriptDirectory.from_config(cfg)
-        assert script.get_heads() == [HEAD]
         assert script.get_revision(HEAD).down_revision == PREV
+        assert script.get_revision("0038_wd_feed_demo").down_revision == HEAD  # 0038 sits on 0037

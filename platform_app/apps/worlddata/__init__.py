@@ -132,23 +132,27 @@ def _ensure_oil_evidence(ws, thesis):
 
 
 def _ensure_demo_feeds(ws):
-    """Create demo RSS and browser feeds; ingest offline fixtures (idempotent by url)."""
+    """Create demo RSS and browser feeds; ingest offline fixtures (idempotent by marked URL, including renamed demos)."""
     from platform_app.apps.worlddata.browser import DEMO_BROWSER_FIXTURES
     from platform_app.apps.worlddata.browser import FIXTURE_DIR as BROWSER_FIXTURE_DIR
     from platform_app.apps.worlddata.models.feed import Feed
     from platform_app.apps.worlddata.rss import DEMO_FEED_FIXTURES, FIXTURE_DIR, ingest_feed
-    from platform_app.apps.worlddata.seed_data import DEMO_FEEDS
+    from platform_app.apps.worlddata.seed_data import DEMO_FEEDS, REAL_FEEDS
     from platform_app.core.extensions import db
 
     for name, kind, url, poll_minutes in DEMO_FEEDS:
         feed = db.session.execute(
             db.select(Feed).where(
-                Feed.workspace_id == ws.id, Feed.url == url).limit(1)).scalar()
+                Feed.workspace_id == ws.id,
+                Feed.name.not_in([row[0] for row in REAL_FEEDS]),
+                db.or_(Feed.name == name, db.and_(Feed.url == url, Feed.is_demo.is_(True)))
+            ).limit(1)).scalar()
         if feed is None:
             feed = Feed(workspace_id=ws.id, name=name, kind=kind, url=url,
-                        enabled=True, poll_minutes=poll_minutes)
+                        enabled=True, poll_minutes=poll_minutes, is_demo=True)
             db.session.add(feed)
             db.session.flush()
+        feed.is_demo = True
         if kind == "rss":
             fixture_name = DEMO_FEED_FIXTURES.get(url)
             path = (FIXTURE_DIR / fixture_name) if fixture_name else None

@@ -159,6 +159,25 @@ def refresh_sources_cmd():
         raise SystemExit(1)
 
 
+@data_cli.command("schedule-catalog")
+@click.option("--every", default="1d", show_default=True, help="Interval for new schedules (at least 6h)")
+@click.option("--resume", is_flag=True, help="Also turn on paused catalog schedules and feeds")
+@click.option("--pause", is_flag=True, help="Turn off catalog schedules and real feeds (creates nothing)")
+@with_appcontext
+def schedule_catalog_cmd(every, resume, pause):
+    """Enable daily schedules for the keyless catalog (and keyed rows whose key is set).
+
+    Idempotent. Never fetches. With CONNECTOR_ALLOW_NETWORK false, new rows start paused.
+    """
+    from platform_app.core.data.catalog_schedules import schedule_catalog
+    try:
+        report = schedule_catalog(every, resume=resume, pause=pause)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from None
+    for line in report["lines"]:
+        click.echo(line)
+
+
 @data_cli.command("schedule")
 @click.argument("ref")
 @click.option("--every", default=None, help="New interval (30m, 6h, 1d, 1w)")

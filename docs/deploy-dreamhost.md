@@ -159,6 +159,48 @@ curl -sS https://platform.sourflour.org/health/live
 
 After the first deploy, run starter-data once: `ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi starter-data` (from `~/platform-base`). It loads the four World Data theses and the commodity watchlist with real series ids and no prices (definitions only; live fetch stays off), labels every row "starter: research note Oct 2026", and a second run adds nothing as long as the starter rows are unchanged. Run it once: matching is by thesis title and commodity name, so after you rename or delete a starter thesis or commodity a rerun adds the original again. Apps run in registry order (commodities, then worlddata), and the app that fails may already have committed some rows (a failure at the 10th new series left 9 series and 8 commodities, and World Data had not started); running the same command again finishes it with no duplicates. Never run `flask seed` on the server: it writes fake and example rows.
 
+## Turning on keyless live data (Danny, on the server)
+
+The keyless sources (BLS CPI and unemployment, World Bank Pink Sheet, the EIA and Techmeme
+RSS feeds) need no API key. Network fetch is off until you turn it on. As `platformsf`:
+
+```
+grep -q '^CONNECTOR_ALLOW_NETWORK=' ~/platform-data/platform.env || echo 'CONNECTOR_ALLOW_NETWORK=true' >> ~/platform-data/platform.env
+chmod 600 ~/platform-data/platform.env
+touch ~/platform.sourflour.org/dispatch.fcgi
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi data schedule-catalog --resume
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi data refresh-sources
+crontab -l | grep 'jobs tick'
+```
+
+- `schedule-catalog` creates one daily schedule per keyless catalog series, the real World
+  Data feeds, and schedules for real Commodities watchlist rows. Rows named "(fake)" are
+  skipped. Running it again adds nothing. A keyed source (FRED, EIA, NASS) is skipped until
+  its key is in `platform.env`; rerun the command after adding one.
+- If the first line printed `network off`, the env line did not load: check the file, then
+  rerun with `--resume`.
+- `refresh-sources` does the first pull (a short history window). New schedules first run one
+  day later, so do not skip this step. It should
+  end with `0 failed`.
+- The last line must print the jobs tick cron line from the install steps above. If it prints
+  nothing, add that line first; nothing refreshes without it.
+- After that, each 15 minute tick refreshes a series at most once a day and queues one feed
+  poll per 15 minutes; each feed still waits its own interval (6h EIA, 2h Techmeme), and a
+  failed feed waits a full interval before it is tried again. A failed pull keeps the data
+  already stored.
+- Demo feed rows (named "(demo fixture)") only ever read their offline fixture, and real
+  rows never do. With network off a real feed polls 0 items.
+- To turn it off, pause the schedules and real feeds first, then remove the env line:
+
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi data schedule-catalog --pause
+sed -i '/^CONNECTOR_ALLOW_NETWORK=/d' ~/platform-data/platform.env
+touch ~/platform.sourflour.org/dispatch.fcgi
+```
+
+  To turn it back on, add the env line again and run `schedule-catalog --resume`. A schedule
+  whose next run is already past is moved to one interval from then.
+
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
 - the settings file is missing, not owned by the shell user, or readable by group or others;
@@ -188,3 +230,46 @@ A normal run cannot go back to an older release: it runs `flask db upgrade` with
 5. Bring the site back up: `mv ~/platform.sourflour.org/dispatch.fcgi.off ~/platform.sourflour.org/dispatch.fcgi`, then `curl -sS https://platform.sourflour.org/health/live`.
 
 Cron then stays on the pinned SHA. To take the site down for any reason, rename `dispatch.fcgi`; the bakery sites are separate and unaffected.
+
+
+### Migration 0038 read-only pre-deploy counts
+
+Before asking for deploy approval, Danny runs this SELECT on the server database
+at revision 0037 and includes both counts in the decision pack. Do not run the
+upgrade to obtain these counts. This query writes nothing.
+
+Exact frozen demo seed names take precedence over URL overlap, so legacy RSS demos
+keep their items and reseeding reuses them. REAL_FEEDS names stay real. A URL alone
+never marks a demo: renamed RSS rows remain real, including those with legacy RSS
+fixture items. Renamed browser rows require the distinct seed URL and kind, at least
+one exact browser fixture item, and no other items. Empty URL-only browser rows
+stay real. The browser fixture link itself is not deleted from real rows because
+it is also the genuine page URL; cleanup deletes only the five exact RSS links.
+
+```sql
+WITH flag_candidates AS (
+    SELECT f.id FROM wd_feeds f
+    WHERE f.name NOT IN ('EIA Today in Energy', 'Techmeme')
+      AND (f.name IN ('Techmeme (demo fixture)',
+                        'EIA Today in Energy (demo fixture)',
+                        'EIA Today in Energy page (browser fixture)')
+        OR (f.url = 'https://www.eia.gov/todayinenergy/'
+          AND f.kind = 'browser_page'
+          AND NOT EXISTS (
+              SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
+              AND (i.url <> 'https://www.eia.gov/todayinenergy/' OR i.url IS NULL))
+          AND EXISTS (
+              SELECT 1 FROM wd_news_items i WHERE i.feed_id = f.id
+              AND i.url = 'https://www.eia.gov/todayinenergy/')))
+)
+SELECT (SELECT count(*) FROM flag_candidates) AS feeds_to_flag,
+       (SELECT count(*) FROM wd_news_items i
+        WHERE i.feed_id IN (SELECT id FROM wd_feeds)
+          AND i.feed_id NOT IN (SELECT id FROM flag_candidates)
+          AND i.url IN (
+              'https://example.test/techmeme/oil-inventories',
+              'https://example.test/techmeme/diesel-cracks',
+              'https://example.test/eia/pet-status',
+              'https://example.test/eia/diesel-update',
+              'https://example.test/eia/brent-wti')) AS items_to_delete;
+```
