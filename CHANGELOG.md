@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `post_deploy_check` reports HTTP 429 as THROTTLED (counted like UNVERIFIED, never FAIL), retries at most once after Retry-After capped at 60s (default 30s), can read HSTS from a 429 on /login, and watch does not treat THROTTLED as a regression (check-429-throttled).
 - Shared CSV import helper in core: declared fields, header names, size and row caps, per-line errors, workspace upsert, dry-run preview, `flask import`, and a template download. Project tasks use it with the same behavior. Meals recipes import title, servings, minutes, tags, and ingredients. Number cells accept `1,234.50` and `$12` through `parse_finite` (core-import-helper).
 - Land pages: the map text names `LAND_MAP_STYLE_URL`, non-text `meta.profile_ids` entries are skipped instead of a 500, compare reads at most 6 ids before any lookup, `/home` opens the snapshot once, and the contract schema is Land's regenerated copy (profile_ids description only) (land-view-lows).
 - Land Intelligence reads Land's platform snapshot contract v1 (schema copied verbatim from CLI main c25e67a): profiles, `property_profiles` groups, `dossier_items` as plain text sections, Land's comparison sets and GeoJSON map layers; footer shows `source_sha`; `contract.py` checks a snapshot against the schema; parcel keys are capped at 120 characters (land-view).
