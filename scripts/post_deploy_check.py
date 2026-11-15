@@ -46,8 +46,8 @@ VERSION_PATHS = ("/health/version", "/version", "/api/v1/version")
 REFUSED_PATHS = ("/.env", "/platform.db", "/.git/", "/.git/HEAD")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
-RETRY_AFTER_CAP = 60.0  # seconds; a 429 waits at most this long, once
-RETRY_DEFAULT_WAIT = 30.0  # seconds when Retry-After is missing or not a number
+RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once
+RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
 DEFAULT_PROBE_DELAY = 0.5  # seconds between probes so the checker does not trip rate limits
 
 sleep = time.sleep  # injectable: tests replace it so nothing really waits
@@ -338,11 +338,13 @@ def watch(a, res, now_local, text):
     streak = dict(streak) if isinstance(streak, dict) else {}
     rl_streak = prev.get("rate_limit_streak")
     rl_streak = dict(rl_streak) if isinstance(rl_streak, dict) else {}
-    # THROTTLED is not a regression: a 429 is never escalated to FAIL, even across runs.
+    # Known, not changed: a check alternating 429 and 503 never alerts, since each resets the other streak.
     eff = []
-    for r in res:
+    for r in res:  # a 429 THROTTLED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
         if r.get("rate_limited"):
             rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
+            if rl_streak[r["name"]] >= 2:
+                r = dict(r, state="FAIL", detail=r["detail"] + f" ({rl_streak[r['name']]} runs in a row)")
         else:
             rl_streak.pop(r["name"], None)
         eff.append(r)

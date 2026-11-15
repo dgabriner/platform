@@ -246,15 +246,15 @@ class Test429(Base):
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [2.0])
 
-    def test_huge_retry_after_capped_at_60(self):
+    def test_huge_retry_after_capped_at_30(self):
         self.run_pdc(site(**{"/health": (429, {"Retry-After": "86400"}, "")}))
-        self.assertEqual(self.sleeps, [60.0])
+        self.assertEqual(self.sleeps, [30.0])
         self.assertEqual(self.hits("/health"), 2)
 
-    def test_non_numeric_retry_after_uses_default(self):
+    def test_non_numeric_retry_after_uses_short_default(self):
         self.run_pdc(site(**{"/health": (429, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, "")}))
         self.assertEqual(self.sleeps, [pdc.RETRY_DEFAULT_WAIT])
-        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 30.0)
+        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
         self.assertLessEqual(pdc.RETRY_DEFAULT_WAIT, pdc.RETRY_AFTER_CAP)
 
     def test_missing_or_negative_retry_after_uses_default(self):
@@ -284,9 +284,9 @@ class Test429(Base):
 
     def test_default_delays_literal(self):
         self.assertEqual(pdc.DEFAULT_PROBE_DELAY, 0.5)
-        self.assertEqual(pdc.RETRY_AFTER_CAP, 60.0)
-        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 30.0)
-        self.assertEqual(pdc.retry_wait({}), 30.0)
+        self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
+        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
+        self.assertEqual(pdc.retry_wait({}), 5.0)
 
     def test_health_503_no_retry_no_sleep(self):
         rc, out = self.run_pdc(site(**{"/health": (503, {}, "down")}))
@@ -294,21 +294,51 @@ class Test429(Base):
         self.assertEqual(self.hits("/health"), 1)
         self.assertEqual(self.sleeps, [])  # probe delay is 0 in run_pdc, so any sleep would be a retry
 
+    def test_fully_throttled_run_total_sleep_is_bounded(self):
+        throttled = (429, {"Retry-After": "86400"}, "")
+        routes = site(**{
+            "/health/live": throttled,
+            "/health": throttled,
+            "/login": throttled,
+            "/status": throttled,
+            **{p: throttled for p in pdc.REFUSED_PATHS},
+            **{p: throttled for p in pdc.VERSION_PATHS},
+        })
+        rc, out = self.run_pdc(routes)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("Overall: **FAIL**", out)
+        n_probes = len({path for _m, path, _c, _a in Handler.seen})
+        total_sleep = sum(self.sleeps)
+        self.assertGreater(n_probes, 0)
+        self.assertLessEqual(total_sleep, pdc.RETRY_AFTER_CAP * n_probes)
+        self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
+
 
 class TestWatch(Base):
-    def test_repeated_429_throttled_does_not_escalate(self):
+    def test_repeated_429_unverified_escalates_on_second_run(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("FAIL", out)
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1)
+        self.assertIn("refused /.env: FAIL: HTTP 429", out)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 2})
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("RECOVERED"))
+
+    def test_throttled_then_pass_gives_no_alert(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
         slow = site(**{"/.env": (429, {}, "slow down")})
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 0)
         self.assertNotIn("ALERT", out)
-        self.assertNotIn(": FAIL", out)
-        rc, out = self.run_pdc(slow, "--watch")
+        rc, out = self.run_pdc(site(), "--watch")
         self.assertEqual(rc, 0)
         self.assertNotIn("ALERT", out)
-        self.assertNotIn("FAIL", out)
-        with open(os.path.join(self.out, "watch-state.json")) as f:
-            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 2})
 
     def test_429_streak_resets_on_404(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
@@ -444,10 +474,10 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [2.0])
 
-    def test_retry_after_capped_at_60(self):
+    def test_retry_after_capped_at_30(self):
         self.script["/health"] = [(429, {"retry-after": "86400"}, "", "")]
         pdc.check_health("http://127.0.0.1", 5, None, datetime.now(timezone.utc))
-        self.assertEqual(self.sleeps, [60.0])
+        self.assertEqual(self.sleeps, [30.0])
         self.assertEqual(self.hits("/health"), 2)
 
     def test_exactly_one_retry(self):
@@ -474,7 +504,7 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         self.assertEqual(r["state"], "THROTTLED")
         self.assertNotEqual(pdc.overall([r]), "FAIL")
 
-    def test_watch_throttled_is_not_a_regression(self):
+    def test_watch_single_throttled_run_is_not_a_regression(self):
         now = datetime.now().astimezone()
         a = argparse.Namespace(out_dir=self.tmp, pin="a" * 40, quiet_baseline=True)
         ok = pdc.result("login_hsts", "PASS", "200, HSTS max-age=31536000")
@@ -488,12 +518,6 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
             rc = pdc.watch(a, [throttled], now, "report")
         self.assertEqual(rc, 0)
         self.assertNotIn("ALERT", buf.getvalue())
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            rc = pdc.watch(a, [throttled], now, "report")
-        self.assertEqual(rc, 0)
-        self.assertNotIn("ALERT", buf.getvalue())
-        self.assertEqual(buf.getvalue(), "")
 
 
 if __name__ == "__main__":
