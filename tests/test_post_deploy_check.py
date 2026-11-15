@@ -294,24 +294,40 @@ class Test429(Base):
         self.assertEqual(self.hits("/health"), 1)
         self.assertEqual(self.sleeps, [])  # probe delay is 0 in run_pdc, so any sleep would be a retry
 
-    def test_fully_throttled_run_total_sleep_is_bounded(self):
-        throttled = (429, {"Retry-After": "86400"}, "")
+    def test_fully_throttled_run_total_sleep_is_exact(self):
+        # Per-probe Retry-After: values at or above the cap, values under it, and no header (5s default).
+        after = {
+            "/health/live": "86400",
+            "/health": "45",
+            "/login": "10",
+            "/.env": "3",
+            "/.git/": "20",
+            "/health/version": "86400",
+            "/api/v1/version": "7",
+        }
+        # /status, /platform.db, /.git/HEAD, /version have no Retry-After header.
+        no_header = ("/status", "/platform.db", "/.git/HEAD", "/version")
         routes = site(**{
-            "/health/live": throttled,
-            "/health": throttled,
-            "/login": throttled,
-            "/status": throttled,
-            **{p: throttled for p in pdc.REFUSED_PATHS},
-            **{p: throttled for p in pdc.VERSION_PATHS},
+            **{p: (429, {"Retry-After": v}, "") for p, v in after.items()},
+            **{p: (429, {}, "") for p in no_header},
         })
+        expected = []
+        for path in (
+            "/health/live", "/health", "/login", "/status",
+            "/.env", "/platform.db", "/.git/", "/.git/HEAD",
+            "/health/version", "/version", "/api/v1/version",
+        ):
+            if path in after:
+                expected.append(min(float(after[path]), pdc.RETRY_AFTER_CAP))
+            else:
+                expected.append(pdc.RETRY_DEFAULT_WAIT)
         rc, out = self.run_pdc(routes)
         self.assertEqual(rc, 0, out)
         self.assertNotIn("Overall: **FAIL**", out)
-        n_probes = len({path for _m, path, _c, _a in Handler.seen})
-        total_sleep = sum(self.sleeps)
-        self.assertGreater(n_probes, 0)
-        self.assertLessEqual(total_sleep, pdc.RETRY_AFTER_CAP * n_probes)
+        self.assertEqual(self.sleeps, expected)
+        self.assertEqual(sum(self.sleeps), sum(expected))
         self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
+        self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
 
 
 class TestWatch(Base):
@@ -339,6 +355,17 @@ class TestWatch(Base):
         rc, out = self.run_pdc(site(), "--watch")
         self.assertEqual(rc, 0)
         self.assertNotIn("ALERT", out)
+
+    def test_fail_then_throttled_is_changed_not_recovered(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "x")}), "--watch")
+        self.assertEqual(rc, 1)
+        self.assertIn("ALERT", out)
+        rc, out = self.run_pdc(site(**{"/.env": (429, {}, "slow down")}), "--watch")
+        self.assertNotIn("RECOVERED", out)
+        self.assertTrue(out.startswith("CHANGED"), out)
+        self.assertIn("refused /.env: FAIL -> THROTTLED", out)
+        self.assertNotIn("FAIL -> PASS", out)
 
     def test_429_streak_resets_on_404(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
@@ -489,6 +516,23 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         pdc.check_live("http://127.0.0.1", 5)
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [1.0])
+
+    def test_overall_throttled_only_is_pass_with_unverified(self):
+        res = [
+            pdc.result("health_live", "PASS", '200 {"status":"ok"}'),
+            pdc.result("login_hsts", "THROTTLED", "HTTP 429 rate limited", rate_limited=True),
+        ]
+        self.assertEqual(pdc.overall(res), "PASS with UNVERIFIED")
+
+    def test_login_429_then_200_without_hsts_fails(self):
+        self.script["/login"] = [
+            (429, {"retry-after": "1"}, "", ""),
+            (200, {}, "login", ""),
+        ]
+        r = pdc.check_login("http://127.0.0.1", 5)
+        self.assertEqual(r["state"], "FAIL")
+        self.assertIn("no Strict-Transport-Security", r["detail"])
+        self.assertEqual(self.hits("/login"), 2)
 
     def test_login_hsts_read_from_429(self):
         self.script["/login"] = [

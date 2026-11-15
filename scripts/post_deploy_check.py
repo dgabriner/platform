@@ -375,7 +375,9 @@ def watch(a, res, now_local, text):
         old_fails = [k for k, v in (old or {}).items() if v == "FAIL"]
         if fails:
             head = "ALERT platform.sourflour.org"
-        elif old_fails:
+        elif old_fails and all(sig.get(k) == "PASS" for k in old_fails):
+            # Fail closed (87d1624): only a real PASS clears a FAIL.
+            # FAIL then THROTTLED is CHANGED, not RECOVERED.
             head = "RECOVERED platform.sourflour.org"
         else:
             head = "BASELINE platform.sourflour.org" if first else "CHANGED platform.sourflour.org"
