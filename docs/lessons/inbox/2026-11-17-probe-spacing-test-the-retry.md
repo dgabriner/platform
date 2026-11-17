@@ -1,0 +1,5 @@
+- **Date:** 2026-11-17
+- **Source:** Platform Reviewer PASS on probe-spacing @ 8707438 (Nov 17, 2026); mutant P3b survived; fixed on probe-spacing-lows
+- **Observation:** The probe-spacing tests checked the delay on ordinary GETs with a non-zero --probe-delay, but the 429 path ran only with the delay at 0. Removing the delay before the retry GET left every test green.
+- **Proposed lesson:** When testing request spacing, include a 429 retry with a non-zero --probe-delay, and assert the order of waits (Retry-After wait, then the probe delay), not only their count.
+- **Seen before:** same family as "assert the failing call" (a guard tested on the common path but not the retry or failure path).

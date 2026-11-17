@@ -259,7 +259,13 @@ def check_sha(base, t, pin):
 
 
 def git(repo, *args):
-    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=30)
+    """(returncode, stdout). Missing git is 127 and a hung git is 124, never a crash."""
+    try:
+        p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=30)
+    except FileNotFoundError:
+        return 127, ""
+    except subprocess.TimeoutExpired:
+        return 124, ""
     return p.returncode, p.stdout.strip()
 
 
@@ -272,6 +278,9 @@ def check_checker_source(path=None):
     d = os.path.dirname(os.path.dirname(path))
     rc, top = git(d, "rev-parse", "--show-toplevel")
     if rc:
+        arch = os.environ.get("CHECKER_ARCHIVE_SHA", "").strip().lower()
+        if SHA_RE.match(arch):  # set by scripts/run_checker_from_main.sh
+            return result("checker_source", "INFO", f"clean archive of main {arch} ({path})")
         return result("checker_source", "INFO", f"not a git checkout ({path}); run from an export")
     _, head = git(top, "rev-parse", "HEAD")
     _, branch = git(top, "rev-parse", "--abbrev-ref", "HEAD")

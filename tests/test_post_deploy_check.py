@@ -9,6 +9,7 @@ import os
 import subprocess
 import threading
 import unittest
+import unittest.mock
 import importlib.util
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -267,6 +268,14 @@ class Test429(Base):
         self.assertTrue(self.sleeps)
         self.assertEqual(set(self.sleeps), {0.25})
         self.assertEqual(len(self.sleeps), len(Handler.seen) - 1)
+
+    def test_429_retry_is_spaced_by_probe_delay(self):
+        # Mutant P3b: the retry GET must also wait PROBE_DELAY, after the Retry-After wait.
+        self.run_pdc(site(**{"/health": (429, {"Retry-After": "1"}, "")}), "--probe-delay", "0.25")
+        self.assertEqual(self.hits("/health"), 2)
+        i = self.sleeps.index(1.0)
+        self.assertEqual(self.sleeps[i + 1], 0.25)
+        self.assertEqual(self.sleeps.count(0.25), len(Handler.seen) - 1)
 
     def test_default_probe_delay_spaces_burst(self):
         self.assertGreaterEqual(pdc.DEFAULT_PROBE_DELAY, 2.0)
@@ -632,3 +641,65 @@ class CheckerSourceTests(unittest.TestCase):
         r = pdc.check_checker_source(self.script)
         self.assertEqual(pdc.signature([r]), {})
         self.assertEqual(pdc.overall([r]), "PASS")
+
+
+class GitHelperTests(unittest.TestCase):
+    def test_missing_git_is_127(self):
+        def boom(*a, **k):
+            raise FileNotFoundError("git")
+        with unittest.mock.patch.object(pdc.subprocess, "run", boom):
+            self.assertEqual(pdc.git("/nowhere", "status"), (127, ""))
+            self.assertEqual(pdc.check_checker_source("/nowhere/scripts/x.py")["state"], "INFO")
+
+    def test_hung_git_is_124(self):
+        def hang(*a, **k):
+            raise subprocess.TimeoutExpired("git", 30)
+        with unittest.mock.patch.object(pdc.subprocess, "run", hang):
+            self.assertEqual(pdc.git("/nowhere", "status"), (124, ""))
+
+
+class ArchiveWrapperTests(unittest.TestCase):
+    """scripts/run_checker_from_main.sh runs main's checker from a temp archive and stamps main's SHA."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(os.path.join(self.repo, "scripts"))
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        src = Path(__file__).resolve().parents[1] / "scripts" / "post_deploy_check.py"
+        Path(self.repo, "scripts", "post_deploy_check.py").write_text(src.read_text())
+        self.g("add", "-A")
+        self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c0")
+        self.main = self.g("rev-parse", "main")
+        self.wrapper = str(Path(__file__).resolve().parents[1] / "scripts" / "run_checker_from_main.sh")
+
+    def g(self, *a):
+        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+
+    def run_wrapper(self, *args):
+        env = dict(os.environ, HELLO_DB_REPO=self.repo, TMPDIR=self.tmp)
+        env.pop("CHECKER_ARCHIVE_SHA", None)
+        return subprocess.run(["bash", self.wrapper, *args], capture_output=True, text=True, env=env, timeout=60)
+
+    def test_runs_main_not_working_copy_and_stamps_sha(self):
+        # A dirty working copy on another branch must not be what runs.
+        self.g("checkout", "-q", "-b", "side")
+        Path(self.repo, "scripts", "post_deploy_check.py").write_text("raise SystemExit('working copy ran')\n")
+        p = self.run_wrapper("--pin", self.main, "--base", "http://127.0.0.1:9", "--allow-loopback-http",
+                             "--out-dir", os.path.join(self.tmp, "out"), "--timeout", "1", "--probe-delay", "0")
+        self.assertNotIn("working copy ran", p.stdout + p.stderr)
+        self.assertIn(f"clean archive of main {self.main}", p.stdout)
+        self.assertEqual(p.returncode, 1)  # nothing listens on :9, so the run FAILs; rc passes through
+        left = [n for n in os.listdir(self.tmp) if n.startswith("pdc-main-")]
+        self.assertEqual(left, [])  # temp archive cleaned up
+
+    def test_bad_repo_exits_nonzero(self):
+        env = dict(os.environ, HELLO_DB_REPO=os.path.join(self.tmp, "nope"))
+        p = subprocess.run(["bash", self.wrapper, "--pin", self.main], capture_output=True, text=True, env=env, timeout=30)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_env_stamp_requires_full_sha(self):
+        exp = os.path.join(self.tmp, "export", "scripts", "x.py")
+        with unittest.mock.patch.dict(os.environ, {"CHECKER_ARCHIVE_SHA": "abc123"}):
+            self.assertIn("not a git checkout", pdc.check_checker_source(exp)["detail"])
