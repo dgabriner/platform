@@ -651,6 +651,29 @@ class GitHelperTests(unittest.TestCase):
             self.assertEqual(pdc.git("/nowhere", "status"), (127, ""))
             self.assertEqual(pdc.check_checker_source("/nowhere/scripts/x.py")["state"], "INFO")
 
+    def test_unavailable_git_never_fails_pin(self):
+        for code in (124, 127):
+            with unittest.mock.patch.object(pdc, "git", lambda *a, c=code: (c, "")), \
+                    unittest.mock.patch.object(pdc.os.path, "isdir", lambda p: True):
+                rows = pdc.check_pin("/repo", "a" * 40, None, "abc1234")
+            self.assertEqual([r["state"] for r in rows], ["UNVERIFIED"], code)
+            self.assertIn(f"rc {code}", rows[0]["detail"])
+
+    def test_unavailable_git_mid_check_is_unverified(self):
+        # rev-parse and cat-file work, then merge-base or the tree read hangs.
+        for hang_on in ("merge-base", "main^{tree}"):
+            def fake(repo, *a, h=hang_on):
+                if h in a:
+                    return 124, ""
+                if a[:2] == ("rev-list", "--count"):
+                    return 0, "3"
+                return 0, "f" * 40
+            with unittest.mock.patch.object(pdc, "git", fake), \
+                    unittest.mock.patch.object(pdc.os.path, "isdir", lambda p: True):
+                rows = pdc.check_pin("/repo", "a" * 40, None, "fffffff")
+            self.assertNotIn("FAIL", [r["state"] for r in rows], hang_on)
+            self.assertIn("UNVERIFIED", [r["state"] for r in rows], hang_on)
+
     def test_hung_git_is_124(self):
         def hang(*a, **k):
             raise subprocess.TimeoutExpired("git", 30)
@@ -693,6 +716,19 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.assertEqual(p.returncode, 1)  # nothing listens on :9, so the run FAILs; rc passes through
         left = [n for n in os.listdir(self.tmp) if n.startswith("pdc-main-")]
         self.assertEqual(left, [])  # temp archive cleaned up
+
+    def test_runs_committed_main_not_head_of_other_branch(self):
+        # A committed change on a checked-out side branch must not be what runs (kills HEAD-not-main mutants).
+        self.g("checkout", "-q", "-b", "side")
+        Path(self.repo, "scripts", "post_deploy_check.py").write_text("raise SystemExit('side branch ran')\n")
+        self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "side")
+        side = self.g("rev-parse", "HEAD")
+        self.assertNotEqual(side, self.main)
+        p = self.run_wrapper("--pin", self.main, "--base", "http://127.0.0.1:9", "--allow-loopback-http",
+                             "--out-dir", os.path.join(self.tmp, "out"), "--timeout", "1", "--probe-delay", "0")
+        self.assertNotIn("side branch ran", p.stdout + p.stderr)
+        self.assertIn(f"clean archive of main {self.main}", p.stdout)
+        self.assertNotIn(side, p.stdout)
 
     def test_bad_repo_exits_nonzero(self):
         env = dict(os.environ, HELLO_DB_REPO=os.path.join(self.tmp, "nope"))

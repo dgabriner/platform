@@ -258,6 +258,9 @@ def check_sha(base, t, pin):
     return result("deployed_sha", "FAIL", f"{path} says {sha[:12]}, pin is {pin[:12]} (cron deploys within 15 min of a pin move)")
 
 
+GIT_UNAVAILABLE = {124, 127}  # git() codes for hung or missing git: never a content FAIL
+
+
 def git(repo, *args):
     """(returncode, stdout). Missing git is 127 and a hung git is 124, never a crash."""
     try:
@@ -303,16 +306,23 @@ def check_pin(repo, pin, origin_sha, origin_tree):
         return [result("pin_on_main", "UNVERIFIED", f"{repo} not found")]
     rc, main = git(repo, "rev-parse", "main")
     rc2, _ = git(repo, "cat-file", "-e", pin + "^{commit}")
+    if {rc, rc2} & GIT_UNAVAILABLE:
+        return [result("pin_on_main", "UNVERIFIED", f"git unavailable (rc {max(rc, rc2)}); pin not checked")]
     if rc or rc2:
         return [result("pin_on_main", "FAIL", f"pin {pin[:12]} is not a commit in {repo}")]
     rc, _ = git(repo, "merge-base", "--is-ancestor", pin, "main")
+    if rc in GIT_UNAVAILABLE:
+        return [result("pin_on_main", "UNVERIFIED", f"git unavailable (rc {rc}); pin not checked")]
     if rc:
         out.append(result("pin_on_main", "FAIL", f"pin {pin[:12]} is not on box main {main[:12]}"))
     else:
         _, ahead = git(repo, "rev-list", "--count", f"{pin}..main")
         out.append(result("pin_on_main", "PASS", f"pin {pin[:12]} is on box main {main[:12]} (main is {ahead} commits ahead of the pin)"))
     if origin_tree:
-        _, tree = git(repo, "rev-parse", "main^{tree}")
+        rc, tree = git(repo, "rev-parse", "main^{tree}")
+        if rc in GIT_UNAVAILABLE:
+            out.append(result("origin_main", "UNVERIFIED", f"git unavailable (rc {rc}); Origin tree not compared"))
+            return out
         ot = origin_tree.strip().lower()
         ok = len(ot) >= 7 and tree.startswith(ot)
         out.append(result("origin_main", "PASS" if ok else "FAIL",

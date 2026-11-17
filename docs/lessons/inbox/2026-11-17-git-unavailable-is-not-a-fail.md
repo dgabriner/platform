@@ -1,0 +1,5 @@
+- **Date:** 2026-11-17
+- **Source:** Platform Reviewer CHANGES NEEDED (Medium) on probe-spacing-lows @ 257a0b7 (Nov 17, 2026); fixed on the next probe-spacing-lows commit
+- **Observation:** git() was changed to return 127 for missing git and 124 for a hang instead of raising. check_pin() still read any nonzero rc as "pin is not a commit" and returned FAIL, so a missing git would have raised a false pin_on_main alert.
+- **Proposed lesson:** When a helper starts returning special codes instead of raising, update every caller that treats nonzero as a content failure in the same commit. Map "tool unavailable" to UNVERIFIED, never FAIL, and test each caller with each code.
+- **Seen before:** same family as 2026-11-17-probe-spacing-test-the-retry (a change tested at its own site but not at the paths that call it).
