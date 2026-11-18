@@ -564,6 +564,22 @@ def test_git_fetch_stdin_is_dev_null_not_the_callers(origin, server_home):
     assert fetches[0].split(" ", 1)[0] == "/dev/null", fetches[0]
 
 
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs /proc")
+def test_fetch_passes_git_low_speed_limit(origin, server_home):
+    """The stall test accepts either stop path, so pin the low speed limit here: the fetch must
+    hand git http.lowSpeedLimit=1 and http.lowSpeedTime=PLATFORM_GIT_STALL_SECONDS."""
+    spy_dir, record = _stdin_spy(server_home)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, PATH=f"{spy_dir}{os.pathsep}{os.environ['PATH']}",
+                PLATFORM_GIT_STALL_SECONDS="7")
+    assert proc.returncode == 0, _out(proc)
+    fetches = [ln for ln in record.read_text().splitlines() if " fetch " in ln]
+    assert fetches, record.read_text()
+    for ln in fetches:
+        assert " -c http.lowSpeedLimit=1 " in ln, ln
+        assert " -c http.lowSpeedTime=7 " in ln, ln
+
+
 def test_second_cron_run_is_a_no_op(origin, server_home):
     _pin(server_home, origin.second)
     assert _run(server_home, origin.url).returncode == 0
