@@ -36,11 +36,26 @@ def _setup(tmp_path, pg=True):
     return venv
 
 
+def _make_env(venv=None, **explicit):
+    """Minimal env, like env -i: PATH, HOME, VIRTUAL_ENV if set, plus explicit vars."""
+    path = os.environ.get("PATH", "")
+    if venv is not None:
+        path = f"{venv}:{path}"
+    env = {"PATH": path}
+    home = os.environ.get("HOME")
+    if home is not None:
+        env["HOME"] = home
+    virtual_env = os.environ.get("VIRTUAL_ENV")
+    if virtual_env is not None:
+        env["VIRTUAL_ENV"] = virtual_env
+    env.update(explicit)
+    return env
+
+
 def _gate(tmp_path, venv, fail=""):
     """Run the two strict_run.sh phases the way the script does; return rcs and pytest calls."""
     log = tmp_path / "calls.log"
-    env = {k: v for k, v in os.environ.items() if k not in ("ENV_FILE", "STRICT", "MAKEFLAGS")}
-    env.update(PATH=f"{venv}:{env['PATH']}", STUB_LOG=str(log), FAIL_SUITE=fail, STRICT="1")
+    env = _make_env(venv, STUB_LOG=str(log), FAIL_SUITE=fail, STRICT="1")
     base = ["make", "--no-print-directory", "-f", str(MAKEFILE), f"VENV={venv}"]
     sq = subprocess.run(base + ["check", "PG_IN_CHECK=0"], cwd=tmp_path, env=env,
                         capture_output=True, text=True)
@@ -70,8 +85,7 @@ def test_gate_runs_one_sqlite_and_one_pg_suite(tmp_path):
 def test_plain_check_still_runs_test_pg_by_default(tmp_path):
     venv = _setup(tmp_path)
     log = tmp_path / "calls.log"
-    env = {k: v for k, v in os.environ.items() if k not in ("ENV_FILE", "STRICT", "MAKEFLAGS")}
-    env.update(PATH=f"{venv}:{env['PATH']}", STUB_LOG=str(log), FAIL_SUITE="")
+    env = _make_env(venv, STUB_LOG=str(log), FAIL_SUITE="")
     r = subprocess.run(["make", "-f", str(MAKEFILE), f"VENV={venv}", "check"], cwd=tmp_path, env=env,
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -97,11 +111,27 @@ def test_mutant_failing_sqlite_test_fails_gate(tmp_path):
     assert sq.returncode != 0
 
 
+def test_gate_scrubs_inherited_engine_and_make_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("REQUIRE_DB_ENGINE", "postgresql")
+    monkeypatch.setenv("ENGINE", "postgresql")
+    monkeypatch.setenv("STRICT", "1")
+    monkeypatch.setenv("MAKEFLAGS", "ENGINE=postgresql")
+    monkeypatch.setenv("MAKELEVEL", "2")
+    monkeypatch.setenv("FOO_DB_URL", "x")
+    sq, pg, calls = _gate(tmp_path, _setup(tmp_path))
+    assert sq.returncode == 0, sq.stdout + sq.stderr
+    assert pg.returncode == 0, pg.stdout + pg.stderr
+    assert calls == [
+        "pytest ENV_FILE= ENGINE=",
+        "pytest ENV_FILE=.env.postgres ENGINE=postgresql",
+    ]
+
+
 GATES = ["lint", "finite-check", "binary-size", "hooks-test", "test", "migrations-check", "secrets"]
 
 
 def test_check_without_pg_names_all_seven_gates(tmp_path):
-    env = {k: v for k, v in os.environ.items() if k not in ("ENV_FILE", "STRICT", "MAKEFLAGS")}
+    env = _make_env(tmp_path / "bin")
     r = subprocess.run(["make", "-n", "--debug=b", "-f", str(MAKEFILE), f"VENV={tmp_path}/bin",
                         "check", "PG_IN_CHECK=0"], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
