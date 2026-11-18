@@ -405,7 +405,8 @@ def stalled_port():
 
 
 def test_stalled_remote_fails_fast_instead_of_hanging(origin, server_home, stalled_port):
-    """Over http the low speed limit fires (about 2s), well before the 6s timeout backstop."""
+    """A stalled http remote is stopped quickly: either git's 2s low speed limit
+    or the 6s timeout backstop. On a loaded box the backstop can fire first."""
     import time
     _pin(server_home, origin.second)
     start = time.monotonic()
@@ -414,7 +415,9 @@ def test_stalled_remote_fails_fast_instead_of_hanging(origin, server_home, stall
     elapsed = time.monotonic() - start
     assert proc.returncode == 1, _out(proc)
     assert "could not fetch main" in proc.stderr
-    assert "did not finish within" not in proc.stderr  # git gave up by itself
+    # Either git's own 2s low speed limit fired, or the 6s backstop did.
+    if "did not finish within" in proc.stderr:
+        assert "did not finish within 6 seconds" in proc.stderr, _out(proc)
     assert elapsed < 30, elapsed
     assert not (server_home / "platform-base").exists()
     assert not (server_home / "platform-data" / "update.failed").exists()
@@ -559,6 +562,22 @@ def test_git_fetch_stdin_is_dev_null_not_the_callers(origin, server_home):
     fetches = [ln for ln in record.read_text().splitlines() if " fetch " in ln]
     assert len(fetches) == 1, record.read_text()
     assert fetches[0].split(" ", 1)[0] == "/dev/null", fetches[0]
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs /proc")
+def test_fetch_passes_git_low_speed_limit(origin, server_home):
+    """The stall test accepts either stop path, so pin the low speed limit here: the fetch must
+    hand git http.lowSpeedLimit=1 and http.lowSpeedTime=PLATFORM_GIT_STALL_SECONDS."""
+    spy_dir, record = _stdin_spy(server_home)
+    _pin(server_home, origin.second)
+    proc = _run(server_home, origin.url, PATH=f"{spy_dir}{os.pathsep}{os.environ['PATH']}",
+                PLATFORM_GIT_STALL_SECONDS="7")
+    assert proc.returncode == 0, _out(proc)
+    fetches = [ln for ln in record.read_text().splitlines() if " fetch " in ln]
+    assert fetches, record.read_text()
+    for ln in fetches:
+        assert " -c http.lowSpeedLimit=1 " in ln, ln
+        assert " -c http.lowSpeedTime=7 " in ln, ln
 
 
 def test_second_cron_run_is_a_no_op(origin, server_home):
