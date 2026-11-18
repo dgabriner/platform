@@ -48,9 +48,11 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
 RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once
 RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
-DEFAULT_PROBE_DELAY = 0.5  # seconds between probes so the checker does not trip rate limits
+DEFAULT_PROBE_DELAY = 2.0  # seconds between probes; 0.5 s bursts tripped the host rate limit (Nov 14 to 17)
 
 sleep = time.sleep  # injectable: tests replace it so nothing really waits
+CHECKER_PATH = os.path.abspath(__file__)  # injectable: tests point it into a scratch repo
+CHECKER_REL = "scripts/post_deploy_check.py"
 PROBE_DELAY = DEFAULT_PROBE_DELAY
 _probes = 0
 
@@ -261,6 +263,31 @@ def git(repo, *args):
     return p.returncode, p.stdout.strip()
 
 
+def check_checker_source(path=None):
+    """INFO row saying what code ran: a clean main checkout, a changed one, or a non-git export.
+
+    INFO never enters the watch signature, so this row cannot alert; it makes drift visible in the report.
+    """
+    path = path or CHECKER_PATH
+    d = os.path.dirname(os.path.dirname(path))
+    rc, top = git(d, "rev-parse", "--show-toplevel")
+    if rc:
+        return result("checker_source", "INFO", f"not a git checkout ({path}); run from an export")
+    _, head = git(top, "rev-parse", "HEAD")
+    _, branch = git(top, "rev-parse", "--abbrev-ref", "HEAD")
+    notes = []
+    if branch != "main":
+        notes.append(f"NOT ON MAIN (on {branch})")
+    _, dirty = git(top, "status", "--porcelain", "--untracked-files=no")
+    if dirty:
+        notes.append(f"UNCOMMITTED CHANGES in {len(dirty.splitlines())} tracked file(s)")
+    rc, _ = git(top, "diff", "--quiet", "main", "--", CHECKER_REL)
+    if rc:
+        notes.append("CHECKER DIFFERS FROM MAIN")
+    detail = f"{top} {branch} {head[:12]}"
+    return result("checker_source", "INFO", detail + ("; " + "; ".join(notes) if notes else "; clean main"))
+
+
 def check_pin(repo, pin, origin_sha, origin_tree):
     out = []
     if not os.path.isdir(repo):
@@ -296,6 +323,7 @@ def run_checks(a, now):
     res += check_refused(a.base, t)
     res.append(check_sha(a.base, t, a.pin))
     res += check_pin(a.repo, a.pin, a.origin_sha, a.origin_tree)
+    res.append(check_checker_source())
     return res
 
 

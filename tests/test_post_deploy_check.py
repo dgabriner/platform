@@ -268,8 +268,9 @@ class Test429(Base):
         self.assertEqual(set(self.sleeps), {0.25})
         self.assertEqual(len(self.sleeps), len(Handler.seen) - 1)
 
-    def test_default_probe_delay_under_one_second(self):
-        self.assertLess(pdc.DEFAULT_PROBE_DELAY, 1.0)
+    def test_default_probe_delay_spaces_burst(self):
+        self.assertGreaterEqual(pdc.DEFAULT_PROBE_DELAY, 2.0)
+        self.assertLessEqual(pdc.DEFAULT_PROBE_DELAY, 10.0)
         with self.assertRaises(SystemExit):
             with contextlib.redirect_stderr(io.StringIO()):
                 pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--probe-delay", "-1"])
@@ -283,7 +284,7 @@ class Test429(Base):
             self.assertIn("--probe-delay must be between 0 and 10 seconds", err.getvalue())
 
     def test_default_delays_literal(self):
-        self.assertEqual(pdc.DEFAULT_PROBE_DELAY, 0.5)
+        self.assertEqual(pdc.DEFAULT_PROBE_DELAY, 2.0)
         self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
         self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
         self.assertEqual(pdc.retry_wait({}), 5.0)
@@ -566,3 +567,68 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckerSourceTests(unittest.TestCase):
+    """checker_source reports which code ran; INFO only, so it never alerts."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(os.path.join(self.repo, "scripts"))
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        self.script = os.path.join(self.repo, "scripts", "post_deploy_check.py")
+        self.write("v1\n")
+        self.g("add", "-A")
+        self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c0")
+
+    def g(self, *a):
+        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+
+    def write(self, text):
+        with open(self.script, "w") as fh:
+            fh.write(text)
+
+    def row(self):
+        r = pdc.check_checker_source(self.script)
+        self.assertEqual(r["name"], "checker_source")
+        self.assertEqual(r["state"], "INFO")
+        return r["detail"]
+
+    def test_clean_main(self):
+        d = self.row()
+        self.assertIn("clean main", d)
+        self.assertNotIn("NOT ON MAIN", d)
+
+    def test_untracked_file_is_still_clean(self):
+        with open(os.path.join(self.repo, "2026-11-12 06:29:00"), "w"):
+            pass
+        self.assertIn("clean main", self.row())
+
+    def test_uncommitted_checker_flags_dirty_and_differs(self):
+        self.write("v2\n")
+        d = self.row()
+        self.assertIn("UNCOMMITTED CHANGES in 1 tracked file(s)", d)
+        self.assertIn("CHECKER DIFFERS FROM MAIN", d)
+        self.assertNotIn("clean main", d)
+
+    def test_other_branch_flags_not_on_main(self):
+        self.g("checkout", "-q", "-b", "mid-merge")
+        self.write("v3\n")
+        self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "c1")
+        d = self.row()
+        self.assertIn("NOT ON MAIN (on mid-merge)", d)
+        self.assertIn("CHECKER DIFFERS FROM MAIN", d)
+        self.assertNotIn("UNCOMMITTED", d)
+
+    def test_export_not_git(self):
+        exp = os.path.join(self.tmp, "export", "scripts")
+        os.makedirs(exp)
+        d = pdc.check_checker_source(os.path.join(exp, "post_deploy_check.py"))["detail"]
+        self.assertIn("not a git checkout", d)
+
+    def test_info_row_never_enters_signature(self):
+        r = pdc.check_checker_source(self.script)
+        self.assertEqual(pdc.signature([r]), {})
+        self.assertEqual(pdc.overall([r]), "PASS")
