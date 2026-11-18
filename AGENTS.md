@@ -24,7 +24,7 @@ Non-trivial AI tasks use the task spec as the change contract; see `docs/guides/
 
 ## Hard rules (IMPORTANT)
 - `platform_app/apps/X` may import `platform_app/core/*`. It must NEVER import `platform_app/apps/Y`.
-- Every app table uses its app prefix (`cmd_`, `pf_`, `re_`, `meal_`, `pb_`, `demo_`). Once workspaces land (P1.3), every app table has an indexed `workspace_id` and every query filters by workspace.
+- Every app table uses its app prefix (`cmd_`, `pf_`, `re_`, `meal_`, `pb_`, `demo_`). Every app table has an indexed `workspace_id` and every query filters by workspace (P1.3, on main).
 - NEVER call live external APIs in tests. Use recorded fixtures (`tests/fixtures/<connector>/`).
 - Data rules (Danny's): live fetch off by default, data labels, `parse_finite()` for numbers, no binaries or screenshots in git, outbound sends off behind a flag (T3), `CONFIRM=yes` for destructive commands. Full text: `.cursor/rules/60-data-rules.mdc` (read before touching connectors, parsing, seeds, sends or scripts).
 - NEVER weaken, delete, or change the expected values of an existing test to make checks pass. If a test is wrong, stop, explain why, and mark the change `test-change` (tier 2).
