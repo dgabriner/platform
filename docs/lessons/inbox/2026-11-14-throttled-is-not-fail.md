@@ -1,0 +1,5 @@
+- **Date:** 2026-11-14
+- **Source:** platform.sourflour.org health check, pin e7d283bdd7a5, report 20261114-1528-e7d283bdd7a5.md
+- **Observation:** at 3:28 PM PT the health check reported login_hsts FAIL from an HTTP 429 rate limit; it recovered at 4:33 PM PT.
+- **Proposed lesson:** A health checker should say throttled when throttled, retry once, and never loop.
+- **Seen before:** first time
