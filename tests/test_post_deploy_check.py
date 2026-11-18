@@ -466,6 +466,39 @@ class TestWatch(Base):
         self.assertIn("ALERT", out)
         self.assertIn("refused /.env: FAIL", out)
 
+    def _changed_lines(self, out):
+        prefix = "- changed: "
+        return [ln[len(prefix):] for ln in out.splitlines() if ln.startswith(prefix)]
+
+    def test_alert_diff_throttled_to_info_on_status_page(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.run_pdc(site(**{"/status": (429, {}, "slow down")}), "--watch")
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("status_page: THROTTLED -> INFO", self._changed_lines(out))
+        self.assertNotIn("status_page: THROTTLED -> gone", self._changed_lines(out))
+
+    def test_alert_diff_row_truly_gone(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        path = os.path.join(self.out, "watch-state.json")
+        with open(path) as f:
+            state = json.load(f)
+        state["signature"]["retired_check"] = "PASS"
+        with open(path, "w") as f:
+            json.dump(state, f)
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("retired_check: PASS -> gone", self._changed_lines(out))
+
+    def test_alert_diff_unchanged_row_has_no_line(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.run_pdc(site(**{"/status": (429, {}, "slow down")}), "--watch")
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        changed = self._changed_lines(out)
+        self.assertIn("status_page: THROTTLED -> INFO", changed)
+        self.assertFalse(any(c.startswith("refused /.env:") for c in changed), changed)
+
 
 class Test429ThrottledMonkeypatch(unittest.TestCase):
     """Fixture-only 429 tests: monkeypatched get(), no network."""

@@ -429,8 +429,15 @@ def watch(a, res, now_local, text):
         else:
             head = "BASELINE platform.sourflour.org" if first else "CHANGED platform.sourflour.org"
         path = write_report(a, now_local, text)
+        present = {r["name"]: r["state"] for r in eff}
         diff = [f"{k}: {(old or {}).get(k, 'new')} -> {v}" for k, v in sig.items() if (old or {}).get(k) != v]
-        diff += [f"{k}: {v} -> gone" for k, v in (old or {}).items() if k not in sig]
+        for k, v in (old or {}).items():
+            if k in sig:
+                continue
+            if k in present:
+                diff.append(f"{k}: {v} -> {present[k]}")
+            else:
+                diff.append(f"{k}: {v} -> gone")
         msg = "\n".join([f"{head} {now_local:%Y-%m-%d %I:%M %p} PT, overall {overall(eff)}, pin {a.pin[:12]}"]
                         + [f"- {r['name']}: {r['state']}: {r['detail']}" for r in fails]
                         + [f"- changed: {d}" for d in diff] + [f"- report: {path}"])
