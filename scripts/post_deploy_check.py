@@ -13,10 +13,11 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
            --max-ingest-age-hours N                     turn on the last_ingest freshness check
            --base URL                                   default https://platform.sourflour.org
 
-Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure) or INFO.
+Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
+THROTTLED (HTTP 429 after at most one retry, counted like UNVERIFIED, never a failure) or INFO.
 The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b), or
 while that endpoint answers "sha": null with no other sha-like field (update.sh has not written
-VERSION_FILE yet). The
+VERSION_FILE yet). A 429 on a version path is THROTTLED, not UNVERIFIED. The
 first of VERSION_PATHS that answers 200 with a JSON field sha, git_sha, release_sha or version
 holding a 40 character hex SHA is compared with the pin; a mismatch is FAIL.
 
@@ -45,7 +46,7 @@ VERSION_PATHS = ("/health/version", "/version", "/api/v1/version")
 REFUSED_PATHS = ("/.env", "/platform.db", "/.git/", "/.git/HEAD")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
-RETRY_AFTER_CAP = 30.0  # seconds; a 429 on /health or /health/live waits at most this long, once
+RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once
 RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
 DEFAULT_PROBE_DELAY = 0.5  # seconds between probes so the checker does not trip rate limits
 
@@ -95,7 +96,7 @@ def retry_wait(headers):
 
 
 def get_health(base, path, timeout):
-    """GET for /health and /health/live: on 429 retry at most once after a capped wait."""
+    """GET: on 429 retry at most once after a capped wait. Never loops."""
     s, h, body, err = get(base, path, timeout)
     if s == 429:
         sleep(retry_wait(h))
@@ -117,6 +118,8 @@ def result(name, state, detail, transient=False, rate_limited=False):
 def http_fail(name, status, err):
     if status is None:
         return result(name, "FAIL", f"no answer ({err})", transient=True)
+    if status == 429:
+        return result(name, "THROTTLED", f"HTTP {status} rate limited", rate_limited=True)
     return result(name, "FAIL", f"HTTP {status}", transient=status >= 500)
 
 
@@ -178,31 +181,33 @@ def check_health(base, t, max_ingest_hours, now):
 
 
 def check_login(base, t):
-    s, h, _, err = get(base, "/login", t)
+    s, h, _, err = get_health(base, "/login", t)
+    hsts = (h or {}).get("strict-transport-security", "")
+    if "max-age=" in hsts and s in (200, 429):
+        return result("login_hsts", "PASS", f"{s}, HSTS {hsts}")
     if s != 200:
         return http_fail("login_hsts", s, err)
-    hsts = h.get("strict-transport-security", "")
-    if "max-age=" in hsts:
-        return result("login_hsts", "PASS", f"200, HSTS {hsts}")
     return result("login_hsts", "FAIL", "200 but no Strict-Transport-Security header")
 
 
 def check_status_page(base, t):
-    s, _, _, err = get(base, "/status", t)
+    s, _, _, err = get_health(base, "/status", t)
+    if s == 429:
+        return http_fail("status_page", s, err)
     return result("status_page", "INFO", f"HTTP {s}" if s else f"no answer ({err})")
 
 
 def check_refused(base, t):
     out = []
     for p in REFUSED_PATHS:
-        s, _, _, err = get(base, p, t)
+        s, _, _, err = get_health(base, p, t)
         name = "refused " + p
         if s is None:
             out.append(result(name, "FAIL", f"no answer ({err})", transient=True))
         elif s in (403, 404):
             out.append(result(name, "PASS", f"HTTP {s}"))
         elif s == 429:  # rate limited: the path was never really answered, so it is not proven refused
-            out.append(result(name, "UNVERIFIED", "HTTP 429 rate limited, refusal not proven",
+            out.append(result(name, "THROTTLED", "HTTP 429 rate limited, refusal not proven",
                               rate_limited=True))
         else:
             out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404", transient=s >= 500))
@@ -211,8 +216,12 @@ def check_refused(base, t):
 
 def find_version(base, t):
     """Returns (sha or None, path or None, note)."""
+    saw_429 = False
     for p in VERSION_PATHS:
-        s, _, body, _ = get(base, p, t)
+        s, _, body, _ = get_health(base, p, t)
+        if s == 429:
+            saw_429 = True
+            continue
         if s != 200:
             continue
         j = as_json(body)
@@ -227,12 +236,18 @@ def find_version(base, t):
             if "sha" in j and j["sha"] is None and not others:
                 return None, None, f"{p} answered 200 with sha null (server has not recorded its SHA)"
         return None, p, f"{p} answered 200 without a 40 character sha field"
+    if saw_429:
+        return None, None, "HTTP 429 rate limited"
     return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
 
 
 def check_sha(base, t, pin):
     sha, path, note = find_version(base, t)
     if sha is None and path is None:
+        if note.startswith("HTTP 429"):
+            return result("deployed_sha", "THROTTLED",
+                          note + "; deployed SHA cannot be seen from outside yet",
+                          rate_limited=True)
         return result("deployed_sha", "UNVERIFIED", note + "; deployed SHA cannot be seen from outside yet")
     if sha is None:
         return result("deployed_sha", "FAIL", note)
@@ -287,7 +302,7 @@ def run_checks(a, now):
 def overall(res):
     if any(r["state"] == "FAIL" for r in res):
         return "FAIL"
-    if any(r["state"] == "UNVERIFIED" for r in res):
+    if any(r["state"] in ("UNVERIFIED", "THROTTLED") for r in res):
         return "PASS with UNVERIFIED"
     return "PASS"
 
@@ -302,7 +317,7 @@ def report(a, res, now_local):
 
 
 def signature(res):
-    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED")}
+    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED", "THROTTLED")}
 
 
 def _count(v):
@@ -325,7 +340,7 @@ def watch(a, res, now_local, text):
     rl_streak = dict(rl_streak) if isinstance(rl_streak, dict) else {}
     # Known, not changed: a check alternating 429 and 503 never alerts, since each resets the other streak.
     eff = []
-    for r in res:  # a 429 UNVERIFIED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
+    for r in res:  # a 429 THROTTLED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
         if r.get("rate_limited"):
             rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
             if rl_streak[r["name"]] >= 2:
@@ -360,7 +375,9 @@ def watch(a, res, now_local, text):
         old_fails = [k for k, v in (old or {}).items() if v == "FAIL"]
         if fails:
             head = "ALERT platform.sourflour.org"
-        elif old_fails:
+        elif old_fails and all(sig.get(k) == "PASS" for k in old_fails):
+            # Fail closed (87d1624): only a real PASS clears a FAIL.
+            # FAIL then THROTTLED is CHANGED, not RECOVERED.
             head = "RECOVERED platform.sourflour.org"
         else:
             head = "BASELINE platform.sourflour.org" if first else "CHANGED platform.sourflour.org"
