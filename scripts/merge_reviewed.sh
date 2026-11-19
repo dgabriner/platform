@@ -117,6 +117,10 @@ for kind in sqlite pg; do
   if [ "$kind" = pg ] && [[ "$cmd" != *"ENV_FILE=.env.postgres"* ]]; then
     reasons+=("pg log was not run with ENV_FILE=.env.postgres")
   fi
+  # test-pg prints this before the Postgres suite; without it the pg log ran no suite.
+  if [ "$kind" = pg ] && ! grep -q '^pytest on Postgres' "$log"; then
+    reasons+=("pg log has no 'pytest on Postgres' line (no Postgres suite ran)")
+  fi
   [[ "$last" =~ ^exit\ 0\ end\  ]] || reasons+=("$kind log does not end in 'exit 0 end' (last line: ${last:0:80})")
 done
 

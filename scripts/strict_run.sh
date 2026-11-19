@@ -10,8 +10,11 @@
 #    (.cursor/hooks/test_guard.py, what `make hooks-test` runs, called directly, not via make).
 #    Log $PROOF_DIR/<name>-strict-preflight.log. If either fails it prints the reason, writes
 #    "not run: preflight failed" into both STRICT logs and exits non-zero without the long runs.
-#    Then it runs `STRICT=1 make check` (SQLite) then `ENV_FILE=.env.postgres STRICT=1 make check`,
-#    one after the other, into $PROOF_DIR/<name>-strict-sqlite.log and -pg.log.
+#    Then it runs `STRICT=1 make check PG_IN_CHECK=0` (all gates, suite on SQLite) then
+#    `ENV_FILE=.env.postgres STRICT=1 make check-pg` (suite on Postgres), one after the other:
+#    exactly one full SQLite and one full Postgres suite per gate (was 1 SQLite + 3 Postgres).
+#    A branch whose Makefile lacks check-pg gets the old `ENV_FILE=.env.postgres STRICT=1 make check`.
+#    A missing .env.postgres still fails under STRICT=1. Logs: $PROOF_DIR/<name>-strict-sqlite.log and -pg.log.
 #    <name> is the branch with "/" mapped to "__"; for main it is main-<shortsha>.
 #    Log layout: line 1 "branch <branch> tip <full sha> start <date -Iseconds>",
 #    line 2 "cmd: ...", optional "waiting on this: ...", output, last line "exit N end <date>".
@@ -124,8 +127,23 @@ not_run() {  # not_run <kind> <cmd text> <reason> <rc>: a log that says this run
   { echo "not run: $3"; echo "exit $4 end $(date -Iseconds)"; } >> "$log"
 }
 
-SQLITE_CMD="STRICT=1 make check"
-PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check"
+SQLITE_CMD="STRICT=1 make check PG_IN_CHECK=0"
+# Older branches (not yet merged with main) have no check-pg target: fall back to the old PG run.
+# Probe reads make's rule database only: -p prints it, -n with a no-op probe goal runs no gate
+# recipe, so a missing .env.postgres can never be misread as "no target". The whole output is
+# captured first (no pipe into grep -q, which hit SIGPIPE under pipefail), make's rc is checked on
+# its own, and check-pg must be a real rule with a recipe line, not just a .PHONY name.
+PG_DB=$(cd "$CHECKOUT" && make --no-print-directory --eval='.strict-run-probe: ; @:' -pn .strict-run-probe 2>/dev/null)
+PG_PROBE_RC=$?
+PG_HAS_RULE=$(awk '/^check-pg:/ {t=1; next} t && /^$/ {t=0} t && /^\t/ {f=1} END {print f ? 1 : 0}' <<<"$PG_DB")
+unset PG_DB
+if [ "$PG_PROBE_RC" = 0 ] && [ "$PG_HAS_RULE" = 1 ]; then
+  PG_ARGS=(check-pg)
+  PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check-pg (path: check-pg target)"
+else
+  PG_ARGS=(check)
+  PG_CMD="ENV_FILE=.env.postgres STRICT=1 make check (path: fallback, no check-pg rule in this Makefile, probe rc=$PG_PROBE_RC)"
+fi
 
 # Preflight: the seconds-long gates first, so a lesson-format slip fails in seconds, not hours.
 preflight() {
@@ -160,7 +178,7 @@ if [ "$rc" != 0 ]; then
   exit "$rc"
 fi
 
-run sqlite "$SQLITE_CMD" env -u ENV_FILE STRICT=1 make check
+run sqlite "$SQLITE_CMD" env -u ENV_FILE STRICT=1 make check PG_IN_CHECK=0
 rc=$?
 if [ "$rc" != 0 ]; then
   not_run pg "$PG_CMD" "the SQLite STRICT run failed (exit $rc), see $NAME-strict-sqlite.log" "$rc"
@@ -168,7 +186,7 @@ if [ "$rc" != 0 ]; then
   result FAILED "sqlite rc=$rc"
   exit "$rc"
 fi
-run pg "$PG_CMD" env ENV_FILE=.env.postgres STRICT=1 make check
+run pg "$PG_CMD" env ENV_FILE=.env.postgres STRICT=1 make "${PG_ARGS[@]}"
 rc=$?
 if [ "$rc" != 0 ]; then
   hold_red_main "$PROOF_DIR/$NAME-strict-pg.log"
