@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `post_deploy_check --watch` takes an flock on `watch.lock` next to `watch-state.json`, so a second watch run while one is in progress prints `watch SKIPPED` and sends no probes; it also skips (no probes, state untouched) when the last watch run was under `--min-watch-gap` seconds ago (default 1800, 0 turns it off), so an overlapping or mistaken rerun cannot double count a streak or add to host 429s (checker-lock).
 - Watch alert diffs now show the real new result when a check is still present (for example THROTTLED -> INFO on status_page); "gone" is only used when the check name is missing from the new run (alert-diff-gone).
 - `post_deploy_check` reports HTTP 429 as THROTTLED (counted like UNVERIFIED, never FAIL on a single run), retries at most once after Retry-After capped at 30s (default 5s), can read HSTS from a 429 on /login, and watch escalates a check that is rate limited on 2 runs in a row to FAIL so a stuck 429 cannot go quiet. A run that is THROTTLED after a FAIL is CHANGED, not RECOVERED: only a real PASS clears a FAIL (check-429-throttled).
 - Shared CSV import helper in core: declared fields, header names, size and row caps, per-line errors, workspace upsert, dry-run preview, `flask import`, and a template download. Project tasks use it with the same behavior. Meals recipes import title, servings, minutes, tags, and ingredients. Number cells accept `1,234.50` and `$12` through `parse_finite` (core-import-helper).
