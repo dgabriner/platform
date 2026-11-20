@@ -55,7 +55,7 @@ sleep = time.sleep  # injectable: tests replace it so nothing really waits
 CHECKER_PATH = os.path.abspath(__file__)  # injectable: tests point it into a scratch repo
 CHECKER_REL = "scripts/post_deploy_check.py"
 PROBE_DELAY = DEFAULT_PROBE_DELAY
-DEFAULT_MIN_WATCH_GAP = 1800.0  # seconds; the watch is hourly, so a run 30 min after the last is a mistaken rerun
+DEFAULT_MIN_WATCH_GAP = 1200.0  # seconds; hourly runs with +/-15 min flex can land ~30 min apart, so 20 min keeps those and still stops a quick rerun
 _probes = 0
 
 
@@ -482,7 +482,7 @@ def locked_watch(a):
             age = time.time() - os.path.getmtime(state_file)
         except OSError:
             age = None
-        if age is not None and 0 <= age < a.min_watch_gap:
+        if not a.force and age is not None and 0 <= age < a.min_watch_gap:
             print(f"watch SKIPPED: last watch run was {int(age // 60)} min ago "
                   f"(under {int(a.min_watch_gap // 60)}); no probes sent")
             return 0
@@ -511,6 +511,8 @@ def main(argv=None):
     ap.add_argument("--quiet-baseline", action="store_true", help="watch: no output on the very first run")
     ap.add_argument("--min-watch-gap", type=float, default=DEFAULT_MIN_WATCH_GAP,
                     help="watch: skip (no probes) if watch-state.json was written less than this many seconds ago")
+    ap.add_argument("--force", action="store_true",
+                    help="watch: run even inside --min-watch-gap (never bypasses the one-run-at-a-time lock)")
     ap.add_argument("--allow-loopback-http", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.pin_file:
