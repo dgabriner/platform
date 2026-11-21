@@ -29,6 +29,7 @@ they alert; content failures (wrong env, jobs failed, a secret path served, SHA 
 alert on the first run.
 """
 import argparse
+import fcntl
 import math
 import json
 import os
@@ -54,6 +55,7 @@ sleep = time.sleep  # injectable: tests replace it so nothing really waits
 CHECKER_PATH = os.path.abspath(__file__)  # injectable: tests point it into a scratch repo
 CHECKER_REL = "scripts/post_deploy_check.py"
 PROBE_DELAY = DEFAULT_PROBE_DELAY
+DEFAULT_MIN_WATCH_GAP = 1200.0  # seconds; hourly runs with +/-15 min flex can land ~30 min apart, so 20 min keeps those and still stops a quick rerun
 _probes = 0
 
 
@@ -461,6 +463,36 @@ def write_report(a, now_local, text):
     return path
 
 
+def locked_watch(a):
+    """One watch at a time, at most once per --min-watch-gap.
+
+    A second watch run (overlapping, or a rerun minutes later) used to probe the host again and
+    double-count the 429 streak in watch-state.json (Nov 19 7:30 PM, Nov 20 1:31 PM). A skipped run
+    sends no requests and leaves watch-state.json untouched.
+    """
+    os.makedirs(a.out_dir, exist_ok=True)
+    state_file = os.path.join(a.out_dir, "watch-state.json")
+    with open(os.path.join(a.out_dir, "watch.lock"), "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("watch SKIPPED: another watch run is in progress; no probes sent")
+            return 0
+        try:
+            age = time.time() - os.path.getmtime(state_file)
+        except OSError:
+            age = None
+        if not a.force and age is not None and 0 <= age < a.min_watch_gap:
+            print(f"watch SKIPPED: last watch run was {int(age // 60)} min ago "
+                  f"(under {int(a.min_watch_gap // 60)}); no probes sent")
+            return 0
+        now = datetime.now(timezone.utc)
+        now_local = datetime.now().astimezone()
+        res = run_checks(a, now)
+        text = report(a, res, now_local)
+        return watch(a, res, now_local, text)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     pin = ap.add_mutually_exclusive_group(required=True)
@@ -477,6 +509,10 @@ def main(argv=None):
                     help="seconds between probes (default %(default)s)")
     ap.add_argument("--watch", action="store_true")
     ap.add_argument("--quiet-baseline", action="store_true", help="watch: no output on the very first run")
+    ap.add_argument("--min-watch-gap", type=float, default=DEFAULT_MIN_WATCH_GAP,
+                    help="watch: skip (no probes) if watch-state.json was written less than this many seconds ago")
+    ap.add_argument("--force", action="store_true",
+                    help="watch: run even inside --min-watch-gap (never bypasses the one-run-at-a-time lock)")
     ap.add_argument("--allow-loopback-http", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.pin_file:
@@ -495,16 +531,18 @@ def main(argv=None):
             ap.error("--base must be https:// (plain http only on 127.0.0.1 for the tests)")
     if "@" in a.base:
         ap.error("--base must not carry a user or password")
+    if not math.isfinite(a.min_watch_gap) or a.min_watch_gap < 0:
+        ap.error("--min-watch-gap must be 0 or more seconds")
     if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
     global PROBE_DELAY, _probes
     PROBE_DELAY, _probes = a.probe_delay, 0
+    if a.watch:
+        return locked_watch(a)
     now = datetime.now(timezone.utc)
     now_local = datetime.now().astimezone()
     res = run_checks(a, now)
     text = report(a, res, now_local)
-    if a.watch:
-        return watch(a, res, now_local, text)
     path = write_report(a, now_local, text)
     print(text)
     print(f"report: {path}")

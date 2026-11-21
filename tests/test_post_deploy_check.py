@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 import unittest
 import unittest.mock
 import importlib.util
@@ -92,7 +93,7 @@ class Base(unittest.TestCase):
     def run_pdc(self, routes, *extra, pin=None):
         Handler.routes = routes
         argv = ["--pin", pin or self.pin, "--base", self.base, "--allow-loopback-http",
-                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", *extra]
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", "--min-watch-gap", "0", *extra]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = pdc.main(argv)
@@ -772,3 +773,128 @@ class ArchiveWrapperTests(unittest.TestCase):
         exp = os.path.join(self.tmp, "export", "scripts", "x.py")
         with unittest.mock.patch.dict(os.environ, {"CHECKER_ARCHIVE_SHA": "abc123"}):
             self.assertIn("not a git checkout", pdc.check_checker_source(exp)["detail"])
+
+
+class TestWatchLock(Base):
+    """One watch at a time: a second run sends no requests and leaves watch-state.json alone."""
+
+    def state(self):
+        p = os.path.join(self.out, "watch-state.json")
+        return open(p, "rb").read() if os.path.exists(p) else None
+
+    def test_held_lock_skips_without_probes_or_state_write(self):
+        import fcntl
+        self.run_pdc(site(), "--watch")  # baseline run writes watch-state.json
+        before = self.state()
+        self.assertIsNotNone(before)
+        Handler.seen = []
+        with open(os.path.join(self.out, "watch.lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            rc, out = self.run_pdc(site(**{"/health": (500, {}, "")}), "--watch")
+        self.assertEqual(rc, 0)
+        self.assertIn("watch SKIPPED: another watch run is in progress; no probes sent", out)
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.state(), before)
+
+    def test_lock_is_released_after_a_run(self):
+        self.run_pdc(site(), "--watch")
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertNotIn("SKIPPED", out)
+        self.assertTrue(Handler.seen)
+
+    def test_rerun_inside_min_gap_skips_without_probes_or_state_write(self):
+        self.run_pdc(site(), "--watch")
+        before = self.state()
+        Handler.seen = []
+        rc, out = self.run_pdc(site(**{"/health": (500, {}, "")}), "--watch", "--min-watch-gap", "1800")
+        self.assertEqual(rc, 0)
+        self.assertIn("watch SKIPPED: last watch run was 0 min ago (under 30); no probes sent", out)
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.state(), before)
+
+    def test_run_after_min_gap_probes(self):
+        self.run_pdc(site(), "--watch")
+        p = os.path.join(self.out, "watch-state.json")
+        old = time.time() - 1801
+        os.utime(p, (old, old))
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), "--watch", "--min-watch-gap", "1800")
+        self.assertNotIn("SKIPPED", out)
+        self.assertTrue(Handler.seen)
+
+    def test_first_watch_run_is_not_skipped_by_gap(self):
+        rc, out = self.run_pdc(site(), "--watch", "--min-watch-gap", "1800")
+        self.assertNotIn("SKIPPED", out)
+        self.assertTrue(Handler.seen)
+
+    def run_default_gap(self, routes, *extra):
+        """Like run_pdc but with --min-watch-gap omitted, so the real default applies."""
+        Handler.routes = routes
+        argv = ["--pin", self.pin, "--base", self.base, "--allow-loopback-http",
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", *extra]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.main(argv)
+        return rc, buf.getvalue()
+
+    def age_state(self, seconds):
+        p = os.path.join(self.out, "watch-state.json")
+        old = time.time() - seconds
+        os.utime(p, (old, old))
+
+    def test_default_min_watch_gap_is_20_minutes(self):
+        self.assertEqual(pdc.DEFAULT_MIN_WATCH_GAP, 1200.0)
+
+    def test_default_gap_skips_a_quick_rerun(self):
+        self.run_default_gap(site(), "--watch")
+        before = self.state()
+        Handler.seen = []
+        rc, out = self.run_default_gap(site(**{"/health": (500, {}, "")}), "--watch")
+        self.assertEqual(rc, 0)
+        self.assertIn("watch SKIPPED: last watch run was 0 min ago (under 20); no probes sent", out)
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.state(), before)
+
+    def test_default_gap_keeps_scheduled_runs_25_minutes_apart(self):
+        self.run_default_gap(site(), "--watch")
+        self.age_state(25 * 60)
+        Handler.seen = []
+        rc, out = self.run_default_gap(site(), "--watch")
+        self.assertNotIn("SKIPPED", out)
+        self.assertTrue(Handler.seen)
+
+    def test_force_bypasses_gap(self):
+        self.run_default_gap(site(), "--watch")
+        Handler.seen = []
+        rc, out = self.run_default_gap(site(), "--watch", "--force")
+        self.assertNotIn("SKIPPED", out)
+        self.assertTrue(Handler.seen)
+
+    def test_force_does_not_bypass_lock(self):
+        import fcntl
+        self.run_default_gap(site(), "--watch")
+        before = self.state()
+        Handler.seen = []
+        with open(os.path.join(self.out, "watch.lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            rc, out = self.run_default_gap(site(), "--watch", "--force")
+        self.assertEqual(rc, 0)
+        self.assertIn("watch SKIPPED: another watch run is in progress; no probes sent", out)
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.state(), before)
+
+    def test_min_watch_gap_rejects_nan_inf_negative(self):
+        for bad in ("nan", "inf", "-1"):
+            err = io.StringIO()
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+                pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http", "--min-watch-gap=" + bad])
+            self.assertEqual(cm.exception.code, 2, bad)
+            self.assertIn("--min-watch-gap must be 0 or more seconds", err.getvalue())
+
+    def test_non_watch_run_ignores_gap(self):
+        self.run_pdc(site(), "--watch")
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), "--min-watch-gap", "1800")
+        self.assertNotIn("SKIPPED", out)
+        self.assertTrue(Handler.seen)
