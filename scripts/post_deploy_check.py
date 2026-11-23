@@ -15,6 +15,9 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
 THROTTLED (HTTP 429 after at most one retry, counted like UNVERIFIED, never a failure) or INFO.
+Only the first DEFAULT_RETRY_BUDGET (2) throttled probes in a run get that retry; later 429s are
+THROTTLED at once, with no wait. In watch mode a THROTTLED check turns FAIL after 2 runs in a row,
+or after 4 for checks in UNVERIFIED_BEST (deployed_sha), whose best result today is UNVERIFIED.
 The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b), or
 while that endpoint answers "sha": null with no other sha-like field (update.sh has not written
 VERSION_FILE yet). A 429 on a version path is THROTTLED, not UNVERIFIED. The
@@ -50,6 +53,12 @@ UA = "platform-post-deploy-check/1 (read only)"
 RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once
 RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
 DEFAULT_PROBE_DELAY = 2.0  # seconds between probes; 0.5 s bursts tripped the host rate limit (Nov 14 to 17)
+DEFAULT_RETRY_BUDGET = 2  # 429 retries per run; a throttled host gets at most this many extra waits and GETs
+# Checks whose best result today is UNVERIFIED (no version endpoint on the site), so a 429 hides
+# nothing new; they escalate THROTTLED to FAIL only after a longer streak, so a stuck 429 still alerts.
+UNVERIFIED_BEST = frozenset({"deployed_sha"})
+RATE_LIMIT_ESCALATE_RUNS = 2  # watch runs in a row of THROTTLED before FAIL
+UNVERIFIED_BEST_ESCALATE_RUNS = 4  # same, for checks in UNVERIFIED_BEST
 
 sleep = time.sleep  # injectable: tests replace it so nothing really waits
 CHECKER_PATH = os.path.abspath(__file__)  # injectable: tests point it into a scratch repo
@@ -57,6 +66,7 @@ CHECKER_REL = "scripts/post_deploy_check.py"
 PROBE_DELAY = DEFAULT_PROBE_DELAY
 DEFAULT_MIN_WATCH_GAP = 1200.0  # seconds; hourly runs with +/-15 min flex can land ~30 min apart, so 20 min keeps those and still stops a quick rerun
 _probes = 0
+_retries_left = DEFAULT_RETRY_BUDGET  # reset by main() at the start of every run
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -100,9 +110,14 @@ def retry_wait(headers):
 
 
 def get_health(base, path, timeout):
-    """GET: on 429 retry at most once after a capped wait. Never loops."""
+    """GET: on 429 retry at most once after a capped wait, while the run's retry budget lasts.
+
+    Never loops. Once DEFAULT_RETRY_BUDGET retries are spent, a 429 is returned at once.
+    """
+    global _retries_left
     s, h, body, err = get(base, path, timeout)
-    if s == 429:
+    if s == 429 and _retries_left > 0:
+        _retries_left -= 1
         sleep(retry_wait(h))
         s, h, body, err = get(base, path, timeout)
     return s, h, body, err
@@ -374,6 +389,11 @@ def _count(v):
     return v if type(v) is int and v >= 0 else 0
 
 
+def escalate_after(name):
+    """Watch runs in a row a check must be THROTTLED before it counts as FAIL."""
+    return UNVERIFIED_BEST_ESCALATE_RUNS if name in UNVERIFIED_BEST else RATE_LIMIT_ESCALATE_RUNS
+
+
 def watch(a, res, now_local, text):
     state_file = os.path.join(a.out_dir, "watch-state.json")
     try:
@@ -389,10 +409,10 @@ def watch(a, res, now_local, text):
     rl_streak = dict(rl_streak) if isinstance(rl_streak, dict) else {}
     # Known, not changed: a check alternating 429 and 503 never alerts, since each resets the other streak.
     eff = []
-    for r in res:  # a 429 THROTTLED on 2 runs in a row is a FAIL, so a watch cannot go quiet on it
+    for r in res:  # a 429 THROTTLED on 2 runs in a row (4 for UNVERIFIED_BEST) is a FAIL, so a watch cannot go quiet on it
         if r.get("rate_limited"):
             rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
-            if rl_streak[r["name"]] >= 2:
+            if rl_streak[r["name"]] >= escalate_after(r["name"]):
                 r = dict(r, state="FAIL", detail=r["detail"] + f" ({rl_streak[r['name']]} runs in a row)")
         else:
             rl_streak.pop(r["name"], None)
@@ -535,8 +555,8 @@ def main(argv=None):
         ap.error("--min-watch-gap must be 0 or more seconds")
     if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
-    global PROBE_DELAY, _probes
-    PROBE_DELAY, _probes = a.probe_delay, 0
+    global PROBE_DELAY, _probes, _retries_left
+    PROBE_DELAY, _probes, _retries_left = a.probe_delay, 0, DEFAULT_RETRY_BUDGET
     if a.watch:
         return locked_watch(a)
     now = datetime.now(timezone.utc)
