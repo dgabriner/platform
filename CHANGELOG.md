@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `post_deploy_check` gives only the first 2 throttled probes in a run (`DEFAULT_RETRY_BUDGET`) the capped Retry-After wait and one retry, so a fully throttled host gets 2 extra waits and GETs instead of one per probe; checks whose best result is UNVERIFIED (`UNVERIFIED_BEST`, today `deployed_sha`) escalate THROTTLED to FAIL in watch mode after 4 runs in a row instead of 2, and all other checks still escalate after 2 (retry-budget).
 - `post_deploy_check --watch` takes an flock on `watch.lock` next to `watch-state.json`, so a second watch run while one is in progress prints `watch SKIPPED` and sends no probes; it also skips (no probes, state untouched) when the last watch run was under `--min-watch-gap` seconds ago (default 1200, 0 turns it off; `--force` skips the gap but never the lock), so an overlapping or mistaken rerun cannot double count a streak or add to host 429s (checker-lock).
 - Watch alert diffs now show the real new result when a check is still present (for example THROTTLED -> INFO on status_page); "gone" is only used when the check name is missing from the new run (alert-diff-gone).
 - `post_deploy_check` reports HTTP 429 as THROTTLED (counted like UNVERIFIED, never FAIL on a single run), retries at most once after Retry-After capped at 30s (default 5s), can read HSTS from a 429 on /login, and watch escalates a check that is rate limited on 2 runs in a row to FAIL so a stuck 429 cannot go quiet. A run that is THROTTLED after a FAIL is CHANGED, not RECOVERED: only a real PASS clears a FAIL (check-429-throttled).

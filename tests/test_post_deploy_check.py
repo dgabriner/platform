@@ -332,6 +332,7 @@ class Test429(Base):
                 expected.append(min(float(after[path]), pdc.RETRY_AFTER_CAP))
             else:
                 expected.append(pdc.RETRY_DEFAULT_WAIT)
+        expected = expected[:2]  # retry budget: only the first 2 throttled probes wait and retry
         rc, out = self.run_pdc(routes)
         self.assertEqual(rc, 0, out)
         self.assertNotIn("Overall: **FAIL**", out)
@@ -339,6 +340,111 @@ class Test429(Base):
         self.assertEqual(sum(self.sleeps), sum(expected))
         self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
         self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
+
+
+ALL_PROBES = ("/health/live", "/health", "/login", "/status", *pdc.REFUSED_PATHS, *pdc.VERSION_PATHS)
+SITE_CHECKS = ("health_live", "health", "login_hsts", "status_page",
+               *("refused " + p for p in pdc.REFUSED_PATHS), "deployed_sha")
+
+
+def all_429():
+    return site(**{p: (429, {"Retry-After": "1"}, "slow down") for p in ALL_PROBES})
+
+
+def sha_429():
+    return site(**{p: (429, {"Retry-After": "1"}, "slow down") for p in pdc.VERSION_PATHS})
+
+
+class TestRetryBudget(Base):
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def test_budget_literal(self):
+        self.assertEqual(pdc.DEFAULT_RETRY_BUDGET, 2)
+
+    def test_all_429_site_gets_exactly_two_retries(self):
+        rc, out = self.run_pdc(all_429())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.sleeps, [1.0, 1.0])  # probe delay is 0, so every sleep is a retry wait
+        for name in SITE_CHECKS:
+            self.assertIn(f"| {name} | THROTTLED | HTTP 429", out)
+        self.assertEqual(self.hits("/health/live"), 2)
+        self.assertEqual(self.hits("/health"), 2)
+        for p in ALL_PROBES[2:]:
+            self.assertEqual(self.hits(p), 1, p)
+        self.assertEqual(len(Handler.seen), len(ALL_PROBES) + 2)
+
+    def test_single_late_429_still_retries_once(self):
+        rc, out = self.run_pdc(site(**{"/.git/HEAD": [(429, {"Retry-After": "4"}, ""), (404, {}, "")]}))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.sleeps, [4.0])
+        self.assertEqual(self.hits("/.git/HEAD"), 2)
+        self.assertIn("| refused /.git/HEAD | PASS | HTTP 404", out)
+
+    def test_budget_resets_between_runs(self):
+        self.run_pdc(all_429())
+        self.assertEqual(self.sleeps, [1.0, 1.0])
+        Handler.seen = []
+        rc, out = self.run_pdc(all_429())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.sleeps, [1.0, 1.0, 1.0, 1.0])
+        self.assertEqual(self.hits("/health/live"), 2)
+        self.assertEqual(self.hits("/health"), 2)
+        self.assertEqual(len(Handler.seen), len(ALL_PROBES) + 2)
+
+
+class TestUnverifiedBestStreak(Base):
+    def state(self):
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            return json.load(f)
+
+    def test_unverified_best_set_and_streak_literals(self):
+        self.assertEqual(pdc.UNVERIFIED_BEST, {"deployed_sha"})
+        self.assertEqual(pdc.escalate_after("deployed_sha"), 4)
+        self.assertEqual(pdc.escalate_after("health"), 2)
+        self.assertEqual(pdc.escalate_after("refused /.env"), 2)
+
+    def test_deployed_sha_429_fails_only_on_fourth_run_and_keeps_failing(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(sha_429(), "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+            self.assertNotIn("FAIL", out, f"run {run}")
+            self.assertEqual(self.state()["signature"]["deployed_sha"], "THROTTLED", f"run {run}")
+            self.assertEqual(self.state()["rate_limit_streak"], {"deployed_sha": run})
+        rc, out = self.run_pdc(sha_429(), "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("ALERT"), out)
+        self.assertIn("deployed_sha: FAIL: HTTP 429 rate limited", out)
+        self.assertIn("(4 runs in a row)", out)
+        for run in (5, 6):
+            rc, out = self.run_pdc(sha_429(), "--watch")
+            self.assertEqual(rc, 1, f"run {run}: {out}")
+            self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL", f"run {run}")
+            self.assertEqual(self.state()["rate_limit_streak"], {"deployed_sha": run})
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("CHANGED"), out)  # FAIL then UNVERIFIED is not a real PASS
+        self.assertEqual(self.state()["rate_limit_streak"], {})
+
+    def test_all_429_health_fails_at_run_two_while_sha_waits_for_four(self):
+        rc, out = self.run_pdc(all_429(), "--watch")
+        self.assertEqual(rc, 0, out)
+        rc, out = self.run_pdc(all_429(), "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("- health: FAIL: HTTP 429", out)
+        self.assertIn("- health_live: FAIL: HTTP 429", out)
+        self.assertNotIn("deployed_sha: FAIL", out)
+        sig = self.state()["signature"]
+        self.assertEqual(sig["health"], "FAIL")
+        self.assertEqual(sig["deployed_sha"], "THROTTLED")
+        rc, out = self.run_pdc(all_429(), "--watch")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.state()["signature"]["deployed_sha"], "THROTTLED")
+        rc, out = self.run_pdc(all_429(), "--watch")
+        self.assertEqual(rc, 1)
+        self.assertIn("deployed_sha: THROTTLED -> FAIL", out)
+        self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL")
 
 
 class TestWatch(Base):
@@ -511,6 +617,7 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         self.calls = []
         self.script = {}
         monkeypatch.setattr(pdc, "sleep", self.sleeps.append)
+        monkeypatch.setattr(pdc, "_retries_left", pdc.DEFAULT_RETRY_BUDGET)  # no main() here, so reset by hand
 
         def fake_get(base, path, timeout):
             self.calls.append(path)
