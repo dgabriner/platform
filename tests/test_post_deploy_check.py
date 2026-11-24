@@ -23,6 +23,22 @@ _spec = importlib.util.spec_from_file_location(
 pdc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pdc)
 
+T0 = 1_800_000_000.0  # fake clock start for scripts/host_lock.py
+
+
+@pytest.fixture(autouse=True)
+def host_lock_sandbox(tmp_path, monkeypatch):
+    """Every test gets its own host-lock state dir (never the real box one), no min gap, a fake
+    clock, and fresh run-wide counters."""
+    monkeypatch.setenv("HOST_LOCK_DIR", str(tmp_path / "host-lock"))
+    monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
+    clock = [T0]
+    monkeypatch.setattr(pdc.host_lock, "now", lambda: clock[0])
+    monkeypatch.setattr(pdc, "_probes", 0)
+    monkeypatch.setattr(pdc, "_retries_left", pdc.DEFAULT_RETRY_BUDGET)
+    return clock
+
+
 HEALTH_OK = {"status": "ok", "env": "production", "time": "x", "checks": {
     "database": {"status": "ok", "dialect": "sqlite", "latency_ms": 1},
     "jobs": {"queued": 0, "failed": 0},
@@ -63,10 +79,15 @@ class Handler(BaseHTTPRequestHandler):
 
 class Base(unittest.TestCase):
     @pytest.fixture(autouse=True)
-    def _tmp(self, tmp_path, monkeypatch):
+    def _tmp(self, tmp_path, monkeypatch, host_lock_sandbox):
         self.tmp = str(tmp_path)
         self.sleeps = []
-        monkeypatch.setattr(pdc, "sleep", self.sleeps.append)
+        self.clock = host_lock_sandbox
+
+        def fake_sleep(s):  # a wait also moves the host-lock clock, so a waited-out window is over
+            self.sleeps.append(s)
+            self.clock[0] += s
+        monkeypatch.setattr(pdc, "sleep", fake_sleep)
 
     def setUp(self):
         Handler.seen = []
@@ -92,6 +113,7 @@ class Base(unittest.TestCase):
 
     def run_pdc(self, routes, *extra, pin=None):
         Handler.routes = routes
+        self.clock[0] += 3600  # runs are an hour apart, so no quiet window carries into the next run
         argv = ["--pin", pin or self.pin, "--base", self.base, "--allow-loopback-http",
                 "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", "--min-watch-gap", "0", *extra]
         buf = io.StringIO()
@@ -220,7 +242,8 @@ class Test429(Base):
         return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
 
     def test_429_on_refused_path_is_throttled_never_pass(self):
-        rc, out = self.run_pdc(site(**{p: (429, {"Retry-After": "1"}, "slow down") for p in pdc.REFUSED_PATHS}))
+        # Plain app-only 429s (no Retry-After, no copper-block-reason), so every path is probed.
+        rc, out = self.run_pdc(site(**{p: (429, {}, "slow down") for p in pdc.REFUSED_PATHS}))
         for p in pdc.REFUSED_PATHS:
             self.assertIn(f"| refused {p} | THROTTLED | HTTP 429", out)
             self.assertNotIn(f"| refused {p} | PASS", out)
@@ -248,10 +271,14 @@ class Test429(Base):
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [2.0])
 
-    def test_huge_retry_after_capped_at_30(self):
-        self.run_pdc(site(**{"/health": (429, {"Retry-After": "86400"}, "")}))
-        self.assertEqual(self.sleeps, [30.0])
-        self.assertEqual(self.hits("/health"), 2)
+    def test_huge_retry_after_skips_retry(self):
+        # Retry-After over the 30 s cap: a retry would land inside the host block, so none is sent.
+        rc, out = self.run_pdc(site(**{"/health": (429, {"Retry-After": "86400"}, "")}))
+        self.assertEqual(self.sleeps, [])
+        self.assertEqual(self.hits("/health"), 1)
+        self.assertIn("| health | THROTTLED | HTTP 429 rate limited; Retry-After 86400 s is over the 30 s cap, "
+                      "retry skipped |", out)
+        self.assertEqual(rc, 0, out)
 
     def test_non_numeric_retry_after_uses_short_default(self):
         self.run_pdc(site(**{"/health": (429, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, "")}))
@@ -306,41 +333,20 @@ class Test429(Base):
         self.assertEqual(self.sleeps, [])  # probe delay is 0 in run_pdc, so any sleep would be a retry
 
     def test_fully_throttled_run_total_sleep_is_exact(self):
-        # Per-probe Retry-After: values at or above the cap, values under it, and no header (5s default).
-        after = {
-            "/health/live": "86400",
-            "/health": "45",
-            "/login": "10",
-            "/.env": "3",
-            "/.git/": "20",
-            "/health/version": "86400",
-            "/api/v1/version": "7",
-        }
-        # /status, /platform.db, /.git/HEAD, /version have no Retry-After header.
-        no_header = ("/status", "/platform.db", "/.git/HEAD", "/version")
-        routes = site(**{
-            **{p: (429, {"Retry-After": v}, "") for p, v in after.items()},
-            **{p: (429, {}, "") for p in no_header},
-        })
-        expected = []
-        for path in (
-            "/health/live", "/health", "/login", "/status",
-            "/.env", "/platform.db", "/.git/", "/.git/HEAD",
-            "/health/version", "/version", "/api/v1/version",
-        ):
-            if path in after:
-                expected.append(min(float(after[path]), pdc.RETRY_AFTER_CAP))
-            else:
-                expected.append(pdc.RETRY_DEFAULT_WAIT)
-        expected = expected[:2]  # retry budget: only the first 2 throttled probes wait and retry
+        # Host block on the first probe with Retry-After over the cap: no retry, no wait, and the
+        # box-wide quiet window keeps every later probe from being sent at all.
+        after = {"/health/live": "86400", "/health": "45", "/login": "10", "/.env": "3"}
+        routes = site(**{p: (429, {"Retry-After": v}, "") for p, v in after.items()})
         rc, out = self.run_pdc(routes)
         self.assertEqual(rc, 0, out)
         self.assertNotIn("Overall: **FAIL**", out)
-        self.assertEqual(self.sleeps, expected)
-        self.assertEqual(sum(self.sleeps), sum(expected))
+        self.assertEqual(self.sleeps, [])
+        self.assertEqual([p for _m, p, _c, _a in Handler.seen], ["/health/live"])
+        self.assertIn("| health_live | THROTTLED | HTTP 429", out)
+        for name in ("health", "login_hsts", "status_page", "refused /.env", "deployed_sha"):
+            self.assertIn(f"| {name} | QUIET | QUIET: host quiet window until ", out)
         self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
         self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
-
 
 ALL_PROBES = ("/health/live", "/health", "/login", "/status", *pdc.REFUSED_PATHS, *pdc.VERSION_PATHS)
 SITE_CHECKS = ("health_live", "health", "login_hsts", "status_page",
@@ -348,7 +354,9 @@ SITE_CHECKS = ("health_live", "health", "login_hsts", "status_page",
 
 
 def all_429():
-    return site(**{p: (429, {"Retry-After": "1"}, "slow down") for p in ALL_PROBES})
+    # Plain app-only 429s: no Retry-After or copper-block-reason, so no box-wide quiet window opens
+    # and every probe is still sent; the retry budget is what limits the waits.
+    return site(**{p: (429, {}, "slow down") for p in ALL_PROBES})
 
 
 def sha_429():
@@ -365,7 +373,8 @@ class TestRetryBudget(Base):
     def test_all_429_site_gets_exactly_two_retries(self):
         rc, out = self.run_pdc(all_429())
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.sleeps, [1.0, 1.0])  # probe delay is 0, so every sleep is a retry wait
+        w = pdc.RETRY_DEFAULT_WAIT
+        self.assertEqual(self.sleeps, [w, w])  # probe delay is 0, so every sleep is a retry wait
         for name in SITE_CHECKS:
             self.assertIn(f"| {name} | THROTTLED | HTTP 429", out)
         self.assertEqual(self.hits("/health/live"), 2)
@@ -382,12 +391,13 @@ class TestRetryBudget(Base):
         self.assertIn("| refused /.git/HEAD | PASS | HTTP 404", out)
 
     def test_budget_resets_between_runs(self):
+        w = pdc.RETRY_DEFAULT_WAIT
         self.run_pdc(all_429())
-        self.assertEqual(self.sleeps, [1.0, 1.0])
+        self.assertEqual(self.sleeps, [w, w])
         Handler.seen = []
         rc, out = self.run_pdc(all_429())
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.sleeps, [1.0, 1.0, 1.0, 1.0])
+        self.assertEqual(self.sleeps, [w, w, w, w])
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.hits("/health"), 2)
         self.assertEqual(len(Handler.seen), len(ALL_PROBES) + 2)
@@ -652,10 +662,32 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [2.0])
 
-    def test_retry_after_capped_at_30(self):
+    def test_retry_after_over_cap_is_not_retried(self):
         self.script["/health"] = [(429, {"retry-after": "86400"}, "", "")]
+        r = pdc.check_health("http://127.0.0.1", 5, None, datetime.now(timezone.utc))[0]
+        self.assertEqual(self.sleeps, [])
+        self.assertEqual(self.hits("/health"), 1)
+        self.assertEqual(r["state"], "THROTTLED")
+        self.assertIn("retry skipped", r["detail"])
+        self.assertEqual(pdc._retries_left, pdc.DEFAULT_RETRY_BUDGET)  # a skipped retry spends no budget
+
+    def test_retry_after_at_cap_still_retries_once(self):
+        self.script["/health"] = [(429, {"retry-after": "30"}, "", "")]
         pdc.check_health("http://127.0.0.1", 5, None, datetime.now(timezone.utc))
         self.assertEqual(self.sleeps, [30.0])
+        self.assertEqual(self.hits("/health"), 2)
+
+    def test_copper_header_without_retry_after_is_not_retried(self):
+        # A host block with no Retry-After counts as 300 s, over the cap.
+        self.script["/health"] = [(429, {"copper-block-reason": "OverClassSpam"}, "", "")]
+        pdc.check_health("http://127.0.0.1", 5, None, datetime.now(timezone.utc))
+        self.assertEqual(self.sleeps, [])
+        self.assertEqual(self.hits("/health"), 1)
+
+    def test_plain_429_still_retries_with_default_wait(self):
+        self.script["/health"] = [(429, {}, '{"error":"rate"}', "")]
+        pdc.check_health("http://127.0.0.1", 5, None, datetime.now(timezone.utc))
+        self.assertEqual(self.sleeps, [pdc.RETRY_DEFAULT_WAIT])
         self.assertEqual(self.hits("/health"), 2)
 
     def test_exactly_one_retry(self):
@@ -713,6 +745,107 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
             rc = pdc.watch(a, [throttled], now, "report")
         self.assertEqual(rc, 0)
         self.assertNotIn("ALERT", buf.getvalue())
+
+
+class TestHostLockWiring(Base):
+    """post_deploy_check.py probes through scripts/host_lock.py (shared state under HOST_LOCK_DIR)."""
+
+    def hl_state(self):
+        with open(os.path.join(os.environ["HOST_LOCK_DIR"], "state.json")) as f:
+            return json.load(f)
+
+    def test_open_window_sends_nothing_and_reports_quiet_not_skipped(self):
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        self.clock[0] += 3600  # what run_pdc will do, so the window below is open during the run
+        st = {}
+        hl.note_response(st, "bakery.sourflour.org", 429,
+                         {"Retry-After": "300", "copper-block-reason": "OverClassSpam"})
+        self.clock[0] -= 3600
+        hl._save(st)
+        rc, out = self.run_pdc(site())
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.sleeps, [])  # no PROBE_DELAY sleeps either
+        for name in SITE_CHECKS:
+            self.assertIn(f"| {name} | QUIET | QUIET: host quiet window until ", out)
+        self.assertIn("429 from bakery.sourflour.org, copper-block-reason OverClassSpam", out)
+        self.assertNotIn("SKIPPED", out)
+        self.assertNotIn("| THROTTLED |", out)
+        self.assertIn("Overall: **PASS with UNVERIFIED**", out)
+        self.assertEqual(rc, 0, out)
+
+    def test_quiet_is_its_own_signature_state_and_escalates(self):
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+
+        def open_window():
+            st = hl._load()
+            hl.note_response(st, "staging.sourflour.org", 429, {"Retry-After": "600"})
+            hl._save(st)
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.clock[0] += 3600
+        open_window()
+        self.clock[0] -= 3600
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            sig = json.load(f)["signature"]
+        self.assertEqual(sig["health"], "QUIET")
+        self.assertIn("health: PASS -> QUIET", out)
+        self.clock[0] += 3600
+        open_window()
+        self.clock[0] -= 3600
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 1, out)  # a window stuck open across runs still alerts
+        self.assertIn("- health: FAIL: QUIET: host quiet window until ", out)
+
+    def test_host_block_429_opens_window_for_rest_of_run(self):
+        routes = site(**{"/health": (429, {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}, "")})
+        rc, out = self.run_pdc(routes)
+        paths = [p for _m, p, _c, _a in Handler.seen]
+        self.assertEqual(paths, ["/health/live", "/health"])
+        self.assertIn("| health_live | PASS |", out)
+        self.assertIn("| health | THROTTLED | HTTP 429 rate limited; Retry-After 300 s", out)
+        self.assertIn("| login_hsts | QUIET |", out)
+        st = self.hl_state()
+        self.assertEqual(st["last_host_block"]["kind"], "host_block")
+        self.assertEqual(st["longest_retry_after_s"], 300.0)
+        self.assertAlmostEqual(st["quiet_until"] - st["quiet_set_at"], 300.0)
+
+    def test_app_only_429_records_but_opens_no_window(self):
+        routes = site(**{"/health": (429, {"Content-Type": "application/json"}, '{"error":"rate limited"}')})
+        rc, out = self.run_pdc(routes)
+        self.assertNotIn("| QUIET |", out)
+        self.assertEqual(self.hits("/health"), 2)  # retried once after the 5 s default wait
+        st = self.hl_state()
+        self.assertEqual(st["last_app_429"]["kind"], "app_only")
+        self.assertNotIn("quiet_until", st)
+        self.assertEqual(rc, 0, out)
+
+    def test_short_host_block_waited_out_then_retried(self):
+        routes = site(**{"/health": [(429, {"Retry-After": "3"}, ""), (200, {}, json.dumps(HEALTH_OK))]})
+        rc, out = self.run_pdc(routes)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.sleeps, [3.0])
+        self.assertEqual(self.hits("/health"), 2)
+        self.assertNotIn("| QUIET |", out)
+
+    def test_http_date_retry_after_within_cap_waits_that_long(self):
+        from email.utils import formatdate
+        when = formatdate(self.clock[0] + 3600 + 20, usegmt=True)  # 20 s after the run starts
+        routes = site(**{"/health/live": [(429, {"Retry-After": when}, ""), (200, {}, json.dumps({"status": "ok"}))]})
+        rc, out = self.run_pdc(routes)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(self.sleeps), 1)
+        self.assertAlmostEqual(self.sleeps[0], 20.0, delta=1.0)
+        self.assertEqual(self.hits("/health/live"), 2)
+
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def test_probes_stamp_shared_state(self):
+        self.run_pdc(site())
+        self.assertEqual(self.hl_state()["last_probe_end"], self.clock[0])
 
 
 if __name__ == "__main__":
@@ -831,8 +964,9 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(self.repo, "scripts"))
         subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
-        src = Path(__file__).resolve().parents[1] / "scripts" / "post_deploy_check.py"
-        Path(self.repo, "scripts", "post_deploy_check.py").write_text(src.read_text())
+        for name in ("post_deploy_check.py", "host_lock.py"):
+            src = Path(__file__).resolve().parents[1] / "scripts" / name
+            Path(self.repo, "scripts", name).write_text(src.read_text())
         self.g("add", "-A")
         self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c0")
         self.main = self.g("rev-parse", "main")
