@@ -36,6 +36,7 @@ def host_lock_sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(pdc.host_lock, "now", lambda: clock[0])
     monkeypatch.setattr(pdc, "_probes", 0)
     monkeypatch.setattr(pdc, "_retries_left", pdc.DEFAULT_RETRY_BUDGET)
+    monkeypatch.setattr(pdc, "_lock_busy", "")
     return clock
 
 
@@ -842,6 +843,26 @@ class TestHostLockWiring(Base):
 
     def hits(self, path):
         return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def test_lock_busy_fails_rest_of_run_fast(self):
+        import fcntl
+        self.assertEqual(pdc.CHECKER_LOCK_WAIT, 30.0)
+        self.assertLess(pdc.CHECKER_LOCK_WAIT, pdc.host_lock.DEFAULT_LOCK_WAIT_S)
+        d = os.environ["HOST_LOCK_DIR"]
+        os.makedirs(d)
+        with unittest.mock.patch.object(pdc, "CHECKER_LOCK_WAIT", 0.3), \
+                open(os.path.join(d, "lock"), "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)  # a stuck holder
+            t = time.monotonic()
+            rc, out = self.run_pdc(site())
+            took = time.monotonic() - t
+        self.assertEqual(Handler.seen, [])
+        self.assertLess(took, 0.3 * 3)  # one 0.3 s wait for the whole run, not one per GET (11 GETs)
+        self.assertIn("| health_live | FAIL | no answer (host lock busy for over 0.3 s; no probe sent)", out)
+        self.assertIn("later probes in this run not sent", out)
+        self.assertEqual(rc, 1, out)
+        rc, out = self.run_pdc(site())  # main() resets the flag: the next run probes again
+        self.assertIn("| health_live | PASS |", out)
 
     def test_probes_stamp_shared_state(self):
         self.run_pdc(site())

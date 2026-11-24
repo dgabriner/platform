@@ -61,6 +61,7 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
 RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once; a longer host block is not retried
 QUIET = "QUIET"  # status from get() when the host quiet window is open and no probe was sent
+CHECKER_LOCK_WAIT = 30.0  # seconds one probe waits for the box-wide host lock (outside callers: 120)
 RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
 DEFAULT_PROBE_DELAY = 2.0  # seconds between probes; 0.5 s bursts tripped the host rate limit (Nov 14 to 17)
 DEFAULT_RETRY_BUDGET = 2  # 429 retries per run; a throttled host gets at most this many extra waits and GETs
@@ -77,6 +78,7 @@ PROBE_DELAY = DEFAULT_PROBE_DELAY
 DEFAULT_MIN_WATCH_GAP = 1200.0  # seconds; hourly runs with +/-15 min flex can land ~30 min apart, so 20 min keeps those and still stops a quick rerun
 _probes = 0
 _retries_left = DEFAULT_RETRY_BUDGET  # reset by main() at the start of every run
+_lock_busy = ""  # set on the first LockBusy in a run; later probes fail fast. Reset by main()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -94,7 +96,9 @@ def get(base, path, timeout):
     Runs under the box-wide host lock; while its quiet window is open nothing is sent and the
     status is QUIET with the "QUIET: host quiet window until ..." text as the error.
     """
-    global _probes
+    global _probes, _lock_busy
+    if _lock_busy:  # one stuck holder must not cost CHECKER_LOCK_WAIT per probe
+        return None, {}, "", _lock_busy + "; later probes in this run not sent"
     msg = host_lock.quiet_message()
     if msg:  # cheap pre-check, so a quiet run does not sleep PROBE_DELAY per probe
         return QUIET, {}, "", msg
@@ -102,11 +106,13 @@ def get(base, path, timeout):
         sleep(PROBE_DELAY)
     _probes += 1
     try:
-        return host_lock.run_probe(urlparse(base).hostname or "", lambda: _raw_get(base, path, timeout))
+        return host_lock.run_probe(urlparse(base).hostname or "", lambda: _raw_get(base, path, timeout),
+                                   wait=CHECKER_LOCK_WAIT)
     except host_lock.QuietWindow as q:
         return QUIET, {}, "", str(q)
     except host_lock.LockBusy as e:
-        return None, {}, "", str(e)
+        _lock_busy = str(e)
+        return None, {}, "", _lock_busy
 
 
 def _raw_get(base, path, timeout):
@@ -601,8 +607,8 @@ def main(argv=None):
         ap.error("--min-watch-gap must be 0 or more seconds")
     if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
-    global PROBE_DELAY, _probes, _retries_left
-    PROBE_DELAY, _probes, _retries_left = a.probe_delay, 0, DEFAULT_RETRY_BUDGET
+    global PROBE_DELAY, _probes, _retries_left, _lock_busy
+    PROBE_DELAY, _probes, _retries_left, _lock_busy = a.probe_delay, 0, DEFAULT_RETRY_BUDGET, ""
     if a.watch:
         return locked_watch(a)
     now = datetime.now(timezone.utc)

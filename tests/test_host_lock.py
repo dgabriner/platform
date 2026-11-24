@@ -39,10 +39,25 @@ def answer(status, headers):
 
 def test_constants():
     assert hl.QUIET_WINDOW_CAP_S == 900.0
+    assert hl.DEFAULT_MIN_GAP_S == 2.0
+    assert hl.DEFAULT_LOCK_WAIT_S == 120.0
+    assert hl.EXIT_CURL_TIMEOUT == 77
+    assert hl.DEFAULT_CURL_MAX_TIME_S == 60
+    assert hl.DEFAULT_CURL_TIMEOUT_S == 90.0
     assert hl.DEFAULT_RETRY_AFTER_S == 300.0
     assert hl.DEFAULT_DIR == "/workspace/hello-db-status/host-lock"
     assert set(hl.HOSTS) == {"platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org"}
     assert (hl.EXIT_QUIET, hl.EXIT_LOCK_BUSY) == (75, 76)
+
+
+def test_defaults_with_env_unset(monkeypatch):
+    for k in ("HOST_LOCK_DIR", "HOST_LOCK_MIN_GAP_S", "HOST_LOCK_WAIT_S", "HOST_CURL_TIMEOUT_S"):
+        monkeypatch.delenv(k, raising=False)
+    assert hl.state_dir() == "/workspace/hello-db-status/host-lock"
+    assert os.path.isabs(hl.state_dir())
+    assert hl.min_gap() == 2.0
+    assert hl.lock_wait() == 120.0
+    assert hl.curl_timeout() == 90.0
 
 
 def test_classify_host_block_vs_app_only():
@@ -102,6 +117,15 @@ def test_hand_edited_window_still_capped(sandbox):
     assert hl.quiet_message() == ""
 
 
+def test_future_set_at_on_load_path_still_capped_at_now_plus_900(sandbox):
+    os.makedirs(os.environ["HOST_LOCK_DIR"])
+    hl._save({"quiet_until": T0 + 10 ** 9, "quiet_set_at": T0 + 10 ** 8, "quiet_reason": "hand edit"})
+    assert hl.quiet_until() == T0 + 900  # read from state.json, not passed in
+    assert "hand edit" in hl.quiet_message()
+    sandbox[0] += 901  # the cap slides with now, but a real block is re-recorded on its next 429
+    assert hl.quiet_until() <= sandbox[0] + 900
+
+
 def test_missing_or_bad_retry_after_defaults_to_300():
     for headers in ({"copper-block-reason": "OverClassSpam"}, {"Retry-After": "soon"},
                     {"Retry-After": "-5"}, {"Retry-After": "nan"}):
@@ -152,6 +176,46 @@ def test_lock_serialises_two_callers(monkeypatch):
     assert b0 >= a1  # never overlapping
 
 
+def test_state_dir_and_file_modes(monkeypatch):
+    d = os.environ["HOST_LOCK_DIR"]
+    old = os.umask(0o022)
+    try:
+        hl.run_probe("platform.sourflour.org", answer(200, {}))
+    finally:
+        os.umask(old)
+    assert os.stat(d).st_mode & 0o777 == 0o700
+    assert os.stat(os.path.join(d, "state.json")).st_mode & 0o777 == 0o600
+    assert os.stat(os.path.join(d, "lock")).st_mode & 0o777 == 0o600
+    os.chmod(d, 0o755)  # an existing, too open dir is tightened on the next probe
+    hl.run_probe("platform.sourflour.org", answer(200, {}))
+    assert os.stat(d).st_mode & 0o777 == 0o700
+
+
+TWO_PROC = r"""
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import host_lock
+def fn():
+    with open(sys.argv[2], "a") as f:
+        print(repr(time.time()), file=f)
+    time.sleep(0.05)
+    return 200, {}, ""
+host_lock.run_probe(sys.argv[3], fn)
+"""
+
+
+def test_gap_holds_across_two_real_processes(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "1.0")
+    log = tmp_path / "starts.txt"
+    procs = [subprocess.Popen([sys.executable, "-c", TWO_PROC, str(SCRIPTS), str(log), h])
+             for h in ("platform.sourflour.org", "bakery.sourflour.org")]
+    for p in procs:
+        assert p.wait(30) == 0
+    starts = sorted(float(x) for x in log.read_text().split())
+    assert len(starts) == 2
+    assert starts[1] - starts[0] >= 1.0  # the gap comes from state.json, shared by both processes
+
+
 def test_lock_busy_when_held(monkeypatch):
     import fcntl
     monkeypatch.setenv("HOST_LOCK_WAIT_S", "0.2")
@@ -171,6 +235,8 @@ args = sys.argv[1:]
 with open(os.environ["FAKE_CURL_LOG"], "a") as f:
     f.write(" ".join(args) + "\n")
 hdr = args[args.index("-D") + 1]
+import time
+time.sleep(float(os.environ.get("FAKE_CURL_SLEEP", "0")))
 with open(hdr, "w") as f:
     f.write(os.environ["FAKE_CURL_HEADERS"].replace("|", "\r\n") + "\r\n\r\n")
 """
@@ -185,9 +251,9 @@ def fake_curl(tmp_path):
     c.chmod(0o755)
     log = tmp_path / "curl.log"
 
-    def run(headers, *args):
+    def run(headers, *args, **extra_env):
         env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", FAKE_CURL_LOG=str(log),
-                   FAKE_CURL_HEADERS=headers, PYTHON=sys.executable)
+                   FAKE_CURL_HEADERS=headers, PYTHON=sys.executable, **extra_env)
         env.pop("HOST_CURL_BIN", None)
         p = subprocess.run(["bash", str(SCRIPTS / "host_curl.sh"), *args],
                            capture_output=True, text=True, env=env, timeout=60)
@@ -228,5 +294,45 @@ def test_wrapper_app_only_429_opens_no_window(fake_curl):
 def test_wrapper_usage_errors(fake_curl):
     p, calls = fake_curl("HTTP/1.1 200 OK", "-s")
     assert p.returncode == 2 and calls == []
-    p, calls = fake_curl("HTTP/1.1 200 OK", "-D", "/tmp/x", "https://bakery.sourflour.org/")
-    assert p.returncode == 2 and calls == []
+    for bad in (["-D", "/tmp/x"], ["-sSD", "/tmp/x"], ["-D/tmp/x"], ["-sD/tmp/x"],
+                ["--dump-header", "/tmp/x"], ["--dump-header=/tmp/x"]):
+        p, calls = fake_curl("HTTP/1.1 200 OK", *bad, "https://bakery.sourflour.org/")
+        assert p.returncode == 2 and calls == [], bad
+        assert "-D/--dump-header" in p.stderr
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-sS", "-H", "X-Debug: 1", "https://bakery.sourflour.org/")
+    assert p.returncode == 0 and len(calls) == 1  # a D inside a value is not an option
+
+
+def test_wrapper_adds_max_time_only_when_missing(fake_curl):
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/")
+    assert p.returncode == 0
+    assert "--max-time 60" in calls[-1]
+    for given in (["-m", "5"], ["-sm5"], ["--max-time", "5"], ["--max-time=5"]):
+        p, calls = fake_curl("HTTP/1.1 200 OK", *given, "https://bakery.sourflour.org/")
+        assert p.returncode == 0
+        assert "--max-time 60" not in calls[-1], given
+
+
+def test_wrapper_lock_busy_exit_76(fake_curl):
+    import fcntl
+    d = os.environ["HOST_LOCK_DIR"]
+    os.makedirs(d)
+    with open(os.path.join(d, "lock"), "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/", HOST_LOCK_WAIT_S="0.3")
+    assert p.returncode == hl.EXIT_LOCK_BUSY == 76
+    assert calls == []
+    assert "host lock busy" in p.stderr
+
+
+def test_wrapper_curl_timeout_exit_77_and_lock_released(fake_curl):
+    t = time.monotonic()
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/",
+                         FAKE_CURL_SLEEP="20", HOST_CURL_TIMEOUT_S="0.5")
+    assert p.returncode == hl.EXIT_CURL_TIMEOUT == 77, p.stderr
+    assert time.monotonic() - t < 15
+    assert "was killed" in p.stderr
+    with open(os.path.join(os.environ["HOST_LOCK_DIR"], "state.json")) as f:
+        assert json.load(f)["last_curl_timeout"]["host"] == "bakery.sourflour.org"
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/", HOST_LOCK_WAIT_S="1")
+    assert p.returncode == 0, p.stderr  # the lock was released after the kill

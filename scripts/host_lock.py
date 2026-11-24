@@ -20,13 +20,15 @@ client_error_api.php beacon limit) is app-only: it is recorded, but opens no win
 State dir: HOST_LOCK_DIR, default /workspace/hello-db-status/host-lock (outside every repo).
 
 CLI (used by scripts/host_curl.sh):
-  host_lock.py curl <curl args...>   run curl under the lock; exit EXIT_QUIET (75) when skipped
+  host_lock.py curl <curl args...>   run curl under the lock. Exit: curl's own code, 75 skipped
+                                     (quiet window open), 76 lock busy, 77 curl timed out, 2 usage
   host_lock.py status                print the window and the last 429 seen
 """
 import contextlib
 import fcntl
 import json
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -45,6 +47,9 @@ DEFAULT_MIN_GAP_S = 2.0
 DEFAULT_LOCK_WAIT_S = 120.0
 EXIT_QUIET = 75  # host_curl.sh: skipped, quiet window open (EX_TEMPFAIL)
 EXIT_LOCK_BUSY = 76  # host_curl.sh: could not get the lock in time
+EXIT_CURL_TIMEOUT = 77  # host_curl.sh: curl ran past HOST_CURL_TIMEOUT_S and was killed
+DEFAULT_CURL_MAX_TIME_S = 60  # --max-time host_curl adds when the caller passed none
+DEFAULT_CURL_TIMEOUT_S = 90.0  # hard cap on the curl process while it holds the lock
 HOST_BLOCK = "host_block"
 APP_ONLY = "app_only"
 
@@ -85,6 +90,19 @@ def lock_wait():
     return _env_float("HOST_LOCK_WAIT_S", DEFAULT_LOCK_WAIT_S)
 
 
+def curl_timeout():
+    return _env_float("HOST_CURL_TIMEOUT_S", DEFAULT_CURL_TIMEOUT_S)
+
+
+def _ensure_dir():
+    """The state dir, created 0700 (and tightened to 0700 if it already exists)."""
+    d = state_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    with contextlib.suppress(PermissionError):
+        os.chmod(d, 0o700)
+    return d
+
+
 def clock_text(ts):
     return datetime.fromtimestamp(ts).astimezone().strftime("%-I:%M %p %Z")
 
@@ -107,20 +125,24 @@ def _load():
 
 
 def _save(st):
-    d = state_dir()
+    d = _ensure_dir()
     tmp = os.path.join(d, "state.json.tmp")
-    with open(tmp, "w") as f:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w") as f:
         json.dump(st, f, indent=1, sort_keys=True)
     os.replace(tmp, os.path.join(d, "state.json"))
 
 
 def quiet_until(st=None):
-    """Epoch end of the open window, or 0. A window is never trusted past set_at + cap."""
+    """Epoch end of the open window, or 0. Never trusted past set_at + cap, nor past now + cap
+    (a future set_at from a hand edit, a corrupt file or a clock jump back)."""
     st = _load() if st is None else st
+    t = now()
     until = _num(st.get("quiet_until"))
     set_at = _num(st.get("quiet_set_at"))
-    until = min(until, set_at + QUIET_WINDOW_CAP_S)
-    return until if until > now() else 0.0
+    until = min(until, set_at + QUIET_WINDOW_CAP_S, t + QUIET_WINDOW_CAP_S)
+    return until if until > t else 0.0
 
 
 def quiet_message(st=None):
@@ -193,32 +215,36 @@ def note_response(st, host, status, headers):
 
 
 @contextlib.contextmanager
-def _locked():
-    d = state_dir()
-    os.makedirs(d, exist_ok=True)
-    deadline = time.monotonic() + lock_wait()
-    with open(os.path.join(d, "lock"), "a") as fh:
+def _locked(wait=None):
+    d = _ensure_dir()
+    wait = lock_wait() if wait is None else wait
+    deadline = time.monotonic() + wait
+    fd = os.open(os.path.join(d, "lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    with contextlib.suppress(PermissionError):
+        os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "r+") as fh:
         while True:
             try:
                 fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise LockBusy(f"host lock busy for over {lock_wait():.0f} s; no probe sent") from None
-                time.sleep(0.1)
+                    raise LockBusy(f"host lock busy for over {wait:g} s; no probe sent") from None
+                time.sleep(0.05)
         try:
             yield
         finally:
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-def run_probe(host, fn):
+def run_probe(host, fn, wait=None):
     """Run fn() under the box-wide lock and return its result.
 
     fn returns a tuple whose first two items are (status or None, headers dict). Raises
-    QuietWindow (nothing sent) while the window is open, LockBusy if the lock never frees.
+    QuietWindow (nothing sent) while the window is open, LockBusy if the lock is not free within
+    `wait` seconds (default HOST_LOCK_WAIT_S, 120).
     """
-    with _locked():
+    with _locked(wait):
         st = _load()
         until = quiet_until(st)
         if until:
@@ -263,9 +289,35 @@ def _parse_header_file(path):
     return status, headers
 
 
+_SHORT_D = re.compile(r"^-[A-Za-z0-9#:]*D")  # a short option cluster holding D: -D, -sSD, -D/tmp/x
+_SHORT_M = re.compile(r"^-[A-Za-z0-9#:]*m")  # same for -m (max time): -m 5, -sm5
+
+
+def _short_cluster(a):
+    return a.startswith("-") and not a.startswith("--") and len(a) > 1
+
+
+def _has_dump_header(args):
+    return any(a == "--dump-header" or a.startswith("--dump-header=")
+               or (_short_cluster(a) and _SHORT_D.match(a)) for a in args)
+
+
+def _has_max_time(args):
+    return any(a == "--max-time" or a.startswith("--max-time=")
+               or (_short_cluster(a) and _SHORT_M.match(a)) for a in args)
+
+
+def _record_event(key, entry):
+    with contextlib.suppress(LockBusy, OSError), _locked(5.0):
+        st = _load()
+        st[key] = entry
+        _save(st)
+
+
 def curl_main(args):
-    if any(a in ("-D", "--dump-header") or a.startswith("--dump-header=") for a in args):
-        print("host_curl: do not pass -D/--dump-header; host_curl adds its own", file=sys.stderr)
+    if _has_dump_header(args):
+        print("host_curl: do not pass -D/--dump-header (alone or in a cluster); host_curl adds its own",
+              file=sys.stderr)
         return 2
     host = _url_host(args)
     if not host:
@@ -275,11 +327,18 @@ def curl_main(args):
     if not curl:
         print("host_curl: curl not found", file=sys.stderr)
         return 127
+    if not _has_max_time(args):
+        args = [*args, "--max-time", str(DEFAULT_CURL_MAX_TIME_S)]
     fd, hdr = tempfile.mkstemp(prefix="host-curl-")
     os.close(fd)
+    timed_out = []
     try:
         def fn():
-            rc = subprocess.run([curl, *args, "-D", hdr]).returncode
+            try:
+                rc = subprocess.run([curl, *args, "-D", hdr], timeout=curl_timeout()).returncode
+            except subprocess.TimeoutExpired:  # run() has killed curl; the lock is released on return
+                timed_out.append(1)
+                return None, {}, EXIT_CURL_TIMEOUT
             status, headers = _parse_header_file(hdr)
             return status, headers, rc
 
@@ -291,6 +350,10 @@ def curl_main(args):
         except LockBusy as e:
             print(f"host_curl: {e}", file=sys.stderr)
             return EXIT_LOCK_BUSY
+        if timed_out:
+            _record_event("last_curl_timeout", {"at": now(), "host": host, "timeout_s": curl_timeout()})
+            print(f"host_curl: curl to {host} ran past {curl_timeout():g} s and was killed", file=sys.stderr)
+            return EXIT_CURL_TIMEOUT
         kind = classify(status, headers)
         if kind == HOST_BLOCK:
             print(f"host_curl: HTTP 429 host block from {host}; {quiet_message() or 'no window'}", file=sys.stderr)
