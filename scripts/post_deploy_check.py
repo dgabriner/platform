@@ -14,7 +14,12 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
            --base URL                                   default https://platform.sourflour.org
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
-THROTTLED (HTTP 429 after at most one retry, counted like UNVERIFIED, never a failure) or INFO.
+THROTTLED (HTTP 429 after at most one retry, counted like UNVERIFIED, never a failure),
+QUIET (no probe sent: the box-wide host quiet window from scripts/host_lock.py is open; counted
+like THROTTLED, so a stuck window still escalates) or INFO.
+Every probe goes through scripts/host_lock.py: one flock, one min gap and one quiet window shared
+with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). A 429
+with Retry-After over RETRY_AFTER_CAP is THROTTLED at once, with no retry inside the block.
 Only the first DEFAULT_RETRY_BUDGET (2) throttled probes in a run get that retry; later 429s are
 THROTTLED at once, with no wait. In watch mode a THROTTLED check turns FAIL after 2 runs in a row,
 or after 4 for checks in UNVERIFIED_BEST (deployed_sha), whose best result today is UNVERIFIED.
@@ -43,6 +48,10 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import host_lock  # noqa: E402  box-wide lock, gap and quiet window (scripts/host_lock.py)
 
 DEFAULT_BASE = "https://platform.sourflour.org"
 STATUS_DIR = os.environ.get("STATUS_DIR", "/workspace/hello-db-status")
@@ -50,7 +59,9 @@ VERSION_PATHS = ("/health/version", "/version", "/api/v1/version")
 REFUSED_PATHS = ("/.env", "/platform.db", "/.git/", "/.git/HEAD")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
-RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once
+RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once; a longer host block is not retried
+QUIET = "QUIET"  # status from get() when the host quiet window is open and no probe was sent
+CHECKER_LOCK_WAIT = 30.0  # seconds one probe waits for the box-wide host lock (outside callers: 120)
 RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
 DEFAULT_PROBE_DELAY = 2.0  # seconds between probes; 0.5 s bursts tripped the host rate limit (Nov 14 to 17)
 DEFAULT_RETRY_BUDGET = 2  # 429 retries per run; a throttled host gets at most this many extra waits and GETs
@@ -67,6 +78,7 @@ PROBE_DELAY = DEFAULT_PROBE_DELAY
 DEFAULT_MIN_WATCH_GAP = 1200.0  # seconds; hourly runs with +/-15 min flex can land ~30 min apart, so 20 min keeps those and still stops a quick rerun
 _probes = 0
 _retries_left = DEFAULT_RETRY_BUDGET  # reset by main() at the start of every run
+_lock_busy = ""  # set on the first LockBusy in a run; later probes fail fast. Reset by main()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -78,14 +90,32 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 
 def get(base, path, timeout):
-    """One GET. Returns (status or None, headers dict, body text, error text).
+    """One GET. Returns (status or None or QUIET, headers dict, body text, error text).
 
     Waits PROBE_DELAY seconds before every probe except the first, to space requests out.
+    Runs under the box-wide host lock; while its quiet window is open nothing is sent and the
+    status is QUIET with the "QUIET: host quiet window until ..." text as the error.
     """
-    global _probes
+    global _probes, _lock_busy
+    if _lock_busy:  # one stuck holder must not cost CHECKER_LOCK_WAIT per probe
+        return None, {}, "", _lock_busy + "; later probes in this run not sent"
+    msg = host_lock.quiet_message()
+    if msg:  # cheap pre-check, so a quiet run does not sleep PROBE_DELAY per probe
+        return QUIET, {}, "", msg
     if _probes and PROBE_DELAY > 0:
         sleep(PROBE_DELAY)
     _probes += 1
+    try:
+        return host_lock.run_probe(urlparse(base).hostname or "", lambda: _raw_get(base, path, timeout),
+                                   wait=CHECKER_LOCK_WAIT)
+    except host_lock.QuietWindow as q:
+        return QUIET, {}, "", str(q)
+    except host_lock.LockBusy as e:
+        _lock_busy = str(e)
+        return None, {}, "", _lock_busy
+
+
+def _raw_get(base, path, timeout):
     req = urllib.request.Request(base + path, headers={"User-Agent": UA, "Accept": "*/*"})
     try:
         with OPENER.open(req, timeout=timeout) as r:
@@ -116,9 +146,18 @@ def get_health(base, path, timeout):
     """
     global _retries_left
     s, h, body, err = get(base, path, timeout)
-    if s == 429 and _retries_left > 0:
+    if s != 429:
+        return s, h, body, err
+    if host_lock.classify(s, h) == host_lock.HOST_BLOCK:
+        block = host_lock.host_block_seconds(h)
+        if block > RETRY_AFTER_CAP:  # a retry would land inside the block and extend it
+            return s, h, body, (f"Retry-After {block:.0f} s is over the {RETRY_AFTER_CAP:.0f} s cap, "
+                                "retry skipped")
+    if _retries_left > 0:
         _retries_left -= 1
-        sleep(retry_wait(h))
+        wait = retry_wait(h)
+        date_wait = host_lock.retry_after_seconds(h)  # an HTTP date Retry-After, in seconds
+        sleep(max(wait, date_wait) if date_wait is not None and date_wait <= RETRY_AFTER_CAP else wait)
         s, h, body, err = get(base, path, timeout)
     return s, h, body, err
 
@@ -137,8 +176,11 @@ def result(name, state, detail, transient=False, rate_limited=False):
 def http_fail(name, status, err):
     if status is None:
         return result(name, "FAIL", f"no answer ({err})", transient=True)
+    if status == QUIET:
+        return result(name, "QUIET", err, rate_limited=True)
     if status == 429:
-        return result(name, "THROTTLED", f"HTTP {status} rate limited", rate_limited=True)
+        return result(name, "THROTTLED", f"HTTP {status} rate limited" + (f"; {err}" if err else ""),
+                      rate_limited=True)
     return result(name, "FAIL", f"HTTP {status}", transient=status >= 500)
 
 
@@ -211,7 +253,7 @@ def check_login(base, t):
 
 def check_status_page(base, t):
     s, _, _, err = get_health(base, "/status", t)
-    if s == 429:
+    if s in (429, QUIET):
         return http_fail("status_page", s, err)
     return result("status_page", "INFO", f"HTTP {s}" if s else f"no answer ({err})")
 
@@ -223,6 +265,8 @@ def check_refused(base, t):
         name = "refused " + p
         if s is None:
             out.append(result(name, "FAIL", f"no answer ({err})", transient=True))
+        elif s == QUIET:
+            out.append(http_fail(name, s, err))
         elif s in (403, 404):
             out.append(result(name, "PASS", f"HTTP {s}"))
         elif s == 429:  # rate limited: the path was never really answered, so it is not proven refused
@@ -236,8 +280,12 @@ def check_refused(base, t):
 def find_version(base, t):
     """Returns (sha or None, path or None, note)."""
     saw_429 = False
+    quiet = ""
     for p in VERSION_PATHS:
-        s, _, body, _ = get_health(base, p, t)
+        s, _, body, err = get_health(base, p, t)
+        if s == QUIET:
+            quiet = quiet or err
+            continue
         if s == 429:
             saw_429 = True
             continue
@@ -257,6 +305,8 @@ def find_version(base, t):
         return None, p, f"{p} answered 200 without a 40 character sha field"
     if saw_429:
         return None, None, "HTTP 429 rate limited"
+    if quiet:
+        return None, None, quiet
     return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
 
 
@@ -267,6 +317,8 @@ def check_sha(base, t, pin):
             return result("deployed_sha", "THROTTLED",
                           note + "; deployed SHA cannot be seen from outside yet",
                           rate_limited=True)
+        if note.startswith("QUIET"):
+            return result("deployed_sha", "QUIET", note + "; deployed SHA not checked", rate_limited=True)
         return result("deployed_sha", "UNVERIFIED", note + "; deployed SHA cannot be seen from outside yet")
     if sha is None:
         return result("deployed_sha", "FAIL", note)
@@ -366,7 +418,7 @@ def run_checks(a, now):
 def overall(res):
     if any(r["state"] == "FAIL" for r in res):
         return "FAIL"
-    if any(r["state"] in ("UNVERIFIED", "THROTTLED") for r in res):
+    if any(r["state"] in ("UNVERIFIED", "THROTTLED", "QUIET") for r in res):
         return "PASS with UNVERIFIED"
     return "PASS"
 
@@ -381,7 +433,7 @@ def report(a, res, now_local):
 
 
 def signature(res):
-    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED", "THROTTLED")}
+    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED", "THROTTLED", "QUIET")}
 
 
 def _count(v):
@@ -555,8 +607,8 @@ def main(argv=None):
         ap.error("--min-watch-gap must be 0 or more seconds")
     if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
-    global PROBE_DELAY, _probes, _retries_left
-    PROBE_DELAY, _probes, _retries_left = a.probe_delay, 0, DEFAULT_RETRY_BUDGET
+    global PROBE_DELAY, _probes, _retries_left, _lock_busy
+    PROBE_DELAY, _probes, _retries_left, _lock_busy = a.probe_delay, 0, DEFAULT_RETRY_BUDGET, ""
     if a.watch:
         return locked_watch(a)
     now = datetime.now(timezone.utc)
