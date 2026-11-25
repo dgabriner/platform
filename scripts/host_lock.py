@@ -23,8 +23,10 @@ CLI (used by scripts/host_curl.sh):
   host_lock.py curl <curl args...>   run curl under the lock. Exit: curl's own code (any code
                                      under 100 is curl's own, including 77 for a bad CA cert),
                                      110 skipped (quiet window open), 111 lock busy, 124 curl
-                                     timed out (same as hung git), 113 lock dir unusable, 2 usage
-  host_lock.py status                print the window and the last 429 seen
+                                     timed out (same as hung git), 113 lock dir unusable, 127
+                                     curl not found or could not be executed, 2 usage
+  host_lock.py status                print the window and the last 429 seen. Exit 0, or 113
+                                     when the lock dir is unusable
 """
 import contextlib
 import fcntl
@@ -51,13 +53,16 @@ EXIT_QUIET = 110  # host_curl.sh: skipped, quiet window open (outside curl's 0-9
 EXIT_LOCK_BUSY = 111  # host_curl.sh: could not get the lock in time
 EXIT_CURL_TIMEOUT = 124  # host_curl.sh: curl ran past HOST_CURL_TIMEOUT_S and was killed (same as hung git)
 EXIT_LOCK_IO = 113  # host_curl.sh: the lock dir or state file could not be used
+EXIT_CURL_EXEC = 127  # host_curl.sh: curl not found, or HOST_CURL_BIN could not be executed
 DEFAULT_CURL_MAX_TIME_S = 60  # --max-time host_curl adds when the caller passed none
 DEFAULT_CURL_TIMEOUT_S = 90.0  # hard cap on the curl process while it holds the lock
+SET_AT_SKEW_S = 5.0  # a quiet_set_at this far ahead of now is still trusted (clock step back)
 HOST_BLOCK = "host_block"
 APP_ONLY = "app_only"
 
 now = time.time  # injectable: tests swap in a fake clock
 sleep = time.sleep  # injectable
+_state_unusable = False  # after a failed state write, later probes in this process fail closed
 
 
 class QuietWindow(Exception):
@@ -75,6 +80,10 @@ class LockBusy(Exception):
 
 class HostLockIOError(Exception):
     """The host-lock state dir or files could not be used (permission or IO error)."""
+
+
+class CurlExecError(Exception):
+    """HOST_CURL_BIN or curl could not be executed."""
 
 
 def state_dir():
@@ -122,11 +131,17 @@ def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else 0.0
 
 
+def _mark_state_unusable():
+    global _state_unusable
+    _state_unusable = True
+
+
 def _drop_corrupt_quiet(st):
-    """If quiet_set_at is in the future, clear the window, note the drop, warn once. Mutates st."""
+    """If quiet_set_at is more than SET_AT_SKEW_S ahead of now, clear the window, note the drop,
+    warn once. Mutates st. A small clock step back is not treated as corrupt."""
     t = now()
     set_at = _num(st.get("quiet_set_at"))
-    if set_at <= t:
+    if set_at <= t + SET_AT_SKEW_S:
         return False
     st["corrupt_quiet_dropped"] = {
         "at": t,
@@ -146,6 +161,7 @@ def _try_save(st):
         return True
     except OSError as e:
         print(f"host_lock: could not write state ({type(e).__name__}: {e})", file=sys.stderr)
+        _mark_state_unusable()
         return False
 
 
@@ -153,8 +169,12 @@ def _load():
     try:
         with open(os.path.join(state_dir(), "state.json")) as f:
             st = json.load(f)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
+    except ValueError:
+        return {}
+    except OSError as e:
+        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
     if not isinstance(st, dict):
         return {}
     if _drop_corrupt_quiet(st):
@@ -174,7 +194,8 @@ def _save(st):
 
 def quiet_until(st=None):
     """Epoch end of the open window, or 0. Never trusted past set_at + cap, nor past now + cap.
-    A future set_at (hand edit, corrupt file, or a clock jump back) is dropped as corrupt."""
+    A set_at more than SET_AT_SKEW_S ahead of now (hand edit, corrupt file, or a large clock
+    jump back) is dropped as corrupt. A few seconds of clock skew is kept."""
     st = _load() if st is None else st
     if _drop_corrupt_quiet(st):
         return 0.0
@@ -283,8 +304,12 @@ def run_probe(host, fn, wait=None):
     fn returns a tuple whose first two items are (status or None, headers dict). Raises
     QuietWindow (nothing sent) while the window is open, LockBusy if the lock is not free within
     `wait` seconds (default HOST_LOCK_WAIT_S, 120), or HostLockIOError if the state dir cannot be
-    used. A probe that already ran is still returned if only the later state write fails.
+    used. A probe that already ran is still returned if only the later state write fails. After a
+    failed save, later probes in this process raise HostLockIOError and send nothing.
     """
+    if _state_unusable:
+        raise HostLockIOError(
+            "host lock state unusable (earlier save failed; no more probes this run)")
     try:
         with _locked(wait):
             st = _load()
@@ -305,8 +330,9 @@ def run_probe(host, fn, wait=None):
                 _save(st)
             except OSError as e:
                 print(f"host_lock: could not write state ({type(e).__name__}: {e})", file=sys.stderr)
+                _mark_state_unusable()
             return out
-    except (QuietWindow, LockBusy, HostLockIOError):
+    except (QuietWindow, LockBusy, HostLockIOError, CurlExecError):
         raise
     except OSError as e:
         raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
@@ -357,7 +383,7 @@ def _has_max_time(args):
 
 
 def _record_event(key, entry):
-    with contextlib.suppress(LockBusy, OSError), _locked(5.0):
+    with contextlib.suppress(LockBusy, OSError, HostLockIOError), _locked(5.0):
         st = _load()
         st[key] = entry
         _save(st)
@@ -375,7 +401,7 @@ def curl_main(args):
     curl = os.environ.get("HOST_CURL_BIN") or shutil.which("curl")
     if not curl:
         print("host_curl: curl not found", file=sys.stderr)
-        return 127
+        return EXIT_CURL_EXEC
     if not _has_max_time(args):
         args = [*args, "--max-time", str(DEFAULT_CURL_MAX_TIME_S)]
     fd, hdr = tempfile.mkstemp(prefix="host-curl-")
@@ -388,6 +414,8 @@ def curl_main(args):
             except subprocess.TimeoutExpired:  # run() has killed curl; the lock is released on return
                 timed_out.append(1)
                 return None, {}, EXIT_CURL_TIMEOUT
+            except OSError as e:
+                raise CurlExecError(f"could not execute curl ({type(e).__name__}: {e})") from e
             status, headers = _parse_header_file(hdr)
             return status, headers, rc
 
@@ -399,7 +427,10 @@ def curl_main(args):
         except LockBusy as e:
             print(f"host_curl: {e}", file=sys.stderr)
             return EXIT_LOCK_BUSY
-        except (HostLockIOError, OSError) as e:
+        except CurlExecError as e:
+            print(f"host_curl: {e}", file=sys.stderr)
+            return EXIT_CURL_EXEC
+        except HostLockIOError as e:
             print(f"host_curl: {e}", file=sys.stderr)
             return EXIT_LOCK_IO
         if timed_out:

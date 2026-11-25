@@ -23,13 +23,14 @@ BLOCK = {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Own state dir, no min gap, fake clock; host_lock keeps no other run-wide counters."""
+    """Own state dir, no min gap, fake clock, and a fresh fail-closed flag."""
     d = tmp_path / "host-lock"
     monkeypatch.setenv("HOST_LOCK_DIR", str(d))
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
     clock = [T0]
     monkeypatch.setattr(hl, "now", lambda: clock[0])
     monkeypatch.setattr(hl, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(hl, "_state_unusable", False)
     return clock
 
 
@@ -47,8 +48,9 @@ def test_constants():
     assert hl.DEFAULT_RETRY_AFTER_S == 300.0
     assert hl.DEFAULT_DIR == "/workspace/hello-db-status/host-lock"
     assert set(hl.HOSTS) == {"platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org"}
-    assert (hl.EXIT_QUIET, hl.EXIT_LOCK_BUSY, hl.EXIT_LOCK_IO) == (110, 111, 113)
+    assert (hl.EXIT_QUIET, hl.EXIT_LOCK_BUSY, hl.EXIT_LOCK_IO, hl.EXIT_CURL_EXEC) == (110, 111, 113, 127)
     assert hl.EXIT_CURL_TIMEOUT != 77  # 77 is curl's own bad-CA-cert code and must pass through
+    assert hl.SET_AT_SKEW_S == 5.0
 
 
 def test_defaults_with_env_unset(monkeypatch):
@@ -280,8 +282,9 @@ def fake_curl(tmp_path):
 
     def run(headers, *args, **extra_env):
         env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", FAKE_CURL_LOG=str(log),
-                   FAKE_CURL_HEADERS=headers, PYTHON=sys.executable, **extra_env)
+                   FAKE_CURL_HEADERS=headers, PYTHON=sys.executable)
         env.pop("HOST_CURL_BIN", None)
+        env.update(extra_env)
         p = subprocess.run(["bash", str(SCRIPTS / "host_curl.sh"), *args],
                            capture_output=True, text=True, env=env, timeout=60)
         calls = log.read_text().splitlines() if log.exists() else []
@@ -392,3 +395,98 @@ def test_wrapper_unwritable_state_dir_exits_113(fake_curl, tmp_path, monkeypatch
     assert p.returncode == hl.EXIT_LOCK_IO == 113, p.stderr
     assert calls == []
     assert "host lock state unusable" in p.stderr or "host_curl:" in p.stderr
+
+
+def test_failed_save_fails_closed_for_three_later_probes(monkeypatch, capsys):
+    # The finally _try_save (last_probe_end) is allowed to succeed; the later _save after
+    # note_response is the one that fails, so the 429 window is not stored. That path must
+    # still mark the state unusable, or later probes would go out with no window and no gap.
+    sent = []
+    n = [0]
+    real_save = hl._save
+
+    def flaky_save(st):
+        n[0] += 1
+        if n[0] == 1:
+            return real_save(st)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(hl, "_save", flaky_save)
+    out = hl.run_probe("platform.sourflour.org", lambda: sent.append(hl.now()) or (429, BLOCK, ""))
+    assert out[0] == 429
+    assert sent == [T0]  # the probe that already ran is still returned
+    err = capsys.readouterr().err
+    assert "could not write state" in err
+    for _ in range(3):
+        with pytest.raises(hl.HostLockIOError, match="earlier save failed") as e:
+            hl.run_probe("bakery.sourflour.org", lambda: sent.append(hl.now()) or (200, {}, ""))
+        assert "state unusable" in str(e.value)
+    assert sent == [T0]  # no later probe is sent, even 3 in a row
+    assert n[0] >= 2  # first save ran, the failing save after note_response ran too
+
+
+def test_set_at_3s_ahead_is_kept(sandbox):
+    os.makedirs(os.environ["HOST_LOCK_DIR"])
+    hl._save({"quiet_until": T0 + 300, "quiet_set_at": T0 + 3, "quiet_reason": "clock skew"})
+    assert hl.quiet_until() == T0 + 300
+    st = hl._load()
+    assert st["quiet_set_at"] == T0 + 3
+    assert "corrupt_quiet_dropped" not in st
+    sent = []
+    with pytest.raises(hl.QuietWindow):
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert sent == []  # a 3 s skew does not drop the window
+
+
+def test_set_at_10s_ahead_is_dropped(sandbox, capsys):
+    os.makedirs(os.environ["HOST_LOCK_DIR"])
+    hl._save({"quiet_until": T0 + 300, "quiet_set_at": T0 + 10, "quiet_reason": "clock skew"})
+    assert hl.quiet_until() == 0.0
+    err = capsys.readouterr().err
+    assert "dropped quiet window" in err
+    st = hl._load()
+    assert "quiet_until" not in st and "quiet_set_at" not in st
+    assert st["corrupt_quiet_dropped"]["quiet_set_at"] == T0 + 10
+    sent = []
+    assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+    assert sent == [1]
+
+
+def test_status_on_unusable_dir_exits_113(tmp_path, monkeypatch, capsys):
+    not_a_dir = tmp_path / "not-a-dir"
+    not_a_dir.write_text("x")
+    monkeypatch.setenv("HOST_LOCK_DIR", str(not_a_dir))
+    assert hl.main(["status"]) == hl.EXIT_LOCK_IO == 113
+    captured = capsys.readouterr()
+    assert "no quiet window open" not in captured.out
+    assert "cannot read status" in captured.err
+    assert "host lock state unusable" in captured.err
+
+
+def test_status_missing_dir_is_no_window_exit_0(capsys):
+    assert not os.path.exists(os.environ["HOST_LOCK_DIR"])
+    assert hl.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "no quiet window open" in out
+
+
+def test_wrapper_curl_bin_cannot_execute_exits_127(fake_curl, tmp_path):
+    bad = tmp_path / "not-executable-curl"
+    bad.write_text("#!/bin/sh\necho no\n")
+    bad.chmod(0o644)
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/",
+                         HOST_CURL_BIN=str(bad))
+    assert p.returncode == hl.EXIT_CURL_EXEC == 127, p.stderr
+    assert "could not execute curl" in p.stderr
+    assert "state unusable" not in p.stderr
+    assert calls == []
+
+
+def test_wrapper_missing_curl_bin_exits_127(fake_curl, tmp_path):
+    missing = tmp_path / "missing-curl"
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/",
+                         HOST_CURL_BIN=str(missing))
+    assert p.returncode == hl.EXIT_CURL_EXEC == 127, p.stderr
+    assert "could not execute curl" in p.stderr or "curl not found" in p.stderr
+    assert "state unusable" not in p.stderr
+    assert calls == []
