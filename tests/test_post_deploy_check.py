@@ -1395,3 +1395,130 @@ class TestQuietRollup(Base):
             for n in ("jobs_failed", "data", "scheduler"):
                 self.assertIn(f"- {n}: FAIL:", out, out)
                 self.assertIn(f"{n}: {state} -> FAIL", out)
+
+    def test_overall_ignores_skipped_and_does_not_treat_it_as_pass(self):
+        skipped = pdc.result("refused /.env", "SKIPPED", "skipped in watch mode, runs after deploy")
+        fail = pdc.result("health", "FAIL", "jobs failed")
+        pending = pdc.result("health_live", "PENDING", "no answer yet")
+        quiet = pdc.result("login_hsts", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                           rate_limited=True)
+        throttled = pdc.result("health_live", "THROTTLED", "HTTP 429 rate limited", rate_limited=True)
+        unverified = pdc.result("origin_main", "UNVERIFIED", "no --origin-tree given")
+        ok = pdc.result("pin_on_main", "PASS", "pin is on main")
+        info = pdc.result("checker_source", "INFO", "clean archive")
+        # SKIPPED must not change the rollup, and must not be treated as PASS.
+        self.assertEqual(pdc.overall([ok, skipped, info]), "PASS")
+        self.assertEqual(pdc.overall([unverified, ok, skipped]), "PASS with UNVERIFIED")
+        self.assertEqual(pdc.overall([quiet, unverified, skipped]), "QUIET")
+        self.assertEqual(pdc.overall([throttled, skipped, ok]), "QUIET")
+        self.assertEqual(pdc.overall([pending, skipped, quiet]), "PENDING")
+        self.assertEqual(pdc.overall([fail, skipped, ok]), "FAIL")
+        self.assertNotEqual(pdc.overall([fail, skipped]), "PASS")
+        self.assertNotEqual(pdc.overall([unverified, skipped]), "PASS")
+        self.assertNotEqual(pdc.overall([ok, skipped]), "PASS with UNVERIFIED")
+        self.assertNotEqual(pdc.overall([ok, skipped]), "QUIET")
+
+
+class TestNoRefusedProbes(Base):
+    """--no-refused-probes skips scanner-shaped paths; default still probes them."""
+
+    SKIP_REASON = "skipped in watch mode, runs after deploy"
+
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def test_flag_sends_no_refused_path_requests_and_rows_are_skipped(self):
+        rc, out = self.run_pdc(site(), "--no-refused-probes")
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"| refused {p} | SKIPPED | {self.SKIP_REASON} |", out)
+            self.assertNotIn(f"| refused {p} | PASS", out)
+            self.assertNotIn(f"| refused {p} | FAIL", out)
+        self.assertGreater(self.hits("/health/live"), 0)
+        self.assertGreater(self.hits("/health"), 0)
+        self.assertIn("Overall: **PASS with UNVERIFIED**", out)
+        self.assertNotIn("Overall: **PASS**\n", out + "\n")
+
+    def test_default_still_probes_refused_paths(self):
+        # A 200 on /.env must still fail when the flag is off, which also proves the request was sent.
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}))
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.hits("/.env"), 1)
+        for p in pdc.REFUSED_PATHS:
+            if p == "/.env":
+                continue
+            self.assertEqual(self.hits(p), 1, p)
+            self.assertIn(f"| refused {p} | PASS | HTTP 404 |", out)
+        self.assertIn("| refused /.env | FAIL | HTTP 200", out)
+
+    def test_watch_without_the_flag_still_probes(self):
+        rc, out = self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 1, p)
+
+    def test_flag_does_not_request_even_when_the_path_would_fail(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--no-refused-probes")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.hits("/.env"), 0)
+        self.assertIn("| refused /.env | SKIPPED |", out)
+        self.assertNotIn("| refused /.env | FAIL", out)
+
+    def test_signature_includes_skipped_not_as_pass(self):
+        rows = [pdc.result("refused /.env", "SKIPPED", self.SKIP_REASON),
+                pdc.result("pin_on_main", "PASS", "pin is on main")]
+        self.assertEqual(pdc.signature(rows)["refused /.env"], "SKIPPED")
+        self.assertNotEqual(pdc.signature(rows)["refused /.env"], "PASS")
+        self.assertEqual(pdc.signature(rows)["pin_on_main"], "PASS")
+
+    def test_watch_pass_to_skipped_is_changed_not_gone(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), "--watch", "--no-refused-probes")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("CHANGED"), out)
+        self.assertNotIn("RECOVERED", out)
+        changed = [ln for ln in out.splitlines() if ln.startswith("- changed: ")]
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"- changed: refused {p}: PASS -> SKIPPED", changed)
+            self.assertNotIn(f"- changed: refused {p}: PASS -> gone", changed)
+            self.assertNotIn(f"- changed: refused {p}: PASS -> PASS", changed)
+
+    def test_watch_second_skipped_run_is_quiet(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.run_pdc(site(), "--watch", "--no-refused-probes")
+        n = len(os.listdir(self.out))
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), "--watch", "--no-refused-probes")
+        self.assertEqual((rc, out), (0, ""))
+        self.assertEqual(len(os.listdir(self.out)), n)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+
+    def test_fail_then_skipped_is_changed_not_recovered(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ALERT", out)
+        Handler.seen = []
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch", "--no-refused-probes")
+        self.assertEqual(self.hits("/.env"), 0)
+        self.assertNotIn("RECOVERED", out)
+        self.assertTrue(out.startswith("CHANGED"), out)
+        self.assertIn("refused /.env: FAIL -> SKIPPED", out)
+        self.assertNotIn("FAIL -> PASS", out)
+        self.assertNotIn("FAIL -> gone", out)
+
+    def test_watch_skipped_then_probed_is_skipped_to_pass(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline", "--no-refused-probes")
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("CHANGED"), out)
+        changed = [ln for ln in out.splitlines() if ln.startswith("- changed: ")]
+        for p in pdc.REFUSED_PATHS:
+            self.assertGreaterEqual(self.hits(p), 1, p)
+            self.assertIn(f"- changed: refused {p}: SKIPPED -> PASS", changed)
+            self.assertNotIn(f"- changed: refused {p}: new -> PASS", changed)
