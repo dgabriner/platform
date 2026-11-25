@@ -41,13 +41,14 @@ def test_constants():
     assert hl.QUIET_WINDOW_CAP_S == 900.0
     assert hl.DEFAULT_MIN_GAP_S == 2.0
     assert hl.DEFAULT_LOCK_WAIT_S == 120.0
-    assert hl.EXIT_CURL_TIMEOUT == 77
+    assert hl.EXIT_CURL_TIMEOUT == 124
     assert hl.DEFAULT_CURL_MAX_TIME_S == 60
     assert hl.DEFAULT_CURL_TIMEOUT_S == 90.0
     assert hl.DEFAULT_RETRY_AFTER_S == 300.0
     assert hl.DEFAULT_DIR == "/workspace/hello-db-status/host-lock"
     assert set(hl.HOSTS) == {"platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org"}
-    assert (hl.EXIT_QUIET, hl.EXIT_LOCK_BUSY) == (75, 76)
+    assert (hl.EXIT_QUIET, hl.EXIT_LOCK_BUSY, hl.EXIT_LOCK_IO) == (110, 111, 113)
+    assert hl.EXIT_CURL_TIMEOUT != 77  # 77 is curl's own bad-CA-cert code and must pass through
 
 
 def test_defaults_with_env_unset(monkeypatch):
@@ -117,13 +118,25 @@ def test_hand_edited_window_still_capped(sandbox):
     assert hl.quiet_message() == ""
 
 
-def test_future_set_at_on_load_path_still_capped_at_now_plus_900(sandbox):
+def test_future_set_at_on_load_path_is_dropped_as_corrupt(sandbox, capsys):
     os.makedirs(os.environ["HOST_LOCK_DIR"])
     hl._save({"quiet_until": T0 + 10 ** 9, "quiet_set_at": T0 + 10 ** 8, "quiet_reason": "hand edit"})
-    assert hl.quiet_until() == T0 + 900  # read from state.json, not passed in
-    assert "hand edit" in hl.quiet_message()
-    sandbox[0] += 901  # the cap slides with now, but a real block is re-recorded on its next 429
-    assert hl.quiet_until() <= sandbox[0] + 900
+    assert hl.quiet_until() == 0.0  # read from state.json, not passed in
+    assert hl.quiet_message() == ""
+    err = capsys.readouterr().err
+    assert "dropped quiet window" in err
+    assert "quiet_set_at is in the future" in err
+    st = hl._load()
+    assert "quiet_until" not in st and "quiet_set_at" not in st
+    note = st["corrupt_quiet_dropped"]
+    assert note["quiet_set_at"] == T0 + 10 ** 8
+    assert note["quiet_reason"] == "hand edit"
+    sent = []
+    assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+    assert sent == [1]  # the bad window no longer blocks probes
+    capsys.readouterr()
+    assert hl.quiet_until() == 0.0
+    assert "dropped quiet window" not in capsys.readouterr().err  # already repaired on disk
 
 
 def test_missing_or_bad_retry_after_defaults_to_300():
@@ -216,6 +229,19 @@ def test_gap_holds_across_two_real_processes(tmp_path, monkeypatch):
     assert starts[1] - starts[0] >= 1.0  # the gap comes from state.json, shared by both processes
 
 
+def test_unwritable_state_dir_raises_host_lock_io_error(tmp_path, monkeypatch):
+    parent = tmp_path / "nowrite"
+    parent.mkdir()
+    monkeypatch.setenv("HOST_LOCK_DIR", str(parent / "host-lock"))
+    os.chmod(parent, 0o500)
+    try:
+        with pytest.raises(hl.HostLockIOError, match="host lock state unusable") as e:
+            hl.run_probe("platform.sourflour.org", answer(200, {}))
+        assert "PermissionError" in str(e.value) or "Errno 13" in str(e.value) or "Permission denied" in str(e.value)
+    finally:
+        os.chmod(parent, 0o700)
+
+
 def test_lock_busy_when_held(monkeypatch):
     import fcntl
     monkeypatch.setenv("HOST_LOCK_WAIT_S", "0.2")
@@ -239,6 +265,7 @@ import time
 time.sleep(float(os.environ.get("FAKE_CURL_SLEEP", "0")))
 with open(hdr, "w") as f:
     f.write(os.environ["FAKE_CURL_HEADERS"].replace("|", "\r\n") + "\r\n\r\n")
+sys.exit(int(os.environ.get("FAKE_CURL_EXIT", "0")))
 """
 
 
@@ -262,7 +289,7 @@ def fake_curl(tmp_path):
     return run
 
 
-def test_wrapper_records_block_then_skips_with_exit_75(fake_curl):
+def test_wrapper_records_block_then_skips_with_exit_110(fake_curl):
     url = "https://bakery.sourflour.org/"
     p, calls = fake_curl("HTTP/1.1 429 Too Many Requests|Retry-After: 300|copper-block-reason: OverClassSpam",
                          "-sS", "-o", "/dev/null", url)
@@ -275,7 +302,7 @@ def test_wrapper_records_block_then_skips_with_exit_75(fake_curl):
     assert st["quiet_until"] - st["quiet_set_at"] == pytest.approx(300.0)
     assert st["last_host_block"]["host"] == "bakery.sourflour.org"
     p, calls = fake_curl("HTTP/1.1 200 OK", "-sS", "https://staging.sourflour.org/")
-    assert p.returncode == hl.EXIT_QUIET == 75
+    assert p.returncode == hl.EXIT_QUIET == 110
     assert len(calls) == 1  # nothing sent the second time
     assert "QUIET: host quiet window until " in p.stderr
     assert "SKIPPED" not in p.stderr
@@ -313,26 +340,55 @@ def test_wrapper_adds_max_time_only_when_missing(fake_curl):
         assert "--max-time 60" not in calls[-1], given
 
 
-def test_wrapper_lock_busy_exit_76(fake_curl):
+def test_wrapper_lock_busy_exit_111(fake_curl):
     import fcntl
     d = os.environ["HOST_LOCK_DIR"]
     os.makedirs(d)
     with open(os.path.join(d, "lock"), "a") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
         p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/", HOST_LOCK_WAIT_S="0.3")
-    assert p.returncode == hl.EXIT_LOCK_BUSY == 76
+    assert p.returncode == hl.EXIT_LOCK_BUSY == 111
     assert calls == []
     assert "host lock busy" in p.stderr
 
 
-def test_wrapper_curl_timeout_exit_77_and_lock_released(fake_curl):
+def test_wrapper_curl_timeout_exit_124_and_lock_released(fake_curl):
     t = time.monotonic()
     p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/",
                          FAKE_CURL_SLEEP="20", HOST_CURL_TIMEOUT_S="0.5")
-    assert p.returncode == hl.EXIT_CURL_TIMEOUT == 77, p.stderr
+    assert p.returncode == hl.EXIT_CURL_TIMEOUT == 124, p.stderr
     assert time.monotonic() - t < 15
     assert "was killed" in p.stderr
     with open(os.path.join(os.environ["HOST_LOCK_DIR"], "state.json")) as f:
         assert json.load(f)["last_curl_timeout"]["host"] == "bakery.sourflour.org"
     p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/", HOST_LOCK_WAIT_S="1")
     assert p.returncode == 0, p.stderr  # the lock was released after the kill
+
+
+
+def test_wrapper_passes_through_curl_exit_77_not_as_timeout(fake_curl):
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/", FAKE_CURL_EXIT="77")
+    assert p.returncode == 77, p.stderr
+    assert p.returncode != hl.EXIT_CURL_TIMEOUT
+    assert hl.EXIT_CURL_TIMEOUT == 124
+    assert len(calls) == 1
+    assert "was killed" not in p.stderr
+    st_path = os.path.join(os.environ["HOST_LOCK_DIR"], "state.json")
+    if os.path.exists(st_path):
+        with open(st_path) as f:
+            st = json.load(f)
+        assert "last_curl_timeout" not in st
+
+
+def test_wrapper_unwritable_state_dir_exits_113(fake_curl, tmp_path, monkeypatch):
+    parent = tmp_path / "nowrite-curl"
+    parent.mkdir()
+    monkeypatch.setenv("HOST_LOCK_DIR", str(parent / "host-lock"))
+    os.chmod(parent, 0o500)
+    try:
+        p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/")
+    finally:
+        os.chmod(parent, 0o700)
+    assert p.returncode == hl.EXIT_LOCK_IO == 113, p.stderr
+    assert calls == []
+    assert "host lock state unusable" in p.stderr or "host_curl:" in p.stderr

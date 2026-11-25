@@ -20,8 +20,10 @@ client_error_api.php beacon limit) is app-only: it is recorded, but opens no win
 State dir: HOST_LOCK_DIR, default /workspace/hello-db-status/host-lock (outside every repo).
 
 CLI (used by scripts/host_curl.sh):
-  host_lock.py curl <curl args...>   run curl under the lock. Exit: curl's own code, 75 skipped
-                                     (quiet window open), 76 lock busy, 77 curl timed out, 2 usage
+  host_lock.py curl <curl args...>   run curl under the lock. Exit: curl's own code (any code
+                                     under 100 is curl's own, including 77 for a bad CA cert),
+                                     110 skipped (quiet window open), 111 lock busy, 124 curl
+                                     timed out (same as hung git), 113 lock dir unusable, 2 usage
   host_lock.py status                print the window and the last 429 seen
 """
 import contextlib
@@ -45,9 +47,10 @@ DEFAULT_RETRY_AFTER_S = 300.0  # host block with no usable Retry-After
 QUIET_WINDOW_CAP_S = 900.0  # a window never reaches more than 15 min past the 429 that set it
 DEFAULT_MIN_GAP_S = 2.0
 DEFAULT_LOCK_WAIT_S = 120.0
-EXIT_QUIET = 75  # host_curl.sh: skipped, quiet window open (EX_TEMPFAIL)
-EXIT_LOCK_BUSY = 76  # host_curl.sh: could not get the lock in time
-EXIT_CURL_TIMEOUT = 77  # host_curl.sh: curl ran past HOST_CURL_TIMEOUT_S and was killed
+EXIT_QUIET = 110  # host_curl.sh: skipped, quiet window open (outside curl's 0-99 range)
+EXIT_LOCK_BUSY = 111  # host_curl.sh: could not get the lock in time
+EXIT_CURL_TIMEOUT = 124  # host_curl.sh: curl ran past HOST_CURL_TIMEOUT_S and was killed (same as hung git)
+EXIT_LOCK_IO = 113  # host_curl.sh: the lock dir or state file could not be used
 DEFAULT_CURL_MAX_TIME_S = 60  # --max-time host_curl adds when the caller passed none
 DEFAULT_CURL_TIMEOUT_S = 90.0  # hard cap on the curl process while it holds the lock
 HOST_BLOCK = "host_block"
@@ -68,6 +71,10 @@ class QuietWindow(Exception):
 
 class LockBusy(Exception):
     """Another caller held the host lock for longer than the wait limit."""
+
+
+class HostLockIOError(Exception):
+    """The host-lock state dir or files could not be used (permission or IO error)."""
 
 
 def state_dir():
@@ -115,13 +122,44 @@ def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else 0.0
 
 
+def _drop_corrupt_quiet(st):
+    """If quiet_set_at is in the future, clear the window, note the drop, warn once. Mutates st."""
+    t = now()
+    set_at = _num(st.get("quiet_set_at"))
+    if set_at <= t:
+        return False
+    st["corrupt_quiet_dropped"] = {
+        "at": t,
+        "quiet_set_at": set_at,
+        "quiet_until": _num(st.get("quiet_until")),
+        "quiet_reason": str(st.get("quiet_reason", ""))[:120],
+    }
+    for k in ("quiet_until", "quiet_set_at", "quiet_reason"):
+        st.pop(k, None)
+    print("host_lock: dropped quiet window; quiet_set_at is in the future", file=sys.stderr)
+    return True
+
+
+def _try_save(st):
+    try:
+        _save(st)
+        return True
+    except OSError as e:
+        print(f"host_lock: could not write state ({type(e).__name__}: {e})", file=sys.stderr)
+        return False
+
+
 def _load():
     try:
         with open(os.path.join(state_dir(), "state.json")) as f:
             st = json.load(f)
     except (OSError, ValueError):
         return {}
-    return st if isinstance(st, dict) else {}
+    if not isinstance(st, dict):
+        return {}
+    if _drop_corrupt_quiet(st):
+        _try_save(st)
+    return st
 
 
 def _save(st):
@@ -135,9 +173,11 @@ def _save(st):
 
 
 def quiet_until(st=None):
-    """Epoch end of the open window, or 0. Never trusted past set_at + cap, nor past now + cap
-    (a future set_at from a hand edit, a corrupt file or a clock jump back)."""
+    """Epoch end of the open window, or 0. Never trusted past set_at + cap, nor past now + cap.
+    A future set_at (hand edit, corrupt file, or a clock jump back) is dropped as corrupt."""
     st = _load() if st is None else st
+    if _drop_corrupt_quiet(st):
+        return 0.0
     t = now()
     until = _num(st.get("quiet_until"))
     set_at = _num(st.get("quiet_set_at"))
@@ -242,25 +282,34 @@ def run_probe(host, fn, wait=None):
 
     fn returns a tuple whose first two items are (status or None, headers dict). Raises
     QuietWindow (nothing sent) while the window is open, LockBusy if the lock is not free within
-    `wait` seconds (default HOST_LOCK_WAIT_S, 120).
+    `wait` seconds (default HOST_LOCK_WAIT_S, 120), or HostLockIOError if the state dir cannot be
+    used. A probe that already ran is still returned if only the later state write fails.
     """
-    with _locked(wait):
-        st = _load()
-        until = quiet_until(st)
-        if until:
-            raise QuietWindow(until, str(st.get("quiet_reason", ""))[:120])
-        wait = _num(st.get("last_probe_end")) + min_gap() - now()
-        if wait > 0:
-            sleep(min(wait, min_gap()))
-        try:
-            out = fn()
-        finally:
-            st["last_probe_end"] = now()
-            _save(st)
-        note_response(st, host, out[0], out[1])
-        st["last_probe_end"] = now()
-        _save(st)
-        return out
+    try:
+        with _locked(wait):
+            st = _load()
+            until = quiet_until(st)
+            if until:
+                raise QuietWindow(until, str(st.get("quiet_reason", ""))[:120])
+            wait = _num(st.get("last_probe_end")) + min_gap() - now()
+            if wait > 0:
+                sleep(min(wait, min_gap()))
+            try:
+                out = fn()
+            finally:
+                st["last_probe_end"] = now()
+                _try_save(st)
+            try:
+                note_response(st, host, out[0], out[1])
+                st["last_probe_end"] = now()
+                _save(st)
+            except OSError as e:
+                print(f"host_lock: could not write state ({type(e).__name__}: {e})", file=sys.stderr)
+            return out
+    except (QuietWindow, LockBusy, HostLockIOError):
+        raise
+    except OSError as e:
+        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
 
 
 def _url_host(args):
@@ -350,6 +399,9 @@ def curl_main(args):
         except LockBusy as e:
             print(f"host_curl: {e}", file=sys.stderr)
             return EXIT_LOCK_BUSY
+        except (HostLockIOError, OSError) as e:
+            print(f"host_curl: {e}", file=sys.stderr)
+            return EXIT_LOCK_IO
         if timed_out:
             _record_event("last_curl_timeout", {"at": now(), "host": host, "timeout_s": curl_timeout()})
             print(f"host_curl: curl to {host} ran past {curl_timeout():g} s and was killed", file=sys.stderr)
@@ -369,14 +421,18 @@ def main(argv=None):
     if argv[:1] == ["curl"]:
         return curl_main(argv[1:])
     if argv[:1] == ["status"]:
-        st = _load()
-        print(quiet_message(st) or "no quiet window open")
-        print(f"longest Retry-After seen: {_num(st.get('longest_retry_after_s')):.0f} s")
-        for k in ("last_host_block", "last_app_429"):
-            e = st.get(k)
-            if isinstance(e, dict):
-                print(f"{k}: {e.get('host')} at {clock_text(_num(e.get('at')))}")
-        return 0
+        try:
+            st = _load()
+            print(quiet_message(st) or "no quiet window open")
+            print(f"longest Retry-After seen: {_num(st.get('longest_retry_after_s')):.0f} s")
+            for k in ("last_host_block", "last_app_429"):
+                e = st.get(k)
+                if isinstance(e, dict):
+                    print(f"{k}: {e.get('host')} at {clock_text(_num(e.get('at')))}")
+            return 0
+        except (HostLockIOError, OSError) as e:
+            print(f"host_lock: cannot read status ({type(e).__name__}: {e})", file=sys.stderr)
+            return EXIT_LOCK_IO
     print("usage: host_lock.py curl <curl args...> | host_lock.py status", file=sys.stderr)
     return 2
 

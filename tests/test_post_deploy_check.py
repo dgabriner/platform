@@ -860,9 +860,33 @@ class TestHostLockWiring(Base):
         self.assertLess(took, 0.3 * 3)  # one 0.3 s wait for the whole run, not one per GET (11 GETs)
         self.assertIn("| health_live | FAIL | no answer (host lock busy for over 0.3 s; no probe sent)", out)
         self.assertIn("later probes in this run not sent", out)
+        self.assertIn("| deployed_sha | FAIL |", out)
+        self.assertIn("host lock busy", out)
+        self.assertNotIn("| deployed_sha | UNVERIFIED |", out)
+        self.assertNotIn("deployed SHA cannot be seen from outside yet", out)
+        # status_page stays INFO for any no-answer (predates this branch); the detail already names the busy lock
+        self.assertIn("| status_page | INFO | no answer (host lock busy", out)
         self.assertEqual(rc, 1, out)
         rc, out = self.run_pdc(site())  # main() resets the flag: the next run probes again
         self.assertIn("| health_live | PASS |", out)
+
+    def test_unwritable_host_lock_dir_is_transient_no_answer_not_a_crash(self):
+        parent = os.path.join(self.tmp, "nowrite")
+        os.makedirs(parent, mode=0o500)
+        os.chmod(parent, 0o500)
+        old = os.environ["HOST_LOCK_DIR"]
+        os.environ["HOST_LOCK_DIR"] = os.path.join(parent, "host-lock")
+        try:
+            rc, out = self.run_pdc(site())
+        finally:
+            os.environ["HOST_LOCK_DIR"] = old
+            os.chmod(parent, 0o700)
+        self.assertEqual(Handler.seen, [])
+        self.assertIn("host lock state unusable", out)
+        self.assertIn("| health_live | FAIL | no answer (", out)
+        self.assertIn("| deployed_sha | FAIL |", out)
+        self.assertNotIn("| deployed_sha | UNVERIFIED |", out)
+        self.assertEqual(rc, 1, out)
 
     def test_probes_stamp_shared_state(self):
         self.run_pdc(site())
