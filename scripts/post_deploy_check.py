@@ -99,7 +99,10 @@ def get(base, path, timeout):
     global _probes, _lock_busy
     if _lock_busy:  # one stuck holder must not cost CHECKER_LOCK_WAIT per probe
         return None, {}, "", _lock_busy + "; later probes in this run not sent"
-    msg = host_lock.quiet_message()
+    try:
+        msg = host_lock.quiet_message()
+    except (host_lock.HostLockIOError, OSError) as e:
+        return None, {}, "", str(e) if "host lock state unusable" in str(e) else f"host lock state unusable ({type(e).__name__}: {e})"
     if msg:  # cheap pre-check, so a quiet run does not sleep PROBE_DELAY per probe
         return QUIET, {}, "", msg
     if _probes and PROBE_DELAY > 0:
@@ -113,6 +116,8 @@ def get(base, path, timeout):
     except host_lock.LockBusy as e:
         _lock_busy = str(e)
         return None, {}, "", _lock_busy
+    except (host_lock.HostLockIOError, OSError) as e:
+        return None, {}, "", str(e) if str(e).startswith("host lock state unusable") else f"host lock state unusable ({type(e).__name__}: {e})"
 
 
 def _raw_get(base, path, timeout):
@@ -277,14 +282,24 @@ def check_refused(base, t):
     return out
 
 
+def _no_probe(err):
+    """True when get() sent nothing because the host lock was busy or its state dir was unusable."""
+    e = err or ""
+    return e.startswith("host lock busy") or "host lock state unusable" in e
+
+
 def find_version(base, t):
     """Returns (sha or None, path or None, note)."""
     saw_429 = False
     quiet = ""
+    no_probe = ""
     for p in VERSION_PATHS:
         s, _, body, err = get_health(base, p, t)
         if s == QUIET:
             quiet = quiet or err
+            continue
+        if _no_probe(err):
+            no_probe = no_probe or err
             continue
         if s == 429:
             saw_429 = True
@@ -307,6 +322,8 @@ def find_version(base, t):
         return None, None, "HTTP 429 rate limited"
     if quiet:
         return None, None, quiet
+    if no_probe:
+        return None, None, no_probe
     return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
 
 
@@ -319,6 +336,8 @@ def check_sha(base, t, pin):
                           rate_limited=True)
         if note.startswith("QUIET"):
             return result("deployed_sha", "QUIET", note + "; deployed SHA not checked", rate_limited=True)
+        if _no_probe(note):
+            return result("deployed_sha", "FAIL", note + "; deployed SHA not checked", transient=True)
         return result("deployed_sha", "UNVERIFIED", note + "; deployed SHA cannot be seen from outside yet")
     if sha is None:
         return result("deployed_sha", "FAIL", note)
