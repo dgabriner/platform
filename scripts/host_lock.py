@@ -165,6 +165,16 @@ def _try_save(st):
         return False
 
 
+def _prove_writable(st):
+    """Write the loaded state (atomic tmp plus rename). Raises HostLockIOError if that fails."""
+    try:
+        _save(st)
+    except OSError as e:
+        print(f"host_lock: could not write state ({type(e).__name__}: {e})", file=sys.stderr)
+        _mark_state_unusable()
+        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
+
+
 def _load():
     try:
         with open(os.path.join(state_dir(), "state.json")) as f:
@@ -304,8 +314,10 @@ def run_probe(host, fn, wait=None):
     fn returns a tuple whose first two items are (status or None, headers dict). Raises
     QuietWindow (nothing sent) while the window is open, LockBusy if the lock is not free within
     `wait` seconds (default HOST_LOCK_WAIT_S, 120), or HostLockIOError if the state dir cannot be
-    used. A probe that already ran is still returned if only the later state write fails. After a
-    failed save, later probes in this process raise HostLockIOError and send nothing.
+    used. Before sending, the loaded state is written back (atomic tmp file plus rename) so a
+    fresh process fails closed when the state cannot be written. A probe that already ran is still
+    returned if only the later state write fails. After a failed save, later probes in this
+    process raise HostLockIOError and send nothing.
     """
     if _state_unusable:
         raise HostLockIOError(
@@ -319,6 +331,7 @@ def run_probe(host, fn, wait=None):
             wait = _num(st.get("last_probe_end")) + min_gap() - now()
             if wait > 0:
                 sleep(min(wait, min_gap()))
+            _prove_writable(st)
             try:
                 out = fn()
             finally:

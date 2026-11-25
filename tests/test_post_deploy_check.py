@@ -1223,6 +1223,7 @@ class TestQuietRollup(Base):
         ok = pdc.result("pin_on_main", "PASS", "pin is on main")
         info = pdc.result("checker_source", "INFO", "clean archive")
         self.assertEqual(pdc.overall([fail, quiet, unverified]), "FAIL")
+        self.assertEqual(pdc.overall([fail, pending, quiet]), "FAIL")
         self.assertEqual(pdc.overall([pending, quiet, unverified]), "PENDING")
         self.assertEqual(pdc.overall([quiet, unverified, ok, info]), "QUIET")
         self.assertEqual(pdc.overall([throttled, unverified, ok]), "QUIET")
@@ -1324,3 +1325,73 @@ class TestQuietRollup(Base):
         self.assertIn("host lock state unusable", out)
         self.assertIn("| health_live | FAIL | no answer (", out)
         self.assertEqual(rc, 1, out)
+
+    def test_health_5xx_lists_children_as_unverified(self):
+        rc, out = self.run_pdc(site(**{"/health": (503, {}, "down")}))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("| health | FAIL | HTTP 503", out)
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertIn(f"| {name} | UNVERIFIED | not checked; /health did not return 200 (HTTP 503)", out)
+        self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
+
+    def test_health_no_answer_lists_children_as_unverified(self):
+        import socket
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        dead = f"http://127.0.0.1:{port}"
+        Handler.routes = site()
+        self.clock[0] += 3600
+        argv = ["--pin", self.pin, "--base", dead, "--allow-loopback-http",
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "1",
+                "--probe-delay", "0", "--min-watch-gap", "0"]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.main(argv)
+        out = buf.getvalue()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("| health | FAIL | no answer (", out)
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertIn(f"| {name} | UNVERIFIED | not checked; /health did not return 200 (", out)
+        self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
+
+    def test_health_200_not_json_lists_children_as_unverified(self):
+        rc, out = self.run_pdc(site(**{"/health": (200, {}, "not-json")}))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("| health | FAIL | 200 but not JSON", out)
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertIn(f"| {name} | UNVERIFIED | not checked; /health returned 200 but not JSON", out)
+        self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
+
+    def test_quiet_and_throttled_health_children_escalate_on_their_own(self):
+        # Rows come from health_children(), not hand-built results, so a mutant that
+        # drops rate_limited on the child rows fails this test.
+        now = datetime.now().astimezone()
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertEqual(pdc.escalate_after(name), 2, name)
+        cases = (
+            (pdc.QUIET, "QUIET: host quiet window until 4:43 PM PST", "QUIET"),
+            (429, "retry skipped", "THROTTLED"),
+        )
+        for status, err, state in cases:
+            out_dir = os.path.join(self.tmp, state.lower())
+            os.makedirs(out_dir, exist_ok=True)
+            a = argparse.Namespace(out_dir=out_dir, pin="a" * 40, quiet_baseline=True)
+            kids = pdc.health_children(status, err)
+            self.assertEqual([r["name"] for r in kids], ["jobs_failed", "data", "scheduler"])
+            self.assertTrue(all(r["rate_limited"] for r in kids), kids)
+            self.assertTrue(all(r["state"] == state for r in kids), kids)
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = pdc.watch(a, pdc.health_children(status, err), now, "r1")
+            self.assertEqual(rc, 0, state)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = pdc.watch(a, pdc.health_children(status, err), now, "r2")
+            out = buf.getvalue()
+            self.assertEqual(rc, 1, out)
+            self.assertIn("ALERT", out)
+            for n in ("jobs_failed", "data", "scheduler"):
+                self.assertIn(f"- {n}: FAIL:", out, out)
+                self.assertIn(f"{n}: {state} -> FAIL", out)

@@ -212,8 +212,10 @@ def health_children(status, err):
         return [result(n, "THROTTLED", detail, rate_limited=True) for n in names]
     if status is None:
         detail = "not checked; /health did not return 200" + (f" ({err})" if err else "")
-    else:
+    elif status != 200:
         detail = f"not checked; /health did not return 200 (HTTP {status})"
+    else:
+        detail = "not checked; /health returned 200 but not JSON"
     return [result(n, "UNVERIFIED", detail) for n in names]
 
 
@@ -224,7 +226,7 @@ def check_health(base, t, max_ingest_hours, now):
         return [http_fail("health", s, err)] + health_children(s, err)
     j = as_json(body)
     if not isinstance(j, dict):
-        return [result("health", "FAIL", "200 but not JSON")]
+        return [result("health", "FAIL", "200 but not JSON")] + health_children(200, "200 but not JSON")
     checks = j.get("checks") or {}
     db = checks.get("database") or {}
     jobs = checks.get("jobs") or {}

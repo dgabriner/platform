@@ -260,6 +260,9 @@ def test_lock_busy_when_held(monkeypatch):
 FAKE_CURL = r"""#!/usr/bin/env python3
 import os, sys
 args = sys.argv[1:]
+if os.environ.get("FAKE_CURL_COUNTER"):
+    with open(os.environ["FAKE_CURL_COUNTER"], "a") as cf:
+        cf.write("1\n")
 with open(os.environ["FAKE_CURL_LOG"], "a") as f:
     f.write(" ".join(args) + "\n")
 hdr = args[args.index("-D") + 1]
@@ -490,3 +493,67 @@ def test_wrapper_missing_curl_bin_exits_127(fake_curl, tmp_path):
     assert "could not execute curl" in p.stderr or "curl not found" in p.stderr
     assert "state unusable" not in p.stderr
     assert calls == []
+
+
+def test_wrapper_tmp_is_dir_exits_113_on_three_separate_calls_and_sends_nothing(fake_curl, tmp_path):
+    d = os.environ["HOST_LOCK_DIR"]
+    os.makedirs(d, exist_ok=True)
+    os.makedirs(os.path.join(d, "state.json.tmp"))
+    counter = tmp_path / "sent.count"
+    for i in range(3):
+        p, calls = fake_curl("HTTP/1.1 200 OK", "-s", "https://bakery.sourflour.org/",
+                             FAKE_CURL_COUNTER=str(counter))
+        assert p.returncode == hl.EXIT_LOCK_IO == 113, (i, p.returncode, p.stderr)
+        assert "state unusable" in p.stderr, p.stderr
+        assert calls == []
+        assert not counter.exists()
+
+
+def test_first_probe_not_sent_when_state_tmp_is_a_directory():
+    d = os.environ["HOST_LOCK_DIR"]
+    os.makedirs(d, exist_ok=True)
+    os.makedirs(os.path.join(d, "state.json.tmp"))
+    sent = []
+    with pytest.raises(hl.HostLockIOError, match="state unusable"):
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert sent == []
+
+
+def test_curl_not_found_via_which_exits_127(monkeypatch, capsys):
+    monkeypatch.delenv("HOST_CURL_BIN", raising=False)
+    monkeypatch.setattr(hl.shutil, "which", lambda _name: None)
+    rc = hl.main(["curl", "-s", "https://bakery.sourflour.org/"])
+    assert rc == hl.EXIT_CURL_EXEC == 127
+    err = capsys.readouterr().err
+    assert "curl not found" in err
+    assert "could not execute" not in err
+    assert "state unusable" not in err
+
+
+def test_set_at_exactly_5s_ahead_is_kept(sandbox):
+    os.makedirs(os.environ["HOST_LOCK_DIR"])
+    hl._save({"quiet_until": T0 + 300, "quiet_set_at": T0 + 5.0, "quiet_reason": "edge"})
+    assert hl.SET_AT_SKEW_S == 5.0
+    assert hl.quiet_until() == T0 + 300
+    st = hl._load()
+    assert st["quiet_set_at"] == T0 + 5.0
+    assert "corrupt_quiet_dropped" not in st
+    sent = []
+    with pytest.raises(hl.QuietWindow):
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert sent == []
+
+
+def test_set_at_just_over_5s_ahead_is_dropped(sandbox, capsys):
+    os.makedirs(os.environ["HOST_LOCK_DIR"])
+    hl._save({"quiet_until": T0 + 300, "quiet_set_at": T0 + 5.001, "quiet_reason": "edge"})
+    assert hl.SET_AT_SKEW_S == 5.0
+    assert hl.quiet_until() == 0.0
+    err = capsys.readouterr().err
+    assert "dropped quiet window" in err
+    st = hl._load()
+    assert "quiet_until" not in st and "quiet_set_at" not in st
+    assert st["corrupt_quiet_dropped"]["quiet_set_at"] == pytest.approx(T0 + 5.001)
+    sent = []
+    assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+    assert sent == [1]
