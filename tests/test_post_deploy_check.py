@@ -1396,8 +1396,8 @@ class TestQuietRollup(Base):
                 self.assertIn(f"- {n}: FAIL:", out, out)
                 self.assertIn(f"{n}: {state} -> FAIL", out)
 
-    def test_overall_ignores_skipped_and_does_not_treat_it_as_pass(self):
-        skipped = pdc.result("refused /.env", "SKIPPED", "skipped in watch mode, runs after deploy")
+    def test_overall_names_skipped_and_does_not_treat_it_as_pass(self):
+        skipped = pdc.result("refused /.env", "SKIPPED", "skipped by --no-refused-probes, runs after deploy")
         fail = pdc.result("health", "FAIL", "jobs failed")
         pending = pdc.result("health_live", "PENDING", "no answer yet")
         quiet = pdc.result("login_hsts", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
@@ -1406,23 +1406,28 @@ class TestQuietRollup(Base):
         unverified = pdc.result("origin_main", "UNVERIFIED", "no --origin-tree given")
         ok = pdc.result("pin_on_main", "PASS", "pin is on main")
         info = pdc.result("checker_source", "INFO", "clean archive")
-        # SKIPPED must not change the rollup, and must not be treated as PASS.
-        self.assertEqual(pdc.overall([ok, skipped, info]), "PASS")
-        self.assertEqual(pdc.overall([unverified, ok, skipped]), "PASS with UNVERIFIED")
-        self.assertEqual(pdc.overall([quiet, unverified, skipped]), "QUIET")
-        self.assertEqual(pdc.overall([throttled, skipped, ok]), "QUIET")
-        self.assertEqual(pdc.overall([pending, skipped, quiet]), "PENDING")
-        self.assertEqual(pdc.overall([fail, skipped, ok]), "FAIL")
-        self.assertNotEqual(pdc.overall([fail, skipped]), "PASS")
-        self.assertNotEqual(pdc.overall([unverified, skipped]), "PASS")
+        # SKIPPED is named in the overall line, never counted as PASS or as UNVERIFIED.
+        self.assertEqual(pdc.overall([ok, skipped, info]), "PASS with SKIPPED")
+        self.assertEqual(pdc.overall([unverified, ok, skipped]), "PASS with UNVERIFIED and SKIPPED")
+        self.assertEqual(pdc.overall([quiet, unverified, skipped]), "QUIET, refused probes skipped")
+        self.assertEqual(pdc.overall([throttled, skipped, ok]), "QUIET, refused probes skipped")
+        self.assertEqual(pdc.overall([pending, skipped, quiet]), "PENDING, refused probes skipped")
+        self.assertEqual(pdc.overall([fail, skipped, ok]), "FAIL, refused probes skipped")
+        self.assertNotEqual(pdc.overall([ok, skipped]), "PASS")
         self.assertNotEqual(pdc.overall([ok, skipped]), "PASS with UNVERIFIED")
-        self.assertNotEqual(pdc.overall([ok, skipped]), "QUIET")
+        self.assertNotEqual(pdc.overall([unverified, skipped]), "PASS")
+        self.assertNotEqual(pdc.overall([unverified, skipped]), "PASS with UNVERIFIED")
+        self.assertNotEqual(pdc.overall([unverified, skipped]), "PASS with SKIPPED")
+        self.assertNotEqual(pdc.overall([fail, skipped]), "PASS")
+        self.assertNotEqual(pdc.overall([fail, skipped]), "PASS with SKIPPED")
+        self.assertNotEqual(pdc.overall([fail, skipped]), "PASS with UNVERIFIED and SKIPPED")
+        self.assertNotEqual(pdc.overall([ok, info]), "PASS with SKIPPED")
 
 
 class TestNoRefusedProbes(Base):
     """--no-refused-probes skips scanner-shaped paths; default still probes them."""
 
-    SKIP_REASON = "skipped in watch mode, runs after deploy"
+    SKIP_REASON = "skipped by --no-refused-probes, runs after deploy"
 
     def hits(self, path):
         return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
@@ -1437,7 +1442,8 @@ class TestNoRefusedProbes(Base):
             self.assertNotIn(f"| refused {p} | FAIL", out)
         self.assertGreater(self.hits("/health/live"), 0)
         self.assertGreater(self.hits("/health"), 0)
-        self.assertIn("Overall: **PASS with UNVERIFIED**", out)
+        self.assertIn("Overall: **PASS with UNVERIFIED and SKIPPED**", out)
+        self.assertNotIn("Overall: **PASS with UNVERIFIED**\n", out + "\n")
         self.assertNotIn("Overall: **PASS**\n", out + "\n")
 
     def test_default_still_probes_refused_paths(self):
@@ -1479,6 +1485,9 @@ class TestNoRefusedProbes(Base):
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("CHANGED"), out)
         self.assertNotIn("RECOVERED", out)
+        head = out.splitlines()[0]
+        self.assertIn(", overall PASS with UNVERIFIED and SKIPPED, pin ", head)
+        self.assertTrue(head.endswith(", refused probes skipped, not checked"), head)
         changed = [ln for ln in out.splitlines() if ln.startswith("- changed: ")]
         for p in pdc.REFUSED_PATHS:
             self.assertEqual(self.hits(p), 0, p)
@@ -1505,8 +1514,13 @@ class TestNoRefusedProbes(Base):
         Handler.seen = []
         rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch", "--no-refused-probes")
         self.assertEqual(self.hits("/.env"), 0)
+        self.assertEqual(rc, 1, out)  # not a clean recovery: the leak was not re-checked
         self.assertNotIn("RECOVERED", out)
         self.assertTrue(out.startswith("CHANGED"), out)
+        head = out.splitlines()[0]
+        self.assertIn(", overall PASS with UNVERIFIED and SKIPPED, pin ", head)
+        self.assertTrue(head.endswith(", refused probes skipped, not checked"), head)
+        self.assertNotIn("overall PASS,", head)
         self.assertIn("refused /.env: FAIL -> SKIPPED", out)
         self.assertNotIn("FAIL -> PASS", out)
         self.assertNotIn("FAIL -> gone", out)
@@ -1522,3 +1536,79 @@ class TestNoRefusedProbes(Base):
             self.assertGreaterEqual(self.hits(p), 1, p)
             self.assertIn(f"- changed: refused {p}: SKIPPED -> PASS", changed)
             self.assertNotIn(f"- changed: refused {p}: new -> PASS", changed)
+
+    def _all_pass_routes(self):
+        return site(**{"/health/version": (200, {}, json.dumps({"sha": self.pin}))})
+
+    def test_all_pass_skipped_exact_overall_and_head(self):
+        routes = self._all_pass_routes()
+        rc, out = self.run_pdc(routes, "--no-refused-probes", "--origin-sha", "c" * 40,
+                               "--origin-tree", self.tree)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("- Overall: **PASS with SKIPPED**", out)
+        self.assertNotIn("- Overall: **PASS**\n", out + "\n")
+        self.assertNotIn("PASS with UNVERIFIED", out)
+
+        now = datetime(2026, 11, 25, 10, 41, tzinfo=datetime.now().astimezone().tzinfo)
+        pin = "a" * 40
+        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "exact-head"), pin=pin,
+                               quiet_baseline=True)
+        ok = [pdc.result("health_live", "PASS", "ok"),
+              pdc.result("refused /.env", "PASS", "HTTP 404")]
+        skipped = [pdc.result("health_live", "PASS", "ok"),
+                   pdc.result("refused /.env", "SKIPPED", self.SKIP_REASON)]
+        self.assertEqual(pdc.overall(skipped), "PASS with SKIPPED")
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = pdc.watch(a, ok, now, "r1")
+        self.assertEqual(rc, 0)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, skipped, now, "r2")
+        self.assertEqual(rc, 0, buf.getvalue())
+        head = buf.getvalue().splitlines()[0]
+        self.assertEqual(
+            head,
+            "CHANGED platform.sourflour.org 2026-11-25 10:41 AM PT, "
+            "overall PASS with SKIPPED, pin aaaaaaaaaaaa, "
+            "refused probes skipped, not checked",
+        )
+
+    def test_fail_then_skipped_exact_head_and_nonzero_exit(self):
+        now = datetime(2026, 11, 25, 10, 41, tzinfo=datetime.now().astimezone().tzinfo)
+        pin = "a" * 40
+        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "fail-skip-head"), pin=pin,
+                               quiet_baseline=True)
+        ok = [pdc.result("health_live", "PASS", "ok"),
+              pdc.result("refused /.env", "PASS", "HTTP 404")]
+        leaked = [pdc.result("health_live", "PASS", "ok"),
+                  pdc.result("refused /.env", "FAIL", "HTTP 200, expected 403 or 404")]
+        skipped = [pdc.result("health_live", "PASS", "ok"),
+                   pdc.result("refused /.env", "SKIPPED", self.SKIP_REASON)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            pdc.watch(a, ok, now, "r1")
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = pdc.watch(a, leaked, now, "r2")
+        self.assertEqual(rc, 1)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, skipped, now, "r3")
+        out = buf.getvalue()
+        self.assertEqual(rc, 1, out)
+        head = out.splitlines()[0]
+        self.assertEqual(
+            head,
+            "CHANGED platform.sourflour.org 2026-11-25 10:41 AM PT, "
+            "overall PASS with SKIPPED, pin aaaaaaaaaaaa, "
+            "refused probes skipped, not checked",
+        )
+        self.assertIn("refused /.env: FAIL -> SKIPPED", out)
+        self.assertNotIn("RECOVERED", out)
+        self.assertNotIn("FAIL -> PASS", out)
+
+    def test_fail_with_skipped_rows_still_exits_1(self):
+        bad = json.loads(json.dumps(HEALTH_OK))
+        bad["checks"]["jobs"]["failed"] = 1
+        rc, out = self.run_pdc(site(**{"/health": (200, {}, json.dumps(bad))}), "--no-refused-probes")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("- Overall: **FAIL, refused probes skipped**", out)
+        self.assertNotIn("- Overall: **PASS", out)

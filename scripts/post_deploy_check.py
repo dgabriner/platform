@@ -19,10 +19,14 @@ Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failur
 THROTTLED (HTTP 429 after at most one retry, never a failure on a single run),
 QUIET (no probe sent: the box-wide host quiet window from scripts/host_lock.py is open; counted
 like THROTTLED, so a stuck window still escalates), SKIPPED (refused-path probes not sent because
---no-refused-probes was set; ignored by the overall rollup, never counted as PASS) or INFO.
+--no-refused-probes was set; never counted as PASS or as UNVERIFIED) or INFO.
 Overall is FAIL if any check is FAIL, else PENDING if any check is PENDING, else QUIET if any
 check is QUIET or THROTTLED, else "PASS with UNVERIFIED" if any check is UNVERIFIED, else PASS.
-SKIPPED rows do not change that order. A quiet or throttled run is never rolled up as "PASS with UNVERIFIED".
+If any check is SKIPPED, that line names it: "PASS with SKIPPED", "PASS with UNVERIFIED and SKIPPED",
+or FAIL/PENDING/QUIET with ", refused probes skipped" appended. A quiet or throttled run is never
+rolled up as "PASS with UNVERIFIED". A watch run whose head line is printed also adds
+"refused probes skipped, not checked" when any row is SKIPPED. FAIL then SKIPPED is CHANGED, not
+RECOVERED, and exits 1: the leak was not re-checked, so it is not a clean recovery.
 Every probe goes through scripts/host_lock.py: one flock, one min gap and one quiet window shared
 with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). A 429
 with Retry-After over RETRY_AFTER_CAP is THROTTLED at once, with no retry inside the block.
@@ -288,7 +292,7 @@ def check_status_page(base, t):
 
 def check_refused(base, t, skip=False):
     if skip:
-        reason = "skipped in watch mode, runs after deploy"
+        reason = "skipped by --no-refused-probes, runs after deploy"
         return [result("refused " + p, "SKIPPED", reason) for p in REFUSED_PATHS]
     out = []
     for p in REFUSED_PATHS:
@@ -461,14 +465,18 @@ def run_checks(a, now):
 
 
 def overall(res):
+    skipped = any(r["state"] == "SKIPPED" for r in res)
+    suffix = ", refused probes skipped" if skipped else ""
     if any(r["state"] == "FAIL" for r in res):
-        return "FAIL"
+        return "FAIL" + suffix
     if any(r["state"] == "PENDING" for r in res):
-        return "PENDING"
+        return "PENDING" + suffix
     if any(r["state"] in ("QUIET", "THROTTLED") for r in res):
-        return "QUIET"
+        return "QUIET" + suffix
     if any(r["state"] == "UNVERIFIED" for r in res):
-        return "PASS with UNVERIFIED"
+        return "PASS with UNVERIFIED and SKIPPED" if skipped else "PASS with UNVERIFIED"
+    if skipped:
+        return "PASS with SKIPPED"
     return "PASS"
 
 
@@ -561,7 +569,10 @@ def watch(a, res, now_local, text):
                 diff.append(f"{k}: {v} -> {present[k]}")
             else:
                 diff.append(f"{k}: {v} -> gone")
-        msg = "\n".join([f"{head} {now_local:%Y-%m-%d %I:%M %p} PT, overall {overall(eff)}, pin {a.pin[:12]}"]
+        headline = f"{head} {now_local:%Y-%m-%d %I:%M %p} PT, overall {overall(eff)}, pin {a.pin[:12]}"
+        if any(r["state"] == "SKIPPED" for r in eff):
+            headline += ", refused probes skipped, not checked"
+        msg = "\n".join([headline]
                         + [f"- {r['name']}: {r['state']}: {r['detail']}" for r in fails]
                         + [f"- changed: {d}" for d in diff] + [f"- report: {path}"])
         new_state["last_change"] = now_local.isoformat()
@@ -571,9 +582,11 @@ def watch(a, res, now_local, text):
         json.dump(new_state, f, indent=1, sort_keys=True)
     os.replace(tmp, state_file)
     has_fail = any(r["state"] == "FAIL" for r in eff)
+    # FAIL then SKIPPED is not recovery: the leak was not re-checked, so exit 1 on that change.
+    uncleared = any(v == "FAIL" and sig.get(k) == "SKIPPED" for k, v in (old or {}).items())
     if msg and not (first and a.quiet_baseline and not has_fail):  # quiet hides only a clean baseline
         print(msg)
-    return 1 if any(r["state"] == "FAIL" for r in eff) else 0
+    return 1 if has_fail or uncleared else 0
 
 
 def write_report(a, now_local, text):
@@ -669,7 +682,7 @@ def main(argv=None):
     path = write_report(a, now_local, text)
     print(text)
     print(f"report: {path}")
-    return 1 if overall(res) == "FAIL" else 0
+    return 1 if any(r["state"] == "FAIL" for r in res) else 0
 
 
 if __name__ == "__main__":

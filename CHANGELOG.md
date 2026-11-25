@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A `--no-refused-probes` run names the skip in the overall line (`PASS with SKIPPED`, or `PASS with UNVERIFIED and SKIPPED`; FAIL, PENDING and QUIET still win and add `, refused probes skipped`). A printed watch summary also adds `refused probes skipped, not checked`. FAIL then SKIPPED stays CHANGED (not RECOVERED) and the watch exits 1, so a leak that is no longer probed cannot read as a recovery. The SKIPPED reason is `skipped by --no-refused-probes, runs after deploy` (watch-no-scanner-probes).
+
 - `post_deploy_check --no-refused-probes` skips the four refused-path probes (`/.env`, `/platform.db`, `/.git/`, `/.git/HEAD`): no request is sent, and each row is SKIPPED (ignored by the overall rollup, never counted as PASS). The hourly watch should pass this flag, because those paths from one IP look like scanner traffic and have tripped the host OverClassSpam block. Default (no flag), including post-deploy runs, still probes every refused path (watch-no-scanner-probes).
 
 - Before a probe is sent, the host lock write-tests the state with an atomic `_save` of the loaded state (tmp file plus rename). If that write fails, a fresh `host_curl.sh` process exits 113 and sends nothing, so a bakery watch that calls the wrapper once per curl cannot send with no gap and no 429 window when `state.json.tmp` is unusable. `jobs_failed`, `data` and `scheduler` stay in the table as UNVERIFIED when `/health` returns 200 but not JSON (quiet-rollup).
