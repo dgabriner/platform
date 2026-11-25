@@ -14,9 +14,12 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
            --base URL                                   default https://platform.sourflour.org
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
-THROTTLED (HTTP 429 after at most one retry, counted like UNVERIFIED, never a failure),
+THROTTLED (HTTP 429 after at most one retry, never a failure on a single run),
 QUIET (no probe sent: the box-wide host quiet window from scripts/host_lock.py is open; counted
 like THROTTLED, so a stuck window still escalates) or INFO.
+Overall is FAIL if any check is FAIL, else PENDING if any check is PENDING, else QUIET if any
+check is QUIET or THROTTLED, else "PASS with UNVERIFIED" if any check is UNVERIFIED, else PASS.
+A quiet or throttled run is never rolled up as "PASS with UNVERIFIED".
 Every probe goes through scripts/host_lock.py: one flock, one min gap and one quiet window shared
 with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). A 429
 with Retry-After over RETRY_AFTER_CAP is THROTTLED at once, with no retry inside the block.
@@ -199,14 +202,31 @@ def check_live(base, t):
     return result("health_live", "FAIL", f"200 but body is not status ok: {body[:80]!r}")
 
 
+def health_children(status, err):
+    """jobs_failed, data and scheduler when /health did not return 200, so they stay in the table."""
+    names = ("jobs_failed", "data", "scheduler")
+    if status == QUIET:
+        return [result(n, "QUIET", err, rate_limited=True) for n in names]
+    if status == 429:
+        detail = "HTTP 429 rate limited; not checked" + (f"; {err}" if err else "")
+        return [result(n, "THROTTLED", detail, rate_limited=True) for n in names]
+    if status is None:
+        detail = "not checked; /health did not return 200" + (f" ({err})" if err else "")
+    elif status != 200:
+        detail = f"not checked; /health did not return 200 (HTTP {status})"
+    else:
+        detail = "not checked; /health returned 200 but not JSON"
+    return [result(n, "UNVERIFIED", detail) for n in names]
+
+
 def check_health(base, t, max_ingest_hours, now):
     out = []
     s, _, body, err = get_health(base, "/health", t)
     if s != 200:
-        return [http_fail("health", s, err)]
+        return [http_fail("health", s, err)] + health_children(s, err)
     j = as_json(body)
     if not isinstance(j, dict):
-        return [result("health", "FAIL", "200 but not JSON")]
+        return [result("health", "FAIL", "200 but not JSON")] + health_children(200, "200 but not JSON")
     checks = j.get("checks") or {}
     db = checks.get("database") or {}
     jobs = checks.get("jobs") or {}
@@ -437,7 +457,11 @@ def run_checks(a, now):
 def overall(res):
     if any(r["state"] == "FAIL" for r in res):
         return "FAIL"
-    if any(r["state"] in ("UNVERIFIED", "THROTTLED", "QUIET") for r in res):
+    if any(r["state"] == "PENDING" for r in res):
+        return "PENDING"
+    if any(r["state"] in ("QUIET", "THROTTLED") for r in res):
+        return "QUIET"
+    if any(r["state"] == "UNVERIFIED" for r in res):
         return "PASS with UNVERIFIED"
     return "PASS"
 

@@ -34,6 +34,7 @@ def host_lock_sandbox(tmp_path, monkeypatch):
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
     clock = [T0]
     monkeypatch.setattr(pdc.host_lock, "now", lambda: clock[0])
+    monkeypatch.setattr(pdc.host_lock, "_state_unusable", False)
     monkeypatch.setattr(pdc, "_probes", 0)
     monkeypatch.setattr(pdc, "_retries_left", pdc.DEFAULT_RETRY_BUDGET)
     monkeypatch.setattr(pdc, "_lock_busy", "")
@@ -249,7 +250,8 @@ class Test429(Base):
             self.assertIn(f"| refused {p} | THROTTLED | HTTP 429", out)
             self.assertNotIn(f"| refused {p} | PASS", out)
             self.assertNotIn(f"| refused {p} | FAIL", out)
-        self.assertIn("PASS with UNVERIFIED", out)
+        self.assertIn("Overall: **QUIET**", out)
+        self.assertNotIn("PASS with UNVERIFIED", out)
         self.assertNotIn("Overall: **FAIL**", out)
         self.assertEqual(rc, 0)
 
@@ -343,8 +345,11 @@ class Test429(Base):
         self.assertNotIn("Overall: **FAIL**", out)
         self.assertEqual(self.sleeps, [])
         self.assertEqual([p for _m, p, _c, _a in Handler.seen], ["/health/live"])
+        self.assertIn("Overall: **QUIET**", out)
+        self.assertNotIn("PASS with UNVERIFIED", out)
         self.assertIn("| health_live | THROTTLED | HTTP 429", out)
-        for name in ("health", "login_hsts", "status_page", "refused /.env", "deployed_sha"):
+        for name in ("health", "jobs_failed", "data", "scheduler", "login_hsts", "status_page",
+                     "refused /.env", "deployed_sha"):
             self.assertIn(f"| {name} | QUIET | QUIET: host quiet window until ", out)
         self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
         self.assertEqual(pdc.RETRY_DEFAULT_WAIT, 5.0)
@@ -352,6 +357,13 @@ class Test429(Base):
 ALL_PROBES = ("/health/live", "/health", "/login", "/status", *pdc.REFUSED_PATHS, *pdc.VERSION_PATHS)
 SITE_CHECKS = ("health_live", "health", "login_hsts", "status_page",
                *("refused " + p for p in pdc.REFUSED_PATHS), "deployed_sha")
+# Full table from the 5:34 PM PT 2026-11-24 live report (20261124-1734-e7d283bdd7a5.md).
+EXPECTED_CHECKS = (
+    "health_live", "health", "jobs_failed", "data", "scheduler",
+    "login_hsts", "status_page",
+    *("refused " + p for p in pdc.REFUSED_PATHS),
+    "deployed_sha", "pin_on_main", "origin_main", "checker_source",
+)
 
 
 def all_429():
@@ -376,7 +388,7 @@ class TestRetryBudget(Base):
         self.assertEqual(rc, 0, out)
         w = pdc.RETRY_DEFAULT_WAIT
         self.assertEqual(self.sleeps, [w, w])  # probe delay is 0, so every sleep is a retry wait
-        for name in SITE_CHECKS:
+        for name in SITE_CHECKS + ("jobs_failed", "data", "scheduler"):
             self.assertIn(f"| {name} | THROTTLED | HTTP 429", out)
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.hits("/health"), 2)
@@ -659,7 +671,9 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         r = pdc.check_live("http://127.0.0.1", 5)
         self.assertEqual(r["state"], "THROTTLED")
         self.assertIn("HTTP 429", r["detail"])
+        self.assertEqual(pdc.overall([r]), "QUIET")
         self.assertNotEqual(pdc.overall([r]), "FAIL")
+        self.assertNotEqual(pdc.overall([r]), "PASS with UNVERIFIED")
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [2.0])
 
@@ -701,12 +715,13 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         self.assertEqual(self.hits("/health/live"), 2)
         self.assertEqual(self.sleeps, [1.0])
 
-    def test_overall_throttled_only_is_pass_with_unverified(self):
+    def test_overall_throttled_only_is_quiet(self):
         res = [
             pdc.result("health_live", "PASS", '200 {"status":"ok"}'),
             pdc.result("login_hsts", "THROTTLED", "HTTP 429 rate limited", rate_limited=True),
         ]
-        self.assertEqual(pdc.overall(res), "PASS with UNVERIFIED")
+        self.assertEqual(pdc.overall(res), "QUIET")
+        self.assertNotEqual(pdc.overall(res), "PASS with UNVERIFIED")
 
     def test_login_429_then_200_without_hsts_fails(self):
         self.script["/login"] = [
@@ -730,6 +745,7 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         self.script["/login"] = [(429, {"retry-after": "1"}, "", "")]
         r = pdc.check_login("http://127.0.0.1", 5)
         self.assertEqual(r["state"], "THROTTLED")
+        self.assertEqual(pdc.overall([r]), "QUIET")
         self.assertNotEqual(pdc.overall([r]), "FAIL")
 
     def test_watch_single_throttled_run_is_not_a_regression(self):
@@ -772,7 +788,8 @@ class TestHostLockWiring(Base):
         self.assertIn("429 from bakery.sourflour.org, copper-block-reason OverClassSpam", out)
         self.assertNotIn("SKIPPED", out)
         self.assertNotIn("| THROTTLED |", out)
-        self.assertIn("Overall: **PASS with UNVERIFIED**", out)
+        self.assertIn("Overall: **QUIET**", out)
+        self.assertNotIn("PASS with UNVERIFIED", out)
         self.assertEqual(rc, 0, out)
 
     def test_quiet_is_its_own_signature_state_and_escalates(self):
@@ -1184,3 +1201,197 @@ class TestWatchLock(Base):
         rc, out = self.run_pdc(site(), "--min-watch-gap", "1800")
         self.assertNotIn("SKIPPED", out)
         self.assertTrue(Handler.seen)
+
+
+def table_names(out):
+    names = []
+    for ln in out.splitlines():
+        if not ln.startswith("| ") or ln.startswith("| Check") or ln.startswith("|---"):
+            continue
+        names.append(ln.split("|")[1].strip())
+    return names
+
+
+class TestQuietRollup(Base):
+    def test_overall_precedence(self):
+        fail = pdc.result("health", "FAIL", "jobs failed")
+        pending = pdc.result("health_live", "PENDING", "no answer yet")
+        quiet = pdc.result("login_hsts", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                           rate_limited=True)
+        throttled = pdc.result("health_live", "THROTTLED", "HTTP 429 rate limited", rate_limited=True)
+        unverified = pdc.result("origin_main", "UNVERIFIED", "no --origin-tree given")
+        ok = pdc.result("pin_on_main", "PASS", "pin is on main")
+        info = pdc.result("checker_source", "INFO", "clean archive")
+        self.assertEqual(pdc.overall([fail, quiet, unverified]), "FAIL")
+        self.assertEqual(pdc.overall([fail, pending, quiet]), "FAIL")
+        self.assertEqual(pdc.overall([pending, quiet, unverified]), "PENDING")
+        self.assertEqual(pdc.overall([quiet, unverified, ok, info]), "QUIET")
+        self.assertEqual(pdc.overall([throttled, unverified, ok]), "QUIET")
+        self.assertEqual(pdc.overall([unverified, ok, info]), "PASS with UNVERIFIED")
+        self.assertEqual(pdc.overall([ok, info]), "PASS")
+
+    def test_overall_matches_the_1638_quiet_throttled_report(self):
+        # The 4:38 PM PT report listed overall PASS with UNVERIFIED while health_live was
+        # THROTTLED and eight checks were QUIET. That rollup must be QUIET.
+        res = [
+            pdc.result("health_live", "THROTTLED", "HTTP 429 rate limited", rate_limited=True),
+            pdc.result("health", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("jobs_failed", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("data", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("scheduler", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("login_hsts", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("status_page", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("refused /.env", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("deployed_sha", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                       rate_limited=True),
+            pdc.result("pin_on_main", "PASS", "pin is on box main"),
+            pdc.result("origin_main", "UNVERIFIED", "no --origin-tree given"),
+            pdc.result("checker_source", "INFO", "clean archive"),
+        ]
+        self.assertEqual(pdc.overall(res), "QUIET")
+        self.assertNotEqual(pdc.overall(res), "PASS with UNVERIFIED")
+        self.assertNotEqual(pdc.overall(res), "PASS")
+
+    def test_all_quiet_run_lists_every_expected_check_and_overall_is_quiet(self):
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        self.clock[0] += 3600
+        st = {}
+        hl.note_response(st, "bakery.sourflour.org", 429,
+                         {"Retry-After": "300", "copper-block-reason": "OverClassSpam"})
+        self.clock[0] -= 3600
+        hl._save(st)
+        rc, out = self.run_pdc(site())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(Handler.seen, [])
+        self.assertIn("Overall: **QUIET**", out)
+        self.assertNotIn("PASS with UNVERIFIED", out)
+        names = table_names(out)
+        self.assertEqual(names, list(EXPECTED_CHECKS), names)
+        for name in ("health_live", "health", "jobs_failed", "data", "scheduler",
+                     "login_hsts", "status_page", "refused /.env", "refused /platform.db",
+                     "refused /.git/", "refused /.git/HEAD", "deployed_sha"):
+            self.assertIn(f"| {name} | QUIET |", out)
+        self.assertIn("| pin_on_main | PASS |", out)
+        self.assertIn("| origin_main | UNVERIFIED |", out)
+        self.assertIn("| checker_source | INFO |", out)
+
+    def test_jobs_failed_stays_in_the_table_when_health_is_throttled(self):
+        rc, out = self.run_pdc(site(**{
+            "/health": (429, {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}, ""),
+        }))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("| health | THROTTLED |", out)
+        self.assertIn("| jobs_failed | THROTTLED |", out)
+        self.assertIn("| data | THROTTLED |", out)
+        self.assertIn("| scheduler | THROTTLED |", out)
+        names = table_names(out)
+        self.assertEqual(names, list(EXPECTED_CHECKS), names)
+        self.assertIn("Overall: **QUIET**", out)
+
+    def test_busy_lock_deployed_sha_fail_is_transient(self):
+        import fcntl
+        d = os.environ["HOST_LOCK_DIR"]
+        os.makedirs(d)
+        with unittest.mock.patch.object(pdc, "CHECKER_LOCK_WAIT", 0.2), \
+                open(os.path.join(d, "lock"), "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            r = pdc.check_sha(self.base, 5, self.pin)
+        self.assertEqual(r["state"], "FAIL")
+        self.assertTrue(r["transient"], r)
+        self.assertIs(r["transient"], True)
+        self.assertIn("host lock busy", r["detail"])
+        self.assertIn("deployed SHA not checked", r["detail"])
+
+    def test_quiet_message_unusable_dir_is_transient_no_answer(self):
+        # Hits the except around quiet_message() in get(): _load raises HostLockIOError.
+        not_a_dir = os.path.join(self.tmp, "not-a-dir")
+        with open(not_a_dir, "w") as f:
+            f.write("x")
+        old = os.environ["HOST_LOCK_DIR"]
+        os.environ["HOST_LOCK_DIR"] = not_a_dir
+        try:
+            rc, out = self.run_pdc(site())
+        finally:
+            os.environ["HOST_LOCK_DIR"] = old
+        self.assertEqual(Handler.seen, [])
+        self.assertIn("host lock state unusable", out)
+        self.assertIn("| health_live | FAIL | no answer (", out)
+        self.assertEqual(rc, 1, out)
+
+    def test_health_5xx_lists_children_as_unverified(self):
+        rc, out = self.run_pdc(site(**{"/health": (503, {}, "down")}))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("| health | FAIL | HTTP 503", out)
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertIn(f"| {name} | UNVERIFIED | not checked; /health did not return 200 (HTTP 503)", out)
+        self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
+
+    def test_health_no_answer_lists_children_as_unverified(self):
+        import socket
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        dead = f"http://127.0.0.1:{port}"
+        Handler.routes = site()
+        self.clock[0] += 3600
+        argv = ["--pin", self.pin, "--base", dead, "--allow-loopback-http",
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "1",
+                "--probe-delay", "0", "--min-watch-gap", "0"]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.main(argv)
+        out = buf.getvalue()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("| health | FAIL | no answer (", out)
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertIn(f"| {name} | UNVERIFIED | not checked; /health did not return 200 (", out)
+        self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
+
+    def test_health_200_not_json_lists_children_as_unverified(self):
+        rc, out = self.run_pdc(site(**{"/health": (200, {}, "not-json")}))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("| health | FAIL | 200 but not JSON", out)
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertIn(f"| {name} | UNVERIFIED | not checked; /health returned 200 but not JSON", out)
+        self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
+
+    def test_quiet_and_throttled_health_children_escalate_on_their_own(self):
+        # Rows come from health_children(), not hand-built results, so a mutant that
+        # drops rate_limited on the child rows fails this test.
+        now = datetime.now().astimezone()
+        for name in ("jobs_failed", "data", "scheduler"):
+            self.assertEqual(pdc.escalate_after(name), 2, name)
+        cases = (
+            (pdc.QUIET, "QUIET: host quiet window until 4:43 PM PST", "QUIET"),
+            (429, "retry skipped", "THROTTLED"),
+        )
+        for status, err, state in cases:
+            out_dir = os.path.join(self.tmp, state.lower())
+            os.makedirs(out_dir, exist_ok=True)
+            a = argparse.Namespace(out_dir=out_dir, pin="a" * 40, quiet_baseline=True)
+            kids = pdc.health_children(status, err)
+            self.assertEqual([r["name"] for r in kids], ["jobs_failed", "data", "scheduler"])
+            self.assertTrue(all(r["rate_limited"] for r in kids), kids)
+            self.assertTrue(all(r["state"] == state for r in kids), kids)
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = pdc.watch(a, pdc.health_children(status, err), now, "r1")
+            self.assertEqual(rc, 0, state)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = pdc.watch(a, pdc.health_children(status, err), now, "r2")
+            out = buf.getvalue()
+            self.assertEqual(rc, 1, out)
+            self.assertIn("ALERT", out)
+            for n in ("jobs_failed", "data", "scheduler"):
+                self.assertIn(f"- {n}: FAIL:", out, out)
+                self.assertIn(f"{n}: {state} -> FAIL", out)
