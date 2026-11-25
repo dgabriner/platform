@@ -423,65 +423,76 @@ class TestUnverifiedBestStreak(Base):
 
     def test_unverified_best_set_and_streak_literals(self):
         self.assertEqual(pdc.UNVERIFIED_BEST, {"deployed_sha"})
+        self.assertEqual(pdc.UNVERIFIED_BEST_ESCALATE_RUNS, 4)
+        self.assertEqual(pdc.RATE_LIMIT_ESCALATE_RUNS, 4)
         self.assertEqual(pdc.escalate_after("deployed_sha"), 4)
-        self.assertEqual(pdc.escalate_after("health"), 2)
-        self.assertEqual(pdc.escalate_after("refused /.env"), 2)
+        self.assertEqual(pdc.escalate_after("health"), 4)
+        self.assertEqual(pdc.escalate_after("refused /.env"), 4)
 
-    def test_deployed_sha_429_fails_only_on_fourth_run_and_keeps_failing(self):
+    def test_deployed_sha_429_goes_blind_only_on_fourth_run_and_stays_blind(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
         for run in (1, 2, 3):
             rc, out = self.run_pdc(sha_429(), "--watch")
             self.assertEqual(rc, 0, f"run {run}: {out}")
+            self.assertNotIn("BLIND", out, f"run {run}")
             self.assertNotIn("FAIL", out, f"run {run}")
             self.assertEqual(self.state()["signature"]["deployed_sha"], "THROTTLED", f"run {run}")
             self.assertEqual(self.state()["rate_limit_streak"], {"deployed_sha": run})
         rc, out = self.run_pdc(sha_429(), "--watch")
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("ALERT"), out)
-        self.assertIn("deployed_sha: FAIL: HTTP 429 rate limited", out)
-        self.assertIn("(4 runs in a row)", out)
+        self.assertIn("- deployed_sha: BLIND: not checked for 4 runs (host quiet window)", out)
+        self.assertNotIn("FAIL", out)
         for run in (5, 6):
             rc, out = self.run_pdc(sha_429(), "--watch")
-            self.assertEqual(rc, 1, f"run {run}: {out}")
-            self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL", f"run {run}")
+            self.assertEqual(rc, 1, f"run {run}: {out}")  # still exits 1, silent because the signature is unchanged
+            self.assertEqual(self.state()["signature"]["deployed_sha"], "BLIND", f"run {run}")
             self.assertEqual(self.state()["rate_limit_streak"], {"deployed_sha": run})
         rc, out = self.run_pdc(site(), "--watch")
         self.assertEqual(rc, 0, out)
-        self.assertTrue(out.startswith("CHANGED"), out)  # FAIL then UNVERIFIED is not a real PASS
+        self.assertTrue(out.startswith("CHANGED"), out)  # BLIND then UNVERIFIED is not a real PASS
         self.assertEqual(self.state()["rate_limit_streak"], {})
 
-    def test_all_429_health_fails_at_run_two_while_sha_waits_for_four(self):
-        rc, out = self.run_pdc(all_429(), "--watch")
-        self.assertEqual(rc, 0, out)
+    def test_all_429_every_row_goes_blind_together_on_run_four(self):
+        # Condition 4: deployed_sha keeps its own threshold of 4 and so does everything else now.
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(all_429(), "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+            self.assertNotIn("FAIL", out, f"run {run}")
+            self.assertNotIn("BLIND", out, f"run {run}")
         rc, out = self.run_pdc(all_429(), "--watch")
         self.assertEqual(rc, 1, out)
-        self.assertIn("- health: FAIL: HTTP 429", out)
-        self.assertIn("- health_live: FAIL: HTTP 429", out)
-        self.assertNotIn("deployed_sha: FAIL", out)
-        sig = self.state()["signature"]
-        self.assertEqual(sig["health"], "FAIL")
-        self.assertEqual(sig["deployed_sha"], "THROTTLED")
-        rc, out = self.run_pdc(all_429(), "--watch")
-        self.assertEqual(rc, 1)
-        self.assertEqual(self.state()["signature"]["deployed_sha"], "THROTTLED")
-        rc, out = self.run_pdc(all_429(), "--watch")
-        self.assertEqual(rc, 1)
-        self.assertIn("deployed_sha: THROTTLED -> FAIL", out)
-        self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL")
+        self.assertTrue(out.startswith("ALERT"), out)
+        self.assertIn(", overall BLIND, pin ", out.splitlines()[0])
+        for name in ("health", "health_live", "deployed_sha", "refused /.env"):
+            self.assertIn(f"- {name}: BLIND: not checked for 4 runs (host quiet window)", out)
+            self.assertEqual(self.state()["signature"][name], "BLIND")
+        self.assertNotIn("FAIL", out)
+
+    def test_deployed_sha_threshold_is_independent_of_the_general_one(self):
+        with unittest.mock.patch.object(pdc, "RATE_LIMIT_ESCALATE_RUNS", 2):
+            self.assertEqual(pdc.escalate_after("health"), 2)
+            self.assertEqual(pdc.escalate_after("deployed_sha"), 4)
+        with unittest.mock.patch.object(pdc, "UNVERIFIED_BEST_ESCALATE_RUNS", 6):
+            self.assertEqual(pdc.escalate_after("health"), 4)
+            self.assertEqual(pdc.escalate_after("deployed_sha"), 6)
 
 
 class TestWatch(Base):
-    def test_repeated_429_unverified_escalates_on_second_run(self):
+    def test_repeated_429_goes_blind_on_fourth_run_never_fail(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
         slow = site(**{"/.env": (429, {}, "slow down")})
-        rc, out = self.run_pdc(slow, "--watch")
-        self.assertEqual(rc, 0)
-        self.assertNotIn("FAIL", out)
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(slow, "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+            self.assertNotIn("FAIL", out)
+            self.assertNotIn("BLIND", out)
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 1)
-        self.assertIn("refused /.env: FAIL: HTTP 429", out)
+        self.assertIn("refused /.env: BLIND: not checked for 4 runs (host quiet window)", out)
+        self.assertNotIn("FAIL", out)
         with open(os.path.join(self.out, "watch-state.json")) as f:
-            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 2})
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 4})
         rc, out = self.run_pdc(site(), "--watch")
         self.assertEqual(rc, 0)
         self.assertTrue(out.startswith("RECOVERED"))
@@ -801,21 +812,25 @@ class TestHostLockWiring(Base):
             hl.note_response(st, "staging.sourflour.org", 429, {"Retry-After": "600"})
             hl._save(st)
         self.run_pdc(site(), "--watch", "--quiet-baseline")
+        for run in (1, 2, 3):
+            self.clock[0] += 3600
+            open_window()
+            self.clock[0] -= 3600
+            rc, out = self.run_pdc(site(), "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+            with open(os.path.join(self.out, "watch-state.json")) as f:
+                sig = json.load(f)["signature"]
+            self.assertEqual(sig["health"], "QUIET")
+            self.assertNotIn("BLIND", out)
+            self.assertNotIn("FAIL", out)
+        self.assertNotIn("health: PASS -> QUIET", out)  # only run 1 printed the change
         self.clock[0] += 3600
         open_window()
         self.clock[0] -= 3600
         rc, out = self.run_pdc(site(), "--watch")
-        self.assertEqual(rc, 0, out)
-        with open(os.path.join(self.out, "watch-state.json")) as f:
-            sig = json.load(f)["signature"]
-        self.assertEqual(sig["health"], "QUIET")
-        self.assertIn("health: PASS -> QUIET", out)
-        self.clock[0] += 3600
-        open_window()
-        self.clock[0] -= 3600
-        rc, out = self.run_pdc(site(), "--watch")
-        self.assertEqual(rc, 1, out)  # a window stuck open across runs still alerts
-        self.assertIn("- health: FAIL: QUIET: host quiet window until ", out)
+        self.assertEqual(rc, 1, out)  # a window stuck open for 4 runs is BLIND: it alerts, but it is not FAIL
+        self.assertIn("- health: BLIND: not checked for 4 runs (host quiet window)", out)
+        self.assertNotIn("FAIL", out)
 
     def test_host_block_429_opens_window_for_rest_of_run(self):
         routes = site(**{"/health": (429, {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}, "")})
@@ -1364,12 +1379,12 @@ class TestQuietRollup(Base):
             self.assertIn(f"| {name} | UNVERIFIED | not checked; /health returned 200 but not JSON", out)
         self.assertEqual(table_names(out), list(EXPECTED_CHECKS), table_names(out))
 
-    def test_quiet_and_throttled_health_children_escalate_on_their_own(self):
+    def test_quiet_and_throttled_health_children_go_blind_on_their_own(self):
         # Rows come from health_children(), not hand-built results, so a mutant that
         # drops rate_limited on the child rows fails this test.
         now = datetime.now().astimezone()
         for name in ("jobs_failed", "data", "scheduler"):
-            self.assertEqual(pdc.escalate_after(name), 2, name)
+            self.assertEqual(pdc.escalate_after(name), 4, name)
         cases = (
             (pdc.QUIET, "QUIET: host quiet window until 4:43 PM PST", "QUIET"),
             (429, "retry skipped", "THROTTLED"),
@@ -1383,18 +1398,19 @@ class TestQuietRollup(Base):
             self.assertTrue(all(r["rate_limited"] for r in kids), kids)
             self.assertTrue(all(r["state"] == state for r in kids), kids)
 
-            with contextlib.redirect_stdout(io.StringIO()):
-                rc = pdc.watch(a, pdc.health_children(status, err), now, "r1")
-            self.assertEqual(rc, 0, state)
+            for run in ("r1", "r2", "r3"):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = pdc.watch(a, pdc.health_children(status, err), now, run)
+                self.assertEqual(rc, 0, f"{state} {run}")
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = pdc.watch(a, pdc.health_children(status, err), now, "r2")
+                rc = pdc.watch(a, pdc.health_children(status, err), now, "r4")
             out = buf.getvalue()
             self.assertEqual(rc, 1, out)
             self.assertIn("ALERT", out)
             for n in ("jobs_failed", "data", "scheduler"):
-                self.assertIn(f"- {n}: FAIL:", out, out)
-                self.assertIn(f"{n}: {state} -> FAIL", out)
+                self.assertIn(f"- {n}: BLIND: not checked for 4 runs (host quiet window)", out, out)
+                self.assertIn(f"{n}: {state} -> BLIND", out)
 
     def test_overall_names_skipped_and_does_not_treat_it_as_pass(self):
         skipped = pdc.result("refused /.env", "SKIPPED", "skipped by --no-refused-probes, runs after deploy")
@@ -1612,3 +1628,362 @@ class TestNoRefusedProbes(Base):
         self.assertEqual(rc, 1, out)
         self.assertIn("- Overall: **FAIL, refused probes skipped**", out)
         self.assertNotIn("- Overall: **PASS", out)
+
+
+class TestBlind(Base):
+    """BLIND: QUIET or THROTTLED on 4 watch runs in a row. It alerts and exits 1 but is never FAIL."""
+
+    PIN = "a" * 40
+    NOW = datetime(2026, 11, 25, 10, 41, tzinfo=datetime.now().astimezone().tzinfo)
+    REASON = "not checked for {n} runs (host quiet window)"
+    SKIP_REASON = "skipped by --no-refused-probes, runs after deploy"
+
+    def state(self):
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            return json.load(f)
+
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    # Rows for direct watch() calls.
+    @staticmethod
+    def quiet(name="health_live"):
+        return pdc.result(name, "QUIET", "QUIET: host quiet window until 4:43 PM PST", rate_limited=True)
+
+    @staticmethod
+    def throttled(name="health_live"):
+        return pdc.result(name, "THROTTLED", "HTTP 429 rate limited", rate_limited=True)
+
+    @staticmethod
+    def ok(name="pin_on_main"):
+        return pdc.result(name, "PASS", "ok")
+
+    def skipped(self):
+        return pdc.result("refused /.env", "SKIPPED", self.SKIP_REASON)
+
+    def args(self, name="w", quiet_baseline=False):
+        return argparse.Namespace(out_dir=os.path.join(self.tmp, name), pin=self.PIN,
+                                  quiet_baseline=quiet_baseline)
+
+    def watch(self, a, rows, label="r"):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, rows, self.NOW, label)
+        return rc, buf.getvalue()
+
+    # Condition 1: where BLIND sits in the overall line.
+    def test_state_name_and_exact_overall_strings(self):
+        self.assertEqual(pdc.BLIND, "BLIND")
+        blind = pdc.result("health_live", "BLIND", self.REASON.format(n=4))
+        self.assertEqual(pdc.overall([blind, self.ok()]), "BLIND")
+        self.assertEqual(pdc.overall([blind, self.skipped(), self.ok()]), "BLIND, refused probes skipped")
+
+    def test_precedence_fail_blind_pending_quiet_pass(self):
+        blind = pdc.result("health_live", "BLIND", self.REASON.format(n=4))
+        fail = pdc.result("health", "FAIL", "jobs failed")
+        pending = pdc.result("login_hsts", "PENDING", "no answer yet")
+        unverified = pdc.result("origin_main", "UNVERIFIED", "no --origin-tree given")
+        ok = self.ok()
+        sk = self.skipped()
+        self.assertEqual(pdc.overall([blind, fail, ok]), "FAIL")
+        self.assertEqual(pdc.overall([blind, pending, ok]), "BLIND")
+        self.assertEqual(pdc.overall([pending, blind, self.quiet("data")]), "BLIND")
+        self.assertEqual(pdc.overall([blind, self.quiet("data")]), "BLIND")
+        self.assertEqual(pdc.overall([blind, self.throttled("data")]), "BLIND")
+        self.assertEqual(pdc.overall([pending, self.quiet("data")]), "PENDING")
+        self.assertEqual(pdc.overall([self.quiet("data"), unverified]), "QUIET")
+        for rows in ([blind, ok], [blind, unverified], [blind, unverified, sk], [blind, sk, ok], [ok, blind]):
+            got = pdc.overall(rows)
+            self.assertTrue(got.startswith("BLIND"), got)
+            self.assertNotIn("PASS", got)
+
+    def test_blind_never_rolls_up_as_a_pass_variant(self):
+        blind = pdc.result("refused /.env", "BLIND", self.REASON.format(n=5))
+        for extra in ([], [self.ok()], [pdc.result("origin_main", "UNVERIFIED", "x")], [self.skipped()],
+                      [pdc.result("origin_main", "UNVERIFIED", "x"), self.skipped()]):
+            got = pdc.overall([blind, *extra])
+            for bad in ("PASS", "PASS with UNVERIFIED", "PASS with SKIPPED", "PASS with UNVERIFIED and SKIPPED"):
+                self.assertNotEqual(got, bad)
+
+    def test_signature_carries_blind(self):
+        self.assertEqual(pdc.signature([pdc.result("health_live", "BLIND", "x")]), {"health_live": "BLIND"})
+
+    # Row reason and threshold.
+    def test_third_run_is_quiet_fourth_is_blind_with_exact_reason(self):
+        a = self.args()
+        for i in (1, 2, 3):
+            rc, out = self.watch(a, [self.quiet(), self.ok()], f"r{i}")
+            self.assertEqual(rc, 0, out)
+            self.assertNotIn("BLIND", out)
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            st = json.load(f)
+        self.assertEqual(st["signature"]["health_live"], "QUIET")
+        self.assertEqual(st["rate_limit_streak"], {"health_live": 3})
+        rc, out = self.watch(a, [self.quiet(), self.ok()], "r4")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("- health_live: BLIND: not checked for 4 runs (host quiet window)", out)
+        self.assertIn("- changed: health_live: QUIET -> BLIND", out)
+        rc, out = self.watch(a, [self.quiet(), self.ok()], "r5")
+        self.assertEqual((rc, out), (1, ""))  # same signature: silent, but still exits 1
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"health_live": 5})
+
+    def test_throttled_and_quiet_mix_counts_as_one_streak(self):
+        a = self.args()
+        for i, row in enumerate((self.quiet(), self.throttled(), self.quiet()), 1):
+            self.assertEqual(self.watch(a, [row], f"r{i}")[0], 0)
+        rc, out = self.watch(a, [self.throttled()], "r4")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("health_live: BLIND: not checked for 4 runs (host quiet window)", out)
+
+    def test_blind_never_becomes_fail_however_long(self):
+        a = self.args()
+        for i in range(1, 9):
+            rc, out = self.watch(a, [self.quiet()], f"r{i}")
+            self.assertNotIn("FAIL", out)
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            st = json.load(f)
+        self.assertEqual(st["signature"], {"health_live": "BLIND"})
+        self.assertEqual(st["rate_limit_streak"], {"health_live": 8})
+
+    # Exact head strings, one per rollup state, never with the skip said twice.
+    def test_exact_head_blind(self):
+        a = self.args()
+        for i in (1, 2, 3):
+            self.watch(a, [self.quiet(), self.ok()], f"r{i}")
+        rc, out = self.watch(a, [self.quiet(), self.ok()], "r4")
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            out.splitlines()[0],
+            "ALERT platform.sourflour.org 2026-11-25 10:41 AM PT, overall BLIND, pin aaaaaaaaaaaa")
+
+    def test_exact_head_blind_with_skipped_says_the_skip_once(self):
+        a = self.args()
+        for i in (1, 2, 3):
+            self.watch(a, [self.quiet(), self.skipped()], f"r{i}")
+        rc, out = self.watch(a, [self.quiet(), self.skipped()], "r4")
+        self.assertEqual(rc, 1)
+        head = out.splitlines()[0]
+        self.assertEqual(
+            head,
+            "ALERT platform.sourflour.org 2026-11-25 10:41 AM PT, "
+            "overall BLIND, refused probes skipped, pin aaaaaaaaaaaa")
+        self.assertEqual(head.count("refused probes skipped"), 1)
+
+    def test_exact_heads_fail_pending_quiet_with_skipped_do_not_double(self):
+        # FAIL: first run, so BASELINE would hide nothing; a FAIL always prints ALERT.
+        a = self.args("fail")
+        rc, out = self.watch(a, [pdc.result("health", "FAIL", "jobs failed"), self.skipped()])
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            out.splitlines()[0],
+            "ALERT platform.sourflour.org 2026-11-25 10:41 AM PT, "
+            "overall FAIL, refused probes skipped, pin aaaaaaaaaaaa")
+        # PENDING: a transient failure on its first run.
+        a = self.args("pending")
+        self.watch(a, [self.ok("health"), self.skipped()], "r1")
+        rc, out = self.watch(a, [pdc.result("health", "FAIL", "no answer (x)", transient=True), self.skipped()], "r2")
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, "")  # a pending transient keeps its last known state, so it prints nothing
+        self.assertEqual(pdc.overall([pdc.result("health", "PENDING", "x"), self.skipped()]),
+                         "PENDING, refused probes skipped")
+        # QUIET: a first quiet run after a PASS run.
+        a = self.args("quiet")
+        self.watch(a, [self.ok("health_live"), self.skipped()], "r1")
+        rc, out = self.watch(a, [self.quiet(), self.skipped()], "r2")
+        self.assertEqual(rc, 0)
+        head = out.splitlines()[0]
+        self.assertEqual(
+            head,
+            "CHANGED platform.sourflour.org 2026-11-25 10:41 AM PT, "
+            "overall QUIET, refused probes skipped, pin aaaaaaaaaaaa")
+        self.assertEqual(head.count("refused probes skipped"), 1)
+
+    def test_pass_heads_with_skipped_keep_their_tail(self):
+        # PASS rows say "SKIPPED" in the overall, not "refused probes skipped", so the tail stays.
+        a = self.args("passtail")
+        self.watch(a, [self.ok("health_live"), pdc.result("refused /.env", "PASS", "HTTP 404")], "r1")
+        rc, out = self.watch(a, [self.ok("health_live"), self.skipped()], "r2")
+        self.assertEqual(
+            out.splitlines()[0],
+            "CHANGED platform.sourflour.org 2026-11-25 10:41 AM PT, overall PASS with SKIPPED, "
+            "pin aaaaaaaaaaaa, refused probes skipped, not checked")
+
+    # Condition 2: only a real answer resets the streak.
+    def test_streak_is_persisted_in_watch_state_json(self):
+        a = self.args()
+        self.watch(a, [self.quiet()], "r1")
+        self.watch(a, [self.quiet()], "r2")
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"health_live": 2})
+
+    def test_a_streak_from_an_old_state_file_carries_over(self):
+        a = self.args()
+        os.makedirs(a.out_dir)
+        with open(os.path.join(a.out_dir, "watch-state.json"), "w") as f:
+            json.dump({"signature": {"health_live": "THROTTLED"}, "rate_limit_streak": {"health_live": 3}}, f)
+        rc, out = self.watch(a, [self.throttled()])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("health_live: BLIND: not checked for 4 runs (host quiet window)", out)
+
+    def test_real_answer_resets_the_streak(self):
+        for answer in (self.ok("health_live"),
+                       pdc.result("health_live", "FAIL", "HTTP 404"),
+                       pdc.result("health_live", "UNVERIFIED", "no version endpoint"),
+                       pdc.result("health_live", "INFO", "HTTP 404")):
+            with self.subTest(answer=answer["state"]):
+                a = self.args("ans-" + answer["state"])
+                for i in (1, 2, 3):
+                    self.watch(a, [self.quiet()], f"r{i}")
+                self.watch(a, [answer], "ans")
+                with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+                    self.assertEqual(json.load(f)["rate_limit_streak"], {})
+                rc, out = self.watch(a, [self.quiet()], "after")
+                self.assertNotIn("BLIND", out)
+                self.assertEqual(rc, 0)
+
+    def test_rows_without_a_verdict_do_not_reset_the_streak(self):
+        no_verdict = {
+            "skipped": self.skipped(),
+            "transient": pdc.result("refused /.env", "FAIL", "no answer (timeout)", transient=True),
+            "unchecked child": pdc.health_children(200, "200 but not JSON")[0],
+            "status_page no answer": pdc.result("status_page", "INFO", "no answer (x)", answered=False),
+            "throttled": self.throttled("refused /.env"),
+            "quiet": self.quiet("refused /.env"),
+        }
+        for label, row in no_verdict.items():
+            with self.subTest(label):
+                row = dict(row, name="refused /.env")
+                a = self.args("hold-" + label.replace(" ", "-"))
+                for i in (1, 2, 3):
+                    self.watch(a, [self.quiet("refused /.env")], f"r{i}")
+                self.watch(a, [row], "between")
+                with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+                    held = json.load(f)["rate_limit_streak"]["refused /.env"]
+                self.assertIn(held, (3, 4), label)  # held at 3 (or 4 when the row itself is QUIET or THROTTLED)
+                if label not in ("throttled", "quiet"):
+                    self.assertEqual(held, 3)
+                rc, out = self.watch(a, [self.quiet("refused /.env")], "after")
+                self.assertEqual(rc, 1, f"{label}: {out}")
+
+    def test_health_children_not_checked_rows_carry_no_verdict(self):
+        for status in (None, 200, 404, 500):
+            for r in pdc.health_children(status, "x"):
+                self.assertFalse(r["answered"], (status, r))
+        self.assertTrue(pdc.result("health", "PASS", "ok")["answered"])
+        self.assertFalse(pdc.result("status_page", "INFO", "x", answered=False)["answered"])
+
+    def test_skipped_run_between_quiet_runs_does_not_reset_via_loopback(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(slow, "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 3})
+        Handler.seen = []
+        rc, out = self.run_pdc(slow, "--watch", "--no-refused-probes")
+        self.assertEqual(self.hits("/.env"), 0)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.state()["signature"]["refused /.env"], "SKIPPED")
+        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 3})  # not reset, not counted
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("- refused /.env: BLIND: not checked for 4 runs (host quiet window)", out)
+
+    def test_quiet_run_between_quiet_runs_does_not_reset_via_loopback(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        for run in (1, 2, 3):
+            self.run_pdc(slow, "--watch")
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 4})
+
+    def test_404_after_three_quiet_runs_resets_via_loopback(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        for run in (1, 2, 3):
+            self.run_pdc(slow, "--watch")
+        self.run_pdc(site(), "--watch")
+        self.assertEqual(self.state()["rate_limit_streak"], {})
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(slow, "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+        self.assertNotIn("BLIND", out)
+
+    # Condition 3: a real refusal break is FAIL on its first run, even after a BLIND streak.
+    def test_real_env_200_right_after_a_blind_streak_is_fail_on_the_first_run(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        slow = site(**{"/.env": (429, {}, "slow down")})
+        for run in (1, 2, 3):
+            self.run_pdc(slow, "--watch")
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.state()["signature"]["refused /.env"], "BLIND")
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch")
+        self.assertEqual(rc, 1, out)
+        head = out.splitlines()[0]
+        self.assertTrue(head.startswith("ALERT platform.sourflour.org "), head)
+        self.assertIn(", overall FAIL, pin ", head)
+        self.assertIn("- refused /.env: FAIL: HTTP 200, expected 403 or 404", out)
+        self.assertIn("- changed: refused /.env: BLIND -> FAIL", out)
+        self.assertNotIn("BLIND ->", out.replace("BLIND -> FAIL", ""))
+        self.assertEqual(self.state()["signature"]["refused /.env"], "FAIL")
+        self.assertEqual(self.state()["rate_limit_streak"], {})  # a real answer reset it
+
+    def test_real_env_200_is_fail_on_first_run_without_any_streak(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("- refused /.env: FAIL: HTTP 200", out)
+
+    # Recovery rules.
+    def test_blind_then_pass_is_recovered_and_exits_zero(self):
+        a = self.args()
+        for i in (1, 2, 3, 4):
+            self.watch(a, [self.quiet(), self.ok()], f"r{i}")
+        rc, out = self.watch(a, [self.ok("health_live"), self.ok()], "r5")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("RECOVERED platform.sourflour.org "), out)
+        self.assertIn("health_live: BLIND -> PASS", out)
+
+    def test_blind_then_skipped_is_changed_not_recovered_and_exits_one(self):
+        a = self.args()
+        for i in (1, 2, 3, 4):
+            self.watch(a, [self.quiet("refused /.env"), self.ok()], f"r{i}")
+        rc, out = self.watch(a, [self.skipped(), self.ok()], "r5")
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("CHANGED platform.sourflour.org "), out)
+        self.assertNotIn("RECOVERED", out)
+        self.assertIn("refused /.env: BLIND -> SKIPPED", out)
+        rc, out = self.watch(a, [self.skipped(), self.ok()], "r6")
+        self.assertEqual((rc, out), (0, ""))
+
+    def test_blind_then_still_quiet_is_not_recovery(self):
+        a = self.args()
+        for i in (1, 2, 3, 4):
+            self.watch(a, [self.quiet(), self.ok()], f"r{i}")
+        rc, out = self.watch(a, [self.throttled(), self.ok()], "r5")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("RECOVERED", out)
+
+    def test_blind_on_the_very_first_run_prints_even_with_quiet_baseline(self):
+        a = self.args(quiet_baseline=True)
+        os.makedirs(a.out_dir)
+        with open(os.path.join(a.out_dir, "watch-state.json"), "w") as f:
+            json.dump({"rate_limit_streak": {"health_live": 3}}, f)  # no signature: this is a first run
+        rc, out = self.watch(a, [self.quiet()])
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("ALERT platform.sourflour.org "), out)
+        self.assertIn("health_live: BLIND: not checked for 4 runs (host quiet window)", out)
+
+    def test_blind_via_the_cli_exits_one_and_prints_the_alert(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        routes = all_429()
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(routes, "--watch")
+            self.assertEqual(rc, 0, out)
+        rc, out = self.run_pdc(routes, "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertIn(", overall BLIND, pin ", out.splitlines()[0])
+        self.assertNotIn("PASS with", out.splitlines()[0])
