@@ -1873,6 +1873,14 @@ class TestBlind(Base):
         self.assertTrue(pdc.result("health", "PASS", "ok")["answered"])
         self.assertFalse(pdc.result("status_page", "INFO", "x", answered=False)["answered"])
 
+    def test_status_page_with_no_answer_carries_no_verdict(self):
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(None, {}, "", "TimeoutError: x")):
+            row = pdc.check_status_page("http://x", 1)
+        self.assertEqual((row["state"], row["answered"]), ("INFO", False))
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(404, {}, "", "")):
+            row = pdc.check_status_page("http://x", 1)
+        self.assertEqual((row["state"], row["detail"], row["answered"]), ("INFO", "HTTP 404", True))
+
     def test_skipped_run_between_quiet_runs_does_not_reset_via_loopback(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
         slow = site(**{"/.env": (429, {}, "slow down")})
