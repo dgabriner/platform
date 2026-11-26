@@ -767,6 +767,7 @@ class Test429ThrottledMonkeypatch(unittest.TestCase):
         r = pdc.check_login("http://127.0.0.1", 5)
         self.assertEqual(r["state"], "PASS")
         self.assertIn("HSTS", r["detail"])
+        self.assertFalse(r["answered"])
 
     def test_login_429_without_hsts_is_throttled(self):
         self.script["/login"] = [(429, {"retry-after": "1"}, "", "")]
@@ -1901,6 +1902,13 @@ class TestBlind(Base):
         with unittest.mock.patch.object(pdc, "get_health", return_value=(404, {}, "", "")):
             row = pdc.check_status_page("http://x", 1)
         self.assertEqual((row["state"], row["detail"], row["answered"]), ("INFO", "HTTP 404", True))
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(503, {}, "", "")):
+            row = pdc.check_status_page("http://x", 1)
+        self.assertEqual((row["state"], row["detail"], row["answered"]), ("INFO", "HTTP 503", False))
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(429, {}, "", "")):
+            row = pdc.check_status_page("http://x", 1)
+        self.assertEqual(row["state"], "THROTTLED")
+        self.assertFalse(row["answered"])
 
     def test_skipped_run_between_quiet_runs_does_not_reset_via_loopback(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
@@ -2086,4 +2094,260 @@ class TestBlind(Base):
         self.watch(a, rows, "r1")
         rc, out = self.watch(a, rows, "r2")
         self.assertEqual((rc, out), (0, ""))
+
+
+class TestHostAnswered(Base):
+    """A timeout, a 429 or a 5xx must never set answered=True on a host-probed row."""
+
+    HOST_ROWS = (
+        "health_live", "health", "jobs_failed", "data", "scheduler",
+        "login_hsts", "status_page",
+        *("refused " + p for p in pdc.REFUSED_PATHS),
+        "deployed_sha",
+    )
+
+    def state(self):
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            return json.load(f)
+
+    def open_window(self):
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"], exist_ok=True)
+        st = hl._load()
+        hl.note_response(st, "staging.sourflour.org", 429, {"Retry-After": "600"})
+        hl._save(st)
+
+    def quiet_runs(self, n):
+        for _ in range(n):
+            self.clock[0] += 3600
+            self.open_window()
+            self.clock[0] -= 3600
+            rc, out = self.run_pdc(site(), "--watch")
+        return rc, out
+
+    def timeout_watch(self):
+        with unittest.mock.patch.object(
+                pdc, "_raw_get", return_value=(None, {}, "", "TimeoutError: timed out")):
+            return self.run_pdc(site(), "--watch")
+
+    def test_host_answered_literals(self):
+        self.assertFalse(pdc.host_answered(None))
+        self.assertFalse(pdc.host_answered(pdc.QUIET))
+        self.assertFalse(pdc.host_answered(429))
+        self.assertFalse(pdc.host_answered(500))
+        self.assertFalse(pdc.host_answered(503))
+        self.assertTrue(pdc.host_answered(200))
+        self.assertTrue(pdc.host_answered(404))
+        self.assertTrue(pdc.host_answered(403))
+        self.assertTrue(pdc.host_answered(401))
+        self.assertFalse(pdc.host_answered(199))
+
+    def test_reviewer_quiet_then_full_site_timeout_holds_every_streak_and_does_not_post(self):
+        # Reviewer's driver: QUIET x3, then a full-site timeout. Every host row, including
+        # deployed_sha, holds at 3, and the watch prints nothing (no QUIET -> UNVERIFIED).
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.quiet_runs(3)
+        st = self.state()
+        for name in self.HOST_ROWS:
+            self.assertEqual(st["rate_limit_streak"][name], 3, name)
+            self.assertEqual(st["signature"][name], "QUIET", name)
+        rc, out = self.timeout_watch()
+        self.assertEqual((rc, out), (0, ""))
+        st = self.state()
+        for name in self.HOST_ROWS:
+            self.assertEqual(st["rate_limit_streak"][name], 3, name)
+            self.assertEqual(st["signature"][name], "QUIET", name)
+        # origin_main stays UNVERIFIED (local, no --origin-tree); no host row moved to UNVERIFIED.
+        self.assertEqual(st["signature"]["origin_main"], "UNVERIFIED")
+
+    def test_reviewer_full_site_timeout_on_an_existing_blind_streak_stays_blind(self):
+        self.run_pdc(site(), "--watch", "--quiet-baseline")
+        rc, out = self.quiet_runs(4)
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("ALERT"), out)
+        st = self.state()
+        for name in self.HOST_ROWS:
+            self.assertEqual(st["signature"][name], "BLIND", name)
+            self.assertEqual(st["rate_limit_streak"][name], 4, name)
+        n_reports = len([f for f in os.listdir(self.out) if f.endswith(".md")])
+        with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+            rc, out = self.timeout_watch()
+        wr.assert_not_called()
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
+        self.assertIn(", overall BLIND, pin ", out.splitlines()[0], out)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
+        st = self.state()
+        for name in self.HOST_ROWS:
+            self.assertEqual(st["signature"][name], "BLIND", name)
+            self.assertEqual(st["rate_limit_streak"][name], 4, name)
+
+    def _status_503(self):
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(503, {}, "", "down")):
+            return pdc.check_status_page("http://x", 1)
+
+    def test_status_page_503_leaves_the_streak_and_keeps_blind(self):
+        row = self._status_503()
+        self.assertEqual((row["state"], row["detail"], row["answered"]), ("INFO", "HTTP 503", False))
+        now = datetime(2026, 11, 25, 10, 41, tzinfo=datetime.now().astimezone().tzinfo)
+        later = datetime(2026, 11, 25, 10, 42, tzinfo=now.tzinfo)
+        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "sp503"), pin="a" * 40,
+                               quiet_baseline=False)
+        quiet = pdc.result("status_page", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                           rate_limited=True, answered=False)
+        for i in (1, 2, 3):
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = pdc.watch(a, [quiet], now, f"r{i}")
+            self.assertEqual(rc, 0)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, [self._status_503()], now, "r4")
+        self.assertEqual((rc, buf.getvalue()), (0, ""))
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            st = json.load(f)
+        self.assertEqual(st["rate_limit_streak"], {"status_page": 3})
+        self.assertEqual(st["signature"]["status_page"], "QUIET")
+
+        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "sp503b"), pin="a" * 40,
+                               quiet_baseline=False)
+        for i in (1, 2, 3, 4):
+            with contextlib.redirect_stdout(io.StringIO()):
+                pdc.watch(a, [quiet], now, f"r{i}")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, [self._status_503()], later, "r5")
+        out = buf.getvalue()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(
+            out.splitlines(),
+            ["UNCHANGED platform.sourflour.org 2026-11-25 10:42 AM PT, overall BLIND, pin aaaaaaaaaaaa"])
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            st = json.load(f)
+        self.assertEqual(st["signature"]["status_page"], "BLIND")
+        self.assertEqual(st["rate_limit_streak"], {"status_page": 4})
+
+    def _login_429_hsts(self):
+        with unittest.mock.patch.object(
+                pdc, "get_health",
+                return_value=(429, {"strict-transport-security": "max-age=31536000"}, "", "")):
+            return pdc.check_login("http://x", 1)
+
+    def test_login_hsts_429_with_hsts_is_pass_but_not_answered_and_holds_the_streak(self):
+        row = self._login_429_hsts()
+        self.assertEqual(row["state"], "PASS")
+        self.assertIn("HSTS", row["detail"])
+        self.assertFalse(row["answered"])
+        self.assertFalse(row["rate_limited"])
+        now = datetime(2026, 11, 25, 10, 41, tzinfo=datetime.now().astimezone().tzinfo)
+        later = datetime(2026, 11, 25, 10, 42, tzinfo=now.tzinfo)
+        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "lh429"), pin="a" * 40,
+                               quiet_baseline=False)
+        quiet = pdc.result("login_hsts", "QUIET", "QUIET: host quiet window until 4:43 PM PST",
+                           rate_limited=True, answered=False)
+        for i in (1, 2, 3):
+            with contextlib.redirect_stdout(io.StringIO()):
+                pdc.watch(a, [quiet], now, f"r{i}")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, [self._login_429_hsts()], now, "r4")
+        self.assertEqual((rc, buf.getvalue()), (0, ""))
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            st = json.load(f)
+        self.assertEqual(st["rate_limit_streak"], {"login_hsts": 3})
+        self.assertEqual(st["signature"]["login_hsts"], "QUIET")
+
+        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "lh429b"), pin="a" * 40,
+                               quiet_baseline=False)
+        for i in (1, 2, 3, 4):
+            with contextlib.redirect_stdout(io.StringIO()):
+                pdc.watch(a, [quiet], now, f"r{i}")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(a, [self._login_429_hsts()], later, "r5")
+        out = buf.getvalue()
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("UNCHANGED"), out)
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            st = json.load(f)
+        self.assertEqual(st["signature"]["login_hsts"], "BLIND")
+        self.assertEqual(st["rate_limit_streak"], {"login_hsts": 4})
+
+    def test_deployed_sha_all_timeouts_or_5xx_are_unverified_not_answered(self):
+        pin = "a" * 40
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(None, {}, "", "TimeoutError: x")):
+            row = pdc.check_sha("http://x", 1, pin)
+        self.assertEqual(row["state"], "UNVERIFIED")
+        self.assertFalse(row["answered"])
+        self.assertIn("no version endpoint", row["detail"])
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(503, {}, "", "down")):
+            row = pdc.check_sha("http://x", 1, pin)
+        self.assertEqual(row["state"], "UNVERIFIED")
+        self.assertFalse(row["answered"])
+        with unittest.mock.patch.object(pdc, "get_health", return_value=(404, {}, "", "")):
+            row = pdc.check_sha("http://x", 1, pin)
+        self.assertEqual(row["state"], "UNVERIFIED")
+        self.assertTrue(row["answered"])
+        # a mix of 404 and timeout is still an answer: at least one path was reached
+        answers = [(404, {}, "", ""), (None, {}, "", "TimeoutError: x"), (None, {}, "", "TimeoutError: x")]
+        with unittest.mock.patch.object(pdc, "get_health", side_effect=answers):
+            row = pdc.check_sha("http://x", 1, pin)
+        self.assertEqual(row["state"], "UNVERIFIED")
+        self.assertTrue(row["answered"])
+
+    def test_timeout_429_and_5xx_never_count_as_answered_for_any_host_row(self):
+        cases = {
+            "timeout": (None, {}, "", "TimeoutError: timed out"),
+            "429": (429, {}, "slow down", ""),
+            "5xx": (503, {}, "down", ""),
+        }
+        now = datetime.now(timezone.utc)
+        pin = "a" * 40
+        for label, ret in cases.items():
+            with self.subTest(label=label):
+                with unittest.mock.patch.object(pdc, "get_health", return_value=ret):
+                    rows = [pdc.check_live("http://x", 1)]
+                    rows += pdc.check_health("http://x", 1, None, now)
+                    rows.append(pdc.check_login("http://x", 1))
+                    rows.append(pdc.check_status_page("http://x", 1))
+                    rows += pdc.check_refused("http://x", 1)
+                    rows.append(pdc.check_sha("http://x", 1, pin))
+                got = {r["name"]: r for r in rows}
+                for name in self.HOST_ROWS:
+                    self.assertIn(name, got, label)
+                    self.assertFalse(got[name]["answered"], (label, name, got[name]))
+
+    def test_a_real_2xx_or_4xx_other_than_429_counts_as_answered(self):
+        now = datetime.now(timezone.utc)
+        pin = "a" * 40
+        # 200 on health paths, 404 on refused and version paths, 200 with HSTS on /login, 200 on /status
+        def fake(base, path, timeout):
+            if path == "/login":
+                return 200, {"strict-transport-security": "max-age=31536000"}, "ok", ""
+            if path in pdc.REFUSED_PATHS or path in pdc.VERSION_PATHS or path == "/status":
+                return 404, {}, "no", ""
+            if path == "/health/live":
+                return 200, {}, json.dumps({"status": "ok"}), ""
+            if path == "/health":
+                return 200, {}, json.dumps(HEALTH_OK), ""
+            return 200, {}, "ok", ""
+        with unittest.mock.patch.object(pdc, "get_health", side_effect=fake):
+            rows = [pdc.check_live("http://x", 1)]
+            rows += pdc.check_health("http://x", 1, None, now)
+            rows.append(pdc.check_login("http://x", 1))
+            rows.append(pdc.check_status_page("http://x", 1))
+            rows += pdc.check_refused("http://x", 1)
+            rows.append(pdc.check_sha("http://x", 1, pin))
+        got = {r["name"]: r for r in rows}
+        for name in self.HOST_ROWS:
+            self.assertTrue(got[name]["answered"], (name, got[name]))
+
+    def test_local_rows_are_not_host_probes(self):
+        # pin_on_main, origin_main and checker_source never hit the host, so answered stays
+        # the default True: there is no timeout, 429 or 5xx from platform.sourflour.org.
+        rows = pdc.check_pin(self.repo, self.pin, None, None)
+        self.assertTrue(all(r["answered"] for r in rows), rows)
+        src = pdc.check_checker_source()
+        self.assertTrue(src["answered"])
+        self.assertEqual(src["state"], "INFO")
 
