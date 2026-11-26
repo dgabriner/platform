@@ -126,20 +126,23 @@ def get(base, path, timeout):
     status is QUIET with the "QUIET: host quiet window until ..." text as the error.
     """
     global _probes, _lock_busy
+    host = urlparse(base).hostname or ""
     if _lock_busy:  # one stuck holder must not cost CHECKER_LOCK_WAIT per probe
+        host_lock.log_event(host, path, "skipped", "busy")
         return None, {}, "", _lock_busy + "; later probes in this run not sent"
     try:
         msg = host_lock.quiet_message()
     except (host_lock.HostLockIOError, OSError) as e:
         return None, {}, "", str(e) if "host lock state unusable" in str(e) else f"host lock state unusable ({type(e).__name__}: {e})"
     if msg:  # cheap pre-check, so a quiet run does not sleep PROBE_DELAY per probe
+        host_lock.log_event(host, path, "skipped", "quiet")
         return QUIET, {}, "", msg
     if _probes and PROBE_DELAY > 0:
         sleep(PROBE_DELAY)
     _probes += 1
     try:
-        return host_lock.run_probe(urlparse(base).hostname or "", lambda: _raw_get(base, path, timeout),
-                                   wait=CHECKER_LOCK_WAIT)
+        return host_lock.run_probe(host, lambda: _raw_get(base, path, timeout),
+                                   wait=CHECKER_LOCK_WAIT, path=path)
     except host_lock.QuietWindow as q:
         return QUIET, {}, "", str(q)
     except host_lock.LockBusy as e:

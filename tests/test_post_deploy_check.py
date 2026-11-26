@@ -820,6 +820,33 @@ class TestHostLockWiring(Base):
         self.assertNotIn("PASS with UNVERIFIED", out)
         self.assertEqual(rc, 0, out)
 
+    def caller_log(self):
+        with open(os.path.join(os.environ["HOST_LOCK_DIR"], "callers.jsonl")) as f:
+            return [json.loads(ln) for ln in f.read().splitlines()]
+
+    def test_checker_probes_are_logged_with_host_and_path_only(self):
+        rc, out = self.run_pdc(site())
+        recs = self.caller_log()
+        self.assertTrue(recs)
+        self.assertEqual({r["outcome"] for r in recs}, {"sent"})
+        self.assertIn("/health/live", {r["path"] for r in recs})
+        self.assertTrue(all(r["host"] == "127.0.0.1" and r["caller"]["pid"] == os.getpid() for r in recs))
+        self.assertTrue(all("?" not in r["path"] and "#" not in r["path"] for r in recs))
+
+    def test_quiet_precheck_skips_are_logged(self):
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        self.clock[0] += 3600
+        st = {}
+        hl.note_response(st, "bakery.sourflour.org", 429, {"Retry-After": "300"})
+        self.clock[0] -= 3600
+        hl._save(st)
+        self.run_pdc(site())
+        recs = self.caller_log()
+        self.assertTrue(recs)
+        self.assertEqual({(r["outcome"], r["reason"]) for r in recs}, {("skipped", "quiet")})
+        self.assertIn("/health/live", {r["path"] for r in recs})
+
     def test_quiet_is_its_own_signature_state_and_escalates(self):
         hl = pdc.host_lock
         os.makedirs(os.environ["HOST_LOCK_DIR"])

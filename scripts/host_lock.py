@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Box-wide host lock for every probe from this box to Danny's DreamHost sites.
 
-DreamHost's shared-host blocker scores the box's single IP across platform.sourflour.org,
-bakery.sourflour.org and staging.sourflour.org together (HTTP 429, Retry-After 300,
+DreamHost's shared-host blocker scores the box's single IP across platform, bakery, staging, todo
+and the apex and www of sourflour.org, and victoriasf.com and www.victoriasf.com, together (HTTP 429, Retry-After 300,
 copper-block-reason: OverClassSpam), and any request made during a block extends it. So every
 caller on the box (post_deploy_check.py, scripts/host_curl.sh) goes through ONE state dir:
 
@@ -19,8 +19,22 @@ client_error_api.php beacon limit) is app-only: it is recorded, but opens no win
 
 State dir: HOST_LOCK_DIR, default /workspace/hello-db-status/host-lock (outside every repo).
 
+Caller log: every lock event (probe sent, or skipped because of the quiet window, a busy lock, a
+state IO problem or an unrunnable curl) appends ONE JSON line to callers.jsonl in the state dir, so
+we can see who calls the DreamHost hosts. Fields: ts (Pacific time, ISO with offset), epoch,
+caller {script, pid, ppid, parent, tag}, host, group (host is in HOSTS), path (no query string, no
+fragment), outcome (sent or skipped), reason (quiet, busy, io, exec; empty when sent), status
+(HTTP status or null), copper_block_reason and retry_after (only when the answer had them). No
+cookie, auth header, query string or curl argument is ever logged. Callers may set
+HOST_LOCK_CALLER to a short tag (letters, digits and . _ : -, 64 characters at most; anything
+else becomes _). The log rotates to callers.jsonl.1 at 1 MB (one old file kept), lines are
+written with one O_APPEND write under a log flock, and a failed log write never stops or changes
+a probe. Callers that must not stall can pass a shorter lock wait: run_probe(wait=...), the
+`--lock-wait SECONDS` option of the curl command, or HOST_LOCK_WAIT_S.
+
 CLI (used by scripts/host_curl.sh):
-  host_lock.py curl <curl args...>   run curl under the lock. Exit: curl's own code (any code
+  host_lock.py curl [--lock-wait SECONDS] <curl args...>
+                                     run curl under the lock (--lock-wait must come first). Exit: curl's own code (any code
                                      under 100 is curl's own, including 77 for a bad CA cert),
                                      110 skipped (quiet window open), 111 lock busy, 124 curl
                                      timed out (same as hung git), 113 lock dir unusable, 127
@@ -41,10 +55,20 @@ import tempfile
 import time
 from datetime import datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from urllib.parse import urlparse, urlsplit
 
 DEFAULT_DIR = "/workspace/hello-db-status/host-lock"
-HOSTS = ("platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org")  # one shared IP
+# One shared IP: DreamHost scores the box across all of these, so ONE quiet window (state.json holds a
+# single window, not one per host) and ONE lock cover every host in the group.
+HOSTS = ("platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org",
+         "sourflour.org", "www.sourflour.org", "todo.sourflour.org",
+         "victoriasf.com", "www.victoriasf.com")
+CALLER_LOG_NAME = "callers.jsonl"
+CALLER_LOG_MAX_BYTES = 1024 * 1024  # rotate to callers.jsonl.1 past this (one old file kept)
+CALLER_LOG_LOCK_WAIT_S = 2.0  # most a probe waits to write its log line; then the line is dropped
+TAG_MAX = 64
+PATH_MAX = 200
 DEFAULT_RETRY_AFTER_S = 300.0  # host block with no usable Retry-After
 QUIET_WINDOW_CAP_S = 900.0  # a window never reaches more than 15 min past the 429 that set it
 DEFAULT_MIN_GAP_S = 2.0
@@ -63,6 +87,7 @@ APP_ONLY = "app_only"
 now = time.time  # injectable: tests swap in a fake clock
 sleep = time.sleep  # injectable
 _state_unusable = False  # after a failed state write, later probes in this process fail closed
+_log_warned = False  # one stderr warning per process when the caller log cannot be written
 
 
 class QuietWindow(Exception):
@@ -223,6 +248,112 @@ def quiet_message(st=None):
     return quiet_text(until, str(st.get("quiet_reason", ""))[:120]) if until else ""
 
 
+def in_group(host):
+    """True when host is one of the DreamHost hosts that share the box IP's score (HOSTS)."""
+    return (host or "").lower().rstrip(".") in HOSTS
+
+
+_BAD_TAG_CHARS = re.compile(r"[^A-Za-z0-9._:-]")
+
+
+def clean_tag(tag):
+    """HOST_LOCK_CALLER made safe to log: only letters, digits and . _ : -, at most TAG_MAX
+    characters. Every other character (quote, space, newline, ...) becomes _."""
+    return _BAD_TAG_CHARS.sub("_", str(tag or ""))[:TAG_MAX]
+
+
+def _printable(v, limit):
+    """v as text: printable ASCII only (anything else becomes ?), cut to limit characters."""
+    return "".join(c if " " <= c <= "~" else "?" for c in str(v or ""))[:limit]
+
+
+def clean_path(path):
+    """The URL path for the log: no query string, no fragment, printable ASCII, PATH_MAX characters."""
+    return _printable(str(path or "").split("#", 1)[0].split("?", 1)[0], PATH_MAX)
+
+
+def _parent_name(ppid):
+    try:
+        with open(f"/proc/{ppid}/comm", encoding="utf-8", errors="replace") as f:
+            return clean_tag(f.read().strip())
+    except OSError:
+        return ""
+
+
+def caller_info():
+    argv0 = sys.argv[0] if sys.argv and sys.argv[0] else ""
+    script = os.path.realpath(argv0) if argv0 and os.path.exists(argv0) else argv0
+    ppid = os.getppid()
+    return {"script": _printable(script, PATH_MAX), "pid": os.getpid(), "ppid": ppid,
+            "parent": _parent_name(ppid), "tag": clean_tag(os.environ.get("HOST_LOCK_CALLER"))}
+
+
+def pacific_text(ts):
+    """ts as ISO text with its Pacific time offset (the local zone when tz data is missing)."""
+    try:
+        return datetime.fromtimestamp(ts, tz=ZoneInfo("America/Los_Angeles")).isoformat(timespec="seconds")
+    except (ZoneInfoNotFoundError, OSError, ValueError, OverflowError):
+        return datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds")
+
+
+def _append_log_line(data):
+    """Append bytes (one whole line) to callers.jsonl: log flock, rotate past the cap, then a single
+    O_APPEND write. Raises OSError on any problem."""
+    d = _ensure_dir()
+    path = os.path.join(d, CALLER_LOG_NAME)
+    lock_fd = os.open(os.path.join(d, "callers.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        deadline = time.monotonic() + CALLER_LOG_LOCK_WAIT_S
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise OSError("caller log lock busy") from None
+                time.sleep(0.01)
+        try:
+            try:
+                size = os.stat(path).st_size
+            except FileNotFoundError:
+                size = 0
+            if size + len(data) > CALLER_LOG_MAX_BYTES:
+                os.replace(path, path + ".1")
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                if os.write(fd, data) != len(data):
+                    raise OSError("short write to the caller log")
+            finally:
+                os.close(fd)
+        finally:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    finally:
+        os.close(lock_fd)
+
+
+def log_event(host, path, outcome, reason="", status=None, headers=None, ts=None):
+    """Append one caller-log line. Never raises and never changes a probe: any failure is one
+    stderr warning per process. Only the named fields are logged; headers are read for
+    copper-block-reason and Retry-After only, and path loses its query string and fragment."""
+    global _log_warned
+    try:
+        t = now() if ts is None else ts
+        h = _lower(headers)
+        rec = {"ts": pacific_text(t), "epoch": round(t, 3), "caller": caller_info(),
+               "host": _printable(host, 100), "group": in_group(host), "path": clean_path(path),
+               "outcome": outcome, "reason": reason,
+               "status": status if isinstance(status, int) and not isinstance(status, bool) else None}
+        if h.get("copper-block-reason"):
+            rec["copper_block_reason"] = _printable(h["copper-block-reason"], 80)
+        if h.get("retry-after"):
+            rec["retry_after"] = _printable(h["retry-after"], 80)
+        _append_log_line((json.dumps(rec, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii"))
+    except Exception as e:  # noqa: BLE001  logging must never break a probe
+        if not _log_warned:
+            _log_warned = True
+            print(f"host_lock: could not write caller log ({type(e).__name__}: {e})", file=sys.stderr)
+
+
 def _lower(headers):
     return {str(k).lower(): v for k, v in (headers or {}).items()}
 
@@ -308,7 +439,7 @@ def _locked(wait=None):
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-def run_probe(host, fn, wait=None):
+def _run_probe(host, fn, wait):
     """Run fn() under the box-wide lock and return its result.
 
     fn returns a tuple whose first two items are (status or None, headers dict). Raises
@@ -351,10 +482,45 @@ def run_probe(host, fn, wait=None):
         raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
 
 
+def run_probe(host, fn, wait=None, path=""):
+    """Run fn() under the box-wide lock (see _run_probe) and write one caller-log line for the
+    event: sent, or skipped with reason quiet, busy, io or exec. `path` is only for the log (its
+    query string and fragment are dropped). `wait` bounds the lock wait in seconds: callers that
+    must not stall pass a shorter one (default HOST_LOCK_WAIT_S, 120)."""
+    sent_at = []
+
+    def timed():
+        sent_at.append(now())
+        return fn()
+    try:
+        out = _run_probe(host, timed, wait)
+    except QuietWindow:
+        log_event(host, path, "skipped", "quiet")
+        raise
+    except LockBusy:
+        log_event(host, path, "skipped", "busy")
+        raise
+    except HostLockIOError:
+        log_event(host, path, "skipped", "io")
+        raise
+    except CurlExecError:
+        log_event(host, path, "skipped", "exec")
+        raise
+    log_event(host, path, "sent", status=out[0], headers=out[1], ts=sent_at[0] if sent_at else None)
+    return out
+
+
 def _url_host(args):
     for a in args:
         if a.startswith(("http://", "https://")):
             return urlparse(a).hostname or ""
+    return ""
+
+
+def _url_path(args):
+    for a in args:
+        if a.startswith(("http://", "https://")):
+            return urlsplit(a).path or "/"
     return ""
 
 
@@ -402,7 +568,28 @@ def _record_event(key, entry):
         _save(st)
 
 
+def _take_lock_wait(args):
+    """(wait seconds or None, remaining args), or None when --lock-wait is given but not a number
+    of seconds (finite, 0 or more). Only a leading --lock-wait N or --lock-wait=N is ours."""
+    if args[:1] == ["--lock-wait"]:
+        raw, rest = (args[1] if len(args) > 1 else ""), args[2:]
+    elif args and args[0].startswith("--lock-wait="):
+        raw, rest = args[0].split("=", 1)[1], args[1:]
+    else:
+        return None, args
+    try:
+        v = float(raw)
+    except ValueError:
+        return None
+    return (v, rest) if math.isfinite(v) and v >= 0 else None
+
+
 def curl_main(args):
+    taken = _take_lock_wait(args)
+    if taken is None:
+        print("host_curl: --lock-wait needs a number of seconds (0 or more)", file=sys.stderr)
+        return 2
+    lock_wait_s, args = taken
     if _has_dump_header(args):
         print("host_curl: do not pass -D/--dump-header (alone or in a cluster); host_curl adds its own",
               file=sys.stderr)
@@ -433,7 +620,7 @@ def curl_main(args):
             return status, headers, rc
 
         try:
-            status, headers, rc = run_probe(host, fn)
+            status, headers, rc = run_probe(host, fn, wait=lock_wait_s, path=_url_path(args))
         except QuietWindow as q:
             print(f"host_curl: {q}; no request sent", file=sys.stderr)
             return EXIT_QUIET
