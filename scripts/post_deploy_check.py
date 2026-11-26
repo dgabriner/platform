@@ -18,30 +18,48 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
 THROTTLED (HTTP 429 after at most one retry, never a failure on a single run),
 QUIET (no probe sent: the box-wide host quiet window from scripts/host_lock.py is open; counted
-like THROTTLED, so a stuck window still escalates), SKIPPED (refused-path probes not sent because
+like THROTTLED, so a stuck window still becomes BLIND), BLIND (watch only: QUIET or THROTTLED on 4
+runs in a row, reason "not checked for N runs (host quiet window)"; it alerts and exits 1, but it is
+not FAIL: nothing says the site is down), SKIPPED (refused-path probes not sent because
 --no-refused-probes was set; never counted as PASS or as UNVERIFIED) or INFO.
-Overall is FAIL if any check is FAIL, else PENDING if any check is PENDING, else QUIET if any
-check is QUIET or THROTTLED, else "PASS with UNVERIFIED" if any check is UNVERIFIED, else PASS.
+Overall is FAIL if any check is FAIL, else BLIND if any check is BLIND, else PENDING if any check is
+PENDING, else QUIET if any check is QUIET or THROTTLED, else "PASS with UNVERIFIED" if any check is UNVERIFIED, else PASS.
 If any check is SKIPPED, that line names it: "PASS with SKIPPED", "PASS with UNVERIFIED and SKIPPED",
-or FAIL/PENDING/QUIET with ", refused probes skipped" appended. A quiet or throttled run is never
+or FAIL/BLIND/PENDING/QUIET with ", refused probes skipped" appended. A quiet or throttled run is never
 rolled up as "PASS with UNVERIFIED". A watch run whose head line is printed also adds
-"refused probes skipped, not checked" when any row is SKIPPED. FAIL then SKIPPED is CHANGED, not
-RECOVERED, and exits 1: the leak was not re-checked, so it is not a clean recovery.
+"refused probes skipped, not checked" when any row is SKIPPED and the overall string does not already
+say it. FAIL or BLIND then SKIPPED is CHANGED, not RECOVERED, and exits 1: the check was not re-run,
+so it is not a clean recovery.
 Every probe goes through scripts/host_lock.py: one flock, one min gap and one quiet window shared
 with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). A 429
 with Retry-After over RETRY_AFTER_CAP is THROTTLED at once, with no retry inside the block.
 Only the first DEFAULT_RETRY_BUDGET (2) throttled probes in a run get that retry; later 429s are
-THROTTLED at once, with no wait. In watch mode a THROTTLED check turns FAIL after 2 runs in a row,
-or after 4 for checks in UNVERIFIED_BEST (deployed_sha), whose best result today is UNVERIFIED.
+THROTTLED at once, with no wait. In watch mode a QUIET or THROTTLED check turns BLIND after 4 runs in
+a row (RATE_LIMIT_ESCALATE_RUNS; deployed_sha keeps its own UNVERIFIED_BEST_ESCALATE_RUNS, also 4).
+It never turns FAIL for that: a quiet window or a 429 is our host problem, not proof the site is
+down. Only a real answer from the host resets the streak: a 2xx, 3xx, or a 4xx other than 429. A timeout
+(no response), a 429 or a 5xx never counts as answered, so those leave the streak alone: this
+includes deployed_sha when every version path times out or returns 5xx (that used to be UNVERIFIED
+with answered True and cleared a BLIND), a status_page 503 (INFO, not a verdict), and login_hsts
+PASS on a 429 that still carries an HSTS header. The streak is kept in watch-state.json under
+rate_limit_streak. SKIPPED rows, transient failures (timeout, 5xx, host lock busy), rows with no
+verdict and other QUIET runs leave it as it is. If the streak was already BLIND, a timeout or 5xx
+keeps the row BLIND (UNCHANGED, exit 1) rather than dropping the alert. A real refusal break
+(/.env answering 200) is FAIL on the first run, BLIND streak or not.
 The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b), or
 while that endpoint answers "sha": null with no other sha-like field (update.sh has not written
 VERSION_FILE yet). A 429 on a version path is THROTTLED, not UNVERIFIED. The
 first of VERSION_PATHS that answers 200 with a JSON field sha, git_sha, release_sha or version
 holding a 40 character hex SHA is compared with the pin; a mismatch is FAIL.
 
-Exit codes: 0 no FAIL, 1 at least one FAIL, 2 usage error.
-Watch mode prints nothing and writes nothing while the status signature is unchanged; on a
-change it writes a report and prints one ALERT or RECOVERED block for the routine to relay.
+Exit codes: 0 no FAIL or BLIND, 1 at least one FAIL (watch: or BLIND), 2 usage error.
+Watch mode prints nothing and writes nothing while the status signature is unchanged and the
+run is clean (exit 0). A standing FAIL or BLIND (same signature, exit 1) prints one UNCHANGED
+line and writes no report, so empty output plus a nonzero exit is reserved for real errors.
+An unanswered row whose last known state is FAIL or BLIND (for example a version-path 5xx
+after a SHA mismatch) counts as a standing FAIL or BLIND too: one UNCHANGED line, exit 1.
+On a change it writes a report and prints one ALERT, CHANGED or RECOVERED block for the routine
+to relay.
 Transient failures (timeout, connection error, 5xx) must repeat on two runs in a row before
 they alert; content failures (wrong env, jobs failed, a secret path served, SHA mismatch)
 alert on the first run.
@@ -75,10 +93,11 @@ CHECKER_LOCK_WAIT = 30.0  # seconds one probe waits for the box-wide host lock (
 RETRY_DEFAULT_WAIT = 5.0  # seconds when Retry-After is missing or not a number
 DEFAULT_PROBE_DELAY = 2.0  # seconds between probes; 0.5 s bursts tripped the host rate limit (Nov 14 to 17)
 DEFAULT_RETRY_BUDGET = 2  # 429 retries per run; a throttled host gets at most this many extra waits and GETs
-# Checks whose best result today is UNVERIFIED (no version endpoint on the site), so a 429 hides
-# nothing new; they escalate THROTTLED to FAIL only after a longer streak, so a stuck 429 still alerts.
+# Checks whose best result today is UNVERIFIED (no version endpoint on the site). They keep their own
+# threshold, so a change to RATE_LIMIT_ESCALATE_RUNS never moves deployed_sha.
 UNVERIFIED_BEST = frozenset({"deployed_sha"})
-RATE_LIMIT_ESCALATE_RUNS = 2  # watch runs in a row of THROTTLED before FAIL
+BLIND = "BLIND"  # row state: QUIET or THROTTLED on this many watch runs in a row, so the check has gone dark
+RATE_LIMIT_ESCALATE_RUNS = 4  # watch runs in a row of QUIET or THROTTLED before BLIND (never FAIL)
 UNVERIFIED_BEST_ESCALATE_RUNS = 4  # same, for checks in UNVERIFIED_BEST
 
 sleep = time.sleep  # injectable: tests replace it so nothing really waits
@@ -184,19 +203,31 @@ def as_json(body):
         return None
 
 
-def result(name, state, detail, transient=False, rate_limited=False):
-    return {"name": name, "state": state, "detail": detail, "transient": transient, "rate_limited": rate_limited}
+def host_answered(status):
+    """True only when the host really answered: 2xx, 3xx, or a 4xx other than 429.
+
+    A redirect (3xx) is a real host answer. A timeout (status None), a 429, a 5xx and QUIET are
+    not answers and must not reset a watch streak.
+    """
+    return isinstance(status, int) and 200 <= status < 500 and status != 429
+
+
+def result(name, state, detail, transient=False, rate_limited=False, answered=True):
+    """answered=False marks a row that carries no verdict from the host (nothing was really checked)."""
+    return {"name": name, "state": state, "detail": detail, "transient": transient,
+            "rate_limited": rate_limited, "answered": answered}
 
 
 def http_fail(name, status, err):
     if status is None:
-        return result(name, "FAIL", f"no answer ({err})", transient=True)
+        return result(name, "FAIL", f"no answer ({err})", transient=True, answered=False)
     if status == QUIET:
-        return result(name, "QUIET", err, rate_limited=True)
+        return result(name, "QUIET", err, rate_limited=True, answered=False)
     if status == 429:
         return result(name, "THROTTLED", f"HTTP {status} rate limited" + (f"; {err}" if err else ""),
-                      rate_limited=True)
-    return result(name, "FAIL", f"HTTP {status}", transient=status >= 500)
+                      rate_limited=True, answered=False)
+    return result(name, "FAIL", f"HTTP {status}", transient=status >= 500,
+                  answered=host_answered(status))
 
 
 def check_live(base, t):
@@ -213,17 +244,17 @@ def health_children(status, err):
     """jobs_failed, data and scheduler when /health did not return 200, so they stay in the table."""
     names = ("jobs_failed", "data", "scheduler")
     if status == QUIET:
-        return [result(n, "QUIET", err, rate_limited=True) for n in names]
+        return [result(n, "QUIET", err, rate_limited=True, answered=False) for n in names]
     if status == 429:
         detail = "HTTP 429 rate limited; not checked" + (f"; {err}" if err else "")
-        return [result(n, "THROTTLED", detail, rate_limited=True) for n in names]
+        return [result(n, "THROTTLED", detail, rate_limited=True, answered=False) for n in names]
     if status is None:
         detail = "not checked; /health did not return 200" + (f" ({err})" if err else "")
     elif status != 200:
         detail = f"not checked; /health did not return 200 (HTTP {status})"
     else:
         detail = "not checked; /health returned 200 but not JSON"
-    return [result(n, "UNVERIFIED", detail) for n in names]
+    return [result(n, "UNVERIFIED", detail, answered=False) for n in names]
 
 
 def check_health(base, t, max_ingest_hours, now):
@@ -277,7 +308,8 @@ def check_login(base, t):
     s, h, _, err = get_health(base, "/login", t)
     hsts = (h or {}).get("strict-transport-security", "")
     if "max-age=" in hsts and s in (200, 429):
-        return result("login_hsts", "PASS", f"{s}, HSTS {hsts}")
+        # A 429 can still carry HSTS, but it is not a real answer and must not reset a streak.
+        return result("login_hsts", "PASS", f"{s}, HSTS {hsts}", answered=host_answered(s))
     if s != 200:
         return http_fail("login_hsts", s, err)
     return result("login_hsts", "FAIL", "200 but no Strict-Transport-Security header")
@@ -287,28 +319,30 @@ def check_status_page(base, t):
     s, _, _, err = get_health(base, "/status", t)
     if s in (429, QUIET):
         return http_fail("status_page", s, err)
-    return result("status_page", "INFO", f"HTTP {s}" if s else f"no answer ({err})")
+    return result("status_page", "INFO", f"HTTP {s}" if s else f"no answer ({err})",
+                  answered=host_answered(s))
 
 
 def check_refused(base, t, skip=False):
     if skip:
         reason = "skipped by --no-refused-probes, runs after deploy"
-        return [result("refused " + p, "SKIPPED", reason) for p in REFUSED_PATHS]
+        return [result("refused " + p, "SKIPPED", reason, answered=False) for p in REFUSED_PATHS]
     out = []
     for p in REFUSED_PATHS:
         s, _, _, err = get_health(base, p, t)
         name = "refused " + p
         if s is None:
-            out.append(result(name, "FAIL", f"no answer ({err})", transient=True))
+            out.append(result(name, "FAIL", f"no answer ({err})", transient=True, answered=False))
         elif s == QUIET:
             out.append(http_fail(name, s, err))
         elif s in (403, 404):
             out.append(result(name, "PASS", f"HTTP {s}"))
         elif s == 429:  # rate limited: the path was never really answered, so it is not proven refused
             out.append(result(name, "THROTTLED", "HTTP 429 rate limited, refusal not proven",
-                              rate_limited=True))
+                              rate_limited=True, answered=False))
         else:
-            out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404", transient=s >= 500))
+            out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404",
+                              transient=s >= 500, answered=host_answered(s)))
     return out
 
 
@@ -319,10 +353,15 @@ def _no_probe(err):
 
 
 def find_version(base, t):
-    """Returns (sha or None, path or None, note)."""
+    """Returns (sha or None, path or None, note, answered).
+
+    answered is True when at least one version path really answered (2xx, 3xx, or a 4xx other than 429).
+    Timeouts, 5xx, 429, QUIET and a busy lock are not answers.
+    """
     saw_429 = False
     quiet = ""
     no_probe = ""
+    answered = False
     for p in VERSION_PATHS:
         s, _, body, err = get_health(base, p, t)
         if s == QUIET:
@@ -334,6 +373,9 @@ def find_version(base, t):
         if s == 429:
             saw_429 = True
             continue
+        if not host_answered(s):
+            continue  # timeout or 5xx: the path was never really reached
+        answered = True
         if s != 200:
             continue
         j = as_json(body)
@@ -341,34 +383,37 @@ def find_version(base, t):
             for k in ("sha", "git_sha", "release_sha", "version"):
                 v = str(j.get(k, "")).strip().lower()
                 if SHA_RE.match(v):
-                    return v, p, ""
+                    return v, p, "", True
             # The endpoint exists but the server has not written its SHA yet (update.sh before
             # VERSION_FILE): "sha": null with no other sha-like value is unknown, not wrong.
             others = [j[k] for k in ("git_sha", "release_sha", "version") if k in j and j[k] is not None]
             if "sha" in j and j["sha"] is None and not others:
-                return None, None, f"{p} answered 200 with sha null (server has not recorded its SHA)"
-        return None, p, f"{p} answered 200 without a 40 character sha field"
+                return None, None, f"{p} answered 200 with sha null (server has not recorded its SHA)", True
+        return None, p, f"{p} answered 200 without a 40 character sha field", True
     if saw_429:
-        return None, None, "HTTP 429 rate limited"
+        return None, None, "HTTP 429 rate limited", False
     if quiet:
-        return None, None, quiet
+        return None, None, quiet, False
     if no_probe:
-        return None, None, no_probe
-    return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)"
+        return None, None, no_probe, False
+    return None, None, "no version endpoint (" + ", ".join(VERSION_PATHS) + " not 200)", answered
 
 
 def check_sha(base, t, pin):
-    sha, path, note = find_version(base, t)
+    sha, path, note, answered = find_version(base, t)
     if sha is None and path is None:
         if note.startswith("HTTP 429"):
             return result("deployed_sha", "THROTTLED",
                           note + "; deployed SHA cannot be seen from outside yet",
-                          rate_limited=True)
+                          rate_limited=True, answered=False)
         if note.startswith("QUIET"):
-            return result("deployed_sha", "QUIET", note + "; deployed SHA not checked", rate_limited=True)
+            return result("deployed_sha", "QUIET", note + "; deployed SHA not checked",
+                          rate_limited=True, answered=False)
         if _no_probe(note):
-            return result("deployed_sha", "FAIL", note + "; deployed SHA not checked", transient=True)
-        return result("deployed_sha", "UNVERIFIED", note + "; deployed SHA cannot be seen from outside yet")
+            return result("deployed_sha", "FAIL", note + "; deployed SHA not checked",
+                          transient=True, answered=False)
+        return result("deployed_sha", "UNVERIFIED",
+                      note + "; deployed SHA cannot be seen from outside yet", answered=answered)
     if sha is None:
         return result("deployed_sha", "FAIL", note)
     if sha == pin:
@@ -469,6 +514,8 @@ def overall(res):
     suffix = ", refused probes skipped" if skipped else ""
     if any(r["state"] == "FAIL" for r in res):
         return "FAIL" + suffix
+    if any(r["state"] == BLIND for r in res):
+        return "BLIND" + suffix
     if any(r["state"] == "PENDING" for r in res):
         return "PENDING" + suffix
     if any(r["state"] in ("QUIET", "THROTTLED") for r in res):
@@ -478,6 +525,19 @@ def overall(res):
     if skipped:
         return "PASS with SKIPPED"
     return "PASS"
+
+
+def watch_headline(kind, now_local, res, pin):
+    """One watch head line: ALERT, CHANGED, RECOVERED, BASELINE or UNCHANGED.
+
+    Uses overall() and adds the skip tail only when the overall string does not already say
+    "refused probes skipped", so FAIL, BLIND, PENDING and QUIET heads never say it twice.
+    """
+    ov = overall(res)
+    line = f"{kind} platform.sourflour.org {now_local:%Y-%m-%d %I:%M %p} PT, overall {ov}, pin {pin[:12]}"
+    if any(r["state"] == "SKIPPED" for r in res) and ", refused probes skipped" not in ov:
+        line += ", refused probes skipped, not checked"
+    return line
 
 
 def report(a, res, now_local):
@@ -490,7 +550,7 @@ def report(a, res, now_local):
 
 
 def signature(res):
-    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED", "THROTTLED", "QUIET", "SKIPPED")}
+    return {r["name"]: r["state"] for r in res if r["state"] in ("PASS", "FAIL", "UNVERIFIED", "THROTTLED", "QUIET", "BLIND", "SKIPPED")}
 
 
 def _count(v):
@@ -499,7 +559,7 @@ def _count(v):
 
 
 def escalate_after(name):
-    """Watch runs in a row a check must be THROTTLED before it counts as FAIL."""
+    """Watch runs in a row a check must be QUIET or THROTTLED before its row turns BLIND."""
     return UNVERIFIED_BEST_ESCALATE_RUNS if name in UNVERIFIED_BEST else RATE_LIMIT_ESCALATE_RUNS
 
 
@@ -516,15 +576,25 @@ def watch(a, res, now_local, text):
     streak = dict(streak) if isinstance(streak, dict) else {}
     rl_streak = prev.get("rate_limit_streak")
     rl_streak = dict(rl_streak) if isinstance(rl_streak, dict) else {}
-    # Known, not changed: a check alternating 429 and 503 never alerts, since each resets the other streak.
+    old = prev.get("signature")
+    if old is not None and not isinstance(old, dict):  # wrong shape: treat as a first run
+        old = None
     eff = []
-    for r in res:  # a 429 THROTTLED on 2 runs in a row (4 for UNVERIFIED_BEST) is a FAIL, so a watch cannot go quiet on it
+    # QUIET or THROTTLED on 4 runs in a row turns the row BLIND (alerts, never FAIL: the site is not known
+    # to be down). Only a real answer from the host resets the streak. A SKIPPED row, a transient
+    # failure, a row with no verdict (answered False) or another QUIET run leaves it as it is.
+    # If the streak was already BLIND, a timeout or 5xx keeps the row BLIND so the watch still alerts.
+    for r in res:
         if r.get("rate_limited"):
-            rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
-            if rl_streak[r["name"]] >= escalate_after(r["name"]):
-                r = dict(r, state="FAIL", detail=r["detail"] + f" ({rl_streak[r['name']]} runs in a row)")
-        else:
+            n = rl_streak[r["name"]] = _count(rl_streak.get(r["name"])) + 1
+            if n >= escalate_after(r["name"]):
+                r = dict(r, state=BLIND, detail=f"not checked for {n} runs (host quiet window)")
+        elif r["state"] in ("PASS", "FAIL", "UNVERIFIED", "INFO") and not r["transient"] and r.get("answered", True):
             rl_streak.pop(r["name"], None)
+        elif r["state"] != "SKIPPED":
+            n = _count(rl_streak.get(r["name"]))
+            if n >= escalate_after(r["name"]):
+                r = dict(r, state=BLIND, detail=f"not checked for {n} runs (host quiet window)")
         eff.append(r)
     res, eff = eff, []
     for r in res:  # a transient FAIL counts only on the second run in a row
@@ -535,13 +605,30 @@ def watch(a, res, now_local, text):
         else:
             streak.pop(r["name"], None)
         eff.append(r)
-    old = prev.get("signature")
-    if old is not None and not isinstance(old, dict):  # wrong shape: treat as a first run
-        old = None
     sig = signature(eff)
     for r in eff:  # a pending transient keeps its last known state, so it is not a change yet
         if r["state"] == "PENDING":
             sig[r["name"]] = (old or {}).get(r["name"], "PASS")
+        elif (not r.get("answered", True) and not r.get("rate_limited")
+              and r["state"] not in ("SKIPPED", BLIND, "FAIL") and old and r["name"] in old):
+            # UNVERIFIED or a 429-with-HSTS PASS is not a new verdict; keep the last known state
+            # so a full-site timeout after QUIET does not post "deployed_sha: QUIET -> UNVERIFIED".
+            # A confirmed transient FAIL (second timeout or 5xx) must still enter the signature
+            # and alert; PENDING already covers the first of those.
+            sig[r["name"]] = old[r["name"]]
+    # An unanswered row whose last known state is FAIL or BLIND is still a standing alert.
+    # Carry that state on the effective row so has_fail, overall() and the UNCHANGED line
+    # stay FAIL or BLIND (exit 1). A 5xx on every version path used to leave deployed_sha as
+    # UNVERIFIED in eff, so a standing SHA-mismatch FAIL printed nothing and exited 0.
+    carried = []
+    for r in eff:
+        old_state = (old or {}).get(r["name"])
+        if (not r.get("answered", True) and not r.get("rate_limited")
+                and r["state"] not in ("SKIPPED", BLIND, "FAIL")
+                and old_state in ("FAIL", BLIND)):
+            r = dict(r, state=old_state)
+        carried.append(r)
+    eff = carried
     changed = old is not None and sig != old
     first = old is None
     new_state = {"signature": sig, "transient_streak": streak,
@@ -549,16 +636,16 @@ def watch(a, res, now_local, text):
                  "last_change": prev.get("last_change"), "last_run": now_local.isoformat()}
     msg = ""
     if changed or first:
-        fails = [r for r in eff if r["state"] == "FAIL"]
-        old_fails = [k for k, v in (old or {}).items() if v == "FAIL"]
+        fails = [r for r in eff if r["state"] in ("FAIL", BLIND)]
+        old_fails = [k for k, v in (old or {}).items() if v in ("FAIL", BLIND)]
         if fails:
-            head = "ALERT platform.sourflour.org"
+            head = "ALERT"
         elif old_fails and all(sig.get(k) == "PASS" for k in old_fails):
-            # Fail closed (87d1624): only a real PASS clears a FAIL.
+            # Fail closed (87d1624): only a real PASS clears a FAIL or a BLIND.
             # FAIL then THROTTLED is CHANGED, not RECOVERED.
-            head = "RECOVERED platform.sourflour.org"
+            head = "RECOVERED"
         else:
-            head = "BASELINE platform.sourflour.org" if first else "CHANGED platform.sourflour.org"
+            head = "BASELINE" if first else "CHANGED"
         path = write_report(a, now_local, text)
         present = {r["name"]: r["state"] for r in eff}
         diff = [f"{k}: {(old or {}).get(k, 'new')} -> {v}" for k, v in sig.items() if (old or {}).get(k) != v]
@@ -569,9 +656,7 @@ def watch(a, res, now_local, text):
                 diff.append(f"{k}: {v} -> {present[k]}")
             else:
                 diff.append(f"{k}: {v} -> gone")
-        headline = f"{head} {now_local:%Y-%m-%d %I:%M %p} PT, overall {overall(eff)}, pin {a.pin[:12]}"
-        if any(r["state"] == "SKIPPED" for r in eff):
-            headline += ", refused probes skipped, not checked"
+        headline = watch_headline(head, now_local, eff, a.pin)
         msg = "\n".join([headline]
                         + [f"- {r['name']}: {r['state']}: {r['detail']}" for r in fails]
                         + [f"- changed: {d}" for d in diff] + [f"- report: {path}"])
@@ -581,11 +666,14 @@ def watch(a, res, now_local, text):
     with open(tmp, "w") as f:
         json.dump(new_state, f, indent=1, sort_keys=True)
     os.replace(tmp, state_file)
-    has_fail = any(r["state"] == "FAIL" for r in eff)
-    # FAIL then SKIPPED is not recovery: the leak was not re-checked, so exit 1 on that change.
-    uncleared = any(v == "FAIL" and sig.get(k) == "SKIPPED" for k, v in (old or {}).items())
+    has_fail = any(r["state"] in ("FAIL", BLIND) for r in eff)  # BLIND exits 1 like FAIL
+    # FAIL or BLIND then SKIPPED is not recovery: the check was not re-run, so exit 1 on that change.
+    uncleared = any(v in ("FAIL", BLIND) and sig.get(k) == "SKIPPED" for k, v in (old or {}).items())
     if msg and not (first and a.quiet_baseline and not has_fail):  # quiet hides only a clean baseline
         print(msg)
+    elif not first and not changed and has_fail:
+        # Standing FAIL or BLIND: one line, no report. Empty output plus exit 1 is for real errors.
+        print(watch_headline("UNCHANGED", now_local, eff, a.pin))
     return 1 if has_fail or uncleared else 0
 
 
