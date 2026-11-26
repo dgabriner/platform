@@ -47,7 +47,9 @@ def test_constants():
     assert hl.DEFAULT_CURL_TIMEOUT_S == 90.0
     assert hl.DEFAULT_RETRY_AFTER_S == 300.0
     assert hl.DEFAULT_DIR == "/workspace/hello-db-status/host-lock"
-    assert set(hl.HOSTS) == {"platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org"}
+    assert set(hl.HOSTS) == {"platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org",
+                             "sourflour.org", "www.sourflour.org", "todo.sourflour.org",
+                             "victoriasf.com", "www.victoriasf.com"}
     assert (hl.EXIT_QUIET, hl.EXIT_LOCK_BUSY, hl.EXIT_LOCK_IO, hl.EXIT_CURL_EXEC) == (110, 111, 113, 127)
     assert hl.EXIT_CURL_TIMEOUT != 77  # 77 is curl's own bad-CA-cert code and must pass through
     assert hl.SET_AT_SKEW_S == 5.0
