@@ -2096,6 +2096,24 @@ class TestBlind(Base):
         self.assertEqual((rc, out), (0, ""))
 
 
+    def test_standing_fail_unanswered_is_unchanged_exit_one(self):
+        # Same Low 1 rule through watch() directly: an unanswered deployed_sha after a
+        # standing FAIL must print one UNCHANGED line and exit 1, not stay silent at rc 0.
+        a = self.args("stand-fail-unans")
+        fail = pdc.result("deployed_sha", "FAIL", "/version says deadbeefdead, pin is aaaaaaaaaaaa")
+        self.watch(a, [fail, self.ok("health_live")], "r1")
+        unverified = pdc.result("deployed_sha", "UNVERIFIED",
+                                "no version endpoint; deployed SHA cannot be seen from outside yet",
+                                answered=False)
+        rc, out = self.watch(a, [unverified, self.ok("health_live")], "r2", now=self.LATER)
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(
+            out.splitlines(),
+            ["UNCHANGED platform.sourflour.org 2026-11-25 10:42 AM PT, overall FAIL, pin aaaaaaaaaaaa"])
+        with open(os.path.join(a.out_dir, "watch-state.json")) as f:
+            self.assertEqual(json.load(f)["signature"]["deployed_sha"], "FAIL")
+
+
 class TestHostAnswered(Base):
     """A timeout, a 429 or a 5xx must never set answered=True on a host-probed row."""
 
@@ -2126,21 +2144,34 @@ class TestHostAnswered(Base):
         return rc, out
 
     def timeout_watch(self):
-        with unittest.mock.patch.object(
-                pdc, "_raw_get", return_value=(None, {}, "", "TimeoutError: timed out")):
+        return self.down_watch("timeout")
+
+    def down_watch(self, kind):
+        """One --watch run where every host GET is a timeout, 5xx, connection refused or DNS failure."""
+        answers = {
+            "timeout": (None, {}, "", "TimeoutError: timed out"),
+            "5xx": (503, {}, "down", ""),
+            "refused": (None, {}, "", "URLError: Connection refused"),
+            "dns": (None, {}, "", "URLError: [Errno -2] Name or service not known"),
+        }
+        ret = answers[kind]
+        with unittest.mock.patch.object(pdc, "_raw_get", return_value=ret):
             return self.run_pdc(site(), "--watch")
 
+    def wipe_out(self):
+        if os.path.isdir(self.out):
+            for name in os.listdir(self.out):
+                os.remove(os.path.join(self.out, name))
+
     def test_host_answered_literals(self):
-        self.assertFalse(pdc.host_answered(None))
-        self.assertFalse(pdc.host_answered(pdc.QUIET))
-        self.assertFalse(pdc.host_answered(429))
-        self.assertFalse(pdc.host_answered(500))
-        self.assertFalse(pdc.host_answered(503))
-        self.assertTrue(pdc.host_answered(200))
-        self.assertTrue(pdc.host_answered(404))
-        self.assertTrue(pdc.host_answered(403))
-        self.assertTrue(pdc.host_answered(401))
-        self.assertFalse(pdc.host_answered(199))
+        # Bounds: 199 is not an answer, 200 is; 3xx (301, 399) is a real redirect answer;
+        # 428 and 499 are 4xx other than 429; 429 and 500 are not answers.
+        unanswered = (None, pdc.QUIET, 199, 429, 500, 503)
+        answered = (200, 201, 301, 399, 400, 401, 403, 404, 428, 499)
+        for status in unanswered:
+            self.assertFalse(pdc.host_answered(status), status)
+        for status in answered:
+            self.assertTrue(pdc.host_answered(status), status)
 
     def test_reviewer_quiet_then_full_site_timeout_holds_every_streak_and_does_not_post(self):
         # Reviewer's driver: QUIET x3, then a full-site timeout. Every host row, including
@@ -2351,3 +2382,75 @@ class TestHostAnswered(Base):
         self.assertTrue(src["answered"])
         self.assertEqual(src["state"], "INFO")
 
+
+    def test_quiet_x3_then_outage_x2_alerts_on_the_second_run(self):
+        # Liveness pin: a held quiet streak must not keep a real outage PENDING forever,
+        # and a confirmed transient FAIL must exit 1. First outage is PENDING with no post;
+        # second is ALERT with FAIL on health_live, health and login_hsts; third is one
+        # UNCHANGED line with rc 1.
+        for kind in ("timeout", "5xx", "refused", "dns"):
+            with self.subTest(kind=kind):
+                self.wipe_out()
+                self.run_pdc(site(), "--watch", "--quiet-baseline")
+                self.quiet_runs(3)
+                rc, out = self.down_watch(kind)
+                self.assertEqual((rc, out), (0, ""), kind)
+                st = self.state()
+                for name in ("health_live", "health", "login_hsts"):
+                    self.assertEqual(st["signature"][name], "QUIET", (kind, name))
+                    self.assertEqual(st.get("transient_streak", {}).get(name), 1, (kind, name))
+                rc, out = self.down_watch(kind)
+                self.assertEqual(rc, 1, f"{kind}: {out}")
+                self.assertTrue(out.startswith("ALERT"), f"{kind}: {out}")
+                self.assertIn("health_live: FAIL:", out)
+                self.assertIn("health: FAIL:", out)
+                self.assertIn("login_hsts: FAIL:", out)
+                self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+                rc, out = self.down_watch(kind)
+                self.assertEqual(rc, 1, f"{kind} third: {out}")
+                self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
+                self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+                self.assertEqual(len(out.splitlines()), 1, out)
+
+    def test_blind_then_outage_x2_never_goes_silent(self):
+        # After BLIND (QUIET x4), a timeout, 5xx, connection refused or DNS failure must
+        # print UNCHANGED (or ALERT) and exit 1 on every run, never silent rc 0.
+        for kind in ("timeout", "5xx", "refused", "dns"):
+            with self.subTest(kind=kind):
+                self.wipe_out()
+                self.run_pdc(site(), "--watch", "--quiet-baseline")
+                rc, out = self.quiet_runs(4)
+                self.assertEqual(rc, 1, out)
+                self.assertTrue(out.startswith("ALERT"), out)
+                for run in (1, 2):
+                    rc, out = self.down_watch(kind)
+                    self.assertEqual(rc, 1, f"{kind} run {run}: {out}")
+                    self.assertTrue(out.strip(), f"{kind} run {run} was silent with rc {rc}")
+                    head = out.splitlines()[0].split()[0]
+                    self.assertIn(head, ("UNCHANGED", "ALERT"), f"{kind} run {run}: {out}")
+
+    def test_standing_deployed_sha_fail_stays_alert_on_version_path_5xx(self):
+        # Low 1: a SHA-mismatch FAIL, then 5xx on every version path, used to keep FAIL in
+        # the signature but print nothing and exit 0. It must print one UNCHANGED line and
+        # exit 1, with overall FAIL still in the signature.
+        mismatch = site(**{"/health/version": (200, {}, json.dumps({"sha": self.main}))})
+        rc, out = self.run_pdc(mismatch, "--watch", "--quiet-baseline")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ALERT", out)
+        self.assertIn("deployed_sha", out)
+        self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL")
+        down = site(**{
+            "/health/version": (503, {}, "down"),
+            "/version": (503, {}, "down"),
+            "/api/v1/version": (503, {}, "down"),
+        })
+        n_reports = len([f for f in os.listdir(self.out) if f.endswith(".md")])
+        with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+            rc, out = self.run_pdc(down, "--watch")
+        wr.assert_not_called()
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
+        self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
+        self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL")

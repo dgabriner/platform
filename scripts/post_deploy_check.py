@@ -37,7 +37,7 @@ Only the first DEFAULT_RETRY_BUDGET (2) throttled probes in a run get that retry
 THROTTLED at once, with no wait. In watch mode a QUIET or THROTTLED check turns BLIND after 4 runs in
 a row (RATE_LIMIT_ESCALATE_RUNS; deployed_sha keeps its own UNVERIFIED_BEST_ESCALATE_RUNS, also 4).
 It never turns FAIL for that: a quiet window or a 429 is our host problem, not proof the site is
-down. Only a real answer from the host resets the streak: a 2xx, or a 4xx other than 429. A timeout
+down. Only a real answer from the host resets the streak: a 2xx, 3xx, or a 4xx other than 429. A timeout
 (no response), a 429 or a 5xx never counts as answered, so those leave the streak alone: this
 includes deployed_sha when every version path times out or returns 5xx (that used to be UNVERIFIED
 with answered True and cleared a BLIND), a status_page 503 (INFO, not a verdict), and login_hsts
@@ -56,6 +56,8 @@ Exit codes: 0 no FAIL or BLIND, 1 at least one FAIL (watch: or BLIND), 2 usage e
 Watch mode prints nothing and writes nothing while the status signature is unchanged and the
 run is clean (exit 0). A standing FAIL or BLIND (same signature, exit 1) prints one UNCHANGED
 line and writes no report, so empty output plus a nonzero exit is reserved for real errors.
+An unanswered row whose last known state is FAIL or BLIND (for example a version-path 5xx
+after a SHA mismatch) counts as a standing FAIL or BLIND too: one UNCHANGED line, exit 1.
 On a change it writes a report and prints one ALERT, CHANGED or RECOVERED block for the routine
 to relay.
 Transient failures (timeout, connection error, 5xx) must repeat on two runs in a row before
@@ -202,9 +204,10 @@ def as_json(body):
 
 
 def host_answered(status):
-    """True only when the host really answered: 2xx, or 4xx other than 429.
+    """True only when the host really answered: 2xx, 3xx, or a 4xx other than 429.
 
-    A timeout (status None), a 429, a 5xx and QUIET are not answers and must not reset a watch streak.
+    A redirect (3xx) is a real host answer. A timeout (status None), a 429, a 5xx and QUIET are
+    not answers and must not reset a watch streak.
     """
     return isinstance(status, int) and 200 <= status < 500 and status != 429
 
@@ -352,7 +355,7 @@ def _no_probe(err):
 def find_version(base, t):
     """Returns (sha or None, path or None, note, answered).
 
-    answered is True when at least one version path really answered (2xx, or 4xx other than 429).
+    answered is True when at least one version path really answered (2xx, 3xx, or a 4xx other than 429).
     Timeouts, 5xx, 429, QUIET and a busy lock are not answers.
     """
     saw_429 = False
@@ -613,6 +616,19 @@ def watch(a, res, now_local, text):
             # A confirmed transient FAIL (second timeout or 5xx) must still enter the signature
             # and alert; PENDING already covers the first of those.
             sig[r["name"]] = old[r["name"]]
+    # An unanswered row whose last known state is FAIL or BLIND is still a standing alert.
+    # Carry that state on the effective row so has_fail, overall() and the UNCHANGED line
+    # stay FAIL or BLIND (exit 1). A 5xx on every version path used to leave deployed_sha as
+    # UNVERIFIED in eff, so a standing SHA-mismatch FAIL printed nothing and exited 0.
+    carried = []
+    for r in eff:
+        old_state = (old or {}).get(r["name"])
+        if (not r.get("answered", True) and not r.get("rate_limited")
+                and r["state"] not in ("SKIPPED", BLIND, "FAIL")
+                and old_state in ("FAIL", BLIND)):
+            r = dict(r, state=old_state)
+        carried.append(r)
+    eff = carried
     changed = old is not None and sig != old
     first = old is None
     new_state = {"signature": sig, "transient_streak": streak,
