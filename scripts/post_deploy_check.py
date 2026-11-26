@@ -48,8 +48,11 @@ first of VERSION_PATHS that answers 200 with a JSON field sha, git_sha, release_
 holding a 40 character hex SHA is compared with the pin; a mismatch is FAIL.
 
 Exit codes: 0 no FAIL or BLIND, 1 at least one FAIL (watch: or BLIND), 2 usage error.
-Watch mode prints nothing and writes nothing while the status signature is unchanged; on a
-change it writes a report and prints one ALERT or RECOVERED block for the routine to relay.
+Watch mode prints nothing and writes nothing while the status signature is unchanged and the
+run is clean (exit 0). A standing FAIL or BLIND (same signature, exit 1) prints one UNCHANGED
+line and writes no report, so empty output plus a nonzero exit is reserved for real errors.
+On a change it writes a report and prints one ALERT, CHANGED or RECOVERED block for the routine
+to relay.
 Transient failures (timeout, connection error, 5xx) must repeat on two runs in a row before
 they alert; content failures (wrong env, jobs failed, a secret path served, SHA mismatch)
 alert on the first run.
@@ -493,6 +496,19 @@ def overall(res):
     return "PASS"
 
 
+def watch_headline(kind, now_local, res, pin):
+    """One watch head line: ALERT, CHANGED, RECOVERED, BASELINE or UNCHANGED.
+
+    Uses overall() and adds the skip tail only when the overall string does not already say
+    "refused probes skipped", so FAIL, BLIND, PENDING and QUIET heads never say it twice.
+    """
+    ov = overall(res)
+    line = f"{kind} platform.sourflour.org {now_local:%Y-%m-%d %I:%M %p} PT, overall {ov}, pin {pin[:12]}"
+    if any(r["state"] == "SKIPPED" for r in res) and ", refused probes skipped" not in ov:
+        line += ", refused probes skipped, not checked"
+    return line
+
+
 def report(a, res, now_local):
     lines = [f"# Post-deploy check {now_local:%Y-%m-%d %I:%M %p} PT",
              "", f"- Site: {a.base}", f"- Pin (Danny's deploy-sha): {a.pin}",
@@ -567,13 +583,13 @@ def watch(a, res, now_local, text):
         fails = [r for r in eff if r["state"] in ("FAIL", BLIND)]
         old_fails = [k for k, v in (old or {}).items() if v in ("FAIL", BLIND)]
         if fails:
-            head = "ALERT platform.sourflour.org"
+            head = "ALERT"
         elif old_fails and all(sig.get(k) == "PASS" for k in old_fails):
             # Fail closed (87d1624): only a real PASS clears a FAIL or a BLIND.
             # FAIL then THROTTLED is CHANGED, not RECOVERED.
-            head = "RECOVERED platform.sourflour.org"
+            head = "RECOVERED"
         else:
-            head = "BASELINE platform.sourflour.org" if first else "CHANGED platform.sourflour.org"
+            head = "BASELINE" if first else "CHANGED"
         path = write_report(a, now_local, text)
         present = {r["name"]: r["state"] for r in eff}
         diff = [f"{k}: {(old or {}).get(k, 'new')} -> {v}" for k, v in sig.items() if (old or {}).get(k) != v]
@@ -584,9 +600,7 @@ def watch(a, res, now_local, text):
                 diff.append(f"{k}: {v} -> {present[k]}")
             else:
                 diff.append(f"{k}: {v} -> gone")
-        headline = f"{head} {now_local:%Y-%m-%d %I:%M %p} PT, overall {overall(eff)}, pin {a.pin[:12]}"
-        if any(r["state"] == "SKIPPED" for r in eff) and ", refused probes skipped" not in overall(eff):
-            headline += ", refused probes skipped, not checked"  # FAIL, BLIND, PENDING, QUIET already say it
+        headline = watch_headline(head, now_local, eff, a.pin)
         msg = "\n".join([headline]
                         + [f"- {r['name']}: {r['state']}: {r['detail']}" for r in fails]
                         + [f"- changed: {d}" for d in diff] + [f"- report: {path}"])
@@ -601,6 +615,9 @@ def watch(a, res, now_local, text):
     uncleared = any(v in ("FAIL", BLIND) and sig.get(k) == "SKIPPED" for k, v in (old or {}).items())
     if msg and not (first and a.quiet_baseline and not has_fail):  # quiet hides only a clean baseline
         print(msg)
+    elif not first and not changed and has_fail:
+        # Standing FAIL or BLIND: one line, no report. Empty output plus exit 1 is for real errors.
+        print(watch_headline("UNCHANGED", now_local, eff, a.pin))
     return 1 if has_fail or uncleared else 0
 
 

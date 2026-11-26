@@ -443,9 +443,17 @@ class TestUnverifiedBestStreak(Base):
         self.assertTrue(out.startswith("ALERT"), out)
         self.assertIn("- deployed_sha: BLIND: not checked for 4 runs (host quiet window)", out)
         self.assertNotIn("FAIL", out)
+        n_reports = len([f for f in os.listdir(self.out) if f.endswith(".md")])
         for run in (5, 6):
-            rc, out = self.run_pdc(sha_429(), "--watch")
-            self.assertEqual(rc, 1, f"run {run}: {out}")  # still exits 1, silent because the signature is unchanged
+            with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+                rc, out = self.run_pdc(sha_429(), "--watch")
+            wr.assert_not_called()
+            self.assertEqual(rc, 1, f"run {run}: {out}")
+            self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), f"run {run}: {out}")
+            self.assertIn(", overall BLIND, pin ", out.splitlines()[0], f"run {run}")
+            self.assertEqual(len(out.splitlines()), 1, f"run {run}: {out}")
+            self.assertNotIn("- report:", out)
+            self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
             self.assertEqual(self.state()["signature"]["deployed_sha"], "BLIND", f"run {run}")
             self.assertEqual(self.state()["rate_limit_streak"], {"deployed_sha": run})
         rc, out = self.run_pdc(site(), "--watch")
@@ -581,8 +589,16 @@ class TestWatch(Base):
         self.assertEqual(rc, 1)
         self.assertTrue(out.startswith("ALERT platform.sourflour.org"))
         self.assertIn("jobs_failed: PASS -> FAIL", out)
-        rc, out = self.run_pdc(site(**{"/health": (200, {}, json.dumps(bad))}), "--watch")
-        self.assertEqual(out, "")  # same failure, no repeat
+        n_reports = len([f for f in os.listdir(self.out) if f.endswith(".md")])
+        with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+            rc, out = self.run_pdc(site(**{"/health": (200, {}, json.dumps(bad))}), "--watch")
+        wr.assert_not_called()
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
+        self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertNotIn("- report:", out)
+        self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
         rc, out = self.run_pdc(site(), "--watch")
         self.assertTrue(out.startswith("RECOVERED"))
 
@@ -1665,10 +1681,12 @@ class TestBlind(Base):
         return argparse.Namespace(out_dir=os.path.join(self.tmp, name), pin=self.PIN,
                                   quiet_baseline=quiet_baseline)
 
-    def watch(self, a, rows, label="r"):
+    LATER = datetime(2026, 11, 25, 10, 42, tzinfo=datetime.now().astimezone().tzinfo)
+
+    def watch(self, a, rows, label="r", now=None):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = pdc.watch(a, rows, self.NOW, label)
+            rc = pdc.watch(a, rows, now or self.NOW, label)
         return rc, buf.getvalue()
 
     # Condition 1: where BLIND sits in the overall line.
@@ -1723,8 +1741,11 @@ class TestBlind(Base):
         self.assertEqual(rc, 1, out)
         self.assertIn("- health_live: BLIND: not checked for 4 runs (host quiet window)", out)
         self.assertIn("- changed: health_live: QUIET -> BLIND", out)
-        rc, out = self.watch(a, [self.quiet(), self.ok()], "r5")
-        self.assertEqual((rc, out), (1, ""))  # same signature: silent, but still exits 1
+        rc, out = self.watch(a, [self.quiet(), self.ok()], "r5", now=self.LATER)
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(
+            out.splitlines(),
+            ["UNCHANGED platform.sourflour.org 2026-11-25 10:42 AM PT, overall BLIND, pin aaaaaaaaaaaa"])
         with open(os.path.join(a.out_dir, "watch-state.json")) as f:
             self.assertEqual(json.load(f)["rate_limit_streak"], {"health_live": 5})
 
@@ -1995,3 +2016,74 @@ class TestBlind(Base):
         self.assertEqual(rc, 1, out)
         self.assertIn(", overall BLIND, pin ", out.splitlines()[0])
         self.assertNotIn("PASS with", out.splitlines()[0])
+
+    def test_unchanged_blind_exact_line_writes_no_report(self):
+        a = self.args("unch-blind")
+        for i in (1, 2, 3, 4):
+            self.watch(a, [self.quiet(), self.ok()], f"r{i}")
+        before = set(os.listdir(a.out_dir))
+        with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+            rc, out = self.watch(a, [self.quiet(), self.ok()], "r5", now=self.LATER)
+        wr.assert_not_called()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(
+            out.splitlines(),
+            ["UNCHANGED platform.sourflour.org 2026-11-25 10:42 AM PT, overall BLIND, pin aaaaaaaaaaaa"])
+        self.assertNotIn("- report:", out)
+        self.assertNotIn("ALERT", out)
+        self.assertEqual(set(os.listdir(a.out_dir)), before)
+
+    def test_unchanged_fail_exact_line_writes_no_report(self):
+        a = self.args("unch-fail")
+        ok = [self.ok("health_live"), self.ok()]
+        leaked = [pdc.result("health_live", "FAIL", "HTTP 200, expected 403 or 404"), self.ok()]
+        self.watch(a, ok, "r1")
+        rc, out = self.watch(a, leaked, "r2")
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(out.startswith("ALERT"), out)
+        before = set(os.listdir(a.out_dir))
+        with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+            rc, out = self.watch(a, leaked, "r3", now=self.LATER)
+        wr.assert_not_called()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(
+            out.splitlines(),
+            ["UNCHANGED platform.sourflour.org 2026-11-25 10:42 AM PT, overall FAIL, pin aaaaaaaaaaaa"])
+        self.assertNotIn("- report:", out)
+        self.assertNotIn("ALERT", out)
+        self.assertEqual(set(os.listdir(a.out_dir)), before)
+
+    def test_unchanged_blind_with_skipped_says_the_skip_once(self):
+        a = self.args("unch-blind-skip")
+        rows = [self.quiet(), self.skipped()]
+        for i in (1, 2, 3, 4):
+            self.watch(a, rows, f"r{i}")
+        before = set(os.listdir(a.out_dir))
+        with unittest.mock.patch.object(pdc, "write_report", wraps=pdc.write_report) as wr:
+            rc, out = self.watch(a, rows, "r5", now=self.LATER)
+        wr.assert_not_called()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(
+            out.splitlines(),
+            ["UNCHANGED platform.sourflour.org 2026-11-25 10:42 AM PT, "
+             "overall BLIND, refused probes skipped, pin aaaaaaaaaaaa"])
+        self.assertEqual(out.count("refused probes skipped"), 1)
+        self.assertNotIn("not checked", out)
+        self.assertEqual(set(os.listdir(a.out_dir)), before)
+
+    def test_unchanged_pass_prints_nothing_and_exits_zero(self):
+        a = self.args("unch-pass")
+        rows = [self.ok("health_live"), self.ok()]
+        self.watch(a, rows, "r1")
+        before = set(os.listdir(a.out_dir))
+        rc, out = self.watch(a, rows, "r2")
+        self.assertEqual((rc, out), (0, ""))
+        self.assertEqual(set(os.listdir(a.out_dir)), before)
+
+    def test_unchanged_pass_with_skipped_prints_nothing(self):
+        a = self.args("unch-pass-skip")
+        rows = [self.ok("health_live"), self.skipped()]
+        self.watch(a, rows, "r1")
+        rc, out = self.watch(a, rows, "r2")
+        self.assertEqual((rc, out), (0, ""))
+
