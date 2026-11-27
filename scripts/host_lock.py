@@ -29,12 +29,15 @@ or skipped), reason (quiet, busy, io, exec; empty when sent), status (HTTP statu
 copper_block_reason and retry_after (only when the answer had them; each is cut to 80 characters). No cookie, auth header, query string or curl argument is ever logged. Callers
 may set HOST_LOCK_CALLER to a short tag (letters, digits and . _ : -, 64 characters at most;
 anything else becomes _). The log rotates to callers.jsonl.1 at 1 MB (one old file kept). Lines
-are written with one O_APPEND | O_NOFOLLOW write under a log flock. callers.lock and
-callers.jsonl share one open helper: lstat refuses a symlink (the line is dropped, the target
-is not followed or chmod'd, the caller is not crashed), an existing regular file we own that is
-not writable (a leftover 0400 lock) is opened O_RDONLY | O_NOFOLLOW and fchmod'd to 0600 before
-the write open, and the write open itself uses O_NOFOLLOW and fchmod 0600 after open, so a strict
-umask cannot leave a new file 0400 and block later writes. A failed log write never stops or changes a
+are written with one O_APPEND | O_NOFOLLOW write under a log flock. The box-wide probe lock
+file (lock), callers.lock and callers.jsonl share one open helper: lstat refuses a symlink,
+an existing regular file we own that is not writable (a leftover 0400 file) is opened
+O_RDONLY | O_NOFOLLOW and fchmod'd to 0600 before the write open, and the write open itself uses
+O_NOFOLLOW and fchmod 0600 after open, so a strict umask cannot leave a new file 0400 and block
+later writes. A symlink at lock is refused (the target is not followed or chmod'd) and no probe
+is sent (HostLockIOError; the wrapper exits 113). A leftover 0400 lock is repaired to 0600 and
+the flock still works. A symlink at callers.lock or callers.jsonl only drops the log line (the
+target is not followed or chmod'd, the caller is not crashed). A failed log write never stops or changes a
 probe. The first busy callers.lock drop in a process waits up to CALLER_LOG_LOCK_WAIT_S (2 s);
 later writes in that process skip the wait (one non-blocking try) so a stuck log lock cannot add
 2 s per event. A successful lock acquire clears that busy flag, so a long-lived process waits
@@ -331,8 +334,9 @@ def _lstat_regular(path):
 def _repair_unwritable(path, st):
     """If st is a regular file we own and not owner-writable, open O_RDONLY | O_NOFOLLOW and fchmod 0600.
 
-    This repairs a leftover 0400 callers.lock that an O_RDWR open would otherwise refuse before
-    fchmod could run. A symlink is already refused by _lstat_regular; O_NOFOLLOW is the second guard.
+    This repairs a leftover 0400 lock, callers.lock or callers.jsonl that an O_RDWR open would
+    otherwise refuse before fchmod could run. A symlink is already refused by _lstat_regular;
+    O_NOFOLLOW is the second guard.
     """
     if st is None or st.st_uid != os.geteuid() or st.st_mode & stat.S_IWUSR:
         return
@@ -346,9 +350,10 @@ def _repair_unwritable(path, st):
 def _open_private(path, flags, mode=0o600):
     """Open path with flags | O_CREAT | O_NOFOLLOW, created mode 0600, fchmod 0600 after open.
 
-    callers.lock and callers.jsonl both use this, so they follow one rule: a symlink is refused
-    (lstat plus O_NOFOLLOW), a leftover unwritable regular file we own is repaired first, and
-    the resulting fd is mode 0600. The caller must close the fd.
+    The probe lock file (lock), callers.lock and callers.jsonl all use this, so the three
+    host-lock files follow one rule: a symlink is refused (lstat plus O_NOFOLLOW), a leftover
+    unwritable regular file we own is repaired first, and the resulting fd is mode 0600. The
+    caller must close the fd.
     """
     st = _lstat_regular(path)
     _repair_unwritable(path, st)
@@ -496,9 +501,7 @@ def _locked(wait=None):
     d = _ensure_dir()
     wait = lock_wait() if wait is None else wait
     deadline = time.monotonic() + wait
-    fd = os.open(os.path.join(d, "lock"), os.O_RDWR | os.O_CREAT, 0o600)
-    with contextlib.suppress(PermissionError):
-        os.fchmod(fd, 0o600)
+    fd = _open_private(os.path.join(d, "lock"), os.O_RDWR)
     with os.fdopen(fd, "r+") as fh:
         while True:
             try:
