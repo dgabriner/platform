@@ -1,4 +1,4 @@
-"""Tests for the host-lock caller log (scripts/host_lock.py log_event) and the widened HOSTS group.
+"""Tests for the host-lock caller log (scripts/host_lock.py log_event) and the HOSTS group field.
 
 Offline: fake clock, fake curl on PATH, state under tmp_path only. No test sends a request to any
 real host. Test tokens are built at runtime so no secret-looking literal sits in the repo.
@@ -37,6 +37,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(hl, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(hl, "_state_unusable", False)
     monkeypatch.setattr(hl, "_log_warned", False)
+    monkeypatch.setattr(hl, "_log_lock_busy", False)
     return clock
 
 
@@ -120,6 +121,20 @@ def test_in_group():
     assert records()[0]["group"] is False
 
 
+def test_unknown_host_is_still_locked_not_refused():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    sent = []
+    with open(d / "lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        with pytest.raises(hl.LockBusy):
+            hl.run_probe("example.com", lambda: sent.append(1) or (200, {}, ""), wait=0.1, path="/")
+    assert sent == []
+    assert records()[0]["host"] == "example.com"
+    assert records()[0]["group"] is False
+    assert (records()[0]["outcome"], records()[0]["reason"]) == ("skipped", "busy")
+
+
 # ---- checklist 1: never log secrets ---------------------------------------------------------
 
 def test_query_fragment_and_response_cookies_never_logged():
@@ -131,6 +146,23 @@ def test_query_fragment_and_response_cookies_never_logged():
     assert records()[0]["path"] == "/login.php"
     for name in ("state.json",):
         assert TOKEN not in (Path(os.environ["HOST_LOCK_DIR"]) / name).read_text()
+
+
+def test_fragment_only_is_stripped_from_logged_path():
+    # Query is absent, so only the # split can drop the fragment (a ?-only clean would miss this).
+    hl.run_probe("bakery.sourflour.org", answer(200, {}), path=f"/login.php#frag-{TOKEN}")
+    text = log_path().read_text()
+    assert TOKEN not in text and "frag-" not in text and "#" not in records()[0]["path"]
+    assert records()[0]["path"] == "/login.php"
+
+
+def test_params_are_stripped_from_logged_path():
+    hl.run_probe("bakery.sourflour.org",
+                 answer(200, {}),
+                 path=f"/login.php;sid={TOKEN}?next=1#frag-{TOKEN}")
+    text = log_path().read_text()
+    assert TOKEN not in text and "sid=" not in text and "next=" not in text
+    assert ";" not in records()[0]["path"] and records()[0]["path"] == "/login.php"
 
 
 FAKE_CURL = """#!/usr/bin/env python3
@@ -180,6 +212,37 @@ def test_wrapper_logs_path_only_not_query_headers_or_cookies(fake_curl):
     assert r["caller"]["parent"] == Path(f"/proc/{os.getpid()}/comm").read_text().strip()
 
 
+def test_host_curl_passes_host_lock_caller_through_to_logged_tag(fake_curl):
+    p, calls = fake_curl("-sS", "https://bakery.sourflour.org/health",
+                         HOST_LOCK_CALLER="platform-watch")
+    assert p.returncode == 0, p.stderr
+    assert calls
+    assert records()[0]["caller"]["tag"] == "platform-watch"
+    assert records()[0]["path"] == "/health"
+
+
+def test_host_curl_logs_empty_tag_when_host_lock_caller_is_unset(fake_curl):
+    p, calls = fake_curl("-sS", "https://bakery.sourflour.org/")
+    assert p.returncode == 0, p.stderr
+    assert "HOST_LOCK_CALLER" not in os.environ
+    assert records()[0]["caller"]["tag"] == ""
+
+
+def test_wrapper_strips_params_and_fragment_from_url(fake_curl):
+    p, calls = fake_curl("-sS", f"https://bakery.sourflour.org/dir/x.php;sid={TOKEN}?key={TOKEN}#f{TOKEN}")
+    assert p.returncode == 0, p.stderr
+    assert len(calls) == 1
+    text = log_path().read_text()
+    assert TOKEN not in text and "sid=" not in text
+    assert records()[0]["path"] == "/dir/x.php"
+
+
+def test_host_curl_usage_line_names_lock_wait():
+    text = (SCRIPTS / "host_curl.sh").read_text()
+    usage = [ln for ln in text.splitlines() if "Usage:" in ln]
+    assert usage and "--lock-wait" in usage[0]
+
+
 # ---- checklist 2: size cap and safe concurrent appends --------------------------------------
 
 def test_rotates_to_one_old_file_at_the_cap(monkeypatch):
@@ -195,6 +258,64 @@ def test_rotates_to_one_old_file_at_the_cap(monkeypatch):
     old = [json.loads(ln) for ln in (d / "callers.jsonl.1").read_text().splitlines()]
     assert old and int(old[-1]["path"][2:]) < int(records()[0]["path"][2:])
     assert oct((d / "callers.jsonl").stat().st_mode & 0o777) == oct(0o600)
+
+
+def test_rotation_boundary_at_caller_log_max_bytes(monkeypatch):
+    monkeypatch.setattr(hl, "CALLER_LOG_MAX_BYTES", 100)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(parents=True, exist_ok=True)
+    hl._append_log_line(b"x" * 100)  # size + len == cap: stay in the live file, do not rotate
+    assert log_path().stat().st_size == 100
+    assert not (d / "callers.jsonl.1").exists()
+    hl._append_log_line(b"y\n")  # size + len > cap: rotate first, then write the new line
+    assert (d / "callers.jsonl.1").read_bytes() == b"x" * 100
+    assert log_path().read_bytes() == b"y\n"
+
+
+def test_existing_callers_log_is_chmod_0600_after_open():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    p = d / "callers.jsonl"
+    p.write_text("")
+    p.chmod(0o644)
+    hl.log_event("bakery.sourflour.org", "/", "sent", status=200)
+    assert oct(p.stat().st_mode & 0o777) == oct(0o600)
+    assert records()[0]["path"] == "/"
+
+
+def test_symlinked_callers_log_is_refused_not_followed(capsys):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other.jsonl"
+    target.write_text("keep-me\n")
+    (d / "callers.jsonl").symlink_to(target)
+    sent = []
+    out = hl.run_probe("bakery.sourflour.org", lambda: sent.append(1) or (200, {}, ""), path="/x")
+    assert out[0] == 200 and sent == [1]
+    assert (d / "callers.jsonl").is_symlink()
+    assert target.read_text() == "keep-me\n"
+    assert "could not write caller log" in capsys.readouterr().err
+    assert not (d / "callers.jsonl.1").exists()
+
+
+def test_after_first_busy_log_lock_later_writes_do_not_wait(monkeypatch, capsys):
+    monkeypatch.setattr(hl, "CALLER_LOG_LOCK_WAIT_S", 0.4)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    with open(d / "callers.lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        t = time.monotonic()
+        hl.log_event("bakery.sourflour.org", "/a", "sent", status=200)
+        first = time.monotonic() - t
+        assert first >= 0.35
+        t = time.monotonic()
+        hl.log_event("bakery.sourflour.org", "/b", "sent", status=200)
+        hl.log_event("bakery.sourflour.org", "/c", "sent", status=200)
+        later = time.monotonic() - t
+        assert later < 0.25
+    assert not log_path().exists()
+    assert hl._log_lock_busy is True
+    assert capsys.readouterr().err.count("could not write caller log") == 1
 
 
 WRITER = """

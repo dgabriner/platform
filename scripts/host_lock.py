@@ -22,14 +22,19 @@ State dir: HOST_LOCK_DIR, default /workspace/hello-db-status/host-lock (outside 
 Caller log: every lock event (probe sent, or skipped because of the quiet window, a busy lock, a
 state IO problem or an unrunnable curl) appends ONE JSON line to callers.jsonl in the state dir, so
 we can see who calls the DreamHost hosts. Fields: ts (Pacific time, ISO with offset), epoch,
-caller {script, pid, ppid, parent, tag}, host, group (host is in HOSTS), path (no query string, no
-fragment), outcome (sent or skipped), reason (quiet, busy, io, exec; empty when sent), status
-(HTTP status or null), copper_block_reason and retry_after (only when the answer had them). No
-cookie, auth header, query string or curl argument is ever logged. Callers may set
-HOST_LOCK_CALLER to a short tag (letters, digits and . _ : -, 64 characters at most; anything
-else becomes _). The log rotates to callers.jsonl.1 at 1 MB (one old file kept), lines are
-written with one O_APPEND write under a log flock, and a failed log write never stops or changes
-a probe. Callers that must not stall can pass a shorter lock wait: run_probe(wait=...), the
+caller {script, pid, ppid, parent, tag}, host, group (true when the host is in HOSTS; HOSTS only
+sets this field, it is not a gate: unknown hosts are still locked, not refused), path (no query
+string, no fragment, no ;params), outcome (sent or skipped), reason (quiet, busy, io, exec; empty
+when sent), status (HTTP status or null), copper_block_reason and retry_after (only when the
+answer had them). No cookie, auth header, query string or curl argument is ever logged. Callers
+may set HOST_LOCK_CALLER to a short tag (letters, digits and . _ : -, 64 characters at most;
+anything else becomes _). The log rotates to callers.jsonl.1 at 1 MB (one old file kept). Lines
+are written with one O_APPEND | O_NOFOLLOW write under a log flock; an existing callers.jsonl is
+chmod 0600 after open, and a symlink is refused (the line is dropped, the target is not followed,
+the caller is not crashed). A failed log write never stops or changes a probe. The first busy
+callers.lock drop in a process waits up to CALLER_LOG_LOCK_WAIT_S (2 s); later writes in that
+process skip the wait (one non-blocking try) so a stuck log lock cannot add 2 s per event. Callers
+that must not stall can pass a shorter host-lock wait: run_probe(wait=...), the
 `--lock-wait SECONDS` option of the curl command, or HOST_LOCK_WAIT_S.
 
 CLI (used by scripts/host_curl.sh):
@@ -49,6 +54,7 @@ import math
 import re
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -59,8 +65,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from urllib.parse import urlparse, urlsplit
 
 DEFAULT_DIR = "/workspace/hello-db-status/host-lock"
-# One shared IP: DreamHost scores the box across all of these, so ONE quiet window (state.json holds a
-# single window, not one per host) and ONE lock cover every host in the group.
+# Names used only for the log's group field (true when the host is in this list). The lock and
+# the quiet window apply to every host a caller asks for, including ones not in this list.
 HOSTS = ("platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org",
          "sourflour.org", "www.sourflour.org", "todo.sourflour.org",
          "victoriasf.com", "www.victoriasf.com")
@@ -88,6 +94,7 @@ now = time.time  # injectable: tests swap in a fake clock
 sleep = time.sleep  # injectable
 _state_unusable = False  # after a failed state write, later probes in this process fail closed
 _log_warned = False  # one stderr warning per process when the caller log cannot be written
+_log_lock_busy = False  # after a busy callers.lock drop, later writes in this process do not wait
 
 
 class QuietWindow(Exception):
@@ -249,7 +256,8 @@ def quiet_message(st=None):
 
 
 def in_group(host):
-    """True when host is one of the DreamHost hosts that share the box IP's score (HOSTS)."""
+    """True when host is in HOSTS. This only sets the log's group field; it does not
+    refuse or skip the lock for any other host."""
     return (host or "").lower().rstrip(".") in HOSTS
 
 
@@ -268,8 +276,10 @@ def _printable(v, limit):
 
 
 def clean_path(path):
-    """The URL path for the log: no query string, no fragment, printable ASCII, PATH_MAX characters."""
-    return _printable(str(path or "").split("#", 1)[0].split("?", 1)[0], PATH_MAX)
+    """The URL path for the log: no query string, no fragment, no ;params, printable ASCII,
+    PATH_MAX characters."""
+    raw = str(path or "").split("#", 1)[0].split("?", 1)[0].split(";", 1)[0]
+    return _printable(raw, PATH_MAX)
 
 
 def _parent_name(ppid):
@@ -298,29 +308,41 @@ def pacific_text(ts):
 
 def _append_log_line(data):
     """Append bytes (one whole line) to callers.jsonl: log flock, rotate past the cap, then a single
-    O_APPEND write. Raises OSError on any problem."""
+    O_APPEND | O_NOFOLLOW write. Raises OSError on any problem. A symlink at callers.jsonl is
+    refused (the line is dropped, the target is not followed). An existing file is chmod 0600
+    after open. After the first busy callers.lock drop in this process, later writes skip the
+    lock wait and try once with LOCK_NB."""
+    global _log_lock_busy
     d = _ensure_dir()
     path = os.path.join(d, CALLER_LOG_NAME)
     lock_fd = os.open(os.path.join(d, "callers.lock"), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        deadline = time.monotonic() + CALLER_LOG_LOCK_WAIT_S
+        wait = 0.0 if _log_lock_busy else CALLER_LOG_LOCK_WAIT_S
+        deadline = time.monotonic() + wait
         while True:
             try:
                 fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
+                    _log_lock_busy = True
                     raise OSError("caller log lock busy") from None
                 time.sleep(0.01)
         try:
             try:
-                size = os.stat(path).st_size
+                st = os.lstat(path)
             except FileNotFoundError:
                 size = 0
+            else:
+                if stat.S_ISLNK(st.st_mode):
+                    raise OSError("caller log is a symlink")
+                size = st.st_size
             if size + len(data) > CALLER_LOG_MAX_BYTES:
                 os.replace(path, path + ".1")
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
             try:
+                with contextlib.suppress(PermissionError):
+                    os.fchmod(fd, 0o600)
                 if os.write(fd, data) != len(data):
                     raise OSError("short write to the caller log")
             finally:
@@ -334,7 +356,7 @@ def _append_log_line(data):
 def log_event(host, path, outcome, reason="", status=None, headers=None, ts=None):
     """Append one caller-log line. Never raises and never changes a probe: any failure is one
     stderr warning per process. Only the named fields are logged; headers are read for
-    copper-block-reason and Retry-After only, and path loses its query string and fragment."""
+    copper-block-reason and Retry-After only, and path loses its query string, fragment and ;params."""
     global _log_warned
     try:
         t = now() if ts is None else ts
@@ -485,7 +507,7 @@ def _run_probe(host, fn, wait):
 def run_probe(host, fn, wait=None, path=""):
     """Run fn() under the box-wide lock (see _run_probe) and write one caller-log line for the
     event: sent, or skipped with reason quiet, busy, io or exec. `path` is only for the log (its
-    query string and fragment are dropped). `wait` bounds the lock wait in seconds: callers that
+    query string, fragment and ;params are dropped). `wait` bounds the lock wait in seconds: callers that
     must not stall pass a shorter one (default HOST_LOCK_WAIT_S, 120)."""
     sent_at = []
 
