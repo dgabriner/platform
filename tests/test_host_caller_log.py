@@ -7,8 +7,10 @@ import errno
 import fcntl
 import json
 import os
+import stat
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -52,6 +54,27 @@ def log_path():
 def records():
     p = log_path()
     return [json.loads(ln) for ln in p.read_text().splitlines()] if p.exists() else []
+
+
+def run_quickly(fn, timeout=1.0):
+    """Run fn on a thread and fail if it has not finished in timeout seconds."""
+    box = []
+
+    def run():
+        try:
+            box.append(("ok", fn()))
+        except BaseException as e:  # noqa: BLE001  test helper must surface any hang vs error
+            box.append(("err", e))
+
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    th.join(timeout)
+    if th.is_alive():
+        pytest.fail(f"call did not finish in {timeout}s (blocked, likely a FIFO open)")
+    kind, val = box[0]
+    if kind == "err":
+        raise val
+    return val
 
 
 # ---- A: one JSON line per lock event ------------------------------------------------------
@@ -110,6 +133,22 @@ def test_earlier_failed_save_is_logged_as_io():
     with pytest.raises(hl.HostLockIOError):
         hl.run_probe("bakery.sourflour.org", answer(200, {}), path="/x")
     assert [(r["outcome"], r["reason"]) for r in records()] == [("skipped", "io")]
+
+
+def test_run_probe_quiet_and_io_skips_log_the_passed_tag(monkeypatch, sandbox):
+    monkeypatch.setenv("HOST_LOCK_CALLER", "env-tag")
+    hl.run_probe("platform.sourflour.org", answer(429, BLOCK), path="/a", tag="setup-tag")
+    with pytest.raises(hl.QuietWindow):
+        hl.run_probe("todo.sourflour.org", answer(200, {}), path="/b", tag="quiet-tag")
+    sandbox[0] += 400  # window over, so the next failure is io rather than quiet
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    (d / "state.json.tmp").mkdir()
+    with pytest.raises(hl.HostLockIOError):
+        hl.run_probe("www.sourflour.org", answer(200, {}), path="/d", tag="io-tag")
+    skipped = {r["reason"]: r["caller"]["tag"] for r in records() if r["outcome"] == "skipped"}
+    assert skipped["quiet"] == "quiet-tag"
+    assert skipped["io"] == "io-tag"
+    assert skipped["quiet"] != "env-tag" and skipped["io"] != "env-tag"
 
 
 def test_in_group():
@@ -309,6 +348,23 @@ def test_rotation_boundary_at_caller_log_max_bytes(monkeypatch):
     assert log_path().read_bytes() == b"y"
 
 
+def test_log_rotation_replaces_symlink_at_rotated_name_not_the_target(monkeypatch):
+    monkeypatch.setattr(hl, "CALLER_LOG_MAX_BYTES", 100)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(parents=True, exist_ok=True)
+    target = d / "other.jsonl.1"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "callers.jsonl.1").symlink_to(target)
+    hl._append_log_line(b"x" * 100)
+    hl._append_log_line(b"y")
+    assert not (d / "callers.jsonl.1").is_symlink()
+    assert (d / "callers.jsonl.1").read_bytes() == b"x" * 100
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+    assert log_path().read_bytes() == b"y"
+
+
 def test_existing_0400_callers_lock_is_repaired_to_0600():
     d = Path(os.environ["HOST_LOCK_DIR"])
     d.mkdir(mode=0o700)
@@ -320,6 +376,33 @@ def test_existing_0400_callers_lock_is_repaired_to_0600():
     assert not lock.is_symlink()
     assert records()[0]["path"] == "/repair"
     assert records()[0]["outcome"] == "sent"
+
+
+@pytest.mark.parametrize("mode", [0o200, 0o000])
+def test_existing_callers_lock_lacking_owner_rw_is_repaired_to_0600(mode):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    lock = d / "callers.lock"
+    lock.write_text("")
+    lock.chmod(mode)
+    hl.log_event("bakery.sourflour.org", "/repair", "sent", status=200)
+    assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+    assert not lock.is_symlink()
+    assert records()[0]["path"] == "/repair"
+    assert records()[0]["outcome"] == "sent"
+
+
+@pytest.mark.parametrize("mode", [0o400, 0o200, 0o000])
+def test_existing_callers_log_lacking_owner_rw_is_repaired_to_0600(mode):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    pth = d / "callers.jsonl"
+    pth.write_text("")
+    pth.chmod(mode)
+    hl.log_event("bakery.sourflour.org", "/repair-log", "sent", status=200)
+    assert oct(pth.stat().st_mode & 0o777) == oct(0o600)
+    assert not pth.is_symlink()
+    assert records()[0]["path"] == "/repair-log"
 
 
 def test_symlinked_callers_lock_is_refused_not_followed(capsys):
@@ -380,6 +463,37 @@ def test_symlinked_callers_log_is_refused_not_followed(capsys):
     assert target.read_text() == "keep-me\n"
     assert "could not write caller log" in capsys.readouterr().err
     assert not (d / "callers.jsonl.1").exists()
+
+
+@pytest.mark.parametrize("name,kind", [
+    ("callers.lock", "dir"),
+    ("callers.lock", "fifo"),
+    ("callers.jsonl", "dir"),
+    ("callers.jsonl", "fifo"),
+])
+def test_non_regular_caller_log_path_is_refused_fast(name, kind, capsys):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    path = d / name
+    if kind == "dir":
+        path.mkdir()
+    else:
+        os.mkfifo(path, 0o600)
+    sent = []
+
+    def go():
+        return hl.run_probe("bakery.sourflour.org", lambda: sent.append(1) or (200, {}, ""), path="/x")
+
+    out = run_quickly(go)
+    assert out[0] == 200 and sent == [1]
+    if kind == "dir":
+        assert path.is_dir()
+    else:
+        assert stat.S_ISFIFO(os.lstat(path).st_mode)
+    assert "could not write caller log" in capsys.readouterr().err
+    assert not (d / "callers.jsonl.1").exists()
+    if name == "callers.jsonl":
+        assert not path.is_symlink()
 
 
 def test_after_first_busy_log_lock_later_writes_do_not_wait(monkeypatch, capsys):

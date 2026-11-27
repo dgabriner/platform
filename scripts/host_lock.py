@@ -31,12 +31,21 @@ may set HOST_LOCK_CALLER to a short tag (letters, digits and . _ : -, 64 charact
 anything else becomes _). The log rotates to callers.jsonl.1 at 1 MB (one old file kept). Lines
 are written with one O_APPEND | O_NOFOLLOW write under a log flock. The box-wide probe lock
 file (lock), callers.lock and callers.jsonl share one open helper: lstat refuses a symlink,
-an existing regular file we own that is not writable (a leftover 0400 file) is opened
-O_RDONLY | O_NOFOLLOW and fchmod'd to 0600 before the write open, and the write open itself uses
+an existing regular file we own that lacks owner read+write (a leftover 0400, 0200 or
+0000 file) is repaired to 0600 before the write open, and the write open itself uses
 O_NOFOLLOW and fchmod 0600 after open, so a strict umask cannot leave a new file 0400 and block
-later writes. A symlink at lock is refused (the target is not followed or chmod'd) and no probe
-is sent (HostLockIOError; the wrapper exits 113). A leftover 0400 lock is repaired to 0600 and
-the flock still works. A symlink at callers.lock or callers.jsonl only drops the log line (the
+later writes. The repair opens the path O_PATH | O_NOFOLLOW, checks fstat is still a regular
+file we own, and chmods /proc/self/fd/<fd> (this Linux does not implement
+os.chmod(..., follow_symlinks=False), and O_RDONLY cannot open 0200 or 0000). A symlink at lock is refused (the target is not followed or chmod'd) and no probe
+is sent (HostLockIOError; the wrapper exits 113). A leftover 0400, 0200 or 0000 lock is repaired to 0600 and
+the flock still works. state.json is read with lstat plus O_RDONLY | O_NOFOLLOW. A symlink
+or non-regular file at state.json is treated as a missing or corrupt state (an empty dict):
+the target is not followed, and the reader is not crashed. state.json.tmp is unlinked if it
+already exists (a leftover symlink is removed, not followed) and then created with
+O_CREAT | O_EXCL | O_NOFOLLOW. os.replace onto state.json replaces a symlink at that name and
+does not write through the target. A symlink at the state dir path is refused (the target is
+not followed or chmod'd) and no probe is sent (HostLockIOError; the wrapper exits 113).
+HOST_LOCK_DIR still overrides the path, including in tests. A symlink at callers.lock or callers.jsonl only drops the log line (the
 target is not followed or chmod'd, the caller is not crashed). A failed log write never stops or changes a
 probe. The first busy callers.lock drop in a process waits up to CALLER_LOG_LOCK_WAIT_S (2 s);
 later writes in that process skip the wait (one non-blocking try) so a stuck log lock cannot add
@@ -56,6 +65,7 @@ CLI (used by scripts/host_curl.sh):
                                      when the lock dir is unusable
 """
 import contextlib
+import errno
 import fcntl
 import json
 import math
@@ -150,10 +160,33 @@ def curl_timeout():
     return _env_float("HOST_CURL_TIMEOUT_S", DEFAULT_CURL_TIMEOUT_S)
 
 
-def _ensure_dir():
-    """The state dir, created 0700 (and tightened to 0700 if it already exists)."""
+def _state_dir_lstat():
+    """lstat the state dir. None if it is missing. Raises OSError if it is a symlink or not a directory."""
     d = state_dir()
-    os.makedirs(d, mode=0o700, exist_ok=True)
+    try:
+        st = os.lstat(d)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(st.st_mode):
+        raise OSError(f"{os.path.basename(d) or d} is a symlink")
+    if not stat.S_ISDIR(st.st_mode):
+        raise OSError(f"{os.path.basename(d) or d} is not a directory")
+    return st
+
+
+def _ensure_dir():
+    """The state dir, created 0700 (and tightened to 0700 if it already exists).
+
+    A symlink at the state dir path is refused (the target is not followed or chmod'd).
+    HOST_LOCK_DIR still overrides the path, including in tests.
+    """
+    d = state_dir()
+    st = _state_dir_lstat()
+    if st is None:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        st = _state_dir_lstat()
+        if st is None:
+            raise OSError("host lock dir missing after create")
     with contextlib.suppress(PermissionError):
         os.chmod(d, 0o700)
     return d
@@ -216,11 +249,38 @@ def _prove_writable(st):
 
 
 def _load():
+    """Read state.json. A missing, corrupt, symlinked, or non-regular file is an empty dict.
+
+    The state dir itself, if present, must be a real directory (a symlink is refused
+    with HostLockIOError, the same fail-closed path as an unusable dir). state.json is
+    opened O_RDONLY | O_NOFOLLOW after lstat, so a symlink is not followed.
+    """
     try:
-        with open(os.path.join(state_dir(), "state.json")) as f:
-            st = json.load(f)
+        dstat = _state_dir_lstat()
+    except OSError as e:
+        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
+    if dstat is None:
+        return {}
+    path = os.path.join(state_dir(), "state.json")
+    try:
+        info = _lstat_regular(path)
+    except OSError as e:
+        if "is a symlink" in str(e) or "is not a regular file" in str(e):
+            return {}
+        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
+    if info is None:
+        return {}
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
         return {}
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            return {}
+        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
+    try:
+        with os.fdopen(fd, "r") as f:
+            st = json.load(f)
     except ValueError:
         return {}
     except OSError as e:
@@ -233,9 +293,21 @@ def _load():
 
 
 def _save(st):
+    """Write state.json via a tmp file plus rename.
+
+    A leftover state.json.tmp (file or symlink) is unlinked first (a symlink is
+    removed, the target is not followed) and the tmp is created with
+    O_CREAT | O_EXCL | O_NOFOLLOW. A directory at that path is left in place so the
+    exclusive create fails the same way it does today. os.replace onto state.json
+    replaces a symlink at that name and does not write through the target.
+    """
     d = _ensure_dir()
     tmp = os.path.join(d, "state.json.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(st, f, indent=1, sort_keys=True)
@@ -292,6 +364,8 @@ def clean_path(path):
 
 
 def _parent_name(ppid):
+    """Parent process name from /proc/<ppid>/comm. ppid comes from getppid(), not a
+    state-dir or caller-controlled path, so a plain open of that procfs file is safe."""
     try:
         with open(f"/proc/{ppid}/comm", encoding="utf-8", errors="replace") as f:
             return clean_tag(f.read().strip())
@@ -332,17 +406,26 @@ def _lstat_regular(path):
 
 
 def _repair_unwritable(path, st):
-    """If st is a regular file we own and not owner-writable, open O_RDONLY | O_NOFOLLOW and fchmod 0600.
+    """If st is a regular file we own that lacks owner read+write, chmod it to 0600.
 
-    This repairs a leftover 0400 lock, callers.lock or callers.jsonl that an O_RDWR open would
-    otherwise refuse before fchmod could run. A symlink is already refused by _lstat_regular;
-    O_NOFOLLOW is the second guard.
+    This repairs a leftover 0400, 0200 or 0000 lock, callers.lock or callers.jsonl that a
+    later O_RDWR or O_WRONLY open would otherwise refuse. O_RDONLY cannot open 0200 or 0000,
+    and os.chmod(..., follow_symlinks=False) is not implemented on this Linux, so the repair
+    opens O_PATH | O_NOFOLLOW (no follow, no read/write needed), checks fstat is still a
+    regular file we own, and chmods /proc/self/fd/<fd> (the already-opened inode). A symlink
+    is already refused by _lstat_regular; O_NOFOLLOW plus the fstat check are the second
+    guard, and chmod of a symlink O_PATH fd fails without changing the target.
     """
-    if st is None or st.st_uid != os.geteuid() or st.st_mode & stat.S_IWUSR:
+    if st is None or st.st_uid != os.geteuid():
         return
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    if (st.st_mode & 0o600) == 0o600:
+        return
+    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
     try:
-        os.fchmod(fd, 0o600)
+        cur = os.fstat(fd)
+        if cur.st_uid != os.geteuid() or not stat.S_ISREG(cur.st_mode):
+            raise OSError(f"{os.path.basename(path)} is not a regular file")
+        os.chmod(f"/proc/self/fd/{fd}", 0o600)
     finally:
         os.close(fd)
 
@@ -352,8 +435,8 @@ def _open_private(path, flags, mode=0o600):
 
     The probe lock file (lock), callers.lock and callers.jsonl all use this, so the three
     host-lock files follow one rule: a symlink is refused (lstat plus O_NOFOLLOW), a leftover
-    unwritable regular file we own is repaired first, and the resulting fd is mode 0600. The
-    caller must close the fd.
+    regular file we own that lacks owner read+write is repaired first, and the resulting fd
+    is mode 0600. The caller must close the fd.
     """
     st = _lstat_regular(path)
     _repair_unwritable(path, st)
@@ -371,10 +454,11 @@ def _append_log_line(data):
     """Append bytes (one whole line) to callers.jsonl: log flock, rotate past the cap, then a single
     O_APPEND | O_NOFOLLOW write. Raises OSError on any problem. callers.lock and callers.jsonl
     share _open_private: a symlink is refused (the line is dropped, the target is not followed
-    or chmod'd), an existing regular file we own that is not writable is repaired to 0600, and
-    a new or existing file is fchmod 0600 after open. After the first busy callers.lock drop in
+    or chmod'd), an existing regular file we own that lacks owner read+write is repaired to
+    0600, and a new or existing file is fchmod 0600 after open. After the first busy callers.lock drop in
     this process, later writes skip the lock wait and try once with LOCK_NB. A successful
-    acquire clears that busy flag."""
+    acquire clears that busy flag. os.replace onto callers.jsonl.1 replaces a symlink
+    at that name and does not write through the target."""
     global _log_lock_busy
     d = _ensure_dir()
     path = os.path.join(d, CALLER_LOG_NAME)
@@ -604,7 +688,11 @@ def _url_path(args):
 
 
 def _parse_header_file(path):
-    """(last status or None, headers of the last response block)."""
+    """(last status or None, headers of the last response block).
+
+    path is the mkstemp file curl_main just created (O_EXCL, mode 0600) in the
+    process temp dir, not a host-lock state path, so a plain open is safe.
+    """
     status, headers = None, {}
     try:
         with open(path, encoding="latin-1") as f:
@@ -683,6 +771,7 @@ def curl_main(args):
         return EXIT_CURL_EXEC
     if not _has_max_time(args):
         args = [*args, "--max-time", str(DEFAULT_CURL_MAX_TIME_S)]
+    # mkstemp uses O_CREAT | O_EXCL in the process temp dir (not the host-lock state dir).
     fd, hdr = tempfile.mkstemp(prefix="host-curl-")
     os.close(fd)
     timed_out = []

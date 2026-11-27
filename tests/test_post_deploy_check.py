@@ -857,6 +857,29 @@ class TestHostLockWiring(Base):
         self.assertEqual({(r["outcome"], r["reason"]) for r in recs}, {("skipped", "quiet")})
         self.assertIn("/health/live", {r["path"] for r in recs})
 
+    def test_quiet_precheck_skip_logs_caller_tag(self):
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        self.clock[0] += 3600
+        st = {}
+        hl.note_response(st, "bakery.sourflour.org", 429, {"Retry-After": "300"})
+        self.clock[0] -= 3600
+        hl._save(st)
+        self.assertNotIn("HOST_LOCK_CALLER", os.environ)
+        self.run_pdc(site())
+        recs = self.caller_log()
+        self.assertTrue(recs)
+        self.assertTrue(all(r["outcome"] == "skipped" and r["reason"] == "quiet" for r in recs))
+        self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))
+        os.environ["HOST_LOCK_CALLER"] = "platform-watch"
+        # a second quiet run with an explicit tag
+        Path(os.environ["HOST_LOCK_DIR"], "callers.jsonl").write_text("")
+        self.run_pdc(site())
+        recs = self.caller_log()
+        self.assertTrue(recs)
+        self.assertTrue(all(r["caller"]["tag"] == "platform-watch" for r in recs))
+        self.assertFalse(any(r["caller"]["tag"] == "post-deploy-check" for r in recs))
+
     def test_quiet_is_its_own_signature_state_and_escalates(self):
         hl = pdc.host_lock
         os.makedirs(os.environ["HOST_LOCK_DIR"])
@@ -973,6 +996,34 @@ class TestHostLockWiring(Base):
         paths = {r["path"] for r in recs}
         self.assertIn("/health/live", paths)
         self.assertTrue(paths - {"/health/live"})  # at least one later probe was logged as skipped
+
+    def test_lock_busy_skip_logs_caller_tag(self):
+        import fcntl
+        d = os.environ["HOST_LOCK_DIR"]
+        os.makedirs(d, exist_ok=True)
+        self.assertNotIn("HOST_LOCK_CALLER", os.environ)
+        with unittest.mock.patch.object(pdc, "CHECKER_LOCK_WAIT", 0.2), \
+                open(os.path.join(d, "lock"), "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            rc, out = self.run_pdc(site())
+        self.assertIn("later probes in this run not sent", out)
+        recs = [json.loads(ln) for ln in (Path(d) / "callers.jsonl").read_text().splitlines()]
+        busy = [r for r in recs if r["outcome"] == "skipped" and r["reason"] == "busy"]
+        self.assertGreaterEqual(len(busy), 2)  # first LockBusy, then fail-fast skips
+        self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in busy))
+        # explicit tag on the fail-fast skip path (get() log_event) and on run_probe
+        os.environ["HOST_LOCK_CALLER"] = "platform-watch"
+        Path(d, "callers.jsonl").write_text("")
+        with unittest.mock.patch.object(pdc, "CHECKER_LOCK_WAIT", 0.2), \
+                open(os.path.join(d, "lock"), "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            rc, out = self.run_pdc(site())
+        self.assertIn("later probes in this run not sent", out)
+        recs = [json.loads(ln) for ln in (Path(d) / "callers.jsonl").read_text().splitlines()]
+        busy = [r for r in recs if r["outcome"] == "skipped" and r["reason"] == "busy"]
+        self.assertGreaterEqual(len(busy), 2)
+        self.assertTrue(all(r["caller"]["tag"] == "platform-watch" for r in busy))
+        self.assertFalse(any(r["caller"]["tag"] == "post-deploy-check" for r in recs))
 
     def test_checker_defaults_host_lock_caller_when_unset(self):
         self.assertNotIn("HOST_LOCK_CALLER", os.environ)

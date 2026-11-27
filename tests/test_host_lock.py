@@ -2,8 +2,10 @@
 
 Run: pytest tests/test_host_lock.py. Never touches a live site; state lives under tmp_path only.
 """
+import errno
 import json
 import os
+import stat
 import subprocess
 import sys
 import threading
@@ -36,6 +38,27 @@ def sandbox(tmp_path, monkeypatch):
 
 def answer(status, headers):
     return lambda: (status, headers, "body")
+
+
+def run_quickly(fn, timeout=1.0):
+    """Run fn on a thread and fail if it has not finished in timeout seconds."""
+    box = []
+
+    def run():
+        try:
+            box.append(("ok", fn()))
+        except BaseException as e:  # noqa: BLE001  test helper must surface any hang vs error
+            box.append(("err", e))
+
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    th.join(timeout)
+    if th.is_alive():
+        pytest.fail(f"call did not finish in {timeout}s (blocked, likely a FIFO open)")
+    kind, val = box[0]
+    if kind == "err":
+        raise val
+    return val
 
 
 def test_constants():
@@ -288,6 +311,20 @@ def test_existing_0400_probe_lock_is_repaired_to_0600_and_still_works():
     assert hl.run_probe("bakery.sourflour.org", answer(200, {}))[0] == 200
 
 
+@pytest.mark.parametrize("mode", [0o200, 0o000])
+def test_existing_probe_lock_lacking_owner_rw_is_repaired_to_0600(mode):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    lock = d / "lock"
+    lock.write_text("")
+    lock.chmod(mode)
+    sent = []
+    assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+    assert sent == [1]
+    assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+    assert not lock.is_symlink()
+
+
 def test_fresh_probe_lock_is_0600():
     d = Path(os.environ["HOST_LOCK_DIR"])
     old = os.umask(0o277)
@@ -298,6 +335,198 @@ def test_fresh_probe_lock_is_0600():
     lock = d / "lock"
     assert lock.is_file() and not lock.is_symlink()
     assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+
+
+def test_symlinked_state_json_is_treated_as_corrupt_not_followed():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-state.json"
+    target.write_text(json.dumps({
+        "quiet_until": T0 + 300,
+        "quiet_set_at": T0,
+        "quiet_reason": "should-not-load",
+    }))
+    target.chmod(0o644)
+    (d / "state.json").symlink_to(target)
+    assert hl._load() == {}
+    assert (d / "state.json").is_symlink()
+    assert "should-not-load" in target.read_text()
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+    sent = []
+    assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+    assert sent == [1]
+    # os.replace replaced the symlink entry; the target was not written through.
+    assert (d / "state.json").is_file() and not (d / "state.json").is_symlink()
+    assert "should-not-load" in target.read_text()
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+    saved = json.loads((d / "state.json").read_text())
+    assert saved.get("quiet_reason") != "should-not-load"
+    assert "should-not-load" not in (d / "state.json").read_text()
+
+
+def test_non_regular_state_json_is_treated_as_corrupt():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    (d / "state.json").mkdir()
+    assert hl._load() == {}
+    assert (d / "state.json").is_dir()
+
+
+def test_symlinked_state_tmp_is_not_written_through():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-tmp"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "state.json.tmp").symlink_to(target)
+    hl._save({"ok": 1})
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+    assert (d / "state.json").is_file() and not (d / "state.json").is_symlink()
+    assert json.loads((d / "state.json").read_text()) == {"ok": 1}
+    assert not (d / "state.json.tmp").exists()
+
+
+def test_save_replaces_symlinked_state_json_and_does_not_write_through():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-state.json"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "state.json").symlink_to(target)
+    hl._save({"ok": 1})
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+    assert (d / "state.json").is_file() and not (d / "state.json").is_symlink()
+    assert json.loads((d / "state.json").read_text()) == {"ok": 1}
+
+
+def test_symlinked_state_dir_is_refused_not_chmodd():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    target = d.parent / "other-state-dir"
+    target.mkdir(mode=0o755)
+    (target / "marker").write_text("keep-me\n")
+    d.symlink_to(target)
+    sent = []
+    with pytest.raises(hl.HostLockIOError, match="host lock state unusable") as e:
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert "is a symlink" in str(e.value)
+    assert sent == []
+    assert d.is_symlink()
+    assert oct(target.stat().st_mode & 0o777) == oct(0o755)
+    assert (target / "marker").read_text() == "keep-me\n"
+    assert list(p.name for p in target.iterdir()) == ["marker"]
+    assert hl.main(["status"]) == hl.EXIT_LOCK_IO == 113
+
+
+@pytest.mark.parametrize("kind", ["dir", "fifo"])
+def test_non_regular_probe_lock_is_refused_fast(kind):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    path = d / "lock"
+    if kind == "dir":
+        path.mkdir()
+    else:
+        os.mkfifo(path, 0o600)
+    sent = []
+
+    def go():
+        return hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+
+    with pytest.raises(hl.HostLockIOError, match="host lock state unusable") as e:
+        run_quickly(go)
+    assert "is not a regular file" in str(e.value)
+    assert sent == []
+    if kind == "dir":
+        assert path.is_dir()
+    else:
+        assert stat.S_ISFIFO(os.lstat(path).st_mode)
+
+
+@pytest.mark.parametrize("kind", ["fifo"])
+def test_fifo_state_json_is_treated_as_corrupt_not_blocked(kind):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    path = d / "state.json"
+    os.mkfifo(path, 0o600)
+    st = run_quickly(hl._load)
+    assert st == {}
+    assert stat.S_ISFIFO(os.lstat(path).st_mode)
+
+
+def test_open_nofollow_still_refuses_symlink_when_lstat_passes(monkeypatch):
+    def pass_lstat(path):
+        try:
+            return os.lstat(path)
+        except FileNotFoundError:
+            return None
+
+    monkeypatch.setattr(hl, "_lstat_regular", pass_lstat)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-probe-lock"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "lock").symlink_to(target)
+    sent = []
+    with pytest.raises(hl.HostLockIOError, match="host lock state unusable") as e:
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    cause = e.value.__cause__
+    assert cause is not None and getattr(cause, "errno", None) == errno.ELOOP
+    assert sent == []
+    assert (d / "lock").is_symlink()
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+
+
+def test_lstat_still_refuses_symlink_when_open_follows(monkeypatch):
+    real_open = hl.os.open
+
+    def following_open(path, flags, mode=0o777):
+        return real_open(path, flags & ~os.O_NOFOLLOW, mode)
+
+    monkeypatch.setattr(hl.os, "open", following_open)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-probe-lock"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "lock").symlink_to(target)
+    sent = []
+    with pytest.raises(hl.HostLockIOError, match="host lock state unusable") as e:
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert "lock is a symlink" in str(e.value)
+    assert sent == []
+    assert (d / "lock").is_symlink()
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+
+
+def test_repair_does_not_follow_symlink_when_lstat_is_bypassed(monkeypatch):
+    real = hl._lstat_regular
+
+    def fake_lstat(path):
+        if Path(path).name == "lock":
+            class Fake:
+                st_mode = stat.S_IFREG | 0o400
+                st_uid = os.geteuid()
+            return Fake()
+        return real(path)
+
+    monkeypatch.setattr(hl, "_lstat_regular", fake_lstat)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-probe-lock"
+    target.write_text("keep-me\n")
+    target.chmod(0o400)
+    (d / "lock").symlink_to(target)
+    sent = []
+    with pytest.raises(hl.HostLockIOError, match="host lock state unusable"):
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert sent == []
+    assert (d / "lock").is_symlink()
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o400)
 
 
 # ---- scripts/host_curl.sh with a fake curl on PATH ----
