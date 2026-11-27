@@ -978,7 +978,7 @@ class TestHostLockWiring(Base):
         self.assertNotIn("HOST_LOCK_CALLER", os.environ)
         rc, out = self.run_pdc(site())
         self.assertEqual(rc, 0, out)
-        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "post-deploy-check")
+        self.assertNotIn("HOST_LOCK_CALLER", os.environ)
         recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
         self.assertTrue(recs)
         self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))
@@ -997,7 +997,7 @@ class TestHostLockWiring(Base):
         os.environ["HOST_LOCK_CALLER"] = ""
         rc, out = self.run_pdc(site())
         self.assertEqual(rc, 0, out)
-        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "post-deploy-check")
+        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "")
         recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
         self.assertTrue(recs)
         self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))
@@ -1006,7 +1006,7 @@ class TestHostLockWiring(Base):
         os.environ["HOST_LOCK_CALLER"] = " \t "
         rc, out = self.run_pdc(site())
         self.assertEqual(rc, 0, out)
-        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "post-deploy-check")
+        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), " \t ")
         recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
         self.assertTrue(recs)
         self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))

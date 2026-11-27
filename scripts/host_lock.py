@@ -29,10 +29,12 @@ or skipped), reason (quiet, busy, io, exec; empty when sent), status (HTTP statu
 copper_block_reason and retry_after (only when the answer had them; each is cut to 80 characters). No cookie, auth header, query string or curl argument is ever logged. Callers
 may set HOST_LOCK_CALLER to a short tag (letters, digits and . _ : -, 64 characters at most;
 anything else becomes _). The log rotates to callers.jsonl.1 at 1 MB (one old file kept). Lines
-are written with one O_APPEND | O_NOFOLLOW write under a log flock; an existing callers.jsonl is
-chmod 0600 after open, and a symlink is refused (the line is dropped, the target is not followed,
-the caller is not crashed). callers.lock is created 0600 and fchmod 0600 after open, so a strict
-umask cannot leave it 0400 and block later writes. A failed log write never stops or changes a
+are written with one O_APPEND | O_NOFOLLOW write under a log flock. callers.lock and
+callers.jsonl share one open helper: lstat refuses a symlink (the line is dropped, the target
+is not followed or chmod'd, the caller is not crashed), an existing regular file we own that is
+not writable (a leftover 0400 lock) is opened O_RDONLY | O_NOFOLLOW and fchmod'd to 0600 before
+the write open, and the write open itself uses O_NOFOLLOW and fchmod 0600 after open, so a strict
+umask cannot leave a new file 0400 and block later writes. A failed log write never stops or changes a
 probe. The first busy callers.lock drop in a process waits up to CALLER_LOG_LOCK_WAIT_S (2 s);
 later writes in that process skip the wait (one non-blocking try) so a stuck log lock cannot add
 2 s per event. A successful lock acquire clears that busy flag, so a long-lived process waits
@@ -294,12 +296,15 @@ def _parent_name(ppid):
         return ""
 
 
-def caller_info():
+def caller_info(tag=None):
+    """Caller fields for one log line. tag defaults to HOST_LOCK_CALLER when omitted."""
     argv0 = sys.argv[0] if sys.argv and sys.argv[0] else ""
     script = os.path.realpath(argv0) if argv0 and os.path.exists(argv0) else argv0
     ppid = os.getppid()
+    if tag is None:
+        tag = os.environ.get("HOST_LOCK_CALLER")
     return {"script": _printable(script, PATH_MAX), "pid": os.getpid(), "ppid": ppid,
-            "parent": _parent_name(ppid), "tag": clean_tag(os.environ.get("HOST_LOCK_CALLER"))}
+            "parent": _parent_name(ppid), "tag": clean_tag(tag)}
 
 
 def pacific_text(ts):
@@ -310,19 +315,65 @@ def pacific_text(ts):
         return datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds")
 
 
+def _lstat_regular(path):
+    """lstat path. None if it is missing. Raises OSError if it is a symlink or not a regular file."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(st.st_mode):
+        raise OSError(f"{os.path.basename(path)} is a symlink")
+    if not stat.S_ISREG(st.st_mode):
+        raise OSError(f"{os.path.basename(path)} is not a regular file")
+    return st
+
+
+def _repair_unwritable(path, st):
+    """If st is a regular file we own and not owner-writable, open O_RDONLY | O_NOFOLLOW and fchmod 0600.
+
+    This repairs a leftover 0400 callers.lock that an O_RDWR open would otherwise refuse before
+    fchmod could run. A symlink is already refused by _lstat_regular; O_NOFOLLOW is the second guard.
+    """
+    if st is None or st.st_uid != os.geteuid() or st.st_mode & stat.S_IWUSR:
+        return
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fchmod(fd, 0o600)
+    finally:
+        os.close(fd)
+
+
+def _open_private(path, flags, mode=0o600):
+    """Open path with flags | O_CREAT | O_NOFOLLOW, created mode 0600, fchmod 0600 after open.
+
+    callers.lock and callers.jsonl both use this, so they follow one rule: a symlink is refused
+    (lstat plus O_NOFOLLOW), a leftover unwritable regular file we own is repaired first, and
+    the resulting fd is mode 0600. The caller must close the fd.
+    """
+    st = _lstat_regular(path)
+    _repair_unwritable(path, st)
+    fd = os.open(path, flags | os.O_CREAT | os.O_NOFOLLOW, mode)
+    try:
+        with contextlib.suppress(PermissionError):
+            os.fchmod(fd, 0o600)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def _append_log_line(data):
     """Append bytes (one whole line) to callers.jsonl: log flock, rotate past the cap, then a single
-    O_APPEND | O_NOFOLLOW write. Raises OSError on any problem. A symlink at callers.jsonl is
-    refused (the line is dropped, the target is not followed). An existing file is chmod 0600
-    after open. callers.lock is created 0600 and fchmod 0600 after open. After the first busy
-    callers.lock drop in this process, later writes skip the lock wait and try once with LOCK_NB.
-    A successful acquire clears that busy flag."""
+    O_APPEND | O_NOFOLLOW write. Raises OSError on any problem. callers.lock and callers.jsonl
+    share _open_private: a symlink is refused (the line is dropped, the target is not followed
+    or chmod'd), an existing regular file we own that is not writable is repaired to 0600, and
+    a new or existing file is fchmod 0600 after open. After the first busy callers.lock drop in
+    this process, later writes skip the lock wait and try once with LOCK_NB. A successful
+    acquire clears that busy flag."""
     global _log_lock_busy
     d = _ensure_dir()
     path = os.path.join(d, CALLER_LOG_NAME)
-    lock_fd = os.open(os.path.join(d, "callers.lock"), os.O_RDWR | os.O_CREAT, 0o600)
-    with contextlib.suppress(PermissionError):
-        os.fchmod(lock_fd, 0o600)
+    lock_fd = _open_private(os.path.join(d, "callers.lock"), os.O_RDWR)
     try:
         wait = 0.0 if _log_lock_busy else CALLER_LOG_LOCK_WAIT_S
         deadline = time.monotonic() + wait
@@ -337,20 +388,12 @@ def _append_log_line(data):
                     raise OSError("caller log lock busy") from None
                 time.sleep(0.01)
         try:
-            try:
-                st = os.lstat(path)
-            except FileNotFoundError:
-                size = 0
-            else:
-                if stat.S_ISLNK(st.st_mode):
-                    raise OSError("caller log is a symlink")
-                size = st.st_size
+            st = _lstat_regular(path)
+            size = 0 if st is None else st.st_size
             if size + len(data) > CALLER_LOG_MAX_BYTES:
                 os.replace(path, path + ".1")
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            fd = _open_private(path, os.O_WRONLY | os.O_APPEND)
             try:
-                with contextlib.suppress(PermissionError):
-                    os.fchmod(fd, 0o600)
                 if os.write(fd, data) != len(data):
                     raise OSError("short write to the caller log")
             finally:
@@ -361,15 +404,17 @@ def _append_log_line(data):
         os.close(lock_fd)
 
 
-def log_event(host, path, outcome, reason="", status=None, headers=None, ts=None):
+def log_event(host, path, outcome, reason="", status=None, headers=None, ts=None, tag=None):
     """Append one caller-log line. Never raises and never changes a probe: any failure is one
     stderr warning per process. Only the named fields are logged; headers are read for
-    copper-block-reason and Retry-After only, and path loses its query string, fragment and ;params."""
+    copper-block-reason and Retry-After only, and path loses its query string, fragment and ;params.
+    tag is the caller tag to log; when omitted, HOST_LOCK_CALLER is read (the checker passes
+    its tag explicitly so it does not have to set the process environment)."""
     global _log_warned
     try:
         t = now() if ts is None else ts
         h = _lower(headers)
-        rec = {"ts": pacific_text(t), "epoch": round(t, 3), "caller": caller_info(),
+        rec = {"ts": pacific_text(t), "epoch": round(t, 3), "caller": caller_info(tag=tag),
                "host": _printable(host, 100), "group": in_group(host), "path": clean_path(path),
                "outcome": outcome, "reason": reason,
                "status": status if isinstance(status, int) and not isinstance(status, bool) else None}
@@ -512,11 +557,12 @@ def _run_probe(host, fn, wait):
         raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
 
 
-def run_probe(host, fn, wait=None, path=""):
+def run_probe(host, fn, wait=None, path="", tag=None):
     """Run fn() under the box-wide lock (see _run_probe) and write one caller-log line for the
     event: sent, or skipped with reason quiet, busy, io or exec. `path` is only for the log (its
     query string, fragment and ;params per path segment are dropped). `wait` bounds the lock wait in seconds: callers that
-    must not stall pass a shorter one (default HOST_LOCK_WAIT_S, 120)."""
+    must not stall pass a shorter one (default HOST_LOCK_WAIT_S, 120). `tag` is the caller tag
+    to log; when omitted, HOST_LOCK_CALLER is read."""
     sent_at = []
 
     def timed():
@@ -525,18 +571,18 @@ def run_probe(host, fn, wait=None, path=""):
     try:
         out = _run_probe(host, timed, wait)
     except QuietWindow:
-        log_event(host, path, "skipped", "quiet")
+        log_event(host, path, "skipped", "quiet", tag=tag)
         raise
     except LockBusy:
-        log_event(host, path, "skipped", "busy")
+        log_event(host, path, "skipped", "busy", tag=tag)
         raise
     except HostLockIOError:
-        log_event(host, path, "skipped", "io")
+        log_event(host, path, "skipped", "io", tag=tag)
         raise
     except CurlExecError:
-        log_event(host, path, "skipped", "exec")
+        log_event(host, path, "skipped", "exec", tag=tag)
         raise
-    log_event(host, path, "sent", status=out[0], headers=out[1], ts=sent_at[0] if sent_at else None)
+    log_event(host, path, "sent", status=out[0], headers=out[1], ts=sent_at[0] if sent_at else None, tag=tag)
     return out
 
 
