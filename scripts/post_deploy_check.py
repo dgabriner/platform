@@ -12,16 +12,18 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
   options: --origin-sha SHA --origin-tree TREE          Origin main to compare with box main
            --max-ingest-age-hours N                     turn on the last_ingest freshness check
            --base URL                                   default https://platform.sourflour.org
-           --no-refused-probes                          skip /.env, /platform.db, /.git/ and /.git/HEAD
-                                                        (hourly watch; post-deploy runs omit this and still probe)
+           --refused-probes=deploy                      after a deploy, probe /.env, /platform.db, /.git/ and /.git/HEAD
+                                                        (at most once per host per 60 minutes)
+           --no-refused-probes                          skip those probes (default; kept so existing callers still work)
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
 THROTTLED (HTTP 429 after at most one retry, never a failure on a single run),
 QUIET (no probe sent: the box-wide host quiet window from scripts/host_lock.py is open; counted
 like THROTTLED, so a stuck window still becomes BLIND), BLIND (watch only: QUIET or THROTTLED on 4
 runs in a row, reason "not checked for N runs (host quiet window)"; it alerts and exits 1, but it is
-not FAIL: nothing says the site is down), SKIPPED (refused-path probes not sent because
---no-refused-probes was set; never counted as PASS or as UNVERIFIED) or INFO.
+not FAIL: nothing says the site is down), SKIPPED (refused-path probes not sent because they were not requested, because
+--no-refused-probes was set, or because they already ran for that host within 60 minutes;
+never counted as PASS or as UNVERIFIED) or INFO.
 Overall is FAIL if any check is FAIL, else BLIND if any check is BLIND, else PENDING if any check is
 PENDING, else QUIET if any check is QUIET or THROTTLED, else "PASS with UNVERIFIED" if any check is UNVERIFIED, else PASS.
 If any check is SKIPPED, that line names it: "PASS with SKIPPED", "PASS with UNVERIFIED and SKIPPED",
@@ -89,6 +91,9 @@ DEFAULT_BASE = "https://platform.sourflour.org"
 STATUS_DIR = os.environ.get("STATUS_DIR", "/workspace/hello-db-status")
 VERSION_PATHS = ("/health/version", "/version", "/api/v1/version")
 REFUSED_PATHS = ("/.env", "/platform.db", "/.git/", "/.git/HEAD")
+REFUSED_PROBES_OPT_IN = "deploy"
+REFUSED_SKIP_NOT_REQUESTED = "not requested; run with --refused-probes=deploy after a deploy"
+REFUSED_SKIP_NO_FLAG = "skipped by --no-refused-probes, runs after deploy"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
 DEFAULT_LOCK_CALLER = "post-deploy-check"  # used when HOST_LOCK_CALLER is unset, empty, or only whitespace
@@ -342,14 +347,33 @@ def check_status_page(base, t):
                   answered=host_answered(s))
 
 
-def check_refused(base, t, skip=False):
+def refused_cap_reason(last):
+    nxt = last + host_lock.REFUSED_PROBES_CAP_S
+    return (
+        f"skipped; last sent at {host_lock.clock_text(last)}, "
+        f"next after {host_lock.clock_text(nxt)}"
+    )
+
+
+def check_refused(base, t, skip=False, requested=False):
     if skip:
-        reason = "skipped by --no-refused-probes, runs after deploy"
+        reason = REFUSED_SKIP_NO_FLAG
+        return [result("refused " + p, "SKIPPED", reason, answered=False) for p in REFUSED_PATHS]
+    if not requested:
+        reason = REFUSED_SKIP_NOT_REQUESTED
+        return [result("refused " + p, "SKIPPED", reason, answered=False) for p in REFUSED_PATHS]
+    host = urlparse(base).hostname or ""
+    last = host_lock.refused_probes_capped(host)
+    if last:
+        reason = refused_cap_reason(last)
         return [result("refused " + p, "SKIPPED", reason, answered=False) for p in REFUSED_PATHS]
     out = []
+    sent = False
     for p in REFUSED_PATHS:
         s, _, _, err = get_health(base, p, t)
         name = "refused " + p
+        if s != QUIET and not _no_probe(err):
+            sent = True
         if s is None:
             out.append(result(name, "FAIL", f"no answer ({err})", transient=True, answered=False))
         elif s == QUIET:
@@ -362,6 +386,8 @@ def check_refused(base, t, skip=False):
         else:
             out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404",
                               transient=s >= 500, answered=host_answered(s)))
+    if sent:
+        host_lock.note_refused_probes_sent(host)
     return out
 
 
@@ -521,7 +547,8 @@ def run_checks(a, now):
     res += check_health(a.base, t, a.max_ingest_age_hours, now)
     res.append(check_login(a.base, t))
     res.append(check_status_page(a.base, t))
-    res += check_refused(a.base, t, skip=a.no_refused_probes)
+    res += check_refused(a.base, t, skip=a.no_refused_probes,
+                          requested=a.refused_probes == REFUSED_PROBES_OPT_IN)
     res.append(check_sha(a.base, t, a.pin))
     res += check_pin(a.repo, a.pin, a.origin_sha, a.origin_tree)
     res.append(check_checker_source())
@@ -754,8 +781,12 @@ def main(argv=None):
                     help="watch: skip (no probes) if watch-state.json was written less than this many seconds ago")
     ap.add_argument("--force", action="store_true",
                     help="watch: run even inside --min-watch-gap (never bypasses the one-run-at-a-time lock)")
+    ap.add_argument("--refused-probes", choices=(REFUSED_PROBES_OPT_IN,), metavar="deploy",
+                    help="after a deploy, send /.env, /platform.db, /.git/ and /.git/HEAD "
+                         "(at most once per host per 60 minutes)")
     ap.add_argument("--no-refused-probes", action="store_true",
-                    help="skip /.env, /platform.db, /.git/ and /.git/HEAD; hourly watch should pass this")
+                    help="skip /.env, /platform.db, /.git/ and /.git/HEAD "
+                         "(default; kept so existing callers still work)")
     ap.add_argument("--allow-loopback-http", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.pin_file:

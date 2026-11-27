@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run post_deploy_check.py from a clean `git archive` of box main, never from the working checkout.
 # The report's checker_source row names the main SHA that ran. All arguments pass through.
-# Usage: scripts/run_checker_from_main.sh --pin-file /workspace/hello-db-status/deploy-sha --watch
+# Usage: scripts/run_checker_from_main.sh --pin-file /workspace/hello-db-status/health/pin.txt --watch
+# Post-deploy runs should also pass --refused-probes=deploy; the hourly watch must not.
 set -euo pipefail
 REPO="${HELLO_DB_REPO:-/workspace/hello-db}"
 PY="${PYTHON:-python3}"

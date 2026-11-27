@@ -115,11 +115,18 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.srv.shutdown()
 
-    def run_pdc(self, routes, *extra, pin=None):
+    def run_pdc(self, routes, *extra, pin=None, clock_advance=3600, refused_probes=None):
         Handler.routes = routes
-        self.clock[0] += 3600  # runs are an hour apart, so no quiet window carries into the next run
+        self.clock[0] += clock_advance  # default: an hour apart, so no quiet window carries into the next run
+        extras = list(extra)
+        has_flag = any(a == "--refused-probes" or str(a).startswith("--refused-probes=") for a in extras)
+        has_no = "--no-refused-probes" in extras
+        if refused_probes is None:
+            refused_probes = not has_flag and not has_no
+        if refused_probes and not has_flag:
+            extras.extend(["--refused-probes", "deploy"])
         argv = ["--pin", pin or self.pin, "--base", self.base, "--allow-loopback-http",
-                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", "--min-watch-gap", "0", *extra]
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", "--min-watch-gap", "0", *extras]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = pdc.main(argv)
@@ -128,12 +135,13 @@ class Base(unittest.TestCase):
 
 class TestCheck(Base):
     def test_healthy_site_passes_with_sha_unverified(self):
-        rc, out = self.run_pdc(site())
+        rc, out = self.run_pdc(site(), refused_probes=False)
         self.assertEqual(rc, 0, out)
-        self.assertIn("PASS with UNVERIFIED", out)
+        self.assertIn("PASS with UNVERIFIED and SKIPPED", out)
         self.assertIn("| deployed_sha | UNVERIFIED |", out)
         for p in pdc.REFUSED_PATHS:
-            self.assertIn(f"| refused {p} | PASS | HTTP 404 |", out)
+            self.assertIn(f"| refused {p} | SKIPPED | {pdc.REFUSED_SKIP_NOT_REQUESTED} |", out)
+            self.assertNotIn(f"| refused {p} | PASS", out)
         self.assertEqual(len(os.listdir(self.out)), 1)
 
     def test_only_gets_no_credentials(self):
@@ -1306,11 +1314,19 @@ class TestWatchLock(Base):
         self.assertNotIn("SKIPPED", out)
         self.assertTrue(Handler.seen)
 
-    def run_default_gap(self, routes, *extra):
+    def run_default_gap(self, routes, *extra, refused_probes=None):
         """Like run_pdc but with --min-watch-gap omitted, so the real default applies."""
         Handler.routes = routes
+        extras = list(extra)
+        has_flag = any(a == "--refused-probes" or str(a).startswith("--refused-probes=") for a in extras)
+        has_no = "--no-refused-probes" in extras
+        if refused_probes is None:
+            refused_probes = not has_flag and not has_no
+        if refused_probes and not has_flag:
+            extras.extend(["--refused-probes", "deploy"])
+        self.clock[0] += 3600  # expire the refused-probes cap; watch gap uses file mtime, not this clock
         argv = ["--pin", self.pin, "--base", self.base, "--allow-loopback-http",
-                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", *extra]
+                "--repo", self.repo, "--out-dir", self.out, "--timeout", "5", "--probe-delay", "0", *extras]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = pdc.main(argv)
@@ -1601,7 +1617,7 @@ class TestQuietRollup(Base):
 
 
 class TestNoRefusedProbes(Base):
-    """--no-refused-probes skips scanner-shaped paths; default still probes them."""
+    """--no-refused-probes skips scanner-shaped paths; default also skips unless opted in."""
 
     SKIP_REASON = "skipped by --no-refused-probes, runs after deploy"
 
@@ -1622,23 +1638,23 @@ class TestNoRefusedProbes(Base):
         self.assertNotIn("Overall: **PASS with UNVERIFIED**\n", out + "\n")
         self.assertNotIn("Overall: **PASS**\n", out + "\n")
 
-    def test_default_still_probes_refused_paths(self):
-        # A 200 on /.env must still fail when the flag is off, which also proves the request was sent.
-        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}))
-        self.assertEqual(rc, 1, out)
-        self.assertEqual(self.hits("/.env"), 1)
+    def test_default_sends_no_refused_path_requests(self):
+        # A 200 on /.env must not be requested (and must not fail) when the opt-in flag is off.
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), refused_probes=False)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.hits("/.env"), 0)
         for p in pdc.REFUSED_PATHS:
-            if p == "/.env":
-                continue
-            self.assertEqual(self.hits(p), 1, p)
-            self.assertIn(f"| refused {p} | PASS | HTTP 404 |", out)
-        self.assertIn("| refused /.env | FAIL | HTTP 200", out)
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"| refused {p} | SKIPPED | {pdc.REFUSED_SKIP_NOT_REQUESTED} |", out)
+            self.assertNotIn(f"| refused {p} | PASS", out)
+            self.assertNotIn(f"| refused {p} | FAIL", out)
+        self.assertIn("Overall: **PASS with UNVERIFIED and SKIPPED**", out)
 
-    def test_watch_without_the_flag_still_probes(self):
-        rc, out = self.run_pdc(site(), "--watch", "--quiet-baseline")
+    def test_watch_without_the_opt_in_flag_sends_no_refused_requests(self):
+        rc, out = self.run_pdc(site(), "--watch", "--quiet-baseline", refused_probes=False)
         self.assertEqual(rc, 0, out)
         for p in pdc.REFUSED_PATHS:
-            self.assertEqual(self.hits(p), 1, p)
+            self.assertEqual(self.hits(p), 0, p)
 
     def test_flag_does_not_request_even_when_the_path_would_fail(self):
         rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--no-refused-probes")
@@ -1788,6 +1804,112 @@ class TestNoRefusedProbes(Base):
         self.assertEqual(rc, 1, out)
         self.assertIn("- Overall: **FAIL, refused probes skipped**", out)
         self.assertNotIn("- Overall: **PASS", out)
+
+
+
+class TestRefusedProbesGate(Base):
+    """Refused-path probes are opt-in after a deploy, and capped at once per host per 60 minutes."""
+
+    FLAG = ("--refused-probes", "deploy")
+    DEFAULT_REASON = "not requested; run with --refused-probes=deploy after a deploy"
+    NO_FLAG_REASON = "skipped by --no-refused-probes, runs after deploy"
+
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def test_default_run_sends_zero_refused_requests(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "open")}), refused_probes=False)
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"| refused {p} | SKIPPED | {self.DEFAULT_REASON} |", out)
+            self.assertNotIn(f"| refused {p} | PASS", out)
+            self.assertNotIn(f"| refused {p} | FAIL", out)
+        self.assertGreater(self.hits("/health/live"), 0)
+        self.assertIn("- Overall: **PASS with UNVERIFIED and SKIPPED**", out)
+        self.assertNotIn("- Overall: **PASS with UNVERIFIED**\n", out + "\n")
+        self.assertNotIn("- Overall: **PASS**\n", out + "\n")
+        self.assertNotIn("- Overall: **PASS** ", out)
+
+    def test_flag_run_sends_refused_probes(self):
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 1, p)
+            self.assertIn(f"| refused {p} | PASS | HTTP 404 |", out)
+        Handler.seen = []
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "open")}), *self.FLAG)
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.hits("/.env"), 1)
+        self.assertIn("| refused /.env | FAIL | HTTP 200", out)
+
+    def test_second_flagged_run_within_60_min_sends_zero_and_is_skipped(self):
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(rc, 0, out)
+        first_hits = {p: self.hits(p) for p in pdc.REFUSED_PATHS}
+        self.assertEqual(first_hits, {p: 1 for p in pdc.REFUSED_PATHS})
+        host = "127.0.0.1"
+        last = pdc.host_lock.refused_probes_last(host)
+        self.assertGreater(last, 0)
+        nxt = last + pdc.host_lock.REFUSED_PROBES_CAP_S
+        reason = (
+            f"skipped; last sent at {pdc.host_lock.clock_text(last)}, "
+            f"next after {pdc.host_lock.clock_text(nxt)}"
+        )
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=60)
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"| refused {p} | SKIPPED | {reason} |", out)
+            self.assertNotIn(f"| refused {p} | PASS", out)
+        self.assertIn("- Overall: **PASS with UNVERIFIED and SKIPPED**", out)
+        self.assertNotIn("- Overall: **PASS with UNVERIFIED**\n", out + "\n")
+        self.assertNotIn("- Overall: **PASS**\n", out + "\n")
+
+    def test_flagged_run_after_60_min_sends_again(self):
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(rc, 0, out)
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), *self.FLAG)  # run_pdc advances one hour
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 1, p)
+            self.assertIn(f"| refused {p} | PASS | HTTP 404 |", out)
+
+    def test_no_refused_probes_still_skips_even_with_the_opt_in_flag(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "open")}), "--no-refused-probes")
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"| refused {p} | SKIPPED | {self.NO_FLAG_REASON} |", out)
+        # Both flags: the no-op skip flag still wins, so existing callers cannot be forced on.
+        Handler.seen = []
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "open")}),
+                               "--no-refused-probes", *self.FLAG)
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
+            self.assertIn(f"| refused {p} | SKIPPED | {self.NO_FLAG_REASON} |", out)
+
+    def test_unknown_refused_probes_value_is_rejected(self):
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+            pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http",
+                      "--repo", self.repo, "--out-dir", self.out, "--timeout", "5",
+                      "--probe-delay", "0", "--refused-probes", "always"])
+        self.assertEqual(cm.exception.code, 2)
+        err_text = err.getvalue()
+        self.assertIn("--refused-probes", err_text)
+        self.assertIn("invalid choice", err_text)
+        self.assertIn("always", err_text)
+
+    def test_watch_without_opt_in_sends_zero_refused_requests(self):
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "open")}), "--watch", "--quiet-baseline",
+                               refused_probes=False)
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 0, p)
 
 
 class TestBlind(Base):
@@ -2484,7 +2606,7 @@ class TestHostAnswered(Base):
                     rows += pdc.check_health("http://x", 1, None, now)
                     rows.append(pdc.check_login("http://x", 1))
                     rows.append(pdc.check_status_page("http://x", 1))
-                    rows += pdc.check_refused("http://x", 1)
+                    rows += pdc.check_refused("http://x", 1, requested=True)
                     rows.append(pdc.check_sha("http://x", 1, pin))
                 got = {r["name"]: r for r in rows}
                 for name in self.HOST_ROWS:
@@ -2510,7 +2632,7 @@ class TestHostAnswered(Base):
             rows += pdc.check_health("http://x", 1, None, now)
             rows.append(pdc.check_login("http://x", 1))
             rows.append(pdc.check_status_page("http://x", 1))
-            rows += pdc.check_refused("http://x", 1)
+            rows += pdc.check_refused("http://x", 1, requested=True)
             rows.append(pdc.check_sha("http://x", 1, pin))
         got = {r["name"]: r for r in rows}
         for name in self.HOST_ROWS:

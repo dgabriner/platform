@@ -45,7 +45,7 @@ already exists (a leftover symlink is removed, not followed) and then created wi
 O_CREAT | O_EXCL | O_NOFOLLOW. os.replace onto state.json replaces a symlink at that name and
 does not write through the target. A symlink at the state dir path is refused (the target is
 not followed or chmod'd) and no probe is sent (HostLockIOError; the wrapper exits 113).
-HOST_LOCK_DIR still overrides the path, including in tests. A symlink at callers.lock or callers.jsonl only drops the log line (the
+HOST_LOCK_DIR still overrides the path, including in tests. state.json may also hold refused_probes_last, a per-host epoch of the last refused-path probe send, written with the same load and save helpers. A symlink at callers.lock or callers.jsonl only drops the log line (the
 target is not followed or chmod'd, the caller is not crashed). A failed log write never stops or changes a
 probe. The first busy callers.lock drop in a process waits up to CALLER_LOG_LOCK_WAIT_S (2 s);
 later writes in that process skip the wait (one non-blocking try) so a stuck log lock cannot add
@@ -105,6 +105,8 @@ EXIT_CURL_EXEC = 127  # host_curl.sh: curl not found, or HOST_CURL_BIN could not
 DEFAULT_CURL_MAX_TIME_S = 60  # --max-time host_curl adds when the caller passed none
 DEFAULT_CURL_TIMEOUT_S = 90.0  # hard cap on the curl process while it holds the lock
 SET_AT_SKEW_S = 5.0  # a quiet_set_at this far ahead of now is still trusted (clock step back)
+REFUSED_PROBES_CAP_S = 3600.0  # refused-path probes at most once per host per 60 minutes
+REFUSED_PROBES_LAST_KEY = "refused_probes_last"
 HOST_BLOCK = "host_block"
 APP_ONLY = "app_only"
 
@@ -312,6 +314,56 @@ def _save(st):
     with os.fdopen(fd, "w") as f:
         json.dump(st, f, indent=1, sort_keys=True)
     os.replace(tmp, os.path.join(d, "state.json"))
+
+
+def _clean_host(host):
+    return str(host or "").strip().lower()[:253]
+
+
+def refused_probes_last(host):
+    """Epoch seconds when refused-path probes were last sent to host, or 0."""
+    name = _clean_host(host)
+    if not name:
+        return 0.0
+    try:
+        st = _load()
+    except HostLockIOError:
+        return 0.0
+    raw = st.get(REFUSED_PROBES_LAST_KEY)
+    if not isinstance(raw, dict):
+        return 0.0
+    return _num(raw.get(name))
+
+
+def refused_probes_capped(host, now_ts=None):
+    """Last-sent epoch if refused probes were sent to host within the last 60 minutes, else 0."""
+    last = refused_probes_last(host)
+    t = now() if now_ts is None else float(now_ts)
+    if last <= 0 or last > t + SET_AT_SKEW_S:
+        return 0.0
+    if t - last < REFUSED_PROBES_CAP_S:
+        return last
+    return 0.0
+
+
+def note_refused_probes_sent(host, ts=None, wait=2.0):
+    """Record that refused-path probes were sent to host. Uses _load/_save under the flock."""
+    name = _clean_host(host)
+    if not name:
+        return
+    t = now() if ts is None else float(ts)
+    try:
+        with _locked(wait):
+            st = _load()
+            raw = st.get(REFUSED_PROBES_LAST_KEY)
+            last = dict(raw) if isinstance(raw, dict) else {}
+            last[name] = t
+            st[REFUSED_PROBES_LAST_KEY] = last
+            _save(st)
+    except (LockBusy, HostLockIOError, OSError) as e:
+        print(f"host_lock: could not record refused-probes time ({type(e).__name__}: {e})",
+              file=sys.stderr)
+
 
 
 def quiet_until(st=None):
