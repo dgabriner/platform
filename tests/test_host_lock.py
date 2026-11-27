@@ -18,6 +18,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import host_lock as hl  # noqa: E402
+from tests.host_lock_env import child_env  # noqa: E402
 
 T0 = 1_800_000_000.0
 BLOCK = {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}
@@ -26,8 +27,8 @@ BLOCK = {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     """Own state dir, no min gap, fake clock, and a fresh fail-closed flag."""
-    d = tmp_path / "host-lock"
-    monkeypatch.setenv("HOST_LOCK_DIR", str(d))
+    # HOST_LOCK_DIR (under tmp_path) comes from the autouse fixture in tests/conftest.py.
+    assert os.environ["HOST_LOCK_DIR"].startswith(str(tmp_path.parent) + os.sep)
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
     clock = [T0]
     monkeypatch.setattr(hl, "now", lambda: clock[0])
@@ -69,7 +70,8 @@ def test_constants():
     assert hl.DEFAULT_CURL_MAX_TIME_S == 60
     assert hl.DEFAULT_CURL_TIMEOUT_S == 90.0
     assert hl.DEFAULT_RETRY_AFTER_S == 300.0
-    assert hl.DEFAULT_DIR == "/workspace/hello-db-status/host-lock"
+    # conftest points DEFAULT_DIR into tmp_path for every test; the shipped value is in the source.
+    assert 'DEFAULT_DIR = "/workspace/hello-db-status/host-lock"' in (SCRIPTS / "host_lock.py").read_text()
     assert set(hl.HOSTS) == {"platform.sourflour.org", "bakery.sourflour.org", "staging.sourflour.org",
                              "sourflour.org", "www.sourflour.org", "todo.sourflour.org",
                              "victoriasf.com", "www.victoriasf.com"}
@@ -81,7 +83,8 @@ def test_constants():
 def test_defaults_with_env_unset(monkeypatch):
     for k in ("HOST_LOCK_DIR", "HOST_LOCK_MIN_GAP_S", "HOST_LOCK_WAIT_S", "HOST_CURL_TIMEOUT_S"):
         monkeypatch.delenv(k, raising=False)
-    assert hl.state_dir() == "/workspace/hello-db-status/host-lock"
+    assert hl.state_dir() == hl.DEFAULT_DIR  # with HOST_LOCK_DIR unset, the default (tmp under conftest)
+    assert "iso-status" in hl.DEFAULT_DIR and not hl.DEFAULT_DIR.startswith("/workspace/hello-db-status")
     assert os.path.isabs(hl.state_dir())
     assert hl.min_gap() == 2.0
     assert hl.lock_wait() == 120.0
@@ -247,7 +250,7 @@ host_lock.run_probe(sys.argv[3], fn)
 def test_gap_holds_across_two_real_processes(tmp_path, monkeypatch):
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "1.0")
     log = tmp_path / "starts.txt"
-    procs = [subprocess.Popen([sys.executable, "-c", TWO_PROC, str(SCRIPTS), str(log), h])
+    procs = [subprocess.Popen([sys.executable, "-c", TWO_PROC, str(SCRIPTS), str(log), h], env=child_env())
              for h in ("platform.sourflour.org", "bakery.sourflour.org")]
     for p in procs:
         assert p.wait(30) == 0
@@ -620,8 +623,8 @@ def fake_curl(tmp_path):
     log = tmp_path / "curl.log"
 
     def run(headers, *args, **extra_env):
-        env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", FAKE_CURL_LOG=str(log),
-                   FAKE_CURL_HEADERS=headers, PYTHON=sys.executable)
+        env = child_env(PATH=f"{b}:{os.environ['PATH']}", FAKE_CURL_LOG=str(log),
+                        FAKE_CURL_HEADERS=headers, PYTHON=sys.executable)
         env.pop("HOST_CURL_BIN", None)
         env.update(extra_env)
         p = subprocess.run(["bash", str(SCRIPTS / "host_curl.sh"), *args],
@@ -1122,6 +1125,258 @@ def test_release_restores_only_its_own_reservation(sandbox):
     hl.release_refused_probes(hl.Reservation(False, "capped"))  # a failed reservation is a no-op
 
 
+# ---- Medium on 1f2976d: out-of-range refused-probes times never reach clock_text ----
+
+FAR_BAD = ["1e12", "1e308", "Infinity", "-Infinity", "NaN", "-5", "-1e308"]
+
+
+@pytest.mark.parametrize("text", FAR_BAD)
+def test_out_of_range_refused_time_is_capped_and_rewritten_not_a_crash(sandbox, text):
+    # 1e12 made clock_text raise ValueError and 1e308 OverflowError, crashing every run.
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    (d / "state.json").write_text('{"%s": {"platform.example": %s, "other.example": %r}}'
+                                  % (hl.REFUSED_PROBES_LAST_KEY, text, T0 - 10))
+    capped, reason = hl.refused_probes_check("platform.example")
+    assert capped and "corrupt" in reason and "invalid time" not in reason
+    res = hl.reserve_refused_probes("platform.example")
+    assert not res.ok and "corrupt" in res.reason and "rewritten to now" in res.reason
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY] == {"platform.example": T0, "other.example": T0 - 10}
+    sandbox[0] = T0 + 3600
+    assert hl.reserve_refused_probes("platform.example").ok  # repaired value expires like a send
+
+
+@pytest.mark.parametrize("text", ["1e12", "1e308", "Infinity", "NaN", "-5"])
+def test_out_of_range_corrupt_marker_is_reset_not_a_crash(sandbox, text):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    (d / "state.json").write_text('{"%s": {"at": %s, "problem": "x"}}' % (hl.STATE_CORRUPT_KEY, text))
+    assert hl.refused_probes_check("platform.example")[0] is True
+    assert not hl.reserve_refused_probes("platform.example").ok
+    assert hl._load()[hl.STATE_CORRUPT_KEY]["at"] == T0
+
+
+@pytest.mark.parametrize("ts", [1e12, 1e308, float("inf"), float("nan"), -1e308, "x", None])
+def test_clock_text_never_raises(ts):
+    assert hl.clock_text(ts) == "invalid time"
+
+
+def test_clock_text_still_formats_a_normal_time():
+    assert hl.clock_text(T0) != "invalid time" and ":" in hl.clock_text(T0)
+
+
+def test_reserve_fails_closed_on_value_or_overflow_errors(sandbox, monkeypatch):
+    for exc in (ValueError("year is out of range"), OverflowError("too big")):
+        def boom(*a, exc=exc):
+            raise exc
+        monkeypatch.setattr(hl, "_refused_decision", boom)
+        res = hl.reserve_refused_probes("platform.example")
+        assert not res.ok and "fail closed" in res.reason
+
+
+# ---- L1 and L3 on 1f2976d: release retries, then records a pending release ----
+
+def _hold_lock():
+    import fcntl
+    d = os.environ["HOST_LOCK_DIR"]
+    os.makedirs(d, exist_ok=True)
+    fh = open(os.path.join(d, "lock"), "a")
+    fcntl.flock(fh, fcntl.LOCK_EX)
+    return fh
+
+
+def test_release_retries_before_giving_up(sandbox, monkeypatch):
+    res = hl.reserve_refused_probes("platform.example")
+    real_locked, calls = hl._locked, []
+
+    def flaky(wait=None):
+        calls.append(wait)
+        if len(calls) < 3:
+            raise hl.LockBusy("host lock busy")
+        return real_locked(wait)
+    monkeypatch.setattr(hl, "_locked", flaky)
+    assert hl.release_refused_probes(res, wait=0.01) is True
+    assert len(calls) == 3
+    assert "platform.example" not in hl._load()[hl.REFUSED_PROBES_LAST_KEY]
+    assert not (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists()
+
+
+def test_release_with_lock_busy_records_pending_and_next_run_undoes_it(sandbox, capsys):
+    hl._save({hl.REFUSED_PROBES_LAST_KEY: {"other.example": T0 - 5}})
+    res = hl.reserve_refused_probes("platform.example")
+    assert res.ok
+    fh = _hold_lock()
+    try:
+        assert hl.release_refused_probes(res, wait=0.05) is True
+    finally:
+        fh.close()
+    err = capsys.readouterr().err
+    assert "reservation not released (LockBusy" in err and "recorded as pending" in err
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    pend = d / hl.RELEASE_PENDING_NAME
+    assert json.loads(pend.read_text()) == {"platform.example": {"at": T0, "prev": None}}
+    assert oct(pend.stat().st_mode & 0o777) == "0o600"
+    # The reservation is still in state.json, but nobody reports it as a send.
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY]["platform.example"] == T0
+    sandbox[0] = T0 + 60
+    capped, reason = hl.refused_probes_check("platform.example")
+    assert not capped and "last sent" not in reason
+    res2 = hl.reserve_refused_probes("platform.example")
+    assert res2.ok, res2.reason  # the unreleased reservation was undone under the lock
+    assert "undid refused-probes reservation not released last run: platform.example" in capsys.readouterr().err
+    assert not pend.exists()
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY] == {"other.example": T0 - 5, "platform.example": T0 + 60}
+
+
+def test_pending_release_with_a_real_prev_still_caps_on_that_send(sandbox):
+    hl._save({hl.REFUSED_PROBES_LAST_KEY: {"platform.example": T0 - 3700}})
+    res = hl.reserve_refused_probes("platform.example")
+    hl._note_release_pending(res)
+    sandbox[0] = T0 + 10
+    assert hl.reserve_refused_probes("platform.example").ok  # prev was 3710 s ago: free
+    # A pending entry whose time no longer matches (a real send since) is dropped, not applied.
+    hl._note_release_pending(hl.Reservation(True, at=T0 - 1, prev=None, host="platform.example"))
+    sandbox[0] = T0 + 20
+    res3 = hl.reserve_refused_probes("platform.example")
+    assert not res3.ok and "last sent at" in res3.reason
+    assert not (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists()
+
+
+def test_release_save_failure_records_pending(sandbox, monkeypatch, capsys):
+    # Reviewer's V34 survivor: the except branch of release_refused_probes was never run.
+    res = hl.reserve_refused_probes("platform.example")
+
+    def boom(st):
+        raise OSError(errno.EIO, "disk")
+    real_save = hl._save
+    monkeypatch.setattr(hl, "_save", boom)
+    assert hl.release_refused_probes(res, wait=0.01) is True
+    assert "reservation not released (OSError" in capsys.readouterr().err
+    monkeypatch.setattr(hl, "_save", real_save)
+    pend = Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME
+    assert json.loads(pend.read_text())["platform.example"]["at"] == T0
+    assert hl.reserve_refused_probes("platform.example").ok
+
+
+def test_release_failure_with_no_pending_write_keeps_reservation_and_says_so(sandbox, monkeypatch, capsys):
+    res = hl.reserve_refused_probes("platform.example")
+    monkeypatch.setattr(hl, "_locked", lambda wait=None: (_ for _ in ()).throw(hl.LockBusy("host lock busy")))
+
+    def no_write(r):
+        raise OSError(errno.EROFS, "read only")
+    monkeypatch.setattr(hl, "_note_release_pending", no_write)
+    assert hl.release_refused_probes(res, wait=0.01) is False
+    err = capsys.readouterr().err
+    assert "reservation not released" in err and "reservation kept (OSError" in err
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY]["platform.example"] == T0  # fail closed
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo", "badjson", "list"])
+def test_unusable_pending_file_is_ignored_and_reservation_stays(sandbox, kind):
+    res = hl.reserve_refused_probes("platform.example")
+    assert res.ok
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    pend = d / hl.RELEASE_PENDING_NAME
+    target = d / "elsewhere.json"
+    target.write_text(json.dumps({"platform.example": {"at": T0, "prev": None}}))
+    if kind == "symlink":
+        pend.symlink_to(target)
+    elif kind == "fifo":
+        os.mkfifo(pend)
+    elif kind == "badjson":
+        pend.write_text("{bad")
+    else:
+        pend.write_text("[1]")
+    sandbox[0] = T0 + 60
+    res2 = run_quickly(lambda: hl.reserve_refused_probes("platform.example"))
+    assert not res2.ok and "last sent at" in res2.reason  # nothing undone: fail closed
+
+
+def test_pending_symlink_swapped_in_after_lstat_is_not_followed(sandbox, monkeypatch):
+    # The lstat check passes, then the pending file is a symlink by the open: O_NOFOLLOW must
+    # refuse it, so a planted target cannot undo a reservation.
+    res = hl.reserve_refused_probes("platform.example")
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    target = d / "planted.json"
+    target.write_text(json.dumps({"platform.example": {"at": T0, "prev": None}}))
+    (d / hl.RELEASE_PENDING_NAME).symlink_to(target)
+    real_stat = hl.os.stat
+
+    def regular_stat(p, *a, **k):
+        r = real_stat(p, *a, **k)
+        if p == hl.RELEASE_PENDING_NAME:
+            return os.stat_result((stat.S_IFREG | 0o600,) + tuple(r)[1:])
+        return r
+    monkeypatch.setattr(hl.os, "stat", regular_stat)
+    sandbox[0] = T0 + 60
+    res2 = hl.reserve_refused_probes("platform.example")
+    assert res.ok and not res2.ok and "last sent at" in res2.reason
+
+
+def test_non_regular_pending_file_is_refused_at_lstat_not_opened(sandbox, monkeypatch):
+    hl.reserve_refused_probes("platform.example")
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    os.mkfifo(d / hl.RELEASE_PENDING_NAME)
+    opened, real_open = [], hl.os.open
+
+    def spy_open(p, *a, **k):
+        opened.append(p)
+        return real_open(p, *a, **k)
+    monkeypatch.setattr(hl.os, "open", spy_open)
+    sandbox[0] = T0 + 60
+    assert not run_quickly(lambda: hl.reserve_refused_probes("platform.example")).ok
+    assert hl.RELEASE_PENDING_NAME not in opened
+
+
+@pytest.mark.parametrize("v,ok", [(T0, True), (1, True), (float("inf"), False), (float("-inf"), False),
+                                  (float("nan"), False), (0, False), (-1, False), (True, False), ("1", False)])
+def test_finite_epoch_contract(v, ok):
+    assert hl._finite_epoch(v) is ok
+
+
+# ---- L4 on 1f2976d: an unusable state.json names the operator section ----
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo"])
+def test_unusable_state_reason_names_the_doc_section(sandbox, kind):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    if kind == "symlink":
+        (d / "state.json").symlink_to(d / "elsewhere.json")
+    else:
+        os.mkfifo(d / "state.json")
+    res = run_quickly(lambda: hl.reserve_refused_probes("platform.example"))
+    assert not res.ok and hl.STATE_HELP in res.reason
+    assert "Clearing an unusable host-lock state" in hl.STATE_HELP
+    doc = (SCRIPTS.parent / "docs" / "deploy-dreamhost.md").read_text()
+    assert "#### Clearing an unusable host-lock state\n" in doc
+    sec = doc.split("#### Clearing an unusable host-lock state\n", 1)[1].split("\n#### ", 1)[0]
+    assert "Move it aside, do not delete it" in sec and "Never remove or move `lock`" in sec
+
+
+def test_corrupt_json_state_clears_by_itself_after_the_cap(sandbox):
+    # The timed exit for a corrupt (regular file) state.json: repeated runs inside the hour do
+    # not extend the cap; 60 minutes after the first one refused probes are allowed again.
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    (d / "state.json").write_text("{corrupt")
+    for k in range(6):
+        sandbox[0] = T0 + k * 600
+        assert not hl.reserve_refused_probes("platform.example").ok
+    sandbox[0] = T0 + 3600
+    assert hl.reserve_refused_probes("platform.example").ok
+
+
+def test_moving_state_aside_per_the_doc_clears_it(sandbox):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    os.mkfifo(d / "state.json")
+    assert not run_quickly(lambda: hl.reserve_refused_probes("platform.example")).ok
+    (d / "state.json").rename(d / "state.json.bad-20261127-1200")
+    assert (d / "lock").exists()
+    assert hl.main(["status"]) == 0
+    assert hl.reserve_refused_probes("platform.example").ok
+
+
 # ---- state dir opened O_DIRECTORY | O_NOFOLLOW; writes through dir_fd (Lows 2 and 3 on 747b289) ----
 
 def _swap_dir_for_symlink(d, target):
@@ -1255,3 +1510,56 @@ def test_repair_uid_guard_refuses_a_file_owned_by_someone_else_at_open(monkeypat
     assert isinstance(e.value.__cause__, hl.NotRegularFile)
     assert sent == []
     assert oct(lock.stat().st_mode & 0o777) == oct(0o400)
+
+
+# ---- L2 on 1f2976d: a spawned host_lock.py writes only under tmp ----
+
+def _real_snapshot():
+    """(name, size, mtime_ns) of every file in the real host-lock and health dirs, read only."""
+    out = []
+    for sub in ("host-lock", "health"):
+        d = os.path.join("/workspace/hello-db-status", sub)
+        if os.path.isdir(d):
+            for n in sorted(os.listdir(d)):
+                st_ = os.lstat(os.path.join(d, n))
+                out.append((sub, n, st_.st_size, st_.st_mtime_ns))
+    return out
+
+
+def test_spawned_host_lock_py_writes_only_under_tmp(tmp_path):
+    iso = os.environ["HOST_LOCK_DIR"]
+    base = str(tmp_path.parent) + os.sep  # the pytest basetemp; conftest's iso dir sits beside tmp_path
+    assert iso.startswith(base) and os.environ["STATUS_DIR"].startswith(base)
+    assert hl.DEFAULT_DIR.startswith(base) and iso.startswith(os.environ["STATUS_DIR"])
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "curl").write_text(FAKE_CURL)
+    (b / "curl").chmod(0o755)
+    log = tmp_path / "curl.log"
+    before = _real_snapshot()
+    env = child_env(HOST_CURL_BIN=str(b / "curl"), FAKE_CURL_LOG=str(log), HOST_LOCK_MIN_GAP_S="0",
+                    FAKE_CURL_HEADERS="HTTP/1.1 429 Too Many Requests|Retry-After: 60|copper-block-reason: X")
+    p = subprocess.run([sys.executable, str(SCRIPTS / "host_lock.py"), "curl", "-sS", "http://127.0.0.1:9/x"],
+                       capture_output=True, text=True, env=env, timeout=60)
+    assert p.returncode == 0, p.stderr
+    assert log.read_text().count("http://127.0.0.1:9/x") == 1
+    st = json.loads((Path(iso) / "state.json").read_text())
+    assert st["last_host_block"]["host"] == "127.0.0.1"
+    assert (Path(iso) / "callers.jsonl").exists()
+    status = Path(os.environ["STATUS_DIR"])
+    written = sorted(str(q.relative_to(status)) for q in status.rglob("*") if q.is_file())
+    assert written and all(w.startswith("host-lock/") for w in written), written
+    assert _real_snapshot() == before  # the real host-lock and health dirs are untouched
+
+
+def test_child_env_refuses_the_real_dirs(monkeypatch):
+    monkeypatch.setenv("HOST_LOCK_DIR", "/workspace/hello-db-status/host-lock")
+    with pytest.raises(AssertionError, match="HOST_LOCK_DIR"):
+        child_env()
+    monkeypatch.setenv("HOST_LOCK_DIR", "/tmp/x")
+    monkeypatch.setenv("STATUS_DIR", "/workspace/hello-db-status")
+    with pytest.raises(AssertionError, match="STATUS_DIR"):
+        child_env()
+    monkeypatch.delenv("STATUS_DIR")
+    with pytest.raises(AssertionError, match="STATUS_DIR"):
+        child_env()

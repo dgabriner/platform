@@ -120,6 +120,8 @@ SET_AT_SKEW_S = 5.0  # a quiet_set_at this far ahead of now is still trusted (cl
 REFUSED_PROBES_CAP_S = 3600.0  # refused-path probes at most once per host per 60 minutes
 REFUSED_PROBES_LAST_KEY = "refused_probes_last"
 STATE_CORRUPT_KEY = "state_corrupt_at"  # {"at": epoch, "problem": text}: caps refused probes for 60 min
+RELEASE_PENDING_NAME = "refused-release-pending.json"  # {host: {"at", "prev"}}: a release the lock blocked
+STATE_HELP = "see docs/deploy-dreamhost.md, Clearing an unusable host-lock state"
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 HOST_BLOCK = "host_block"
 APP_ONLY = "app_only"
@@ -241,7 +243,12 @@ def _ensure_dir():
 
 
 def clock_text(ts):
-    return datetime.fromtimestamp(ts).astimezone().strftime("%-I:%M %p %Z")
+    """ts as local clock text. Never raises: an out-of-range, non-finite or non-number value
+    (a corrupt state field) is shown as "invalid time" instead of crashing the caller."""
+    try:
+        return datetime.fromtimestamp(ts).astimezone().strftime("%-I:%M %p %Z")
+    except (ValueError, OverflowError, OSError, TypeError):
+        return "invalid time"
 
 
 def quiet_text(until, reason=""):
@@ -327,7 +334,7 @@ def _read_state():
             raise _unusable(e) from e
         if not stat.S_ISREG(info.st_mode):
             kind = "a symlink" if stat.S_ISLNK(info.st_mode) else "not a regular file"
-            raise StateNotRegularError(f"host lock state unusable (state.json is {kind})")
+            raise StateNotRegularError(f"host lock state unusable (state.json is {kind}; {STATE_HELP})")
         try:
             fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
                          dir_fd=dfd)
@@ -335,14 +342,14 @@ def _read_state():
             return {}, None
         except OSError as e:
             if e.errno == errno.ELOOP:
-                raise StateNotRegularError("host lock state unusable (state.json is a symlink)") from e
+                raise StateNotRegularError(f"host lock state unusable (state.json is a symlink; {STATE_HELP})") from e
             raise _unusable(e) from e
     finally:
         os.close(dfd)
     try:
         with os.fdopen(fd, "r") as f:
             if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-                raise StateNotRegularError("host lock state unusable (state.json is not a regular file)")
+                raise StateNotRegularError(f"host lock state unusable (state.json is not a regular file; {STATE_HELP})")
             st = json.load(f)
     except ValueError:
         return {}, "corrupt JSON"
@@ -421,6 +428,9 @@ def refused_cap_text(last):
 
 
 def _finite_epoch(v):
+    """A plausible epoch: a real finite number above 0. NaN, inf, negative, 0, bool and
+    non-numbers are corrupt. The caller also rejects values past now + cap, BEFORE any of
+    them is formatted (clock_text of 1e12 or 1e308 would raise)."""
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
 
 
@@ -438,7 +448,7 @@ def _refused_decision(st, name, t):
     if STATE_CORRUPT_KEY in st:
         mark = st[STATE_CORRUPT_KEY]
         at = mark.get("at") if isinstance(mark, dict) else None
-        if not _finite_epoch(at) or at > t + cap:
+        if not _finite_epoch(at) or at > t + cap:  # checked before any clock_text(at)
             return True, "skipped; host lock state marker is corrupt, refused probes fail closed", "all"
         if t - at < cap:
             problem = _printable(mark.get("problem"), 60) or "corrupt"
@@ -453,13 +463,88 @@ def _refused_decision(st, name, t):
         return False, "", ""
     last = raw[name]
     if not _finite_epoch(last):
-        return True, f"skipped; refused probes time for {name} is corrupt, refused probes fail closed", "host"
-    if last > t + cap:
-        return True, (f"skipped; refused probes time for {name} is far in the future "
-                      f"({clock_text(last)}), treated as corrupt"), "host"
+        return True, (f"skipped; refused probes time for {name} is corrupt, refused probes fail closed "
+                      f"(rewritten to now)"), "host"
+    if last > t + cap:  # never formatted: 1e12 or 1e308 would make clock_text raise
+        return True, (f"skipped; refused probes time for {name} is far in the future, "
+                      f"treated as corrupt (rewritten to now)"), "host"
     if t - last < cap:
         return True, refused_cap_text(last), ""
     return False, "", ""
+
+
+def _read_release_pending(dfd):
+    """{host: {"at", "prev"}} from the release-pending file, read through dir_fd with lstat plus
+    O_NOFOLLOW | O_NONBLOCK. Anything odd (missing, symlink, FIFO, bad JSON) is {}: the
+    reservation then simply stays in place, which is the fail-closed side."""
+    try:
+        info = os.stat(RELEASE_PENDING_NAME, dir_fd=dfd, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
+            return {}
+        fd = os.open(RELEASE_PENDING_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                     dir_fd=dfd)
+        with os.fdopen(fd, "r") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return {}
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _note_release_pending(res):
+    """Record a reservation that could not be released (the host lock stayed busy, or the
+    state could not be saved) WITHOUT the host lock: a tmp file created O_EXCL through dir_fd,
+    then renamed over the pending file. The next reserve applies it under the lock."""
+    dfd = _ensure_dir_fd()
+    tmp = f"{RELEASE_PENDING_NAME}.{os.getpid()}.tmp"
+    try:
+        pending = _read_release_pending(dfd)
+        pending[res.host] = {"at": res.at, "prev": res.prev}
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp, dir_fd=dfd)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
+                     dir_fd=dfd)
+        with os.fdopen(fd, "w") as f:
+            json.dump(pending, f, sort_keys=True)
+        os.replace(tmp, RELEASE_PENDING_NAME, src_dir_fd=dfd, dst_dir_fd=dfd)
+    finally:
+        os.close(dfd)
+
+
+def _apply_release_pending(st, pending):
+    """Undo, in st, each pending reservation whose time still matches (nothing was sent for
+    it). Returns the hosts it undid. A stale entry (another send since) is just dropped."""
+    raw = st.get(REFUSED_PROBES_LAST_KEY)
+    if not isinstance(raw, dict) or not pending:
+        return []
+    last, undone = dict(raw), []
+    for host, entry in pending.items():
+        if not isinstance(entry, dict) or host not in last or last[host] != entry.get("at"):
+            continue
+        prev = entry.get("prev")
+        if prev is None:
+            last.pop(host)
+        else:
+            last[host] = prev
+        undone.append(host)
+    if undone:
+        st[REFUSED_PROBES_LAST_KEY] = last
+    return undone
+
+
+def _pending_in_dir():
+    """The release-pending map, or {} when the state dir is missing or unusable."""
+    try:
+        if _state_dir_lstat() is None:
+            return {}
+        dfd = _open_dir_fd(state_dir())
+    except OSError:
+        return {}
+    try:
+        return _read_release_pending(dfd)
+    finally:
+        os.close(dfd)
 
 
 def refused_probes_check(host, now_ts=None):
@@ -473,6 +558,7 @@ def refused_probes_check(host, now_ts=None):
         st = _load()
     except HostLockIOError as e:
         return True, f"skipped; {e}, refused probes fail closed"
+    _apply_release_pending(st, _pending_in_dir())  # in memory only: what the next reserve will see
     capped, reason, _repair = _refused_decision(st, name, t)
     return capped, reason
 
@@ -502,6 +588,19 @@ def reserve_refused_probes(host, wait=2.0):
         with _locked(wait):
             t = now()
             st = _load()
+            dfd = _ensure_dir_fd()
+            try:
+                pending = _read_release_pending(dfd)
+                if pending:  # releases a busy lock blocked last run: nothing was sent for them
+                    undone = _apply_release_pending(st, pending)
+                    _save(st)
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(RELEASE_PENDING_NAME, dir_fd=dfd)
+                    if undone:
+                        print(f"host_lock: undid refused-probes reservation not released last run: "
+                              f"{', '.join(sorted(undone))}", file=sys.stderr)
+            finally:
+                os.close(dfd)
             capped, reason, repair = _refused_decision(st, name, t)
             raw = st.get(REFUSED_PROBES_LAST_KEY)
             last = dict(raw) if isinstance(raw, dict) else {}
@@ -524,32 +623,47 @@ def reserve_refused_probes(host, wait=2.0):
             return Reservation(True, at=t, prev=prev, host=name)
     except LockBusy as e:
         return Reservation(False, f"skipped; {e}; refused probes not reserved")
-    except (HostLockIOError, OSError) as e:
+    except (HostLockIOError, OSError, ValueError, OverflowError, TypeError) as e:
         text = str(e) if str(e).startswith("host lock state unusable") else str(_unusable(e))
         return Reservation(False, f"skipped; {text}, refused probes fail closed")
 
 
-def release_refused_probes(res, wait=2.0):
+def release_refused_probes(res, wait=1.0, attempts=3):
     """Undo a reservation when NO refused-path probe was sent (quiet window or busy lock on
     every path). Restores the previous value only if the entry still holds this reservation's
-    time. Any failure leaves the reservation in place (fail closed)."""
+    time. Tries `attempts` times, waiting up to `wait` seconds for the lock each time. If every
+    try fails, the reservation is written to the release-pending file instead, so the next
+    reserve undoes it under the lock (it is never reported as a send). Returns True when the
+    reservation was released or recorded as pending, False when even that failed (the
+    reservation then stays: fail closed)."""
     if not res or not res.host:
-        return
+        return True
+    err = None
+    for _ in range(max(1, attempts)):
+        try:
+            with _locked(wait):
+                st = _load()
+                raw = st.get(REFUSED_PROBES_LAST_KEY)
+                if not isinstance(raw, dict) or raw.get(res.host) != res.at:
+                    return True
+                last = dict(raw)
+                if res.prev is None:
+                    last.pop(res.host, None)
+                else:
+                    last[res.host] = res.prev
+                st[REFUSED_PROBES_LAST_KEY] = last
+                _save(st)
+                return True
+        except (LockBusy, HostLockIOError, OSError) as e:
+            err = e
+    print(f"host_lock: refused-probes reservation not released ({type(err).__name__}: {err}); "
+          "recorded as pending, the next run undoes it", file=sys.stderr)
     try:
-        with _locked(wait):
-            st = _load()
-            raw = st.get(REFUSED_PROBES_LAST_KEY)
-            if not isinstance(raw, dict) or raw.get(res.host) != res.at:
-                return
-            last = dict(raw)
-            if res.prev is None:
-                last.pop(res.host, None)
-            else:
-                last[res.host] = res.prev
-            st[REFUSED_PROBES_LAST_KEY] = last
-            _save(st)
-    except (LockBusy, HostLockIOError, OSError) as e:
+        _note_release_pending(res)
+        return True
+    except OSError as e:
         print(f"host_lock: refused-probes reservation kept ({type(e).__name__}: {e})", file=sys.stderr)
+        return False
 
 
 def quiet_until(st=None):

@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.host_lock_env import child_env
+
 _spec = importlib.util.spec_from_file_location(
     "post_deploy_check", Path(__file__).resolve().parents[1] / "scripts" / "post_deploy_check.py")
 pdc = importlib.util.module_from_spec(_spec)
@@ -30,7 +32,8 @@ T0 = 1_800_000_000.0  # fake clock start for scripts/host_lock.py
 def host_lock_sandbox(tmp_path, monkeypatch):
     """Every test gets its own host-lock state dir (never the real box one), no min gap, a fake
     clock, and fresh run-wide counters."""
-    monkeypatch.setenv("HOST_LOCK_DIR", str(tmp_path / "host-lock"))
+    # HOST_LOCK_DIR and STATUS_DIR (under tmp_path) come from the autouse fixture in tests/conftest.py.
+    assert os.environ["HOST_LOCK_DIR"].startswith(str(tmp_path.parent) + os.sep)
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
     monkeypatch.delenv("HOST_LOCK_CALLER", raising=False)
     clock = [T0]
@@ -41,18 +44,6 @@ def host_lock_sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(pdc, "_retries_left", pdc.DEFAULT_RETRY_BUDGET)
     monkeypatch.setattr(pdc, "_lock_busy", "")
     return clock
-
-
-@pytest.fixture(autouse=True)
-def status_dir_sandbox(tmp_path, monkeypatch):
-    """No test can write the real hello-db-status/health or host-lock dirs: STATUS_DIR (the
-    --out-dir default is STATUS_DIR/health, read when main() builds its parser) points into
-    tmp_path, and host_lock.DEFAULT_DIR does too, so a call to pdc.main without --out-dir, or a
-    mutant that drops HOST_LOCK_DIR, still lands in tmp_path."""
-    status = tmp_path / "status-dir"
-    monkeypatch.setattr(pdc, "STATUS_DIR", str(status))
-    monkeypatch.setattr(pdc.host_lock, "DEFAULT_DIR", str(status / "host-lock"))
-    return status
 
 
 HEALTH_OK = {"status": "ok", "env": "production", "time": "x", "checks": {
@@ -111,9 +102,9 @@ class Base(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
         self.repo = os.path.join(self.tmp, "repo")
-        g = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+        g = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True, env=child_env()).stdout.strip()  # noqa: E731
         os.makedirs(self.repo)
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True, env=child_env())
         for i in range(2):
             with open(os.path.join(self.repo, "f"), "w") as fh:
                 fh.write(str(i))
@@ -1117,14 +1108,14 @@ class CheckerSourceTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(self.repo, "scripts"))
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True, env=child_env())
         self.script = os.path.join(self.repo, "scripts", "post_deploy_check.py")
         self.write("v1\n")
         self.g("add", "-A")
         self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c0")
 
     def g(self, *a):
-        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True, env=child_env()).stdout.strip()
 
     def write(self, text):
         with open(self.script, "w") as fh:
@@ -1220,7 +1211,7 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(self.repo, "scripts"))
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True, env=child_env())
         for name in ("post_deploy_check.py", "host_lock.py"):
             src = Path(__file__).resolve().parents[1] / "scripts" / name
             Path(self.repo, "scripts", name).write_text(src.read_text())
@@ -1230,10 +1221,10 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.wrapper = str(Path(__file__).resolve().parents[1] / "scripts" / "run_checker_from_main.sh")
 
     def g(self, *a):
-        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True, env=child_env()).stdout.strip()
 
     def run_wrapper(self, *args):
-        env = dict(os.environ, HELLO_DB_REPO=self.repo, TMPDIR=self.tmp)
+        env = child_env(HELLO_DB_REPO=self.repo, TMPDIR=self.tmp)
         env.pop("CHECKER_ARCHIVE_SHA", None)
         return subprocess.run(["bash", self.wrapper, *args], capture_output=True, text=True, env=env, timeout=60)
 
@@ -1263,7 +1254,7 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.assertNotIn(side, p.stdout)
 
     def test_bad_repo_exits_nonzero(self):
-        env = dict(os.environ, HELLO_DB_REPO=os.path.join(self.tmp, "nope"))
+        env = child_env(HELLO_DB_REPO=os.path.join(self.tmp, "nope"))
         p = subprocess.run(["bash", self.wrapper, "--pin", self.main], capture_output=True, text=True, env=env, timeout=30)
         self.assertNotEqual(p.returncode, 0)
 
@@ -1758,18 +1749,44 @@ class TestNoRefusedProbes(Base):
             self.assertEqual(Handler.seen, [], flag)
             self.assertFalse(os.path.exists(os.path.join(self.out, "watch-state.json")), flag)
 
+    def watch_sig(self):
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            return json.load(f)["signature"]
+
     def test_watch_skipped_then_probed_is_skipped_to_pass(self):
-        # The SKIPPED -> PASS transition itself, on watch() rows (a watch run cannot probe them).
-        now = datetime(2026, 11, 25, 10, 41, tzinfo=datetime.now().astimezone().tzinfo)
-        a = argparse.Namespace(out_dir=os.path.join(self.tmp, "skip-to-pass"), pin="a" * 40,
-                               quiet_baseline=True)
-        skipped = [pdc.result("refused " + p, "SKIPPED", self.SKIP_REASON) for p in pdc.REFUSED_PATHS]
-        passed = [pdc.result("refused " + p, "PASS", "HTTP 404") for p in pdc.REFUSED_PATHS]
-        with contextlib.redirect_stdout(io.StringIO()):
-            pdc.watch(a, skipped, now, "r1")
+        # Through the CLI: the baseline is a real watch run (pdc.main, refused rows SKIPPED) and the
+        # probes are a real one-shot --refused-probes=deploy run (pdc.main) against loopback. A
+        # watch run can no longer probe refused paths (rejected with --watch) and a one-shot run
+        # does not touch watch-state, so the next watch run stays SKIPPED and quiet. The
+        # SKIPPED -> PASS rule is then checked by feeding the rows that one-shot CLI run really
+        # produced (captured from its run_checks) to watch() on the state the CLI baseline wrote.
+        rc, out = self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.watch_sig()["refused " + p], "SKIPPED")
+        Handler.seen = []
+        captured, real_run_checks = [], pdc.run_checks
+
+        def spy(a, now):
+            rows = real_run_checks(a, now)
+            captured.append(rows)
+            return rows
+        with unittest.mock.patch.object(pdc, "run_checks", spy):
+            rc, out = self.run_pdc(site())  # one-shot, adds --refused-probes deploy
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 1, p)
+            self.assertIn(f"| refused {p} | PASS |", out)
+            self.assertEqual(self.watch_sig()["refused " + p], "SKIPPED")  # one-shot left it
+        rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("CHANGED", out)
+        rows = captured[0]
+        self.assertEqual({r["state"] for r in rows if r["name"].startswith("refused ")}, {"PASS"})
+        wa = argparse.Namespace(out_dir=self.out, pin=self.pin, quiet_baseline=True)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = pdc.watch(a, passed, now, "r2")
+            rc = pdc.watch(wa, rows, datetime.now().astimezone(), "report text")
         out = buf.getvalue()
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("CHANGED"), out)
@@ -2077,6 +2094,64 @@ class TestRefusedProbesFailClosed(Base):
         self.assertIn("| refused /.env | QUIET |", out)
         self.assertEqual(hl.refused_probes_last(self.HOST), 0.0)
 
+    def test_out_of_range_last_send_does_not_crash_the_run(self):
+        # Medium on 1f2976d: 1e12 made clock_text raise ValueError and 1e308 OverflowError inside
+        # reserve_refused_probes, so every --refused-probes=deploy run crashed.
+        for text in ("1e12", "1e308", "Infinity", "NaN", "-5"):
+            with self.subTest(text=text):
+                Handler.seen = []
+                d = Path(os.environ["HOST_LOCK_DIR"])
+                d.mkdir(mode=0o700, exist_ok=True)
+                self.state_path().write_text('{"%s": {"%s": %s}}' % (
+                    pdc.host_lock.REFUSED_PROBES_LAST_KEY, self.HOST, text))
+                rc, out = self.run_pdc(site(), *self.FLAG)
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(self.refused_hits(), 0)
+                self.assert_skipped(out, "rewritten to now")
+                self.assertNotIn("invalid time", out)
+                last = json.loads(self.state_path().read_text())[pdc.host_lock.REFUSED_PROBES_LAST_KEY]
+                self.assertEqual(last[self.HOST], self.clock[0])
+
+    def test_busy_lock_at_release_is_not_reported_as_sent_next_run(self):
+        # L1 on 1f2976d: nothing was sent, the lock stayed busy for the release, so the
+        # reservation is recorded as pending and the next run undoes it instead of
+        # reporting "last sent at".
+        self.clock[0] += 3600
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"], exist_ok=True)
+        st = hl._load()
+        hl.note_response(st, "staging.sourflour.org", 429, {"Retry-After": "600"})
+        hl._save(st)
+        real_release = hl.release_refused_probes
+
+        def busy_release(res, wait=1.0, attempts=3):
+            with unittest.mock.patch.object(hl, "_locked", side_effect=hl.LockBusy("host lock busy")):
+                return real_release(res, wait=0.01, attempts=attempts)
+        err = io.StringIO()
+        with unittest.mock.patch.object(hl, "release_refused_probes", busy_release), \
+                contextlib.redirect_stderr(err):
+            rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=0)
+        self.assertEqual(len(Handler.seen), 0)
+        self.assertIn("reservation not released (LockBusy", err.getvalue())
+        self.assertGreater(hl.refused_probes_last(self.HOST), 0)  # still in state.json
+        self.assertTrue((Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists())
+        Handler.seen = []
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=900)
+        self.assertNotIn("last sent at", out)
+        self.assertEqual(self.refused_hits(), len(pdc.REFUSED_PATHS))
+        self.assertIn("undid refused-probes reservation not released last run", err.getvalue())
+
+    def test_unusable_state_row_names_the_doc_section(self):
+        # L4 on 1f2976d: the SKIPPED row tells the operator where the fix is written down.
+        d = Path(os.environ["HOST_LOCK_DIR"])
+        d.mkdir(mode=0o700)
+        os.mkfifo(d / "state.json")
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(len(Handler.seen), 0)
+        self.assert_skipped(out, "see docs/deploy-dreamhost.md, Clearing an unusable host-lock state")
+
     def test_busy_lock_earlier_in_the_run_skips_without_reserving(self):
         with unittest.mock.patch.object(pdc, "_lock_busy", "host lock busy for over 30 s; no probe sent"):
             rows = pdc.check_refused(self.base, 1, requested=True)
@@ -2089,8 +2164,10 @@ class TestStatusDirSandbox(Base):
     """Low on 791de96: calls to pdc.main without --out-dir must never write the real health/ dir."""
 
     def test_status_dir_and_host_lock_default_are_under_tmp(self):
-        self.assertTrue(pdc.STATUS_DIR.startswith(self.tmp), pdc.STATUS_DIR)
-        self.assertTrue(pdc.host_lock.DEFAULT_DIR.startswith(self.tmp), pdc.host_lock.DEFAULT_DIR)
+        base = os.path.dirname(self.tmp) + os.sep  # pytest basetemp; conftest's iso dir sits beside tmp_path
+        self.assertTrue(pdc.STATUS_DIR.startswith(base), pdc.STATUS_DIR)
+        self.assertTrue(pdc.host_lock.DEFAULT_DIR.startswith(pdc.STATUS_DIR), pdc.host_lock.DEFAULT_DIR)
+        self.assertEqual(os.environ["STATUS_DIR"], pdc.STATUS_DIR)
         self.assertNotEqual(pdc.STATUS_DIR, "/workspace/hello-db-status")
 
     def test_main_without_out_dir_writes_under_the_sandbox(self):
@@ -2367,22 +2444,32 @@ class TestBlind(Base):
         self.assertFalse(row["answered"])
 
     def test_skipped_run_between_quiet_runs_does_not_reset_via_loopback(self):
-        # A watch run never probes refused paths, so the streak is seeded in watch-state.json
-        # (as a pre-gate watch would have left it) and the SKIPPED run comes from the CLI.
+        # Every run is a real CLI watch run against loopback; nothing is seeded by hand. Watch runs
+        # never probe refused paths, so the streak is built on health_live (3 real 429 runs). In
+        # between come a watch run SKIPPED by the watch gap (no probes) and a run whose refused
+        # rows are SKIPPED and whose health_live gets no verdict (a 503). Neither resets nor
+        # counts, so the next 429 is the 4th quiet run and the row turns BLIND.
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        path = os.path.join(self.out, "watch-state.json")
-        with open(path) as f:
-            st = json.load(f)
-        st["signature"]["refused /.env"] = "THROTTLED"
-        st["rate_limit_streak"] = {"refused /.env": 3}
-        with open(path, "w") as f:
-            json.dump(st, f)
+        slow = site(**{"/health/live": (429, {}, "slow down")})
+        for run in (1, 2, 3):
+            rc, out = self.run_pdc(slow, "--watch")
+            self.assertEqual(rc, 0, f"run {run}: {out}")
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 3})
         Handler.seen = []
-        rc, out = self.run_pdc(site(), "--watch", "--no-refused-probes")
-        self.assertEqual(self.hits("/.env"), 0)
+        rc, out = self.run_pdc(slow, "--watch", "--min-watch-gap", "3600")
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.state()["signature"]["refused /.env"], "SKIPPED")
-        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 3})  # not reset, not counted
+        self.assertIn("watch SKIPPED: last watch run was", out)
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 3})
+        rc, out = self.run_pdc(site(**{"/health/live": (503, {}, "busy")}), "--watch", "--no-refused-probes")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sum(self.hits(p) for p in pdc.REFUSED_PATHS), 0)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.state()["signature"]["refused " + p], "SKIPPED")
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 3})  # not reset, not counted
+        rc, out = self.run_pdc(slow, "--watch")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("- health_live: BLIND: not checked for 4 runs (host quiet window)", out)
 
     def test_quiet_run_between_quiet_runs_does_not_reset_via_loopback(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
