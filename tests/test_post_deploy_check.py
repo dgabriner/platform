@@ -32,9 +32,11 @@ def host_lock_sandbox(tmp_path, monkeypatch):
     clock, and fresh run-wide counters."""
     monkeypatch.setenv("HOST_LOCK_DIR", str(tmp_path / "host-lock"))
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
+    monkeypatch.delenv("HOST_LOCK_CALLER", raising=False)
     clock = [T0]
     monkeypatch.setattr(pdc.host_lock, "now", lambda: clock[0])
     monkeypatch.setattr(pdc.host_lock, "_state_unusable", False)
+    monkeypatch.setattr(pdc.host_lock, "_log_lock_busy", False)
     monkeypatch.setattr(pdc, "_probes", 0)
     monkeypatch.setattr(pdc, "_retries_left", pdc.DEFAULT_RETRY_BUDGET)
     monkeypatch.setattr(pdc, "_lock_busy", "")
@@ -293,6 +295,14 @@ class Test429(Base):
         self.assertEqual(pdc.retry_wait({}), pdc.RETRY_DEFAULT_WAIT)
         self.assertEqual(pdc.retry_wait({"retry-after": "-5"}), pdc.RETRY_DEFAULT_WAIT)
         self.assertEqual(pdc.retry_wait({"retry-after": "nan"}), pdc.RETRY_DEFAULT_WAIT)
+
+    def test_retry_wait_caps_at_retry_after_cap(self):
+        self.assertEqual(pdc.RETRY_AFTER_CAP, 30.0)
+        self.assertEqual(pdc.retry_wait({"retry-after": "30"}), 30.0)
+        self.assertEqual(pdc.retry_wait({"retry-after": "30.0"}), 30.0)
+        self.assertEqual(pdc.retry_wait({"retry-after": "30.1"}), 30.0)
+        self.assertEqual(pdc.retry_wait({"retry-after": "45"}), 30.0)
+        self.assertEqual(pdc.retry_wait({"retry-after": "29.9"}), 29.9)
 
     def test_probe_delay_spaces_requests(self):
         self.run_pdc(site(), "--probe-delay", "0.25")
@@ -945,6 +955,43 @@ class TestHostLockWiring(Base):
         self.assertEqual(rc, 1, out)
         rc, out = self.run_pdc(site())  # main() resets the flag: the next run probes again
         self.assertIn("| health_live | PASS |", out)
+
+    def test_lock_busy_skip_is_written_to_caller_log(self):
+        import fcntl
+        d = os.environ["HOST_LOCK_DIR"]
+        os.makedirs(d, exist_ok=True)
+        with unittest.mock.patch.object(pdc, "CHECKER_LOCK_WAIT", 0.2), \
+                open(os.path.join(d, "lock"), "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            rc, out = self.run_pdc(site())
+        self.assertIn("later probes in this run not sent", out)
+        log = Path(d) / "callers.jsonl"
+        recs = [json.loads(ln) for ln in log.read_text().splitlines()]
+        busy = [r for r in recs if r["outcome"] == "skipped" and r["reason"] == "busy"]
+        self.assertGreaterEqual(len(busy), 2)  # first LockBusy, then fail-fast skips
+        self.assertTrue(all(r["outcome"] == "skipped" and r["reason"] == "busy" for r in recs))
+        paths = {r["path"] for r in recs}
+        self.assertIn("/health/live", paths)
+        self.assertTrue(paths - {"/health/live"})  # at least one later probe was logged as skipped
+
+    def test_checker_defaults_host_lock_caller_when_unset(self):
+        self.assertNotIn("HOST_LOCK_CALLER", os.environ)
+        rc, out = self.run_pdc(site())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "post-deploy-check")
+        recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
+        self.assertTrue(recs)
+        self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))
+
+    def test_explicit_platform_watch_wins_over_post_deploy_check_default(self):
+        os.environ["HOST_LOCK_CALLER"] = "platform-watch"
+        rc, out = self.run_pdc(site())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(os.environ["HOST_LOCK_CALLER"], "platform-watch")
+        recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
+        self.assertTrue(recs)
+        self.assertTrue(all(r["caller"]["tag"] == "platform-watch" for r in recs))
+        self.assertFalse(any(r["caller"]["tag"] == "post-deploy-check" for r in recs))
 
     def test_unwritable_host_lock_dir_is_transient_no_answer_not_a_crash(self):
         parent = os.path.join(self.tmp, "nowrite")
