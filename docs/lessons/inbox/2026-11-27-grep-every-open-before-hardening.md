@@ -1,0 +1,5 @@
+- **Date:** 2026-11-27
+- **Source:** Coder / Builder lesson, Nov 27, 2026, after Reviewer asked to grep every open() and os.open() in scripts/host_lock.py and host_curl.sh before cutting host-lock-state-nofollow
+- **Observation:** Lock and state hardening landed one gap per review round (the log lock, then the probe lock, then state.json and the state directory) because each branch only fixed the opens Reviewer had just named.
+- **Proposed lesson:** Before cutting a hardening branch, grep every open, os.open, makedirs, chmod, replace, and mkstemp in the touched scripts and fix them all in one branch with a per-line verdict table, so gaps are not found one per review round.
+- **Seen before:** 2026-11-26-test-preexisting-and-symlink-modes.md

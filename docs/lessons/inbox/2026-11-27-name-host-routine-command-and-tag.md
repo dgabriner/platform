@@ -1,0 +1,5 @@
+- **Date:** 2026-11-27
+- **Source:** Platform Reviewer retro, Nov 27, 2026, Platform Base team
+- **Observation:** An unnamed overnight routine improvised the full post-deploy checker every hour, sending refused probes to /.env, /platform.db, and /.git/ with no HOST_LOCK_CALLER tag, which fed the DreamHost spam score.
+- **Proposed lesson:** Any routine or watch that touches a sourflour host must name its exact command and its HOST_LOCK_CALLER tag in the saved prompt.
+- **Seen before:** 2026-11-25-scanner-shaped-probes.md

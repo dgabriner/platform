@@ -1,0 +1,5 @@
+- **Date:** 2026-11-26
+- **Source:** Platform Reviewer PASS on host-caller-log-lows @ 51da2c1 (Nov 26, 2026, 6:43 PM PT); residual Low: retry_after log-field cap test claimed but missing (M16)
+- **Observation:** The lows branch was reviewed as having closed the retry_after log-field cap gap, but the named test was not in the tree, and mutant M16 still survived.
+- **Proposed lesson:** When a fix claims to close a test gap, run that exact mutant against the field it names, and treat the claim as unproven if the mutant still survives.
+- **Seen before:** 2026-10-19-a-stall-limit-has-holes-test-each-guarantee-with-a-mutant.md (a test named for a guarantee must be proven by a mutant that removes it).

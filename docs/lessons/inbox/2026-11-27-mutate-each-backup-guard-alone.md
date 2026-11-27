@@ -1,0 +1,5 @@
+- **Date:** 2026-11-27
+- **Source:** Platform Reviewer PASS on host-caller-log-lows-3 @ 9c1e203 (Nov 27, 2026, 9:10 AM PT); retro for inbox
+- **Observation:** O_NOFOLLOW and the lstat refusal were each pinned only by the other, and the repair open's O_NOFOLLOW was not pinned at all, so dropping one guard left the tests green.
+- **Proposed lesson:** When two guards back each other up, mutate each one alone and pin each with its own test, or neither is really tested.
+- **Seen before:** 2026-11-26-run-the-named-mutant.md; also 2026-10-19-a-stall-limit-has-holes-test-each-guarantee-with-a-mutant.md

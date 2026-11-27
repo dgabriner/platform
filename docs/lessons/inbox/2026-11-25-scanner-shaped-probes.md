@@ -1,0 +1,5 @@
+- **Date:** 2026-11-25
+- **Source:** Platform Reviewer, Platform Base team, 10:39 AM PT health report 20261125-1039-e7d283bdd7a5.md
+- **Observation:** In 23 of 44 health reports that show a 429, the request that tripped DreamHost's OverClassSpam block was the checker's own /.env refused-path probe. Hourly requests to /.env and /.git/HEAD from one IP look like a vulnerability scanner and can feed the score that throttles all three sites on the shared IP.
+- **Proposed lesson:** Keep scanner-shaped probes out of frequent watches, add a caller log to the host wrapper before auditing host traffic by hand, and add a check that flags DreamHost calls that bypass the wrapper.
+- **Seen before:** related to 2026-11-14-throttled-is-not-fail.md (Nov 14-18 429 / OverClassSpam work); first time called out as the checker's own refused-path probes.
