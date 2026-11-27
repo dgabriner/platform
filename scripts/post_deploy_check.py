@@ -13,7 +13,8 @@ redirect, never touches the server. Writes only under --out-dir (default hello-d
            --max-ingest-age-hours N                     turn on the last_ingest freshness check
            --base URL                                   default https://platform.sourflour.org
            --refused-probes=deploy                      after a deploy, probe /.env, /platform.db, /.git/ and /.git/HEAD
-                                                        (at most once per host per 60 minutes)
+                                                        (at most once per host per 60 minutes; one-shot runs only,
+                                                        rejected with --watch, exit 2)
            --no-refused-probes                          skip those probes (default; kept so existing callers still work)
 
 Results per check: PASS, FAIL, UNVERIFIED (cannot be checked yet, never a failure),
@@ -23,7 +24,12 @@ like THROTTLED, so a stuck window still becomes BLIND), BLIND (watch only: QUIET
 runs in a row, reason "not checked for N runs (host quiet window)"; it alerts and exits 1, but it is
 not FAIL: nothing says the site is down), SKIPPED (refused-path probes not sent because they were not requested, because
 --no-refused-probes was set, or because they already ran for that host within 60 minutes;
-never counted as PASS or as UNVERIFIED) or INFO.
+never counted as PASS or as UNVERIFIED) or INFO. The 60 minute cap is checked and the send is
+recorded in one host-lock hold BEFORE the first refused-path probe (host_lock.reserve_refused_probes),
+so a crash mid-send still counts. It fails closed: a corrupt or unreadable host-lock state, a bad
+or far-future time, or a busy lock skips the probes and the SKIPPED row says why. Only a truly
+absent state (first run) or a send 60 minutes old or more lets them go out. If no refused-path
+probe was actually sent (quiet window or busy lock on every path), the reservation is undone.
 Overall is FAIL if any check is FAIL, else BLIND if any check is BLIND, else PENDING if any check is
 PENDING, else QUIET if any check is QUIET or THROTTLED, else "PASS with UNVERIFIED" if any check is UNVERIFIED, else PASS.
 If any check is SKIPPED, that line names it: "PASS with SKIPPED", "PASS with UNVERIFIED and SKIPPED",
@@ -50,8 +56,9 @@ with answered True and cleared a BLIND), a status_page 503 (INFO, not a verdict)
 PASS on a 429 that still carries an HSTS header. The streak is kept in watch-state.json under
 rate_limit_streak. SKIPPED rows, transient failures (timeout, 5xx, host lock busy), rows with no
 verdict and other QUIET runs leave it as it is. If the streak was already BLIND, a timeout or 5xx
-keeps the row BLIND (UNCHANGED, exit 1) rather than dropping the alert. A real refusal break
-(/.env answering 200) is FAIL on the first run, BLIND streak or not.
+keeps the row BLIND (UNCHANGED, exit 1) rather than dropping the alert. A real content failure
+(/health/live without status ok, or /.env answering 200 on a post-deploy run) is FAIL on the
+first run, BLIND streak or not.
 The deployed SHA is UNVERIFIED until the site exposes a version endpoint (none on e7d283b), or
 while that endpoint answers "sha": null with no other sha-like field (update.sh has not written
 VERSION_FILE yet). A 429 on a version path is THROTTLED, not UNVERIFIED. The
@@ -348,11 +355,7 @@ def check_status_page(base, t):
 
 
 def refused_cap_reason(last):
-    nxt = last + host_lock.REFUSED_PROBES_CAP_S
-    return (
-        f"skipped; last sent at {host_lock.clock_text(last)}, "
-        f"next after {host_lock.clock_text(nxt)}"
-    )
+    return host_lock.refused_cap_text(last)
 
 
 def check_refused(base, t, skip=False, requested=False):
@@ -363,10 +366,14 @@ def check_refused(base, t, skip=False, requested=False):
         reason = REFUSED_SKIP_NOT_REQUESTED
         return [result("refused " + p, "SKIPPED", reason, answered=False) for p in REFUSED_PATHS]
     host = urlparse(base).hostname or ""
-    last = host_lock.refused_probes_capped(host)
-    if last:
-        reason = refused_cap_reason(last)
+    if _lock_busy:  # one stuck holder already cost this run its wait; do not wait again
+        reason = f"skipped; {_lock_busy}; refused probes not reserved"
         return [result("refused " + p, "SKIPPED", reason, answered=False) for p in REFUSED_PATHS]
+    # Check the cap and record the send in one host-lock hold, before anything goes out.
+    res = host_lock.reserve_refused_probes(host, wait=CHECKER_LOCK_WAIT)
+    if not res:
+        print(f"refused probes {res.reason}", file=sys.stderr)
+        return [result("refused " + p, "SKIPPED", res.reason, answered=False) for p in REFUSED_PATHS]
     out = []
     sent = False
     for p in REFUSED_PATHS:
@@ -386,8 +393,8 @@ def check_refused(base, t, skip=False, requested=False):
         else:
             out.append(result(name, "FAIL", f"HTTP {s}, expected 403 or 404",
                               transient=s >= 500, answered=host_answered(s)))
-    if sent:
-        host_lock.note_refused_probes_sent(host)
+    if not sent:  # nothing went out (quiet window or busy lock on every path): undo the reservation
+        host_lock.release_refused_probes(res)
     return out
 
 
@@ -809,6 +816,9 @@ def main(argv=None):
         ap.error("--min-watch-gap must be 0 or more seconds")
     if not math.isfinite(a.probe_delay) or a.probe_delay < 0 or a.probe_delay > 10:
         ap.error("--probe-delay must be between 0 and 10 seconds")
+    if a.watch and a.refused_probes:
+        ap.error("--refused-probes=deploy cannot be combined with --watch "
+                 "(refused-path probes are a one-shot after-deploy check, never hourly)")
     global PROBE_DELAY, _probes, _retries_left, _lock_busy
     PROBE_DELAY, _probes, _retries_left, _lock_busy = a.probe_delay, 0, DEFAULT_RETRY_BUDGET, ""
     if a.watch:

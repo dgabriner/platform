@@ -38,14 +38,26 @@ later writes. The repair opens the path O_PATH | O_NOFOLLOW, checks fstat is sti
 file we own, and chmods /proc/self/fd/<fd> (this Linux does not implement
 os.chmod(..., follow_symlinks=False), and O_RDONLY cannot open 0200 or 0000). A symlink at lock is refused (the target is not followed or chmod'd) and no probe
 is sent (HostLockIOError; the wrapper exits 113). A leftover 0400, 0200 or 0000 lock is repaired to 0600 and
-the flock still works. state.json is read with lstat plus O_RDONLY | O_NOFOLLOW. A symlink
-or non-regular file at state.json is treated as a missing or corrupt state (an empty dict):
-the target is not followed, and the reader is not crashed. state.json.tmp is unlinked if it
+the flock still works. state.json is read with lstat plus O_RDONLY | O_NOFOLLOW | O_NONBLOCK. A symlink, FIFO
+or other non-regular file at state.json fails closed like the lock: StateNotRegularError (a
+HostLockIOError), no probe is sent and the wrapper exits 113. The target is not followed and a
+FIFO open never blocks. Corrupt JSON is still read as an empty state, plus a state_corrupt_at
+marker that caps refused-path probes for 60 minutes. state.json.tmp is unlinked if it
 already exists (a leftover symlink is removed, not followed) and then created with
 O_CREAT | O_EXCL | O_NOFOLLOW. os.replace onto state.json replaces a symlink at that name and
 does not write through the target. A symlink at the state dir path is refused (the target is
 not followed or chmod'd) and no probe is sent (HostLockIOError; the wrapper exits 113).
-HOST_LOCK_DIR still overrides the path, including in tests. state.json may also hold refused_probes_last, a per-host epoch of the last refused-path probe send, written with the same load and save helpers. A symlink at callers.lock or callers.jsonl only drops the log line (the
+The state dir is opened O_DIRECTORY | O_NOFOLLOW once per read or write: the 0700 tighten is
+an fchmod on that fd (never a path chmod that could follow a swapped-in symlink), and the
+state.json and state.json.tmp opens, the unlink and the rename all go through dir_fd, so a dir
+swapped for a symlink after the lstat cannot make state.json land outside it.
+HOST_LOCK_DIR still overrides the path, including in tests. state.json may also hold
+refused_probes_last, a per-host epoch of the last refused-path probe send. reserve_refused_probes
+checks the 60 minute cap and records the send in ONE host-lock hold, BEFORE any refused-path
+probe goes out, so a crash mid-send still counts. The cap fails closed: an absent state.json (first
+run) is not capped, but a corrupt or unreadable state, a bad per-host value, or a time past
+now + cap is capped (the bad value is rewritten to now, so the cap clears 60 minutes later). Each
+host keeps its own entry; recording one host never drops another. A symlink at callers.lock or callers.jsonl only drops the log line (the
 target is not followed or chmod'd, the caller is not crashed). A failed log write never stops or changes a
 probe. The first busy callers.lock drop in a process waits up to CALLER_LOG_LOCK_WAIT_S (2 s);
 later writes in that process skip the wait (one non-blocking try) so a stuck log lock cannot add
@@ -107,6 +119,8 @@ DEFAULT_CURL_TIMEOUT_S = 90.0  # hard cap on the curl process while it holds the
 SET_AT_SKEW_S = 5.0  # a quiet_set_at this far ahead of now is still trusted (clock step back)
 REFUSED_PROBES_CAP_S = 3600.0  # refused-path probes at most once per host per 60 minutes
 REFUSED_PROBES_LAST_KEY = "refused_probes_last"
+STATE_CORRUPT_KEY = "state_corrupt_at"  # {"at": epoch, "problem": text}: caps refused probes for 60 min
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 HOST_BLOCK = "host_block"
 APP_ONLY = "app_only"
 
@@ -136,6 +150,15 @@ class HostLockIOError(Exception):
 
 class CurlExecError(Exception):
     """HOST_CURL_BIN or curl could not be executed."""
+
+
+class NotRegularFile(OSError):
+    """A host-lock path is a symlink or not a regular file (or, for the state dir, not a
+    directory). Typed so callers test the type, never the message text."""
+
+
+class StateNotRegularError(HostLockIOError):
+    """state.json is a symlink, FIFO or other non-regular file. Fails closed like the lock."""
 
 
 def state_dir():
@@ -170,17 +193,29 @@ def _state_dir_lstat():
     except FileNotFoundError:
         return None
     if stat.S_ISLNK(st.st_mode):
-        raise OSError(f"{os.path.basename(d) or d} is a symlink")
+        raise NotRegularFile(f"{os.path.basename(d) or d} is a symlink")
     if not stat.S_ISDIR(st.st_mode):
-        raise OSError(f"{os.path.basename(d) or d} is not a directory")
+        raise NotRegularFile(f"{os.path.basename(d) or d} is not a directory")
     return st
 
 
-def _ensure_dir():
-    """The state dir, created 0700 (and tightened to 0700 if it already exists).
+def _open_dir_fd(d):
+    """Open the state dir O_DIRECTORY | O_NOFOLLOW. A symlink swapped in after the lstat fails
+    (ELOOP or ENOTDIR) with NotRegularFile; the target is never opened."""
+    try:
+        return os.open(d, _DIR_FLAGS)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise NotRegularFile(f"{os.path.basename(d) or d} is a symlink or not a directory") from e
+        raise
+
+
+def _ensure_dir_fd():
+    """An O_DIRECTORY | O_NOFOLLOW fd on the state dir, created 0700 and tightened to 0700 with
+    fchmod on that fd (a path chmod would follow a symlink swapped in after the lstat).
 
     A symlink at the state dir path is refused (the target is not followed or chmod'd).
-    HOST_LOCK_DIR still overrides the path, including in tests.
+    HOST_LOCK_DIR still overrides the path, including in tests. The caller must close the fd.
     """
     d = state_dir()
     st = _state_dir_lstat()
@@ -189,9 +224,20 @@ def _ensure_dir():
         st = _state_dir_lstat()
         if st is None:
             raise OSError("host lock dir missing after create")
-    with contextlib.suppress(PermissionError):
-        os.chmod(d, 0o700)
-    return d
+    fd = _open_dir_fd(d)
+    try:
+        with contextlib.suppress(PermissionError):
+            os.fchmod(fd, 0o700)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _ensure_dir():
+    """The state dir path, after _ensure_dir_fd checked, created and tightened it."""
+    os.close(_ensure_dir_fd())
+    return state_dir()
 
 
 def clock_text(ts):
@@ -250,52 +296,81 @@ def _prove_writable(st):
         raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
 
 
-def _load():
-    """Read state.json. A missing, corrupt, symlinked, or non-regular file is an empty dict.
+def _unusable(e):
+    return HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})")
 
-    The state dir itself, if present, must be a real directory (a symlink is refused
-    with HostLockIOError, the same fail-closed path as an unusable dir). state.json is
-    opened O_RDONLY | O_NOFOLLOW after lstat, so a symlink is not followed.
+
+def _read_state():
+    """(state dict, problem). problem is None for an absent state dir or state.json (first run)
+    or a valid JSON object, else "corrupt JSON" or "not a JSON object" (with an empty dict).
+
+    Fails closed with HostLockIOError when the state dir is a symlink or not a directory, and
+    with StateNotRegularError when state.json is a symlink, FIFO or other non-regular file (the
+    same rule as the lock). The dir is opened O_DIRECTORY | O_NOFOLLOW and state.json is lstat'd
+    and opened through that dir_fd with O_RDONLY | O_NOFOLLOW | O_NONBLOCK, then fstat'd, so a
+    swap after the lstat is caught and a FIFO open never blocks.
     """
     try:
-        dstat = _state_dir_lstat()
-    except OSError as e:
-        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
-    if dstat is None:
-        return {}
-    path = os.path.join(state_dir(), "state.json")
-    try:
-        info = _lstat_regular(path)
-    except OSError as e:
-        if "is a symlink" in str(e) or "is not a regular file" in str(e):
-            return {}
-        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
-    if info is None:
-        return {}
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        if _state_dir_lstat() is None:
+            return {}, None
+        dfd = _open_dir_fd(state_dir())
     except FileNotFoundError:
-        return {}
+        return {}, None
     except OSError as e:
-        if e.errno == errno.ELOOP:
-            return {}
-        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
+        raise _unusable(e) from e
+    try:
+        try:
+            info = os.stat("state.json", dir_fd=dfd, follow_symlinks=False)
+        except FileNotFoundError:
+            return {}, None
+        except OSError as e:
+            raise _unusable(e) from e
+        if not stat.S_ISREG(info.st_mode):
+            kind = "a symlink" if stat.S_ISLNK(info.st_mode) else "not a regular file"
+            raise StateNotRegularError(f"host lock state unusable (state.json is {kind})")
+        try:
+            fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                         dir_fd=dfd)
+        except FileNotFoundError:
+            return {}, None
+        except OSError as e:
+            if e.errno == errno.ELOOP:
+                raise StateNotRegularError("host lock state unusable (state.json is a symlink)") from e
+            raise _unusable(e) from e
+    finally:
+        os.close(dfd)
     try:
         with os.fdopen(fd, "r") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise StateNotRegularError("host lock state unusable (state.json is not a regular file)")
             st = json.load(f)
     except ValueError:
-        return {}
+        return {}, "corrupt JSON"
     except OSError as e:
-        raise HostLockIOError(f"host lock state unusable ({type(e).__name__}: {e})") from e
+        raise _unusable(e) from e
     if not isinstance(st, dict):
-        return {}
+        return {}, "not a JSON object"
+    return st, None
+
+
+def _load():
+    """Read state.json (see _read_state). An absent file is an empty dict. Corrupt JSON is an
+    empty dict plus a state_corrupt_at marker, so the next save keeps a record that refused-path
+    probes must stay capped for 60 minutes. A symlinked or non-regular state.json, or an
+    unusable dir, raises HostLockIOError (fail closed)."""
+    st, problem = _read_state()
+    if problem:
+        print(f"host_lock: state.json is unreadable ({problem}); starting empty, refused probes capped",
+              file=sys.stderr)
+        return {STATE_CORRUPT_KEY: {"at": now(), "problem": problem}}
     if _drop_corrupt_quiet(st):
         _try_save(st)
     return st
 
 
 def _save(st):
-    """Write state.json via a tmp file plus rename.
+    """Write state.json via a tmp file plus rename, all through an O_DIRECTORY | O_NOFOLLOW
+    fd on the state dir (dir_fd), so a dir swapped for a symlink cannot redirect the write.
 
     A leftover state.json.tmp (file or symlink) is unlinked first (a symlink is
     removed, the target is not followed) and the tmp is created with
@@ -303,17 +378,20 @@ def _save(st):
     exclusive create fails the same way it does today. os.replace onto state.json
     replaces a symlink at that name and does not write through the target.
     """
-    d = _ensure_dir()
-    tmp = os.path.join(d, "state.json.tmp")
+    dfd = _ensure_dir_fd()
     try:
-        os.unlink(tmp)
-    except FileNotFoundError:
-        pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(st, f, indent=1, sort_keys=True)
-    os.replace(tmp, os.path.join(d, "state.json"))
+        try:
+            os.unlink("state.json.tmp", dir_fd=dfd)
+        except FileNotFoundError:
+            pass
+        fd = os.open("state.json.tmp", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o600, dir_fd=dfd)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(st, f, indent=1, sort_keys=True)
+        os.replace("state.json.tmp", "state.json", src_dir_fd=dfd, dst_dir_fd=dfd)
+    finally:
+        os.close(dfd)
 
 
 def _clean_host(host):
@@ -321,7 +399,8 @@ def _clean_host(host):
 
 
 def refused_probes_last(host):
-    """Epoch seconds when refused-path probes were last sent to host, or 0."""
+    """Epoch seconds when refused-path probes were last recorded for host, or 0. Read only;
+    for display. The cap decision is refused_probes_check or reserve_refused_probes."""
     name = _clean_host(host)
     if not name:
         return 0.0
@@ -335,35 +414,142 @@ def refused_probes_last(host):
     return _num(raw.get(name))
 
 
-def refused_probes_capped(host, now_ts=None):
-    """Last-sent epoch if refused probes were sent to host within the last 60 minutes, else 0."""
-    last = refused_probes_last(host)
-    t = now() if now_ts is None else float(now_ts)
-    if last <= 0 or last > t + SET_AT_SKEW_S:
-        return 0.0
-    if t - last < REFUSED_PROBES_CAP_S:
-        return last
-    return 0.0
+def refused_cap_text(last):
+    """SKIPPED reason for a host whose refused probes ran within the cap."""
+    return (f"skipped; last sent at {clock_text(last)}, "
+            f"next after {clock_text(last + REFUSED_PROBES_CAP_S)}")
 
 
-def note_refused_probes_sent(host, ts=None, wait=2.0):
-    """Record that refused-path probes were sent to host. Uses _load/_save under the flock."""
+def _finite_epoch(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+
+
+def _refused_decision(st, name, t):
+    """(capped, reason, repair) for host name at time t. Fails closed.
+
+    Not capped only when there is no corrupt marker in the window and the host has no entry
+    (first run) or its entry is 60 minutes old or more. A last send from t - cap up to t + cap
+    (a clock step back) is capped. A corrupt marker within the window, a refused_probes_last
+    that is not an object, a host value that is not a finite positive number, or a value past
+    t + cap is capped as corrupt; repair is then "host" (rewrite this host to t) or "all"
+    (reset the map and mark the state corrupt at t) so the cap clears 60 minutes later.
+    """
+    cap = REFUSED_PROBES_CAP_S
+    if STATE_CORRUPT_KEY in st:
+        mark = st[STATE_CORRUPT_KEY]
+        at = mark.get("at") if isinstance(mark, dict) else None
+        if not _finite_epoch(at) or at > t + cap:
+            return True, "skipped; host lock state marker is corrupt, refused probes fail closed", "all"
+        if t - at < cap:
+            problem = _printable(mark.get("problem"), 60) or "corrupt"
+            return True, (f"skipped; host lock state was corrupt ({problem}) at {clock_text(at)}, "
+                          f"refused probes capped until {clock_text(at + cap)}"), "keep"
+    raw = st.get(REFUSED_PROBES_LAST_KEY)
+    if raw is None:
+        return False, "", ""
+    if not isinstance(raw, dict):
+        return True, "skipped; refused_probes_last in host lock state is corrupt, refused probes fail closed", "all"
+    if name not in raw:
+        return False, "", ""
+    last = raw[name]
+    if not _finite_epoch(last):
+        return True, f"skipped; refused probes time for {name} is corrupt, refused probes fail closed", "host"
+    if last > t + cap:
+        return True, (f"skipped; refused probes time for {name} is far in the future "
+                      f"({clock_text(last)}), treated as corrupt"), "host"
+    if t - last < cap:
+        return True, refused_cap_text(last), ""
+    return False, "", ""
+
+
+def refused_probes_check(host, now_ts=None):
+    """(capped, reason) without the lock and without writing. Fails closed: an unusable state
+    is capped. Use reserve_refused_probes before a real send."""
     name = _clean_host(host)
     if not name:
+        return True, "skipped; no host to check refused probes for"
+    t = now() if now_ts is None else float(now_ts)
+    try:
+        st = _load()
+    except HostLockIOError as e:
+        return True, f"skipped; {e}, refused probes fail closed"
+    capped, reason, _repair = _refused_decision(st, name, t)
+    return capped, reason
+
+
+class Reservation:
+    """Result of reserve_refused_probes: ok, reason (when not ok), at and prev (when ok)."""
+
+    def __init__(self, ok, reason="", at=0.0, prev=None, host=""):
+        self.ok, self.reason, self.at, self.prev, self.host = ok, reason, at, prev, host
+
+    def __bool__(self):
+        return self.ok
+
+
+def reserve_refused_probes(host, wait=2.0):
+    """Check the 60 minute cap and record a send for host in ONE host-lock hold, BEFORE any
+    refused-path probe goes out. A crash mid-send therefore still counts toward the cap.
+
+    Returns Reservation(ok=True) when the caller may send, else Reservation(ok=False, reason)
+    and nothing may be sent: capped, corrupt or unreadable state, busy lock, or a failed save.
+    Only this host's entry is written; other hosts keep theirs.
+    """
+    name = _clean_host(host)
+    if not name:
+        return Reservation(False, "skipped; no host to record refused probes for")
+    try:
+        with _locked(wait):
+            t = now()
+            st = _load()
+            capped, reason, repair = _refused_decision(st, name, t)
+            raw = st.get(REFUSED_PROBES_LAST_KEY)
+            last = dict(raw) if isinstance(raw, dict) else {}
+            if capped:
+                if repair:  # "keep" only persists the corrupt marker _load just set
+                    if repair == "all":
+                        last = {}
+                        st[STATE_CORRUPT_KEY] = {"at": t, "problem": "refused probes state"}
+                    elif repair == "host":
+                        last[name] = t
+                    if repair != "keep":
+                        st[REFUSED_PROBES_LAST_KEY] = last
+                    with contextlib.suppress(OSError):
+                        _save(st)
+                return Reservation(False, reason)
+            prev = last.get(name)
+            last[name] = t
+            st[REFUSED_PROBES_LAST_KEY] = last
+            _save(st)
+            return Reservation(True, at=t, prev=prev, host=name)
+    except LockBusy as e:
+        return Reservation(False, f"skipped; {e}; refused probes not reserved")
+    except (HostLockIOError, OSError) as e:
+        text = str(e) if str(e).startswith("host lock state unusable") else str(_unusable(e))
+        return Reservation(False, f"skipped; {text}, refused probes fail closed")
+
+
+def release_refused_probes(res, wait=2.0):
+    """Undo a reservation when NO refused-path probe was sent (quiet window or busy lock on
+    every path). Restores the previous value only if the entry still holds this reservation's
+    time. Any failure leaves the reservation in place (fail closed)."""
+    if not res or not res.host:
         return
-    t = now() if ts is None else float(ts)
     try:
         with _locked(wait):
             st = _load()
             raw = st.get(REFUSED_PROBES_LAST_KEY)
-            last = dict(raw) if isinstance(raw, dict) else {}
-            last[name] = t
+            if not isinstance(raw, dict) or raw.get(res.host) != res.at:
+                return
+            last = dict(raw)
+            if res.prev is None:
+                last.pop(res.host, None)
+            else:
+                last[res.host] = res.prev
             st[REFUSED_PROBES_LAST_KEY] = last
             _save(st)
     except (LockBusy, HostLockIOError, OSError) as e:
-        print(f"host_lock: could not record refused-probes time ({type(e).__name__}: {e})",
-              file=sys.stderr)
-
+        print(f"host_lock: refused-probes reservation kept ({type(e).__name__}: {e})", file=sys.stderr)
 
 
 def quiet_until(st=None):
@@ -451,9 +637,9 @@ def _lstat_regular(path):
     except FileNotFoundError:
         return None
     if stat.S_ISLNK(st.st_mode):
-        raise OSError(f"{os.path.basename(path)} is a symlink")
+        raise NotRegularFile(f"{os.path.basename(path)} is a symlink")
     if not stat.S_ISREG(st.st_mode):
-        raise OSError(f"{os.path.basename(path)} is not a regular file")
+        raise NotRegularFile(f"{os.path.basename(path)} is not a regular file")
     return st
 
 
@@ -476,7 +662,7 @@ def _repair_unwritable(path, st):
     try:
         cur = os.fstat(fd)
         if cur.st_uid != os.geteuid() or not stat.S_ISREG(cur.st_mode):
-            raise OSError(f"{os.path.basename(path)} is not a regular file")
+            raise NotRegularFile(f"{os.path.basename(path)} is not a regular file or not ours")
         os.chmod(f"/proc/self/fd/{fd}", 0o600)
     finally:
         os.close(fd)
