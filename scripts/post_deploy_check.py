@@ -31,10 +31,11 @@ rolled up as "PASS with UNVERIFIED". A watch run whose head line is printed also
 say it. FAIL or BLIND then SKIPPED is CHANGED, not RECOVERED, and exits 1: the check was not re-run,
 so it is not a clean recovery.
 Every probe goes through scripts/host_lock.py: one flock, one min gap and one quiet window shared
-with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). If
-HOST_LOCK_CALLER is unset, empty, or only whitespace, it is set to post-deploy-check so the
-checker shows up by name; a non-empty explicit value always wins (Prime's hourly watch sets
-platform-watch). A 429
+with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). The
+checker passes a caller tag to the lock and log calls and does not set HOST_LOCK_CALLER in the
+process environment. If HOST_LOCK_CALLER is unset, empty, or only whitespace, the logged tag is
+post-deploy-check so the checker shows up by name; a non-empty explicit value always wins
+(Prime's hourly watch sets platform-watch). A 429
 with Retry-After over RETRY_AFTER_CAP is THROTTLED at once, with no retry inside the block.
 Only the first DEFAULT_RETRY_BUDGET (2) throttled probes in a run get that retry; later 429s are
 THROTTLED at once, with no wait. In watch mode a QUIET or THROTTLED check turns BLIND after 4 runs in
@@ -122,13 +123,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect)
 
 
-def ensure_lock_caller():
-    """Set HOST_LOCK_CALLER to post-deploy-check when it is unset, empty, or only whitespace.
+def lock_caller_tag():
+    """Caller tag to pass to the lock and log calls. Does not change os.environ.
 
-    A non-empty explicit value always wins, including Prime's hourly watch tag platform-watch.
+    Unset, empty, or only whitespace falls back to post-deploy-check. A non-empty explicit
+    value always wins, including Prime's hourly watch tag platform-watch.
     """
-    if not os.environ.get("HOST_LOCK_CALLER", "").strip():
-        os.environ["HOST_LOCK_CALLER"] = DEFAULT_LOCK_CALLER
+    raw = os.environ.get("HOST_LOCK_CALLER", "")
+    return DEFAULT_LOCK_CALLER if not raw.strip() else raw
 
 
 def get(base, path, timeout):
@@ -139,24 +141,24 @@ def get(base, path, timeout):
     status is QUIET with the "QUIET: host quiet window until ..." text as the error.
     """
     global _probes, _lock_busy
-    ensure_lock_caller()
+    tag = lock_caller_tag()
     host = urlparse(base).hostname or ""
     if _lock_busy:  # one stuck holder must not cost CHECKER_LOCK_WAIT per probe
-        host_lock.log_event(host, path, "skipped", "busy")
+        host_lock.log_event(host, path, "skipped", "busy", tag=tag)
         return None, {}, "", _lock_busy + "; later probes in this run not sent"
     try:
         msg = host_lock.quiet_message()
     except (host_lock.HostLockIOError, OSError) as e:
         return None, {}, "", str(e) if "host lock state unusable" in str(e) else f"host lock state unusable ({type(e).__name__}: {e})"
     if msg:  # cheap pre-check, so a quiet run does not sleep PROBE_DELAY per probe
-        host_lock.log_event(host, path, "skipped", "quiet")
+        host_lock.log_event(host, path, "skipped", "quiet", tag=tag)
         return QUIET, {}, "", msg
     if _probes and PROBE_DELAY > 0:
         sleep(PROBE_DELAY)
     _probes += 1
     try:
         return host_lock.run_probe(host, lambda: _raw_get(base, path, timeout),
-                                   wait=CHECKER_LOCK_WAIT, path=path)
+                                   wait=CHECKER_LOCK_WAIT, path=path, tag=tag)
     except host_lock.QuietWindow as q:
         return QUIET, {}, "", str(q)
     except host_lock.LockBusy as e:
@@ -778,7 +780,6 @@ def main(argv=None):
         ap.error("--probe-delay must be between 0 and 10 seconds")
     global PROBE_DELAY, _probes, _retries_left, _lock_busy
     PROBE_DELAY, _probes, _retries_left, _lock_busy = a.probe_delay, 0, DEFAULT_RETRY_BUDGET, ""
-    ensure_lock_caller()
     if a.watch:
         return locked_watch(a)
     now = datetime.now(timezone.utc)

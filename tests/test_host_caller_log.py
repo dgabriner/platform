@@ -240,6 +240,24 @@ def test_host_curl_logs_empty_tag_when_host_lock_caller_is_unset(fake_curl):
     assert records()[0]["caller"]["tag"] == ""
 
 
+def test_host_curl_logs_empty_tag_when_host_lock_caller_is_empty(fake_curl):
+    # host_curl.sh passes HOST_LOCK_CALLER through with no default of its own.
+    p, calls = fake_curl("-sS", "https://bakery.sourflour.org/", HOST_LOCK_CALLER="")
+    assert p.returncode == 0, p.stderr
+    assert records()[0]["caller"]["tag"] == ""
+    assert records()[0]["caller"]["tag"] != "post-deploy-check"
+
+
+def test_host_curl_whitespace_tag_is_cleaned_not_checker_fallback(fake_curl):
+    # Whitespace is not a checker fallback here: clean_tag turns each bad character into _.
+    raw = " \t "
+    p, calls = fake_curl("-sS", "https://bakery.sourflour.org/", HOST_LOCK_CALLER=raw)
+    assert p.returncode == 0, p.stderr
+    assert records()[0]["caller"]["tag"] == hl.clean_tag(raw)
+    assert records()[0]["caller"]["tag"] == "___"
+    assert records()[0]["caller"]["tag"] != "post-deploy-check"
+
+
 def test_wrapper_strips_params_and_fragment_from_url(fake_curl):
     p, calls = fake_curl("-sS", f"https://bakery.sourflour.org/dir/x.php;sid={TOKEN}?key={TOKEN}#f{TOKEN}")
     assert p.returncode == 0, p.stderr
@@ -286,9 +304,40 @@ def test_rotation_boundary_at_caller_log_max_bytes(monkeypatch):
     hl._append_log_line(b"x" * 100)  # size + len == cap: stay in the live file, do not rotate
     assert log_path().stat().st_size == 100
     assert not (d / "callers.jsonl.1").exists()
-    hl._append_log_line(b"y\n")  # size + len > cap: rotate first, then write the new line
+    hl._append_log_line(b"y")  # exactly one more byte past the cap: rotate first, then write
     assert (d / "callers.jsonl.1").read_bytes() == b"x" * 100
-    assert log_path().read_bytes() == b"y\n"
+    assert log_path().read_bytes() == b"y"
+
+
+def test_existing_0400_callers_lock_is_repaired_to_0600():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    lock = d / "callers.lock"
+    lock.write_text("")
+    lock.chmod(0o400)
+    hl.log_event("bakery.sourflour.org", "/repair", "sent", status=200)
+    assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+    assert not lock.is_symlink()
+    assert records()[0]["path"] == "/repair"
+    assert records()[0]["outcome"] == "sent"
+
+
+def test_symlinked_callers_lock_is_refused_not_followed(capsys):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other.lock"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "callers.lock").symlink_to(target)
+    sent = []
+    out = hl.run_probe("bakery.sourflour.org", lambda: sent.append(1) or (200, {}, ""), path="/x")
+    assert out[0] == 200 and sent == [1]
+    assert (d / "callers.lock").is_symlink()
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+    assert "could not write caller log" in capsys.readouterr().err
+    assert not log_path().exists()
+    assert not (d / "callers.jsonl.1").exists()
 
 
 def test_existing_callers_log_is_chmod_0600_after_open():
