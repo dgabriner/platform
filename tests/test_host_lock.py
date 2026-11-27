@@ -831,3 +831,24 @@ def test_set_at_just_over_5s_ahead_is_dropped(sandbox, capsys):
     sent = []
     assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
     assert sent == [1]
+
+
+def test_refused_probes_last_is_per_host_and_capped(sandbox):
+    assert hl.REFUSED_PROBES_CAP_S == 3600.0
+    assert hl.refused_probes_last("platform.example") == 0.0
+    assert hl.refused_probes_capped("platform.example") == 0.0
+    hl.note_refused_probes_sent("Platform.Example")
+    assert hl.refused_probes_last("platform.example") == T0
+    assert hl.refused_probes_capped("platform.example") == T0
+    assert hl.refused_probes_last("other.example") == 0.0
+    sandbox[0] = T0 + 3599
+    assert hl.refused_probes_capped("platform.example") == T0
+    sandbox[0] = T0 + 3600
+    assert hl.refused_probes_capped("platform.example") == 0.0
+    st = hl._load()
+    assert st[hl.REFUSED_PROBES_LAST_KEY]["platform.example"] == T0
+
+
+def test_refused_probes_future_timestamp_is_not_capped(sandbox):
+    hl._save({hl.REFUSED_PROBES_LAST_KEY: {"platform.example": T0 + 60}})
+    assert hl.refused_probes_capped("platform.example") == 0.0
