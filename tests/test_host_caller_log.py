@@ -165,6 +165,18 @@ def test_params_are_stripped_from_logged_path():
     assert ";" not in records()[0]["path"] and records()[0]["path"] == "/login.php"
 
 
+def test_params_are_stripped_per_path_segment():
+    # A first-semicolon cut would log /a;x=1/b/c as /a and drop later segments.
+    assert hl.clean_path("/a;x=1/b/c") == "/a/b/c"
+    assert hl.clean_path("/a;x=1/b;y=2/c;z=3") == "/a/b/c"
+    hl.run_probe("bakery.sourflour.org",
+                 answer(200, {}),
+                 path=f"/a;sid={TOKEN}/b/c;x=1?next=1#frag-{TOKEN}")
+    text = log_path().read_text()
+    assert TOKEN not in text and "sid=" not in text and "x=1" not in text
+    assert ";" not in records()[0]["path"] and records()[0]["path"] == "/a/b/c"
+
+
 FAKE_CURL = """#!/usr/bin/env python3
 import os, sys
 args = sys.argv[1:]
@@ -243,6 +255,13 @@ def test_host_curl_usage_line_names_lock_wait():
     assert usage and "--lock-wait" in usage[0]
 
 
+def test_host_lock_usage_line_names_lock_wait(capsys):
+    assert hl.main([]) == 2
+    err = capsys.readouterr().err
+    usage = [ln for ln in err.splitlines() if ln.startswith("usage:")]
+    assert usage and "--lock-wait" in usage[0]
+
+
 # ---- checklist 2: size cap and safe concurrent appends --------------------------------------
 
 def test_rotates_to_one_old_file_at_the_cap(monkeypatch):
@@ -283,6 +302,22 @@ def test_existing_callers_log_is_chmod_0600_after_open():
     assert records()[0]["path"] == "/"
 
 
+def test_callers_lock_is_0600_under_strict_umask():
+    # umask 0277 would leave a 0600 create as 0400; the later O_RDWR open would then fail.
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    old = os.umask(0o277)
+    try:
+        hl.log_event("bakery.sourflour.org", "/a", "sent", status=200)
+        lock = d / "callers.lock"
+        assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+        hl.log_event("bakery.sourflour.org", "/b", "sent", status=200)
+    finally:
+        os.umask(old)
+    assert [r["path"] for r in records()] == ["/a", "/b"]
+    assert oct((d / "callers.lock").stat().st_mode & 0o777) == oct(0o600)
+    assert oct((d / "callers.jsonl").stat().st_mode & 0o777) == oct(0o600)
+
+
 def test_symlinked_callers_log_is_refused_not_followed(capsys):
     d = Path(os.environ["HOST_LOCK_DIR"])
     d.mkdir(mode=0o700)
@@ -315,6 +350,29 @@ def test_after_first_busy_log_lock_later_writes_do_not_wait(monkeypatch, capsys)
         assert later < 0.25
     assert not log_path().exists()
     assert hl._log_lock_busy is True
+    assert capsys.readouterr().err.count("could not write caller log") == 1
+
+
+def test_log_lock_busy_resets_after_a_successful_acquire(monkeypatch, capsys):
+    monkeypatch.setattr(hl, "CALLER_LOG_LOCK_WAIT_S", 0.4)
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    with open(d / "callers.lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        hl.log_event("bakery.sourflour.org", "/a", "sent", status=200)
+        assert hl._log_lock_busy is True
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        hl.log_event("bakery.sourflour.org", "/b", "sent", status=200)
+        assert hl._log_lock_busy is False
+        assert records()[-1]["path"] == "/b"
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        t = time.monotonic()
+        hl.log_event("bakery.sourflour.org", "/c", "sent", status=200)
+        waited = time.monotonic() - t
+        assert waited >= 0.35  # the flag was cleared, so this drop waits again
+        assert hl._log_lock_busy is True
+    assert [r["path"] for r in records()] == ["/b"]
+    # one warning per process, even though two lines were dropped
     assert capsys.readouterr().err.count("could not write caller log") == 1
 
 
@@ -491,3 +549,16 @@ def test_hostile_path_and_response_headers_stay_one_line():
     assert len(lines) == 1
     r = json.loads(lines[0])
     assert len(r["path"]) <= 200 and "\n" not in r["retry_after"]
+
+
+def test_logged_retry_after_field_is_capped():
+    # M16: the retry_after field written to callers.jsonl is cut to 80 characters,
+    # not only the checker's internal Retry-After wait cap (RETRY_AFTER_CAP).
+    raw = "9" * 200
+    hl.log_event("bakery.sourflour.org", "/", "sent", status=429, headers={"Retry-After": raw})
+    (r,) = records()
+    assert r["retry_after"] == "9" * 80
+    assert len(r["retry_after"]) == 80
+    text = log_path().read_text()
+    assert raw not in text
+    assert "9" * 81 not in text

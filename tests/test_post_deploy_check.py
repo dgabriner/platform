@@ -993,6 +993,24 @@ class TestHostLockWiring(Base):
         self.assertTrue(all(r["caller"]["tag"] == "platform-watch" for r in recs))
         self.assertFalse(any(r["caller"]["tag"] == "post-deploy-check" for r in recs))
 
+    def test_empty_host_lock_caller_falls_back_to_post_deploy_check(self):
+        os.environ["HOST_LOCK_CALLER"] = ""
+        rc, out = self.run_pdc(site())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "post-deploy-check")
+        recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
+        self.assertTrue(recs)
+        self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))
+
+    def test_whitespace_host_lock_caller_falls_back_to_post_deploy_check(self):
+        os.environ["HOST_LOCK_CALLER"] = " \t "
+        rc, out = self.run_pdc(site())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(os.environ.get("HOST_LOCK_CALLER"), "post-deploy-check")
+        recs = [json.loads(ln) for ln in (Path(os.environ["HOST_LOCK_DIR"]) / "callers.jsonl").read_text().splitlines()]
+        self.assertTrue(recs)
+        self.assertTrue(all(r["caller"]["tag"] == "post-deploy-check" for r in recs))
+
     def test_unwritable_host_lock_dir_is_transient_no_answer_not_a_crash(self):
         parent = os.path.join(self.tmp, "nowrite")
         os.makedirs(parent, mode=0o500)
