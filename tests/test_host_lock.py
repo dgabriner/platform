@@ -257,6 +257,49 @@ def test_lock_busy_when_held(monkeypatch):
             hl.run_probe("platform.sourflour.org", answer(200, {}))
 
 
+def test_symlinked_probe_lock_is_refused_not_followed():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "other-probe-lock"
+    target.write_text("keep-me\n")
+    target.chmod(0o644)
+    (d / "lock").symlink_to(target)
+    sent = []
+    with pytest.raises(hl.HostLockIOError, match="host lock state unusable") as e:
+        hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))
+    assert "lock is a symlink" in str(e.value)
+    assert sent == []
+    assert (d / "lock").is_symlink()
+    assert target.read_text() == "keep-me\n"
+    assert oct(target.stat().st_mode & 0o777) == oct(0o644)
+
+
+def test_existing_0400_probe_lock_is_repaired_to_0600_and_still_works():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    lock = d / "lock"
+    lock.write_text("")
+    lock.chmod(0o400)
+    sent = []
+    assert hl.run_probe("platform.sourflour.org", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+    assert sent == [1]
+    assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+    assert not lock.is_symlink()
+    assert hl.run_probe("bakery.sourflour.org", answer(200, {}))[0] == 200
+
+
+def test_fresh_probe_lock_is_0600():
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    old = os.umask(0o277)
+    try:
+        hl.run_probe("platform.sourflour.org", answer(200, {}))
+    finally:
+        os.umask(old)
+    lock = d / "lock"
+    assert lock.is_file() and not lock.is_symlink()
+    assert oct(lock.stat().st_mode & 0o777) == oct(0o600)
+
+
 # ---- scripts/host_curl.sh with a fake curl on PATH ----
 
 FAKE_CURL = r"""#!/usr/bin/env python3
