@@ -32,8 +32,9 @@ say it. FAIL or BLIND then SKIPPED is CHANGED, not RECOVERED, and exits 1: the c
 so it is not a clean recovery.
 Every probe goes through scripts/host_lock.py: one flock, one min gap and one quiet window shared
 with every other caller on the box (bakery and staging curls use scripts/host_curl.sh). If
-HOST_LOCK_CALLER is unset, it is set to post-deploy-check so the checker shows up by name; an
-explicit value always wins (Prime's hourly watch sets platform-watch). A 429
+HOST_LOCK_CALLER is unset, empty, or only whitespace, it is set to post-deploy-check so the
+checker shows up by name; a non-empty explicit value always wins (Prime's hourly watch sets
+platform-watch). A 429
 with Retry-After over RETRY_AFTER_CAP is THROTTLED at once, with no retry inside the block.
 Only the first DEFAULT_RETRY_BUDGET (2) throttled probes in a run get that retry; later 429s are
 THROTTLED at once, with no wait. In watch mode a QUIET or THROTTLED check turns BLIND after 4 runs in
@@ -89,7 +90,7 @@ VERSION_PATHS = ("/health/version", "/version", "/api/v1/version")
 REFUSED_PATHS = ("/.env", "/platform.db", "/.git/", "/.git/HEAD")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UA = "platform-post-deploy-check/1 (read only)"
-DEFAULT_LOCK_CALLER = "post-deploy-check"  # used only when HOST_LOCK_CALLER is unset
+DEFAULT_LOCK_CALLER = "post-deploy-check"  # used when HOST_LOCK_CALLER is unset, empty, or only whitespace
 RETRY_AFTER_CAP = 30.0  # seconds; a 429 waits at most this long, once; a longer host block is not retried
 QUIET = "QUIET"  # status from get() when the host quiet window is open and no probe was sent
 CHECKER_LOCK_WAIT = 30.0  # seconds one probe waits for the box-wide host lock (outside callers: 120)
@@ -122,11 +123,12 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 
 def ensure_lock_caller():
-    """Set HOST_LOCK_CALLER to post-deploy-check only when it is unset.
+    """Set HOST_LOCK_CALLER to post-deploy-check when it is unset, empty, or only whitespace.
 
-    An explicit value always wins, including Prime's hourly watch tag platform-watch.
+    A non-empty explicit value always wins, including Prime's hourly watch tag platform-watch.
     """
-    os.environ.setdefault("HOST_LOCK_CALLER", DEFAULT_LOCK_CALLER)
+    if not os.environ.get("HOST_LOCK_CALLER", "").strip():
+        os.environ["HOST_LOCK_CALLER"] = DEFAULT_LOCK_CALLER
 
 
 def get(base, path, timeout):
