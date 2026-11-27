@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.host_lock_env import child_env
+
 _spec = importlib.util.spec_from_file_location(
     "post_deploy_check", Path(__file__).resolve().parents[1] / "scripts" / "post_deploy_check.py")
 pdc = importlib.util.module_from_spec(_spec)
@@ -30,7 +32,8 @@ T0 = 1_800_000_000.0  # fake clock start for scripts/host_lock.py
 def host_lock_sandbox(tmp_path, monkeypatch):
     """Every test gets its own host-lock state dir (never the real box one), no min gap, a fake
     clock, and fresh run-wide counters."""
-    monkeypatch.setenv("HOST_LOCK_DIR", str(tmp_path / "host-lock"))
+    # HOST_LOCK_DIR and STATUS_DIR (under tmp_path) come from the autouse fixture in tests/conftest.py.
+    assert os.environ["HOST_LOCK_DIR"].startswith(str(tmp_path.parent) + os.sep)
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
     monkeypatch.delenv("HOST_LOCK_CALLER", raising=False)
     clock = [T0]
@@ -99,9 +102,9 @@ class Base(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
         self.repo = os.path.join(self.tmp, "repo")
-        g = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+        g = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True, env=child_env()).stdout.strip()  # noqa: E731
         os.makedirs(self.repo)
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True, env=child_env())
         for i in range(2):
             with open(os.path.join(self.repo, "f"), "w") as fh:
                 fh.write(str(i))
@@ -121,8 +124,8 @@ class Base(unittest.TestCase):
         extras = list(extra)
         has_flag = any(a == "--refused-probes" or str(a).startswith("--refused-probes=") for a in extras)
         has_no = "--no-refused-probes" in extras
-        if refused_probes is None:
-            refused_probes = not has_flag and not has_no
+        if refused_probes is None:  # --refused-probes is rejected with --watch, so watch runs never get it
+            refused_probes = not has_flag and not has_no and "--watch" not in extras
         if refused_probes and not has_flag:
             extras.extend(["--refused-probes", "deploy"])
         argv = ["--pin", pin or self.pin, "--base", self.base, "--allow-loopback-http",
@@ -468,7 +471,7 @@ class TestUnverifiedBestStreak(Base):
             wr.assert_not_called()
             self.assertEqual(rc, 1, f"run {run}: {out}")
             self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), f"run {run}: {out}")
-            self.assertIn(", overall BLIND, pin ", out.splitlines()[0], f"run {run}")
+            self.assertIn(", overall BLIND, refused probes skipped, pin ", out.splitlines()[0], f"run {run}")
             self.assertEqual(len(out.splitlines()), 1, f"run {run}: {out}")
             self.assertNotIn("- report:", out)
             self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
@@ -489,8 +492,8 @@ class TestUnverifiedBestStreak(Base):
         rc, out = self.run_pdc(all_429(), "--watch")
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("ALERT"), out)
-        self.assertIn(", overall BLIND, pin ", out.splitlines()[0])
-        for name in ("health", "health_live", "deployed_sha", "refused /.env"):
+        self.assertIn(", overall BLIND, refused probes skipped, pin ", out.splitlines()[0])
+        for name in ("health", "health_live", "deployed_sha"):
             self.assertIn(f"- {name}: BLIND: not checked for 4 runs (host quiet window)", out)
             self.assertEqual(self.state()["signature"][name], "BLIND")
         self.assertNotIn("FAIL", out)
@@ -507,7 +510,7 @@ class TestUnverifiedBestStreak(Base):
 class TestWatch(Base):
     def test_repeated_429_goes_blind_on_fourth_run_never_fail(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/health/live": (429, {}, "slow down")})
         for run in (1, 2, 3):
             rc, out = self.run_pdc(slow, "--watch")
             self.assertEqual(rc, 0, f"run {run}: {out}")
@@ -515,17 +518,17 @@ class TestWatch(Base):
             self.assertNotIn("BLIND", out)
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 1)
-        self.assertIn("refused /.env: BLIND: not checked for 4 runs (host quiet window)", out)
+        self.assertIn("health_live: BLIND: not checked for 4 runs (host quiet window)", out)
         self.assertNotIn("FAIL", out)
         with open(os.path.join(self.out, "watch-state.json")) as f:
-            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 4})
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"health_live": 4})
         rc, out = self.run_pdc(site(), "--watch")
         self.assertEqual(rc, 0)
         self.assertTrue(out.startswith("RECOVERED"))
 
     def test_throttled_then_pass_gives_no_alert(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/health/live": (429, {}, "slow down")})
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 0)
         self.assertNotIn("ALERT", out)
@@ -535,25 +538,25 @@ class TestWatch(Base):
 
     def test_fail_then_throttled_is_changed_not_recovered(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "x")}), "--watch")
+        rc, out = self.run_pdc(site(**{"/health/live": (200, {}, "x")}), "--watch")
         self.assertEqual(rc, 1)
         self.assertIn("ALERT", out)
-        rc, out = self.run_pdc(site(**{"/.env": (429, {}, "slow down")}), "--watch")
+        rc, out = self.run_pdc(site(**{"/health/live": (429, {}, "slow down")}), "--watch")
         self.assertNotIn("RECOVERED", out)
         self.assertTrue(out.startswith("CHANGED"), out)
-        self.assertIn("refused /.env: FAIL -> THROTTLED", out)
+        self.assertIn("health_live: FAIL -> THROTTLED", out)
         self.assertNotIn("FAIL -> PASS", out)
 
     def test_429_streak_resets_on_404(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/status": (429, {}, "slow down")})
         self.run_pdc(slow, "--watch")
-        self.run_pdc(site(**{"/.env": (404, {}, "")}), "--watch")
+        self.run_pdc(site(**{"/status": (404, {}, "")}), "--watch")  # a real answer (INFO)
         rc, out = self.run_pdc(slow, "--watch")
         self.assertNotIn("FAIL", out)
         self.assertEqual(rc, 0)
         with open(os.path.join(self.out, "watch-state.json")) as f:
-            self.assertEqual(json.load(f)["rate_limit_streak"], {"refused /.env": 1})
+            self.assertEqual(json.load(f)["rate_limit_streak"], {"status_page": 1})
 
     def _bad_state(self, state):
         os.makedirs(self.out, exist_ok=True)
@@ -576,10 +579,10 @@ class TestWatch(Base):
     def _bad_count(self, key, bad, page):
         os.makedirs(self.out, exist_ok=True)
         with open(os.path.join(self.out, "watch-state.json"), "w") as f:
-            json.dump({key: {"refused /.env": bad}}, f)
-        self.run_pdc(site(**{"/.env": page}), "--watch")
+            json.dump({key: {"health_live": bad}}, f)
+        self.run_pdc(site(**{"/health/live": page}), "--watch")
         with open(os.path.join(self.out, "watch-state.json")) as f:
-            self.assertEqual(json.load(f)[key], {"refused /.env": 1})
+            self.assertEqual(json.load(f)[key], {"health_live": 1})
 
     def test_state_bad_rate_limit_count_counts_as_zero(self):
         for bad in ("x", None, -3, True, 1.5):
@@ -613,7 +616,7 @@ class TestWatch(Base):
         wr.assert_not_called()
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
-        self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+        self.assertIn(", overall FAIL, refused probes skipped, pin ", out.splitlines()[0], out)
         self.assertEqual(len(out.splitlines()), 1, out)
         self.assertNotIn("- report:", out)
         self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
@@ -636,10 +639,10 @@ class TestWatch(Base):
 
 
     def test_quiet_baseline_still_prints_a_real_fail(self):
-        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "x")}), "--watch", "--quiet-baseline")
+        rc, out = self.run_pdc(site(**{"/health/live": (200, {}, "x")}), "--watch", "--quiet-baseline")
         self.assertEqual(rc, 1)
         self.assertIn("ALERT", out)
-        self.assertIn("refused /.env: FAIL", out)
+        self.assertIn("health_live: FAIL", out)
 
     def _changed_lines(self, out):
         prefix = "- changed: "
@@ -1105,14 +1108,14 @@ class CheckerSourceTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(self.repo, "scripts"))
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True, env=child_env())
         self.script = os.path.join(self.repo, "scripts", "post_deploy_check.py")
         self.write("v1\n")
         self.g("add", "-A")
         self.g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c0")
 
     def g(self, *a):
-        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True, env=child_env()).stdout.strip()
 
     def write(self, text):
         with open(self.script, "w") as fh:
@@ -1208,7 +1211,7 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(self.repo, "scripts"))
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True, env=child_env())
         for name in ("post_deploy_check.py", "host_lock.py"):
             src = Path(__file__).resolve().parents[1] / "scripts" / name
             Path(self.repo, "scripts", name).write_text(src.read_text())
@@ -1218,10 +1221,10 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.wrapper = str(Path(__file__).resolve().parents[1] / "scripts" / "run_checker_from_main.sh")
 
     def g(self, *a):
-        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True, text=True, env=child_env()).stdout.strip()
 
     def run_wrapper(self, *args):
-        env = dict(os.environ, HELLO_DB_REPO=self.repo, TMPDIR=self.tmp)
+        env = child_env(HELLO_DB_REPO=self.repo, TMPDIR=self.tmp)
         env.pop("CHECKER_ARCHIVE_SHA", None)
         return subprocess.run(["bash", self.wrapper, *args], capture_output=True, text=True, env=env, timeout=60)
 
@@ -1251,7 +1254,7 @@ class ArchiveWrapperTests(unittest.TestCase):
         self.assertNotIn(side, p.stdout)
 
     def test_bad_repo_exits_nonzero(self):
-        env = dict(os.environ, HELLO_DB_REPO=os.path.join(self.tmp, "nope"))
+        env = child_env(HELLO_DB_REPO=os.path.join(self.tmp, "nope"))
         p = subprocess.run(["bash", self.wrapper, "--pin", self.main], capture_output=True, text=True, env=env, timeout=30)
         self.assertNotEqual(p.returncode, 0)
 
@@ -1311,7 +1314,7 @@ class TestWatchLock(Base):
 
     def test_first_watch_run_is_not_skipped_by_gap(self):
         rc, out = self.run_pdc(site(), "--watch", "--min-watch-gap", "1800")
-        self.assertNotIn("SKIPPED", out)
+        self.assertNotIn("watch SKIPPED", out)
         self.assertTrue(Handler.seen)
 
     def run_default_gap(self, routes, *extra, refused_probes=None):
@@ -1320,8 +1323,8 @@ class TestWatchLock(Base):
         extras = list(extra)
         has_flag = any(a == "--refused-probes" or str(a).startswith("--refused-probes=") for a in extras)
         has_no = "--no-refused-probes" in extras
-        if refused_probes is None:
-            refused_probes = not has_flag and not has_no
+        if refused_probes is None:  # --refused-probes is rejected with --watch, so watch runs never get it
+            refused_probes = not has_flag and not has_no and "--watch" not in extras
         if refused_probes and not has_flag:
             extras.extend(["--refused-probes", "deploy"])
         self.clock[0] += 3600  # expire the refused-probes cap; watch gap uses file mtime, not this clock
@@ -1670,8 +1673,20 @@ class TestNoRefusedProbes(Base):
         self.assertNotEqual(pdc.signature(rows)["refused /.env"], "PASS")
         self.assertEqual(pdc.signature(rows)["pin_on_main"], "PASS")
 
-    def test_watch_pass_to_skipped_is_changed_not_gone(self):
+    def seed_refused_signature(self, state):
+        """A baseline watch run, then refused rows set to state in watch-state.json, as a state
+        file from before the gate (when watch runs still probed refused paths) would have them."""
         self.run_pdc(site(), "--watch", "--quiet-baseline")
+        path = os.path.join(self.out, "watch-state.json")
+        with open(path) as f:
+            st = json.load(f)
+        for p in pdc.REFUSED_PATHS:
+            st["signature"]["refused " + p] = state
+        with open(path, "w") as f:
+            json.dump(st, f)
+
+    def test_watch_pass_to_skipped_is_changed_not_gone(self):
+        self.seed_refused_signature("PASS")
         Handler.seen = []
         rc, out = self.run_pdc(site(), "--watch", "--no-refused-probes")
         self.assertEqual(rc, 0, out)
@@ -1699,10 +1714,14 @@ class TestNoRefusedProbes(Base):
             self.assertEqual(self.hits(p), 0, p)
 
     def test_fail_then_skipped_is_changed_not_recovered(self):
-        self.run_pdc(site(), "--watch", "--quiet-baseline")
-        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("ALERT", out)
+        self.seed_refused_signature("PASS")
+        self.run_pdc(site(), "--watch", "--no-refused-probes")
+        path = os.path.join(self.out, "watch-state.json")
+        with open(path) as f:
+            st = json.load(f)
+        st["signature"]["refused /.env"] = "FAIL"  # a leak seen by an older watch run
+        with open(path, "w") as f:
+            json.dump(st, f)
         Handler.seen = []
         rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch", "--no-refused-probes")
         self.assertEqual(self.hits("/.env"), 0)
@@ -1717,15 +1736,62 @@ class TestNoRefusedProbes(Base):
         self.assertNotIn("FAIL -> PASS", out)
         self.assertNotIn("FAIL -> gone", out)
 
+    def test_watch_with_the_opt_in_flag_is_rejected_and_sends_nothing(self):
+        # Low 7 on 791de96: --refused-probes=deploy is a one-shot after-deploy check; with --watch
+        # it would probe scanner-shaped paths every hour, so the pair is a usage error (exit 2).
+        for flag in (["--refused-probes", "deploy"], ["--refused-probes=deploy"]):
+            Handler.seen = []
+            err = io.StringIO()
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+                self.run_pdc(site(), "--watch", *flag)
+            self.assertEqual(cm.exception.code, 2, flag)
+            self.assertIn("--refused-probes=deploy cannot be combined with --watch", err.getvalue())
+            self.assertEqual(Handler.seen, [], flag)
+            self.assertFalse(os.path.exists(os.path.join(self.out, "watch-state.json")), flag)
+
+    def watch_sig(self):
+        with open(os.path.join(self.out, "watch-state.json")) as f:
+            return json.load(f)["signature"]
+
     def test_watch_skipped_then_probed_is_skipped_to_pass(self):
-        self.run_pdc(site(), "--watch", "--quiet-baseline", "--no-refused-probes")
+        # Through the CLI: the baseline is a real watch run (pdc.main, refused rows SKIPPED) and the
+        # probes are a real one-shot --refused-probes=deploy run (pdc.main) against loopback. A
+        # watch run can no longer probe refused paths (rejected with --watch) and a one-shot run
+        # does not touch watch-state, so the next watch run stays SKIPPED and quiet. The
+        # SKIPPED -> PASS rule is then checked by feeding the rows that one-shot CLI run really
+        # produced (captured from its run_checks) to watch() on the state the CLI baseline wrote.
+        rc, out = self.run_pdc(site(), "--watch", "--quiet-baseline")
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.watch_sig()["refused " + p], "SKIPPED")
         Handler.seen = []
+        captured, real_run_checks = [], pdc.run_checks
+
+        def spy(a, now):
+            rows = real_run_checks(a, now)
+            captured.append(rows)
+            return rows
+        with unittest.mock.patch.object(pdc, "run_checks", spy):
+            rc, out = self.run_pdc(site())  # one-shot, adds --refused-probes deploy
+        self.assertEqual(rc, 0, out)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.hits(p), 1, p)
+            self.assertIn(f"| refused {p} | PASS |", out)
+            self.assertEqual(self.watch_sig()["refused " + p], "SKIPPED")  # one-shot left it
         rc, out = self.run_pdc(site(), "--watch")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("CHANGED", out)
+        rows = captured[0]
+        self.assertEqual({r["state"] for r in rows if r["name"].startswith("refused ")}, {"PASS"})
+        wa = argparse.Namespace(out_dir=self.out, pin=self.pin, quiet_baseline=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pdc.watch(wa, rows, datetime.now().astimezone(), "report text")
+        out = buf.getvalue()
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("CHANGED"), out)
         changed = [ln for ln in out.splitlines() if ln.startswith("- changed: ")]
         for p in pdc.REFUSED_PATHS:
-            self.assertGreaterEqual(self.hits(p), 1, p)
             self.assertIn(f"- changed: refused {p}: SKIPPED -> PASS", changed)
             self.assertNotIn(f"- changed: refused {p}: new -> PASS", changed)
 
@@ -1910,6 +1976,208 @@ class TestRefusedProbesGate(Base):
         self.assertEqual(rc, 0, out)
         for p in pdc.REFUSED_PATHS:
             self.assertEqual(self.hits(p), 0, p)
+
+
+class TestRefusedProbesFailClosed(Base):
+    """Lows 5 and 6 on 791de96: the 60 minute cap fails closed, and the send is reserved (checked
+    and recorded under one host-lock hold) BEFORE the first refused-path probe."""
+
+    FLAG = ("--refused-probes", "deploy")
+    HOST = "127.0.0.1"
+
+    def hits(self, path):
+        return sum(1 for _m, p, _c, _a in Handler.seen if p == path)
+
+    def refused_hits(self):
+        return sum(self.hits(p) for p in pdc.REFUSED_PATHS)
+
+    def state_path(self):
+        return Path(os.environ["HOST_LOCK_DIR"]) / "state.json"
+
+    def assert_skipped(self, out, text):
+        for p in pdc.REFUSED_PATHS:
+            row = [ln for ln in out.splitlines() if ln.startswith(f"| refused {p} | ")]
+            self.assertEqual(len(row), 1, out)
+            self.assertIn("| SKIPPED | ", row[0])
+            self.assertIn(text, row[0])
+
+    def test_first_run_with_no_state_sends(self):
+        self.assertFalse(Path(os.environ["HOST_LOCK_DIR"]).exists())
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.refused_hits(), len(pdc.REFUSED_PATHS))
+
+    def test_corrupt_state_json_skips_and_says_why(self):
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        self.state_path().write_text("{corrupt")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=0)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.refused_hits(), 0)
+        self.assert_skipped(out, "host lock state was corrupt (corrupt JSON)")
+        self.assertIn("refused probes skipped; host lock state was corrupt", err.getvalue())
+
+    def test_far_future_last_send_is_corrupt_and_skipped(self):
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        far = T0 + 3600 + 3601  # run_pdc moves the clock 3600 first
+        self.state_path().write_text(json.dumps({pdc.host_lock.REFUSED_PROBES_LAST_KEY: {self.HOST: far}}))
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(self.refused_hits(), 0)
+        self.assert_skipped(out, "far in the future")
+
+    def test_near_future_last_send_is_capped(self):
+        os.makedirs(os.environ["HOST_LOCK_DIR"])
+        soon = T0 + 3600 + 120
+        self.state_path().write_text(json.dumps({pdc.host_lock.REFUSED_PROBES_LAST_KEY: {self.HOST: soon}}))
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(self.refused_hits(), 0)
+        self.assert_skipped(out, pdc.refused_cap_reason(soon))
+
+    def test_unreadable_state_skips_every_refused_probe(self):
+        d = Path(os.environ["HOST_LOCK_DIR"])
+        d.mkdir(mode=0o700)
+        (d / "state.json").symlink_to(d / "elsewhere")
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(len(Handler.seen), 0)  # every probe fails closed, not just the refused ones
+        self.assert_skipped(out, "refused probes fail closed")
+
+    def test_reservation_is_written_before_the_first_refused_probe(self):
+        order = []
+        real_reserve, real_raw = pdc.host_lock.reserve_refused_probes, pdc._raw_get
+
+        def spy_reserve(host, wait=2.0):
+            r = real_reserve(host, wait=wait)
+            order.append(("reserve", pdc.host_lock.refused_probes_last(host)))
+            return r
+
+        def spy_raw(base, path, timeout):
+            order.append(("get", path))
+            return real_raw(base, path, timeout)
+        with unittest.mock.patch.object(pdc.host_lock, "reserve_refused_probes", spy_reserve), \
+                unittest.mock.patch.object(pdc, "_raw_get", spy_raw):
+            rc, out = self.run_pdc(site(), *self.FLAG)
+        first_refused = next(i for i, e in enumerate(order) if e[0] == "get" and e[1] in pdc.REFUSED_PATHS)
+        i_res = next(i for i, e in enumerate(order) if e[0] == "reserve")
+        self.assertLess(i_res, first_refused, order)
+        self.assertGreater(order[i_res][1], 0)  # already recorded when the probes start
+
+    def test_crash_mid_send_still_counts_toward_the_cap(self):
+        class Crash(Exception):
+            pass
+        real_raw = pdc._raw_get
+
+        def crash_on_git(base, path, timeout):
+            if path == "/.git/":
+                raise Crash("killed mid-send")
+            return real_raw(base, path, timeout)
+        with unittest.mock.patch.object(pdc, "_raw_get", crash_on_git):
+            with self.assertRaises(Crash):
+                self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(self.hits("/.env"), 1)
+        self.assertGreater(pdc.host_lock.refused_probes_last(self.HOST), 0)
+        Handler.seen = []
+        rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=60)
+        self.assertEqual(self.refused_hits(), 0)
+        self.assert_skipped(out, "skipped; last sent at ")
+
+    def test_nothing_sent_releases_the_reservation(self):
+        # Every refused path finds the quiet window open: nothing went out, so the cap is not used.
+        self.clock[0] += 3600
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"], exist_ok=True)
+        st = hl._load()
+        hl.note_response(st, "staging.sourflour.org", 429, {"Retry-After": "600"})
+        hl._save(st)
+        rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=0)
+        self.assertEqual(len(Handler.seen), 0)
+        self.assertIn("| refused /.env | QUIET |", out)
+        self.assertEqual(hl.refused_probes_last(self.HOST), 0.0)
+
+    def test_out_of_range_last_send_does_not_crash_the_run(self):
+        # Medium on 1f2976d: 1e12 made clock_text raise ValueError and 1e308 OverflowError inside
+        # reserve_refused_probes, so every --refused-probes=deploy run crashed.
+        for text in ("1e12", "1e308", "Infinity", "NaN", "-5"):
+            with self.subTest(text=text):
+                Handler.seen = []
+                d = Path(os.environ["HOST_LOCK_DIR"])
+                d.mkdir(mode=0o700, exist_ok=True)
+                self.state_path().write_text('{"%s": {"%s": %s}}' % (
+                    pdc.host_lock.REFUSED_PROBES_LAST_KEY, self.HOST, text))
+                rc, out = self.run_pdc(site(), *self.FLAG)
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(self.refused_hits(), 0)
+                self.assert_skipped(out, "rewritten to now")
+                self.assertNotIn("invalid time", out)
+                last = json.loads(self.state_path().read_text())[pdc.host_lock.REFUSED_PROBES_LAST_KEY]
+                self.assertEqual(last[self.HOST], self.clock[0])
+
+    def test_busy_lock_at_release_is_not_reported_as_sent_next_run(self):
+        # L1 on 1f2976d: nothing was sent, the lock stayed busy for the release, so the
+        # reservation is recorded as pending and the next run undoes it instead of
+        # reporting "last sent at".
+        self.clock[0] += 3600
+        hl = pdc.host_lock
+        os.makedirs(os.environ["HOST_LOCK_DIR"], exist_ok=True)
+        st = hl._load()
+        hl.note_response(st, "staging.sourflour.org", 429, {"Retry-After": "600"})
+        hl._save(st)
+        real_release = hl.release_refused_probes
+
+        def busy_release(res, wait=1.0, attempts=3):
+            with unittest.mock.patch.object(hl, "_locked", side_effect=hl.LockBusy("host lock busy")):
+                return real_release(res, wait=0.01, attempts=attempts)
+        err = io.StringIO()
+        with unittest.mock.patch.object(hl, "release_refused_probes", busy_release), \
+                contextlib.redirect_stderr(err):
+            rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=0)
+        self.assertEqual(len(Handler.seen), 0)
+        self.assertIn("reservation not released (LockBusy", err.getvalue())
+        self.assertGreater(hl.refused_probes_last(self.HOST), 0)  # still in state.json
+        self.assertTrue((Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists())
+        Handler.seen = []
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, out = self.run_pdc(site(), *self.FLAG, clock_advance=900)
+        self.assertNotIn("last sent at", out)
+        self.assertEqual(self.refused_hits(), len(pdc.REFUSED_PATHS))
+        self.assertIn("undid refused-probes reservation not released last run", err.getvalue())
+
+    def test_unusable_state_row_names_the_doc_section(self):
+        # L4 on 1f2976d: the SKIPPED row tells the operator where the fix is written down.
+        d = Path(os.environ["HOST_LOCK_DIR"])
+        d.mkdir(mode=0o700)
+        os.mkfifo(d / "state.json")
+        rc, out = self.run_pdc(site(), *self.FLAG)
+        self.assertEqual(len(Handler.seen), 0)
+        self.assert_skipped(out, "see docs/deploy-dreamhost.md, Clearing an unusable host-lock state")
+
+    def test_busy_lock_earlier_in_the_run_skips_without_reserving(self):
+        with unittest.mock.patch.object(pdc, "_lock_busy", "host lock busy for over 30 s; no probe sent"):
+            rows = pdc.check_refused(self.base, 1, requested=True)
+        self.assertTrue(all(r["state"] == "SKIPPED" for r in rows), rows)
+        self.assertEqual(pdc.host_lock.refused_probes_last(self.HOST), 0.0)
+        self.assertEqual(self.refused_hits(), 0)
+
+
+class TestStatusDirSandbox(Base):
+    """Low on 791de96: calls to pdc.main without --out-dir must never write the real health/ dir."""
+
+    def test_status_dir_and_host_lock_default_are_under_tmp(self):
+        base = os.path.dirname(self.tmp) + os.sep  # pytest basetemp; conftest's iso dir sits beside tmp_path
+        self.assertTrue(pdc.STATUS_DIR.startswith(base), pdc.STATUS_DIR)
+        self.assertTrue(pdc.host_lock.DEFAULT_DIR.startswith(pdc.STATUS_DIR), pdc.host_lock.DEFAULT_DIR)
+        self.assertEqual(os.environ["STATUS_DIR"], pdc.STATUS_DIR)
+        self.assertNotEqual(pdc.STATUS_DIR, "/workspace/hello-db-status")
+
+    def test_main_without_out_dir_writes_under_the_sandbox(self):
+        Handler.routes = site()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            pdc.main(["--pin", self.pin, "--base", self.base, "--allow-loopback-http",
+                      "--repo", self.repo, "--timeout", "5", "--probe-delay", "0"])
+        written = os.listdir(os.path.join(pdc.STATUS_DIR, "health"))
+        self.assertEqual(len([f for f in written if f.endswith(".md")]), 1, written)
 
 
 class TestBlind(Base):
@@ -2176,34 +2444,45 @@ class TestBlind(Base):
         self.assertFalse(row["answered"])
 
     def test_skipped_run_between_quiet_runs_does_not_reset_via_loopback(self):
+        # Every run is a real CLI watch run against loopback; nothing is seeded by hand. Watch runs
+        # never probe refused paths, so the streak is built on health_live (3 real 429 runs). In
+        # between come a watch run SKIPPED by the watch gap (no probes) and a run whose refused
+        # rows are SKIPPED and whose health_live gets no verdict (a 503). Neither resets nor
+        # counts, so the next 429 is the 4th quiet run and the row turns BLIND.
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/health/live": (429, {}, "slow down")})
         for run in (1, 2, 3):
             rc, out = self.run_pdc(slow, "--watch")
             self.assertEqual(rc, 0, f"run {run}: {out}")
-        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 3})
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 3})
         Handler.seen = []
-        rc, out = self.run_pdc(slow, "--watch", "--no-refused-probes")
-        self.assertEqual(self.hits("/.env"), 0)
+        rc, out = self.run_pdc(slow, "--watch", "--min-watch-gap", "3600")
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.state()["signature"]["refused /.env"], "SKIPPED")
-        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 3})  # not reset, not counted
+        self.assertIn("watch SKIPPED: last watch run was", out)
+        self.assertEqual(Handler.seen, [])
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 3})
+        rc, out = self.run_pdc(site(**{"/health/live": (503, {}, "busy")}), "--watch", "--no-refused-probes")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sum(self.hits(p) for p in pdc.REFUSED_PATHS), 0)
+        for p in pdc.REFUSED_PATHS:
+            self.assertEqual(self.state()["signature"]["refused " + p], "SKIPPED")
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 3})  # not reset, not counted
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 1, out)
-        self.assertIn("- refused /.env: BLIND: not checked for 4 runs (host quiet window)", out)
+        self.assertIn("- health_live: BLIND: not checked for 4 runs (host quiet window)", out)
 
     def test_quiet_run_between_quiet_runs_does_not_reset_via_loopback(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/health/live": (429, {}, "slow down")})
         for run in (1, 2, 3):
             self.run_pdc(slow, "--watch")
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 1, out)
-        self.assertEqual(self.state()["rate_limit_streak"], {"refused /.env": 4})
+        self.assertEqual(self.state()["rate_limit_streak"], {"health_live": 4})
 
     def test_404_after_three_quiet_runs_resets_via_loopback(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/health/live": (429, {}, "slow down")})
         for run in (1, 2, 3):
             self.run_pdc(slow, "--watch")
         self.run_pdc(site(), "--watch")
@@ -2213,31 +2492,32 @@ class TestBlind(Base):
             self.assertEqual(rc, 0, f"run {run}: {out}")
         self.assertNotIn("BLIND", out)
 
-    # Condition 3: a real refusal break is FAIL on its first run, even after a BLIND streak.
+    # Condition 3: a real content FAIL is FAIL on its first run, even after a BLIND streak.
+    # (Watch runs no longer probe refused paths, so health_live carries the content FAIL.)
     def test_real_env_200_right_after_a_blind_streak_is_fail_on_the_first_run(self):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
-        slow = site(**{"/.env": (429, {}, "slow down")})
+        slow = site(**{"/health/live": (429, {}, "slow down")})
         for run in (1, 2, 3):
             self.run_pdc(slow, "--watch")
         rc, out = self.run_pdc(slow, "--watch")
         self.assertEqual(rc, 1, out)
-        self.assertEqual(self.state()["signature"]["refused /.env"], "BLIND")
-        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch")
+        self.assertEqual(self.state()["signature"]["health_live"], "BLIND")
+        rc, out = self.run_pdc(site(**{"/health/live": (200, {}, "secret")}), "--watch")
         self.assertEqual(rc, 1, out)
         head = out.splitlines()[0]
         self.assertTrue(head.startswith("ALERT platform.sourflour.org "), head)
-        self.assertIn(", overall FAIL, pin ", head)
-        self.assertIn("- refused /.env: FAIL: HTTP 200, expected 403 or 404", out)
-        self.assertIn("- changed: refused /.env: BLIND -> FAIL", out)
+        self.assertIn(", overall FAIL, refused probes skipped, pin ", head)
+        self.assertIn("- health_live: FAIL: 200 but body is not status ok", out)
+        self.assertIn("- changed: health_live: BLIND -> FAIL", out)
         self.assertNotIn("BLIND ->", out.replace("BLIND -> FAIL", ""))
-        self.assertEqual(self.state()["signature"]["refused /.env"], "FAIL")
+        self.assertEqual(self.state()["signature"]["health_live"], "FAIL")
         self.assertEqual(self.state()["rate_limit_streak"], {})  # a real answer reset it
 
     def test_real_env_200_is_fail_on_first_run_without_any_streak(self):
-        self.run_pdc(site(), "--watch", "--quiet-baseline")
-        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--watch")
+        # One-shot after-deploy run (the only mode that probes refused paths).
+        rc, out = self.run_pdc(site(**{"/.env": (200, {}, "secret")}), "--refused-probes", "deploy")
         self.assertEqual(rc, 1, out)
-        self.assertIn("- refused /.env: FAIL: HTTP 200", out)
+        self.assertIn("| refused /.env | FAIL | HTTP 200", out)
 
     # Recovery rules.
     def test_blind_then_pass_is_recovered_and_exits_zero(self):
@@ -2287,7 +2567,7 @@ class TestBlind(Base):
             self.assertEqual(rc, 0, out)
         rc, out = self.run_pdc(routes, "--watch")
         self.assertEqual(rc, 1, out)
-        self.assertIn(", overall BLIND, pin ", out.splitlines()[0])
+        self.assertIn(", overall BLIND, refused probes skipped, pin ", out.splitlines()[0])
         self.assertNotIn("PASS with", out.splitlines()[0])
 
     def test_unchanged_blind_exact_line_writes_no_report(self):
@@ -2388,6 +2668,8 @@ class TestHostAnswered(Base):
         *("refused " + p for p in pdc.REFUSED_PATHS),
         "deployed_sha",
     )
+    # Rows a --watch run probes: refused paths are never probed by a watch run (SKIPPED).
+    WATCH_HOST_ROWS = tuple(n for n in HOST_ROWS if not n.startswith("refused "))
 
     def state(self):
         with open(os.path.join(self.out, "watch-state.json")) as f:
@@ -2444,13 +2726,13 @@ class TestHostAnswered(Base):
         self.run_pdc(site(), "--watch", "--quiet-baseline")
         self.quiet_runs(3)
         st = self.state()
-        for name in self.HOST_ROWS:
+        for name in self.WATCH_HOST_ROWS:
             self.assertEqual(st["rate_limit_streak"][name], 3, name)
             self.assertEqual(st["signature"][name], "QUIET", name)
         rc, out = self.timeout_watch()
         self.assertEqual((rc, out), (0, ""))
         st = self.state()
-        for name in self.HOST_ROWS:
+        for name in self.WATCH_HOST_ROWS:
             self.assertEqual(st["rate_limit_streak"][name], 3, name)
             self.assertEqual(st["signature"][name], "QUIET", name)
         # origin_main stays UNVERIFIED (local, no --origin-tree); no host row moved to UNVERIFIED.
@@ -2462,7 +2744,7 @@ class TestHostAnswered(Base):
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("ALERT"), out)
         st = self.state()
-        for name in self.HOST_ROWS:
+        for name in self.WATCH_HOST_ROWS:
             self.assertEqual(st["signature"][name], "BLIND", name)
             self.assertEqual(st["rate_limit_streak"][name], 4, name)
         n_reports = len([f for f in os.listdir(self.out) if f.endswith(".md")])
@@ -2471,11 +2753,11 @@ class TestHostAnswered(Base):
         wr.assert_not_called()
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
-        self.assertIn(", overall BLIND, pin ", out.splitlines()[0], out)
+        self.assertIn(", overall BLIND, refused probes skipped, pin ", out.splitlines()[0], out)
         self.assertEqual(len(out.splitlines()), 1, out)
         self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
         st = self.state()
-        for name in self.HOST_ROWS:
+        for name in self.WATCH_HOST_ROWS:
             self.assertEqual(st["signature"][name], "BLIND", name)
             self.assertEqual(st["rate_limit_streak"][name], 4, name)
 
@@ -2670,11 +2952,11 @@ class TestHostAnswered(Base):
                 self.assertIn("health_live: FAIL:", out)
                 self.assertIn("health: FAIL:", out)
                 self.assertIn("login_hsts: FAIL:", out)
-                self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+                self.assertIn(", overall FAIL, refused probes skipped, pin ", out.splitlines()[0], out)
                 rc, out = self.down_watch(kind)
                 self.assertEqual(rc, 1, f"{kind} third: {out}")
                 self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
-                self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+                self.assertIn(", overall FAIL, refused probes skipped, pin ", out.splitlines()[0], out)
                 self.assertEqual(len(out.splitlines()), 1, out)
 
     def test_blind_then_outage_x2_never_goes_silent(self):
@@ -2715,7 +2997,7 @@ class TestHostAnswered(Base):
         wr.assert_not_called()
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("UNCHANGED platform.sourflour.org "), out)
-        self.assertIn(", overall FAIL, pin ", out.splitlines()[0], out)
+        self.assertIn(", overall FAIL, refused probes skipped, pin ", out.splitlines()[0], out)
         self.assertEqual(len(out.splitlines()), 1, out)
         self.assertEqual(len([f for f in os.listdir(self.out) if f.endswith(".md")]), n_reports)
         self.assertEqual(self.state()["signature"]["deployed_sha"], "FAIL")

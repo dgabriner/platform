@@ -19,6 +19,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import host_lock as hl  # noqa: E402
+from tests.host_lock_env import child_env  # noqa: E402
 
 T0 = 1_800_000_000.0  # 2027-01-15 00:00:00 -08:00
 BLOCK = {"Retry-After": "300", "copper-block-reason": "OverClassSpam"}
@@ -30,8 +31,8 @@ TOKEN = "tk" + "-" + "q7Z" + "x" * 6 + "-" + "9f2"
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    d = tmp_path / "host-lock"
-    monkeypatch.setenv("HOST_LOCK_DIR", str(d))
+    # HOST_LOCK_DIR (under tmp_path) comes from the autouse fixture in tests/conftest.py.
+    assert os.environ["HOST_LOCK_DIR"].startswith(str(tmp_path.parent) + os.sep)
     monkeypatch.setenv("HOST_LOCK_MIN_GAP_S", "0")
     monkeypatch.delenv("HOST_LOCK_CALLER", raising=False)
     clock = [T0]
@@ -236,7 +237,7 @@ def fake_curl(tmp_path):
     log = tmp_path / "curl.log"
 
     def run(*args, **extra_env):
-        env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", FAKE_CURL_LOG=str(log), PYTHON=sys.executable)
+        env = child_env(PATH=f"{b}:{os.environ['PATH']}", FAKE_CURL_LOG=str(log), PYTHON=sys.executable)
         env.pop("HOST_CURL_BIN", None)
         env.update(extra_env)
         t = time.monotonic()
@@ -552,7 +553,7 @@ for i in range(int(sys.argv[3])):
 def test_concurrent_writers_do_not_interleave_or_lose_lines():
     n, writers = 150, 4
     procs = [subprocess.Popen([sys.executable, "-c", WRITER, str(SCRIPTS), f"w{k}", str(n)],
-                              env=dict(os.environ, HOST_LOCK_CALLER=f"w{k}")) for k in range(writers)]
+                              env=child_env(HOST_LOCK_CALLER=f"w{k}")) for k in range(writers)]
     for p in procs:
         assert p.wait(60) == 0
     lines = log_path().read_text().splitlines()

@@ -7,6 +7,7 @@ connector network stay off. `page` skips when Playwright cannot launch a headles
 import logging
 import os
 import shutil
+import sys
 import threading
 
 import pytest
@@ -22,6 +23,32 @@ from platform_app.core.workspaces import ensure_default_workspace, set_membershi
 
 E2E_EMAIL = "owner@e2e.local"
 E2E_PASSWORD = "password123"
+
+
+@pytest.fixture(autouse=True)
+def host_lock_isolation(tmp_path_factory, monkeypatch, request):
+    """No test, and no subprocess a test spawns, can write the real host-lock or health dirs.
+
+    HOST_LOCK_DIR and STATUS_DIR are set in the environment with monkeypatch.setenv, so every
+    child process inherits them. host_lock.DEFAULT_DIR (used only when HOST_LOCK_DIR is unset)
+    and post_deploy_check.STATUS_DIR (read once at import; the --out-dir default) are patched
+    too, so a test or a mutant that drops the env var still lands under the pytest basetemp.
+    The checker is loaded by file path in its test module, so it is found as that module's `pdc`.
+    """
+    # A fresh dir beside the test's tmp_path (same pytest basetemp), so tmp_path itself stays
+    # empty for tests that list it. The host-lock dir inside is left for the code to create.
+    iso = tmp_path_factory.mktemp("iso-status")
+    monkeypatch.setenv("HOST_LOCK_DIR", str(iso / "host-lock"))
+    monkeypatch.setenv("STATUS_DIR", str(iso))
+    mods = [sys.modules.get("host_lock")]
+    pdc = getattr(request.module, "pdc", None)
+    if pdc is not None and hasattr(pdc, "STATUS_DIR"):
+        monkeypatch.setattr(pdc, "STATUS_DIR", str(iso))
+        mods.append(getattr(pdc, "host_lock", None))
+    for hl in mods:
+        if hl is not None and hasattr(hl, "DEFAULT_DIR"):
+            monkeypatch.setattr(hl, "DEFAULT_DIR", str(iso / "default-host-lock"))
+    return iso
 
 
 class _ServerURL(str):
