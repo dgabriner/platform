@@ -1,0 +1,5 @@
+- **Date:** 2026-11-28
+- **Source:** Platform Reviewer retro, Nov 28, 2026, on host-lock-lows-6 (the changelog said 7 tests fail with the abs() guard removed; Reviewer counted 6) and on lessons-nov28 numbers that were not checked against the proof
+- **Observation:** The first host-lock-lows-6 changelog and the first lessons-nov28 files used counts that were not rechecked against the run or the log: the abs() mutant was reported as 7 failing tests (a leftover from an earlier parametrize that had a duplicate -1e300 case) and the logged-traffic lesson used "4 of 6" first-request 429s instead of the 8 in callers.jsonl. Both were wrong until counted again from the suite and the log.
+- **Proposed lesson:** Count failing tests by removing the guard, running the suite, and reading the fail count from that run (then restore), and check every number and source in a lesson against the proof (the log, the backup, or the command output) before the file goes in.
+- **Seen before:** 2026-11-27-check-numbers-against-the-source.md
