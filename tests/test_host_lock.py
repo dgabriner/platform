@@ -1947,3 +1947,121 @@ def test_n15_a_stale_pending_tmp_symlink_is_removed_not_written_through(sandbox)
     assert target.read_text() == "keep me"
     assert not tmp.is_symlink() and not tmp.exists()
     assert "platform.example" in json.loads((d / hl.RELEASE_PENDING_NAME).read_text())
+
+
+# ---- lows 6: the negative-float abs guard, the corrupt_quiet_dropped copy, a bad pending lock ----
+
+@pytest.mark.parametrize("v", [-1e300, -1e301, -1e308, -(10 ** 301)], ids=["-1e300", "-1e301", "-1e308", "-10**301"])
+def test_plausible_num_refuses_a_negative_number_past_the_limit(v):
+    # NUM_LIMIT bounds the absolute value. Without abs() the check is `f < NUM_LIMIT`, which
+    # every hugely negative finite float passes.
+    assert hl._plausible_num(v) is None
+    assert hl._num(v) == 0.0
+
+
+@pytest.mark.parametrize("v", [-1e299, -5.0, -1, 0])
+def test_plausible_num_keeps_a_negative_number_inside_the_limit(v):
+    assert hl._plausible_num(v) == float(v)
+
+
+@pytest.mark.parametrize("key", ["quiet_until", "quiet_set_at"])
+def test_hugely_negative_quiet_field_is_dropped_as_corrupt(sandbox, capsys, key):
+    st = {"quiet_until": T0 + 100, "quiet_set_at": T0, "quiet_reason": "x"}
+    st[key] = -1e301  # a finite float, so only the abs guard in _plausible_num catches it
+    _write_state(st)
+    assert hl.quiet_until() == 0.0 and hl.quiet_message() == ""
+    assert f"{key} is not a usable number" in capsys.readouterr().err
+    assert hl._load()["corrupt_quiet_dropped"][key] == 0.0
+
+
+def test_corrupt_quiet_dropped_stores_a_cleaned_copy_not_the_old_values(sandbox):
+    # The doc (Clearing an unusable host-lock state) says exactly this: usable numbers keep their
+    # value as floats, a bad one is stored as 0.0, quiet_reason is cut to 120 characters.
+    _write_state({"quiet_until": BIG, "quiet_set_at": T0 + 10 ** 8, "quiet_reason": "r" * 300})
+    hl.quiet_until()
+    note = hl._load()["corrupt_quiet_dropped"]
+    assert note == {"at": T0, "quiet_set_at": float(T0 + 10 ** 8), "quiet_until": 0.0, "quiet_reason": "r" * 120}
+    assert "quiet_until" not in hl._load() and "quiet_set_at" not in hl._load()
+    _write_state({"quiet_until": "soon", "quiet_set_at": float("nan")})
+    hl.quiet_until()
+    note = hl._load()["corrupt_quiet_dropped"]
+    assert note["quiet_until"] == 0.0 and note["quiet_set_at"] == 0.0 and note["quiet_reason"] == ""
+
+
+def _bad_pending_lock(kind):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    p = d / hl.PENDING_LOCK_NAME
+    target = d / "elsewhere.txt"
+    if kind == "symlink":
+        target.write_text("keep me")
+        p.symlink_to(target)
+    elif kind == "fifo":
+        os.mkfifo(p)
+    else:
+        p.mkdir()
+    return d, p, target
+
+
+def _is_kind(p, kind):
+    return {"symlink": p.is_symlink, "dir": lambda: p.is_dir() and not p.is_symlink(),
+            "fifo": lambda: stat.S_ISFIFO(os.lstat(p).st_mode)}[kind]()
+
+
+def _lock_words(kind):
+    return "refused-release-pending.lock is a symlink" if kind == "symlink" \
+        else "refused-release-pending.lock is not a regular file"
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo", "dir"])
+def test_bad_pending_lock_release_keeps_the_reservation_and_reserve_fails_closed(sandbox, capsys, kind):
+    # Every claim in docs/deploy-dreamhost.md, "If refused-release-pending.lock is not a regular file".
+    res = hl.reserve_refused_probes("platform.example")
+    assert res.ok
+    d, p, target = _bad_pending_lock(kind)
+    fh = _hold_lock()  # the probe lock stays busy, so the release needs the pending file
+    try:
+        assert run_quickly(lambda: hl.release_refused_probes(res, wait=0.01)) is False  # never opens a FIFO
+    finally:
+        fh.close()
+    err = capsys.readouterr().err
+    assert f"reservation kept (NotRegularFile: {_lock_words(kind)})" in err
+    assert not (d / hl.RELEASE_PENDING_NAME).exists()
+    assert _is_kind(p, kind)  # left alone
+    if kind == "symlink":
+        assert target.read_text() == "keep me"  # not followed, not chmod'd, not written
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY]["platform.example"] == T0  # kept: the cap clears by itself
+    sandbox[0] = T0 + 3601
+    assert hl.reserve_refused_probes("platform.example").ok  # the timed exit for this branch
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo", "dir"])
+def test_bad_pending_lock_with_a_pending_file_blocks_reserve_until_cleared_per_the_doc(sandbox, kind):
+    res = hl.reserve_refused_probes("platform.example")
+    assert res.ok
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    (d / hl.RELEASE_PENDING_NAME).write_text(json.dumps({"platform.example": {"at": T0, "prev": None}}))
+    d, p, target = _bad_pending_lock(kind)
+    sandbox[0] = T0 + 3601  # past the cap, so only the bad lock can refuse
+    out = run_quickly(lambda: hl.reserve_refused_probes("platform.example"))
+    assert not out.ok and f"host lock state unusable (NotRegularFile: {_lock_words(kind)}), refused probes fail closed" in out.reason
+    sandbox[0] = T0 + 10 ** 6  # no timed exit: still refused a long time later
+    assert not hl.reserve_refused_probes("platform.example").ok
+    assert (d / hl.RELEASE_PENDING_NAME).exists()  # left as it was
+    # the check applies the pending file in memory without the pending lock (doc: it can say not capped)
+    assert hl.refused_probes_check("platform.example") == (False, "")
+    assert hl.main(["status"]) == 0
+    p.rename(d / (hl.PENDING_LOCK_NAME + ".bad"))  # the doc: move it aside
+    sandbox[0] = T0 + 10  # inside the cap: it is the pending undo, not the clock, that lets this through
+    assert hl.reserve_refused_probes("platform.example").ok
+    assert not (d / hl.RELEASE_PENDING_NAME).exists()  # consumed
+    assert stat.S_ISREG(os.lstat(d / hl.PENDING_LOCK_NAME).st_mode)  # a fresh regular lock
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo", "dir"])
+def test_bad_pending_lock_is_not_touched_when_there_is_no_pending_file(sandbox, kind):
+    Path(os.environ["HOST_LOCK_DIR"]).mkdir(mode=0o700)
+    _bad_pending_lock(kind)
+    sandbox[0] = T0
+    assert run_quickly(lambda: hl.reserve_refused_probes("platform.example")).ok
+    assert hl.refused_probes_check("platform.example")[0] is True  # capped by its own send, not the lock
+    assert hl.main(["status"]) == 0
