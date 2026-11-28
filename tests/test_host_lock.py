@@ -2047,11 +2047,12 @@ def test_bad_pending_lock_with_a_pending_file_blocks_reserve_until_cleared_per_t
     sandbox[0] = T0 + 10 ** 6  # no timed exit: still refused a long time later
     assert not hl.reserve_refused_probes("platform.example").ok
     assert (d / hl.RELEASE_PENDING_NAME).exists()  # left as it was
-    # the check applies the pending file in memory without the pending lock (doc: it can say not capped)
+    sandbox[0] = T0 + 10  # inside the cap: the clock alone still says capped
+    # the check applies the pending file in memory without the pending lock, so it can say not capped
+    # while the reserve still refuses (the doc claim). At T0+10**6 the clock alone would already say not capped.
     assert hl.refused_probes_check("platform.example") == (False, "")
     assert hl.main(["status"]) == 0
     p.rename(d / (hl.PENDING_LOCK_NAME + ".bad"))  # the doc: move it aside
-    sandbox[0] = T0 + 10  # inside the cap: it is the pending undo, not the clock, that lets this through
     assert hl.reserve_refused_probes("platform.example").ok
     assert not (d / hl.RELEASE_PENDING_NAME).exists()  # consumed
     assert stat.S_ISREG(os.lstat(d / hl.PENDING_LOCK_NAME).st_mode)  # a fresh regular lock
