@@ -555,7 +555,10 @@ def _pending_locked(wait=None):
     first (when held), then this one; this lock is held for microseconds."""
     d = _ensure_dir()
     wait = PENDING_LOCK_WAIT_S if wait is None else wait
-    fd = _open_private(os.path.join(d, PENDING_LOCK_NAME), os.O_RDWR)
+    try:
+        fd = _open_private(os.path.join(d, PENDING_LOCK_NAME), os.O_RDWR)
+    except NotRegularFile as e:
+        raise NotRegularFile(f"{e}; {STATE_HELP}") from e
     try:
         deadline = time.monotonic() + wait
         while True:
@@ -753,14 +756,14 @@ def release_refused_probes(res, wait=1.0, attempts=3):
                 return True
         except (LockBusy, HostLockIOError, OSError) as e:
             err = e
-    print(f"host_lock: refused-probes reservation not released ({type(err).__name__}: {err}); "
-          "recorded as pending, the next run undoes it", file=sys.stderr)
     try:
         _note_release_pending(res)
-        return True
     except (OSError, LockBusy) as e:
         print(f"host_lock: refused-probes reservation kept ({type(e).__name__}: {e})", file=sys.stderr)
         return False
+    print(f"host_lock: refused-probes reservation not released ({type(err).__name__}: {err}); "
+          "recorded as pending, the next run undoes it", file=sys.stderr)
+    return True
 
 
 def quiet_until(st=None):
