@@ -1563,3 +1563,387 @@ def test_child_env_refuses_the_real_dirs(monkeypatch):
     monkeypatch.delenv("STATUS_DIR")
     with pytest.raises(AssertionError, match="STATUS_DIR"):
         child_env()
+
+
+# ---- L1 on 2de1f08: a huge int in any state number is corrupt, never an OverflowError ----
+
+BIG = 10 ** 400  # float(BIG) and math.isfinite(BIG) raise OverflowError
+
+
+@pytest.mark.parametrize("v,ok", [(T0, True), (1, True), (10 ** 400, False), (-10 ** 400, False),
+                                  (10 ** 308, False), (10 ** 300, False), (1e300, False), (1e301, False),
+                                  (10 ** 299, True), (float("inf"), False), (float("nan"), False)])
+def test_plausible_num_contract(v, ok):
+    assert (hl._plausible_num(v) is not None) is ok
+    assert hl._num(v) == (float(v) if ok else 0.0)  # _num never raises
+
+
+@pytest.mark.parametrize("v", [BIG, -BIG, 10 ** 308, 1e301])
+def test_finite_epoch_rejects_ints_too_big_for_a_float(v):
+    assert hl._finite_epoch(v) is False
+
+
+def _write_state(obj):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700, exist_ok=True)
+    (d / "state.json").write_text(json.dumps(obj))  # a 400 digit int is valid JSON
+
+
+@pytest.mark.parametrize("big", [BIG, -BIG, 10 ** 308])
+def test_huge_refused_time_is_corrupt_capped_and_rewritten(sandbox, big):
+    _write_state({hl.REFUSED_PROBES_LAST_KEY: {"platform.example": big, "other.example": T0 - 10}})
+    capped, reason = hl.refused_probes_check("platform.example")  # used to raise OverflowError
+    assert capped and "corrupt" in reason
+    res = hl.reserve_refused_probes("platform.example")
+    assert not res.ok and "corrupt" in res.reason and "rewritten to now" in res.reason
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY] == {"platform.example": T0, "other.example": T0 - 10}
+    sandbox[0] = T0 + 3600
+    assert hl.reserve_refused_probes("platform.example").ok  # the timed exit: needs no operator
+
+
+@pytest.mark.parametrize("big", [BIG, -BIG, 10 ** 308])
+def test_huge_corrupt_marker_time_is_reset_on_reserve_and_capped_on_check(sandbox, big):
+    _write_state({hl.STATE_CORRUPT_KEY: {"at": big, "problem": "x"}})
+    capped, reason = hl.refused_probes_check("platform.example")
+    assert capped and "marker is corrupt" in reason
+    res = hl.reserve_refused_probes("platform.example")
+    assert not res.ok and "marker is corrupt" in res.reason
+    assert hl._load()[hl.STATE_CORRUPT_KEY]["at"] == T0  # rewritten, so the cap clears 60 minutes later
+    sandbox[0] = T0 + 3601
+    assert hl.reserve_refused_probes("platform.example").ok
+
+
+@pytest.mark.parametrize("keys", [("quiet_until",), ("quiet_set_at",), ("quiet_until", "quiet_set_at")])
+@pytest.mark.parametrize("path", ["reserve", "check", "probe", "quiet_until", "status"])
+def test_huge_quiet_field_is_dropped_as_corrupt_on_every_path(sandbox, capsys, keys, path):
+    st = {"quiet_until": T0 + 100, "quiet_set_at": T0, "quiet_reason": "x"}
+    st.update({k: BIG for k in keys})
+    _write_state(st)
+    if path == "reserve":
+        assert hl.reserve_refused_probes("platform.example").ok
+    elif path == "check":
+        assert hl.refused_probes_check("platform.example") == (False, "")
+    elif path == "probe":
+        sent = []
+        assert hl.run_probe("platform.example", lambda: sent.append(1) or (200, {}, ""))[0] == 200
+        assert sent == [1]  # no window and no crash: a corrupt window never blocks
+    elif path == "quiet_until":
+        assert hl.quiet_until() == 0.0 and hl.quiet_message() == ""
+    else:
+        assert hl.main(["status"]) == 0
+        assert "no quiet window open" in capsys.readouterr().out
+    on_disk = json.loads((Path(os.environ["HOST_LOCK_DIR"]) / "state.json").read_text())
+    assert "quiet_until" not in on_disk and "quiet_set_at" not in on_disk  # rewritten like the other corrupt cases
+    assert on_disk["corrupt_quiet_dropped"]["quiet_reason"] == "x"
+    assert "dropped quiet window; " in capsys.readouterr().err or path == "status"
+
+
+def test_huge_quiet_field_message_names_the_field(sandbox, capsys):
+    _write_state({"quiet_until": BIG, "quiet_set_at": T0})
+    hl._load()
+    assert "dropped quiet window; quiet_until is not a usable number" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("bad", [BIG, float("nan"), float("inf"), "x", None, True, 1e301, [1]])
+def test_unusable_quiet_value_is_dropped_but_a_real_window_is_kept(sandbox, bad):
+    _write_state({"quiet_until": bad, "quiet_set_at": T0})
+    assert hl.quiet_until() == 0.0
+    assert "quiet_until" not in json.loads((Path(os.environ["HOST_LOCK_DIR"]) / "state.json").read_text())
+    _write_state({"quiet_until": T0 + 100, "quiet_set_at": T0})
+    assert hl.quiet_until() == T0 + 100  # a normal window is untouched
+
+
+@pytest.mark.parametrize("field", ["longest_retry_after_s", "last_probe_end"])
+def test_huge_other_numeric_field_never_crashes_and_is_rewritten(sandbox, field):
+    _write_state({field: BIG})
+    assert hl.main(["status"]) == 0
+    assert hl.reserve_refused_probes("platform.example").ok
+    assert hl.refused_probes_check("other.example") == (False, "")
+    hl.run_probe("platform.example", answer(429, BLOCK))
+    st = hl._load()
+    assert st["last_probe_end"] == T0
+    assert st["longest_retry_after_s"] == 300.0  # the 429 just rewrote it from 0, not from a huge int
+
+
+@pytest.mark.parametrize("key", ["last_host_block", "last_app_429"])
+def test_huge_time_in_a_last_429_entry_is_shown_as_invalid_not_a_crash(sandbox, capsys, key):
+    _write_state({key: {"at": BIG, "host": "platform.example"}})
+    assert hl.main(["status"]) == 0
+    assert f"{key}: platform.example at " in capsys.readouterr().out
+
+
+def test_huge_prev_in_a_pending_entry_is_corrupt_not_a_crash(sandbox):
+    _write_state({hl.REFUSED_PROBES_LAST_KEY: {"platform.example": T0}})
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    (d / hl.RELEASE_PENDING_NAME).write_text(json.dumps({"platform.example": {"at": T0, "prev": BIG}}))
+    capped, reason = hl.refused_probes_check("platform.example")
+    assert capped and "corrupt" in reason
+    sandbox[0] = T0 + 60
+    res = hl.reserve_refused_probes("platform.example")
+    assert not res.ok and "rewritten to now" in res.reason
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY]["platform.example"] == T0 + 60
+
+
+@pytest.mark.parametrize("field", ["quiet_until", "quiet_set_at"])
+def test_host_curl_sh_with_a_huge_quiet_field_does_not_traceback(fake_curl, field):
+    # Loopback URL and a fake curl on PATH: nothing leaves the box. host_curl.sh used to die with
+    # an OverflowError traceback (exit 1) on a huge quiet_until.
+    _write_state({"quiet_until": BIG, "quiet_set_at": time.time() if field == "quiet_until" else BIG})
+    p, calls = fake_curl("HTTP/1.1 200 OK", "-sS", "-o", "/dev/null", "http://127.0.0.1:9/x")
+    assert "Traceback" not in p.stderr and "OverflowError" not in p.stderr, p.stderr
+    assert p.returncode == 0, p.stderr
+    assert len(calls) == 1  # the corrupt window did not block the probe, and nothing crashed
+    assert "dropped quiet window; " in p.stderr
+    on_disk = json.loads((Path(os.environ["HOST_LOCK_DIR"]) / "state.json").read_text())
+    assert "quiet_until" not in on_disk and "quiet_set_at" not in on_disk
+
+
+def test_host_lock_status_cli_with_huge_fields_does_not_traceback():
+    _write_state({"quiet_until": BIG, "quiet_set_at": BIG, "longest_retry_after_s": BIG,
+                  "last_host_block": {"at": BIG, "host": "h"}})
+    p = subprocess.run([sys.executable, str(SCRIPTS / "host_lock.py"), "status"], capture_output=True,
+                       text=True, env=child_env(), timeout=60)
+    assert p.returncode == 0 and "Traceback" not in p.stderr, p.stderr
+    assert "no quiet window open" in p.stdout
+
+
+# ---- L2 on 2de1f08: a directory at the pending name; concurrent failed releases ----
+
+def _unusable_pending_text(s):
+    return "unusable pending path" in s and "Clearing an unusable host-lock state" in s
+
+
+def test_directory_at_pending_name_fails_closed_without_a_false_last_sent(sandbox, capsys):
+    res = hl.reserve_refused_probes("platform.example")
+    assert res.ok
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    (d / hl.RELEASE_PENDING_NAME).mkdir()
+    fh = _hold_lock()  # every release try finds the lock busy, so it needs the pending file
+    try:
+        assert hl.release_refused_probes(res, wait=0.01) is False  # reservation kept
+    finally:
+        fh.close()
+    err = capsys.readouterr().err
+    assert "reservation kept (PendingPathUnusable" in err and _unusable_pending_text(err)
+    assert (d / hl.RELEASE_PENDING_NAME).is_dir()  # left alone
+    sandbox[0] = T0 + 60
+    capped, reason = hl.refused_probes_check("platform.example")
+    assert capped and _unusable_pending_text(reason) and "last sent" not in reason
+    res2 = hl.reserve_refused_probes("platform.example")
+    assert not res2.ok and _unusable_pending_text(res2.reason) and "last sent" not in res2.reason
+
+
+def test_directory_at_pending_name_blocks_a_fresh_host_too(sandbox):
+    (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).mkdir(parents=True)
+    res = hl.reserve_refused_probes("platform.example")
+    assert not res.ok and _unusable_pending_text(res.reason) and "fail closed" in res.reason
+    assert "platform.example" not in (hl._load().get(hl.REFUSED_PROBES_LAST_KEY) or {})  # nothing recorded
+
+
+def test_directory_at_pending_name_cleared_per_the_doc_lets_probes_go_after_the_cap(sandbox):
+    res = hl.reserve_refused_probes("platform.example")
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    (d / hl.RELEASE_PENDING_NAME).mkdir()
+    sandbox[0] = T0 + 10
+    assert not hl.reserve_refused_probes("platform.example").ok
+    (d / hl.RELEASE_PENDING_NAME).rename(d / (hl.RELEASE_PENDING_NAME + ".bad"))  # the doc: move it aside
+    assert not hl.reserve_refused_probes("platform.example").ok  # still capped by the kept reservation
+    sandbox[0] = T0 + 3601
+    assert res.ok and hl.reserve_refused_probes("platform.example").ok
+
+
+def test_release_still_works_with_a_directory_at_the_pending_name_when_the_lock_is_free(sandbox):
+    res = hl.reserve_refused_probes("platform.example")
+    (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).mkdir()
+    assert hl.release_refused_probes(res, wait=0.5) is True  # released under the lock: no pending needed
+    assert "platform.example" not in hl._load()[hl.REFUSED_PROBES_LAST_KEY]
+
+
+def _slow_read_hook(monkeypatch, parties):
+    """After the real pending read, wait (up to 0.5 s) for the other writer: with no lock both
+    read the same map and the second rename drops the first entry; with the lock the second
+    reader cannot start until the first has written, so the barrier simply times out."""
+    barrier = threading.Barrier(parties)
+    real = hl._read_release_pending
+
+    def read(dfd):
+        out = real(dfd)
+        try:
+            barrier.wait(timeout=0.5)
+        except threading.BrokenBarrierError:
+            pass
+        return out
+    monkeypatch.setattr(hl, "_read_release_pending", read)
+
+
+def test_two_concurrent_failed_releases_both_land_threads(sandbox, monkeypatch):
+    _slow_read_hook(monkeypatch, 2)
+    errs = []
+
+    def note(host):
+        try:
+            hl._note_release_pending(hl.Reservation(True, at=T0, prev=None, host=host))
+        except BaseException as e:  # noqa: BLE001  surface any failure in the main thread
+            errs.append(e)
+    ths = [threading.Thread(target=note, args=(h,)) for h in ("a.example", "b.example")]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(20)
+    assert not errs, errs
+    got = json.loads((Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).read_text())
+    assert set(got) == {"a.example", "b.example"}
+
+
+NOTE_MANY = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import host_lock
+tag, n, go = sys.argv[2], int(sys.argv[3]), sys.argv[4]
+import os, time
+while not os.path.exists(go):
+    time.sleep(0.001)
+for i in range(n):
+    host_lock._note_release_pending(host_lock.Reservation(True, at=1.0, prev=None, host=f"{tag}{i}.example"))
+"""
+
+
+def test_two_processes_noting_releases_at_once_lose_nothing(tmp_path):
+    go = tmp_path / "go"
+    procs = [subprocess.Popen([sys.executable, "-c", NOTE_MANY, str(SCRIPTS), tag, "60", str(go)],
+                              env=child_env(), stderr=subprocess.PIPE, text=True) for tag in ("a", "b")]
+    go.write_text("go")
+    for p in procs:
+        _, err = p.communicate(timeout=120)
+        assert p.returncode == 0, err
+    got = json.loads((Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).read_text())
+    assert len(got) == 120 and set(got) == {f"{t}{i}.example" for t in "ab" for i in range(60)}
+
+
+def test_reserve_waits_for_a_writer_holding_the_pending_lock(sandbox):
+    # A failed release adds an entry while reserve reads and then deletes the file: the entry must
+    # not be deleted unapplied. reserve takes the same pending lock around read, apply and unlink.
+    hl.reserve_refused_probes("platform.example")
+    hl._note_release_pending(hl.Reservation(True, at=T0, prev=None, host="platform.example"))
+    out, started = [], threading.Event()
+
+    def reserve():
+        started.set()
+        out.append(hl.reserve_refused_probes("platform.example"))
+    sandbox[0] = T0 + 60
+    with hl._pending_locked():
+        th = threading.Thread(target=reserve, daemon=True)
+        th.start()
+        started.wait(5)
+        th.join(0.4)
+        assert th.is_alive() and not out  # blocked on the pending lock, not racing it
+    th.join(20)
+    assert out and out[0].ok  # then applied the pending undo and reserved
+
+
+def test_pending_lock_busy_skips_the_reserve_and_keeps_the_reservation_on_release(sandbox, monkeypatch, capsys):
+    res = hl.reserve_refused_probes("platform.example")
+    hl._note_release_pending(hl.Reservation(True, at=T0, prev=None, host="other.example"))
+    monkeypatch.setattr(hl, "PENDING_LOCK_WAIT_S", 0.05)
+    with hl._pending_locked():
+        out = []
+        th = threading.Thread(target=lambda: out.append(hl.reserve_refused_probes("platform.example")))
+        th.start()
+        th.join(10)
+        assert out and not out[0].ok and "pending lock busy" in out[0].reason
+        fh = _hold_lock()
+        try:
+            assert hl.release_refused_probes(res, wait=0.01) is False
+        finally:
+            fh.close()
+    assert "reservation kept (LockBusy" in capsys.readouterr().err
+
+
+# ---- L3 on 2de1f08: N19, N24, N15 ----
+
+def test_n19_reserve_saves_the_undo_before_it_decides(sandbox, capsys):
+    # platform.example holds an unsent reservation (pending), other.example a real send 10 s ago.
+    hl._save({hl.REFUSED_PROBES_LAST_KEY: {"platform.example": T0, "other.example": T0 - 10}})
+    (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).write_text(
+        json.dumps({"platform.example": {"at": T0, "prev": None}}))
+    res = hl.reserve_refused_probes("other.example")  # capped: this call itself saves nothing else
+    assert not res.ok and "last sent at" in res.reason
+    assert "undid refused-probes reservation not released last run: platform.example" in capsys.readouterr().err
+    assert hl._load()[hl.REFUSED_PROBES_LAST_KEY] == {"other.example": T0 - 10}  # the undo reached state.json
+    assert not (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists()
+    assert hl.reserve_refused_probes("platform.example").ok  # and it is not reported as a send
+
+
+def test_n19_failed_save_after_apply_keeps_the_pending_file(sandbox, monkeypatch):
+    hl._save({hl.REFUSED_PROBES_LAST_KEY: {"platform.example": T0}})
+    pend = Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME
+    pend.write_text(json.dumps({"platform.example": {"at": T0, "prev": None}}))
+
+    def boom(st):
+        raise OSError(errno.EIO, "disk")
+    monkeypatch.setattr(hl, "_save", boom)
+    res = hl.reserve_refused_probes("platform.example")
+    assert not res.ok and "fail closed" in res.reason
+    assert pend.exists()  # the file goes only after the undo was saved
+
+
+def test_n24_release_waits_up_to_its_wait_for_the_lock_on_each_try(sandbox, monkeypatch):
+    res = hl.reserve_refused_probes("platform.example")
+    real_locked, waits = hl._locked, []
+
+    def spy(wait=None):
+        waits.append(wait)
+        raise hl.LockBusy("host lock busy")
+    monkeypatch.setattr(hl, "_locked", spy)
+    assert hl.release_refused_probes(res, wait=0.37, attempts=4) is True  # recorded as pending
+    assert waits == [0.37] * 4
+    waits.clear()
+    hl.release_refused_probes(res)
+    assert waits == [1.0] * 3  # the defaults: wait 1 s, 3 tries
+    monkeypatch.setattr(hl, "_locked", real_locked)
+
+
+def test_n24_release_really_waits_for_a_lock_that_frees_up(sandbox):
+    res = hl.reserve_refused_probes("platform.example")
+    fh = _hold_lock()
+    threading.Timer(0.4, fh.close).start()  # closing the file drops its flock
+    t0 = time.monotonic()
+    assert hl.release_refused_probes(res, wait=5.0, attempts=1) is True
+    assert 0.3 < time.monotonic() - t0 < 4.0
+    assert not (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists()  # released, not pending
+    assert "platform.example" not in hl._load()[hl.REFUSED_PROBES_LAST_KEY]
+
+
+def test_n24_a_short_wait_gives_up_on_a_held_lock_quickly(sandbox):
+    res = hl.reserve_refused_probes("platform.example")
+    fh = _hold_lock()
+    try:
+        t0 = time.monotonic()
+        assert hl.release_refused_probes(res, wait=0.05, attempts=2) is True
+        assert time.monotonic() - t0 < 3.0
+    finally:
+        fh.close()
+    assert (Path(os.environ["HOST_LOCK_DIR"]) / hl.RELEASE_PENDING_NAME).exists()  # fell back to pending
+
+
+def test_n15_a_stale_pending_tmp_is_unlinked_not_a_failure(sandbox):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    tmp = d / f"{hl.RELEASE_PENDING_NAME}.{os.getpid()}.tmp"
+    tmp.write_text("left over from a crashed run")
+    hl._note_release_pending(hl.Reservation(True, at=T0, prev=None, host="platform.example"))
+    assert json.loads((d / hl.RELEASE_PENDING_NAME).read_text()) == {"platform.example": {"at": T0, "prev": None}}
+    assert not tmp.exists()  # renamed over the pending file, the old leftover is gone
+
+
+def test_n15_a_stale_pending_tmp_symlink_is_removed_not_written_through(sandbox):
+    d = Path(os.environ["HOST_LOCK_DIR"])
+    d.mkdir(mode=0o700)
+    target = d / "planted.txt"
+    target.write_text("keep me")
+    tmp = d / f"{hl.RELEASE_PENDING_NAME}.{os.getpid()}.tmp"
+    tmp.symlink_to(target)
+    hl._note_release_pending(hl.Reservation(True, at=T0, prev=None, host="platform.example"))
+    assert target.read_text() == "keep me"
+    assert not tmp.is_symlink() and not tmp.exists()
+    assert "platform.example" in json.loads((d / hl.RELEASE_PENDING_NAME).read_text())
