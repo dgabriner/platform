@@ -1849,8 +1849,8 @@ def test_pending_lock_busy_skips_the_reserve_and_keeps_the_reservation_on_releas
         out = []
         th = threading.Thread(target=lambda: out.append(hl.reserve_refused_probes("platform.example")))
         th.start()
-        th.join(10)
-        assert out and not out[0].ok and "pending lock busy" in out[0].reason
+        th.join(2.5)  # the module wait is 0.05 s here; the default is 5 s, so this proves it is read at call time
+        assert not th.is_alive() and out and not out[0].ok and "pending lock busy" in out[0].reason
         fh = _hold_lock()
         try:
             assert hl.release_refused_probes(res, wait=0.01) is False
