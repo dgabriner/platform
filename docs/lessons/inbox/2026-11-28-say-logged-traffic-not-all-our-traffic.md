@@ -1,5 +1,5 @@
 - **Date:** 2026-11-28
 - **Source:** Platform Reviewer Low, Nov 28, 2026: 4 of the 6 first-request 429s were single-request bakery-ops calls
-- **Observation:** The 429 write-up counted first-request throttles as if they came from all of our traffic, but the log only holds traffic that went through host_curl.sh and the checker, and 4 of the 6 first-request 429s were single-request bakery-ops calls, not Platform Base probes.
+- **Observation:** The 429 write-up counted first-request throttles as if they came from all of our traffic, but the count covers logged traffic only, and 4 of the 6 first-request 429s were single-request bakery-ops calls, not Platform Base probes.
 - **Proposed lesson:** When a count comes from a log, say "logged traffic" (and name the log and its callers), never "all our traffic", and split the count by caller before drawing a conclusion about one of them.
 - **Seen before:** 2026-11-27-check-numbers-against-the-source.md
