@@ -1,0 +1,5 @@
+- **Date:** 2026-11-28
+- **Source:** Coder / Builder lesson, Nov 28, 2026, from the host-lock-lows-5 review: a 400 digit int made the check itself raise, and the self-clearing doc claims covered more state branches than were probed
+- **Observation:** "Fails closed" and "clears by itself" were written from the happy path: the probes used inputs the check could handle, so an input that made the check itself raise (a 400 digit int, where float() and isfinite raise OverflowError) turned a fail-closed state into a traceback, and each doc claim about clearing held for one state but was never probed for its sibling states (symlink, FIFO, directory).
+- **Proposed lesson:** Before writing that a check fails closed, probe it with inputs that make the check itself raise (a 400 digit int, NaN, a huge negative), and before writing that a state clears by itself or by one operator step, run one probe per state branch (each file type, each field) and quote what each printed.
+- **Seen before:** 2026-11-27-check-numbers-against-the-source.md

@@ -1,0 +1,5 @@
+- **Date:** 2026-11-28
+- **Source:** Coder / Builder lesson, Nov 28, 2026, from the host-lock child-process test leak and the conftest HOST_LOCK_DIR and STATUS_DIR fix (tests/host_lock_env.child_env)
+- **Observation:** A test that passed its own tmp dir to the code under test still let a spawned child (host_lock.py, host_curl.sh, the checker) fall back to the real /workspace/hello-db-status/host-lock and health dirs, because the child only knew the dirs it was told about through its environment.
+- **Proposed lesson:** For every test that spawns a child process, set HOST_LOCK_DIR and STATUS_DIR to tmp in the environment the child inherits (an autouse conftest fixture plus one child_env helper that refuses a real path), and hash the real status dirs before and after the run to prove nothing moved.
+- **Seen before:** first time

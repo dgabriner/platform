@@ -1,0 +1,5 @@
+- **Date:** 2026-11-28
+- **Source:** Coder / Builder lesson, Nov 28, 2026, from host-lock-lows-5 and host-lock-lows-6: the abs() guard in _plausible_num was not pinned, and all old tests stayed green with it removed
+- **Observation:** State fields were hardened one value at a time (huge int, then a directory, then a negative float), and the abs() in _plausible_num had no test of its own: with it removed, every existing test still passed and only the new tests failed.
+- **Proposed lesson:** Fuzz every field in a state file with odd values (huge, negative, NaN, infinite, string, bool, null) through both the API and the CLI, on the old code and the new code, and pin each guard with its own test, then mutate that guard alone to see the test fail.
+- **Seen before:** 2026-11-27-mutate-each-backup-guard-alone.md; 2026-11-26-run-the-named-mutant.md
