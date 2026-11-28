@@ -1,0 +1,5 @@
+- **Date:** 2026-11-27
+- **Source:** Platform Reviewer retro on the host-lock queue (probe-lock-nofollow ff87488, host-lock-state-nofollow 747b289, lessons-nov27 3b85c7e, refused-probes-gate 791de96), Nov 27, 2026, Platform Base team
+- **Observation:** A statistic got copied into docs/deploy-dreamhost.md and a lesson without checking it against the reports: '23 of 44' was written as /.env causing the 429, but /.env was the first throttled row in only 5 of those 44 reports. The same hardening also let a fail-open state read (a symlink or FIFO at state.json read as an empty state) and a refused-probes cap recorded only after the send slip in.
+- **Proposed lesson:** Before a number goes into docs or a lesson, rerun the count against the source data (reports, logs) and write the window and the exact question it answers next to it; in hardening branches, check that every state read fails closed and that a rate cap is recorded before the send, not after.
+- **Seen before:** 2026-11-25-scanner-shaped-probes.md; 2026-11-27-grep-every-open-before-hardening.md

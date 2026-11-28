@@ -1,0 +1,5 @@
+- **Date:** 2026-11-26
+- **Source:** Platform Reviewer PASS on host-caller-log @ b7dda03 (Nov 26, 11:45 AM PT) and follow-ups on host-caller-log-lows @ 51da2c1, host-caller-log-lows-2 @ 2f09f96, and host-caller-log-lows-3 @ 9c1e203
+- **Observation:** Lock and log mode fixes were tested on a freshly created file. An existing 0400 callers.lock or callers.jsonl was not repaired, a leftover 0200 or 0000 file later failed safe with a warning, and a symlink at the log or lock was followed because the open lacked O_NOFOLLOW. Hardening landed only halfway until those leftover and symlink cases were tested.
+- **Proposed lesson:** Whenever a file-mode fix lands, test pre-existing 0400, 0200 and 0000 files and symlink cases, not only a fresh create.
+- **Seen before:** first time; same family as 2026-11-17-probe-spacing-test-the-retry.md (a guard tested on the common path but not the leftover or failure path).
