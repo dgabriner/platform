@@ -1,0 +1,5 @@
+- **Date:** 2026-11-28
+- **Source:** Platform Reviewer Low, Nov 28, 2026, on the 429 write-up that treated first-request throttles as if they came from all of our traffic
+- **Observation:** The live callers.jsonl at /workspace/hello-db-status/host-lock/callers.jsonl (242 lines, read Nov 28) has 12 logged 429s, and 8 of them were the first request of a pid/script/tag group; 4 of those 8 were bakery-ops, each a single request to bakery.sourflour.org. The count is logged traffic only, not all of our traffic.
+- **Proposed lesson:** When a count comes from a log, say "logged traffic" (and name the log and its callers), never "all our traffic", and split the count by caller before drawing a conclusion about one of them.
+- **Seen before:** 2026-11-27-check-numbers-against-the-source.md

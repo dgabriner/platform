@@ -1,0 +1,5 @@
+- **Date:** 2026-11-28
+- **Source:** Coder / Builder lesson, Nov 28, 2026, from the host-lock-lows-6 review of the lows-5 docs (Infos 1 and 2)
+- **Observation:** The 400 digit int that made the check itself raise was found in the 2de1f08 (host-lock-lows-4) review and already fixed in host-lock-lows-5. The real gaps in the lows-5 docs were the missing clearing steps for a refused-release-pending.lock that is a symlink, FIFO or directory, and the wrong line that said corrupt_quiet_dropped kept the old values (the code stores _num() copies).
+- **Proposed lesson:** Before writing a self-clearing or fail-closed doc claim, run one probe per state branch against the code (each file type at the lock or pending path, and a cleaned-copy versus old-values check) and quote what each printed, and do not treat a bug already fixed on an earlier branch as the open gap.
+- **Seen before:** 2026-11-27-check-numbers-against-the-source.md
