@@ -1267,7 +1267,8 @@ def test_release_failure_with_no_pending_write_keeps_reservation_and_says_so(san
     monkeypatch.setattr(hl, "_note_release_pending", no_write)
     assert hl.release_refused_probes(res, wait=0.01) is False
     err = capsys.readouterr().err
-    assert "reservation not released" in err and "reservation kept (OSError" in err
+    assert "reservation kept (OSError" in err
+    assert "recorded as pending" not in err and "the next run undoes it" not in err
     assert hl._load()[hl.REFUSED_PROBES_LAST_KEY]["platform.example"] == T0  # fail closed
 
 
@@ -2008,8 +2009,9 @@ def _is_kind(p, kind):
 
 
 def _lock_words(kind):
-    return "refused-release-pending.lock is a symlink" if kind == "symlink" \
+    base = "refused-release-pending.lock is a symlink" if kind == "symlink" \
         else "refused-release-pending.lock is not a regular file"
+    return f"{base}; {hl.STATE_HELP}"
 
 
 @pytest.mark.parametrize("kind", ["symlink", "fifo", "dir"])
@@ -2025,6 +2027,8 @@ def test_bad_pending_lock_release_keeps_the_reservation_and_reserve_fails_closed
         fh.close()
     err = capsys.readouterr().err
     assert f"reservation kept (NotRegularFile: {_lock_words(kind)})" in err
+    assert "recorded as pending" not in err and "the next run undoes it" not in err
+    assert hl.STATE_HELP in err
     assert not (d / hl.RELEASE_PENDING_NAME).exists()
     assert _is_kind(p, kind)  # left alone
     if kind == "symlink":
@@ -2044,6 +2048,7 @@ def test_bad_pending_lock_with_a_pending_file_blocks_reserve_until_cleared_per_t
     sandbox[0] = T0 + 3601  # past the cap, so only the bad lock can refuse
     out = run_quickly(lambda: hl.reserve_refused_probes("platform.example"))
     assert not out.ok and f"host lock state unusable (NotRegularFile: {_lock_words(kind)}), refused probes fail closed" in out.reason
+    assert hl.STATE_HELP in out.reason
     sandbox[0] = T0 + 10 ** 6  # no timed exit: still refused a long time later
     assert not hl.reserve_refused_probes("platform.example").ok
     assert (d / hl.RELEASE_PENDING_NAME).exists()  # left as it was
