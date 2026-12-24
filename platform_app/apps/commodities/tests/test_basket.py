@@ -48,7 +48,8 @@ def test_seed_adds_missing_examples_idempotent(app, db):
     seed()
     db.session.commit()
     n2 = db.session.execute(db.select(db.func.count(Commodity.id))).scalar()
-    assert n1 == n2 == len(EXAMPLES)
+    # test-change: seed now also adds 7 BLS retail fixture commodities
+    assert n1 == n2 == len(EXAMPLES) + 7
 
 
 def test_bakery_basket_semantics_copy_is_clear(client, login, viewer, db):

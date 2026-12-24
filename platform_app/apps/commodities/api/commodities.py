@@ -27,6 +27,11 @@ class CommoditySchema(Schema):
     alert_above = fields.Float(allow_none=True)
     alert_below = fields.Float(allow_none=True)
     notes = fields.String(allow_none=True)
+    price_basis = fields.String(allow_none=True, validate=validate.Length(max=40))
+    currency = fields.String(allow_none=True, validate=validate.Length(max=8))
+    frequency = fields.String(allow_none=True, validate=validate.Length(max=40))
+    display_unit = fields.String(allow_none=True, validate=validate.Length(max=40))
+    lineage_note = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 
