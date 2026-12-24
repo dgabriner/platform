@@ -48,7 +48,8 @@ def shortlist_deals(properties) -> dict:
     Shortlist = status in (new, watching, visited). Passed listings are excluded from the
     median and the sorted deal table.
     """
-    active = [p for p in properties if p.status != "passed"]
+    from platform_app.apps.realestate.pipeline import on_shortlist
+    active = [p for p in properties if on_shortlist(p.status)]
     ppas = [p.price_per_acre for p in active if p.price_per_acre is not None]
     med = median(ppas) if ppas else None
     rows = [deal_row(p, median_ppa=med) for p in active]

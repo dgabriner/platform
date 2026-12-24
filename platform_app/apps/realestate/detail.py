@@ -7,6 +7,7 @@ request context.
 """
 from platform_app.apps.realestate.deals import deal_row, shortlist_deals
 from platform_app.apps.realestate.models.property import Property
+from platform_app.apps.realestate.pipeline import on_shortlist
 from platform_app.core.extensions import db
 
 
@@ -25,7 +26,7 @@ def property_detail(prop) -> dict:
         "deal": row,
         "median_ppa": deals["median_ppa"],
         "shortlist_count": deals["count"],
-        "on_shortlist": prop.status != "passed",
+        "on_shortlist": on_shortlist(prop.status),
         "map_point": pin,
         "provenance": field_provenance(prop),
     }

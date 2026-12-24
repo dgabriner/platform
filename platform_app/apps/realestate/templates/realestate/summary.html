@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ prop.name }} summary &middot; Real Estate{% endblock %}
+{% block content %}
+<section class="hero" data-research-summary>
+  <p class="small"><a href="{{ url_for('realestate.detail', item_id=prop.id) }}">{{ prop.name }}</a> / Research summary</p>
+  <h1>{{ prop.name }}</h1>
+  <p>Acquisition stage: <b>{{ status_label }}</b>. Listing status: <b>{{ (prop.listing_status or "unknown")|replace("_", " ") }}</b>.</p>
+  <p class="small">Exportable research summary. Print this page to keep a copy. Nothing is sent.</p>
+</section>
+
+<section class="card" data-summary-dossier>
+  <h2>Dossier completeness {{ dossier.completeness_pct }}%</h2>
+  <p>{{ dossier.filled }} of {{ dossier.total }} fields have a recorded value.</p>
+  <table class="data"><thead><tr><th>Field</th><th>Value</th><th>Kind</th><th>Source</th></tr></thead><tbody>
+    {% for item in dossier.fields %}
+    <tr>
+      <td>{{ item.label }}</td>
+      <td>{{ item.value or "unknown" }}</td>
+      <td>{{ item.fact_kind|replace("_", " ") }}</td>
+      <td class="small">{{ item.source or "-" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody></table>
+</section>
+
+<section class="card" style="margin-top:24px" data-summary-questions>
+  <h2>Due diligence questions</h2>
+  {% if dossier.questions %}
+  <ol>{% for q in dossier.questions %}<li>{{ q.question }}</li>{% endfor %}</ol>
+  {% else %}<p>Every catalog field has a recorded value. Recheck sources before relying on them.</p>{% endif %}
+</section>
+
+{% if scenarios %}
+<section class="card" style="margin-top:24px">
+  <h2>Underwriting</h2>
+  <ul>{% for r in scenarios %}
+    <li>{{ r.inputs.name }}: cash-on-cash {{ r.cash_on_cash_pct if r.cash_on_cash_pct is not none else "-" }}%,
+        max offer {% if r.max_offer and r.max_offer.suggested_max_offer %}{{ "${:,.0f}".format(r.max_offer.suggested_max_offer) }}{% else %}not available{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -18,7 +18,7 @@ APP = AppManifest(
     table_prefix="re_",
 )
 
-STATUSES = ("new", "watching", "visited", "passed")
+from platform_app.apps.realestate.pipeline import STATUSES as STATUSES  # noqa: E402
 # (name, status, address, county, price, acreage, lat, lon, down_pct, rate, term)
 EXAMPLES = [
     ("Example Oak Hollow parcel (fake)", "watching", "100 Example Road (fake)", "Example County",
