@@ -137,4 +137,26 @@ def commodity_detail(commodity, *, today: date | None = None) -> dict:
         "rules": series_rules(commodity),
         "watchlists": following_watchlists(commodity),
         "placeholder_source": placeholder_note(commodity.name),
+        "lineage": _lineage(commodity, sid),
+        "intel": _intel(commodity),
     }
+
+
+def _lineage(commodity, sid):
+    from platform_app.apps.commodities.lineage import lineage_for
+    from platform_app.core.models import Series
+    series = db.session.get(Series, sid) if sid else None
+    latest = None
+    if sid:
+        from platform_app.core.models import Observation
+        latest = db.session.execute(
+            db.select(Observation.date).where(Observation.series_id == sid)
+            .order_by(Observation.date.desc()).limit(1)).scalar()
+    return lineage_for(commodity, series, latest_date=latest)
+
+
+def _intel(commodity):
+    from platform_app.apps.commodities.intel import intelligence_row
+    from platform_app.core.models import Series
+    series = db.session.get(Series, commodity.series_id) if commodity.series_id else None
+    return intelligence_row(commodity, series=series)

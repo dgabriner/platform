@@ -119,7 +119,8 @@ def test_0038_is_the_single_head_on_0037():
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision("0039_brk_brokerage").down_revision == HEAD
-        assert script.get_revision("0044_meal_kitchen").down_revision == "0039_brk_brokerage"
+        assert script.get_revision("0040_cmd_procurement").down_revision == "0039_brk_brokerage"
+        assert script.get_revision("0044_meal_kitchen").down_revision == "0040_cmd_procurement"
 
 
 def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):

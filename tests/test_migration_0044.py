@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0039_brk_brokerage"
+PREV = "0040_cmd_procurement"
 HEAD = "0044_meal_kitchen"
 NEW_TABLES = {
     "meal_ingredient_groups", "meal_recipe_steps", "meal_recipe_versions", "meal_recipe_notes",
