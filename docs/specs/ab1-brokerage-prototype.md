@@ -57,6 +57,9 @@ Numbers from forms go through `parse_finite`; columns are Float, Integer and Dat
 | Deal room, messages, poll | `/brokerage/rooms/<id>`, POST `/rooms/<id>/messages`, GET `/rooms/<id>/messages` | `brokerage.room`, `brokerage.room_post`, `brokerage.room_messages` |
 | Reveal, stage | POST `/rooms/<id>/reveal`, POST `/rooms/<id>/stage` | `brokerage.room_reveal`, `brokerage.room_stage` |
 | Documents | POST `/rooms/<id>/documents`, GET `/documents/<id>` | `brokerage.doc_upload`, `brokerage.doc_download` |
+| Messages (texts and deal rooms), new message, chat, poll, send, unread badge | `/brokerage/messages`, `/messages/new`, `/messages/to/<member_id>`, `/t/<id>`, `/t/<id>/poll`, POST `/t/<id>/send`, `/unread` | `brokerage.messages`, `brokerage.message_new`, `brokerage.message_to`, `brokerage.thread`, `brokerage.thread_poll`, `brokerage.thread_send`, `brokerage.unread` |
+| Market at a glance | `/brokerage/market` (and the home page strip) | `brokerage.market` |
+| Owner sets up Manager Mode | `/brokerage/setup` | `brokerage.setup` |
 | Manager Mode | `/brokerage/manager`, `/manager/invites`, `/manager/invites/<id>`, POST `/manager/invites/<id>/revoke`, `/manager/members`, `/manager/members/<id>`, POST `/manager/members/<id>/<action>` | `brokerage.manager`, `brokerage.invites`, `brokerage.invite_show`, `brokerage.invite_revoke`, `brokerage.members`, `brokerage.member_show`, `brokerage.member_action` |
 
 ## Acceptance criteria
@@ -81,4 +84,5 @@ SMS one-time codes, company or identity verification, e-signature, NDA click-thr
 
 - Migration 0039 runs in `update.sh` after the automatic backup.
 - New env setting `BROKERAGE_UPLOAD_DIR` (for example `$HOME/platform-data/brokerage-uploads`) in `platform.env` to turn on document uploads. Uploaded files are not in the SQLite backup; copy that folder too.
-- After deploy, Danny runs `flask brokerage make-manager` once on the server.
+- After deploy, Danny turns on Manager Mode at `/brokerage/setup` (signed in with the core email login), or runs `flask brokerage make-manager` where a shell is available.
+- Optional demo data: `flask brokerage seed-market --yes` (public reference figures with sources, fictional sample members and deals, all labeled Sample); `flask brokerage clear-samples --yes` removes them.

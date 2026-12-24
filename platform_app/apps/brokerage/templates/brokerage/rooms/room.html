@@ -7,7 +7,7 @@
 {% set move_confirm = {'declined': 'Decline this inquiry? The room closes for new messages.',
                        'contract': 'Move this deal to contract? The listing will show as under contract.',
                        'closed': 'Mark this deal closed? The listing will show as closed.'} %}
-<p><a href="{{ url_for('brokerage.inbox', all=1) if manager_view else url_for('brokerage.inbox') }}">&larr; Inbox</a></p>
+<p><a href="{{ url_for('brokerage.inbox', all=1) if manager_view else url_for('brokerage.messages') }}">&larr; {{ 'All rooms' if manager_view else 'Messages' }}</a></p>
 <h1>Deal room {% if manager_view %}{{ ui.pill('Manager view', 'warn') }}{% endif %}</h1>
 
 {{ ui.deal_card(listing) }}

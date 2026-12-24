@@ -31,6 +31,9 @@ Everyone appears as a handle (Seller K7F2) until both sides of a deal room agree
 ```
 flask brokerage make-manager          # prompts for phone, name and PIN (hidden)
 flask brokerage sample-deals --yes    # six labeled sample listings
+flask brokerage seed-market --yes     # reference prices, sample members, 46 sample deals, rooms;
+                                      # asks for a primary broker's phone (blank skips) for contacts and texts
+flask brokerage clear-samples --yes   # removes every sample row, nothing else
 pytest platform_app/apps/brokerage
 ```
 
