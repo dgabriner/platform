@@ -1,7 +1,16 @@
 # Macro Portfolio Planner (`portfolio`)
 
-Plan a stock portfolio against macro scenarios. Analysis only: no trade execution, not advice.
-Workspace-scoped holdings and scenarios with a page, API, admin, seed and tests.
+Analysis-only research terminal: holdings, cash, FX, returns, macro research, and scenario risk.
+No trade execution, not advice. Workspace-scoped books with pages, API, admin, seed and tests.
+
+## Research terminal (0039)
+
+Four workflows: Overview (`/portfolio/`), Holdings (`/portfolio/holdings`), Research
+(`/portfolio/research`), Risk Lab (`/portfolio/risk`). Snapshot quantity stays on the holding.
+Ledger quantity is replayed from transactions. Cash lives in `pf_cash_movements`. FX rates are
+USD per unit. Risk formulas and the hand-checked NAV path are in `fixtures/risk_sample/README.md`.
+Import preview accepts native, brokerage, and crypto CSV headers and does not write until confirm.
+Thesis labels stay text keys; this app does not import World Data.
 
 ## What is here
 
