@@ -48,6 +48,8 @@ def room_proposals(room) -> list[Proposal]:
 def can_propose(room, member, history=None) -> bool:
     if room.side_of(member) not in proposals.PRINCIPALS or room.stage in CLOSED_STAGES:
         return False
+    if room.buyer.status != "active" or room.seller.status != "active":
+        return False  # terms need two active parties
     history = room_proposals(room) if history is None else history
     return not any(p.status == "accepted" for p in history)
 
@@ -87,7 +89,12 @@ def proposal_new(room_id):
         shape=values["shape"], firmness=values["firmness"], expires_at=values["expires_at"],
         conditions=values["conditions"], status="open", created_at=now)
     db.session.add(proposal)
-    db.session.flush()
+    try:
+        db.session.flush()
+    except IntegrityError:
+        # Two sends at the same moment (a double tap): the other one is already recorded.
+        db.session.rollback()
+        return _form_error(room, "Those terms crossed with terms sent at the same moment. Check the latest terms.")
     kind = "Proposal" if proposal.seq == 1 else "Counterproposal"
     name = _actor_name(room, member)
     db.session.add(Message(workspace_id=room.workspace_id, room_id=room.id, sender_id=member.id, kind="proposal",
@@ -99,12 +106,7 @@ def proposal_new(room_id):
                    f"{name} put forward {'firm' if proposal.firmness == 'firm' else 'indicative'} terms. "
                    "Open the deal room to review them.")
     _mark_read(room, member)
-    try:
-        db.session.commit()
-    except IntegrityError:
-        # Two sends at the same moment (a double tap): the other one is already recorded.
-        db.session.rollback()
-        return _form_error(room, "Those terms crossed with terms sent at the same moment. Check the latest terms.")
+    db.session.commit()
     flash(f"{kind} {proposal.seq} sent. The other side can accept it, counter or reply.", "success")
     return redirect(_room_url(room, "terms"))
 
