@@ -50,6 +50,9 @@ def test_home_signed_in_lists_every_app(client, login, owner):
     assert "Start here" in html
     assert 'href="/notifications/"' in html
     assert "No unread" in html
+    opportunities = _card(html, "opportunities")
+    assert "Sign in to open this workspace." not in opportunities
+    assert "Open this app." in opportunities
     account = client.get("/dashboard").data.decode()
     assert 'data-home-dashboard' in account and "Your greetings" in account
 

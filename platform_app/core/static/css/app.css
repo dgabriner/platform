@@ -421,7 +421,12 @@ tr.htmx-swapping { opacity: 0; }
 .home-brief h2 { margin: 0 0 8px; font-size: 18px; }
 .home-brief-list { margin: 0; padding-left: 1.2em; }
 .home-brief-list li { margin: 0 0 8px; }
-.home-brief-list a { font-weight: 700; }
+.home-brief-list a {
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
 .home-brief-list .small { display: block; color: var(--muted); }
 
 @media (max-width: 800px) {
