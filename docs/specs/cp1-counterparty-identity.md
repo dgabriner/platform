@@ -1,0 +1,52 @@
+# cp1: Counterparty identity, design system, shell, sign-in and Market Book
+
+Branch `cp1-counterparty-identity` (worktree `.claude/worktrees/cp1-counterparty`, from `origin/main` 9fda532). Owner: the Counterparty session. Risk tier: **T1** for the visual slice (templates, CSS, JS, presentation helpers, no model or security change). The brand-text commit that changes asserted outbound text is **T2 `test-change`** and is kept separate so it can be dropped.
+
+This file is the resumable plan: decisions, progress, test results and what is left. Update it at every checkpoint.
+
+## Goal
+
+Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a private, institutional workspace for energy and environmental commodity brokerage. Same routes, models, security rules and tests; new identity, design system, shell, sign-in and Market Book.
+
+## Decisions
+
+1. **Brand is configuration, not a rename.** `brand.py` holds name, descriptor and tagline, overridable with `BROKERAGE_BRAND_NAME`, `BROKERAGE_BRAND_DESCRIPTOR`, `BROKERAGE_BRAND_TAGLINE`. Templates read the Jinja global `cp_brand`. Tables, endpoints, the `brokerage` package, the `brk_` prefix and the workspace slug stay as they are.
+2. **Wordmark:** title-case "Counterparty" set in an editorial serif, paired with an abstract mark. Three treatments (serif title case, spaced uppercase sans, lowercase sans) were rendered in the header, sign-in and favicon contexts before choosing (see Progress).
+3. **Mark:** two identical stepped forms, one rotated half a turn, interlock into a square with a thin gap: two independent parties forming one structure; the steps read as a depth ladder. Upper form in ink or parchment, lower form in brushed brass; monochrome works with `currentColor`. It is an `<img>` (never inline `<svg>` in the layout, because `test_manager` forbids `<svg` on dead invite pages).
+4. **No downloaded fonts.** Danny's data rules ban binaries in git, so there are no vendored font files. Stacks prefer locally installed faces (Source Serif, Iowan Old Style, Charter, Sitka; Inter, Segoe UI, SF; IBM Plex Mono, SF Mono, Cascadia Mono) and fall back cleanly. Vendoring OFL fonts is an open question for Danny.
+5. **Themes:** dark workstation and light editorial, both designed. Default follows the system; a toggle stores `cp_theme` in a cookie (no personal data) and the server renders `data-theme` on `<html>`, so there is no flash and no head script. The body class stays exactly as tests pin it.
+6. **Legacy tokens are aliased** (`--bg`, `--card`, `--ink`, `--muted`, `--line`, `--accent`, ...) to the new semantic tokens, so chat and market CSS keep working in both themes while they are restyled.
+7. **Honest market semantics.** Every listing is a selling interest today (no bid side, no firmness, no expiry in the model), so the Market Book labels rows **Offer** and never invents bids, spreads or firmness. Unit prices show the unit the listing implies: MW rows read $/MWh for power and PPAs and $/MW-month for storage and capacity (the convention the seed and market page already use); gas keeps three decimals.
+8. **Vocabulary** (nav): Overview, Market Book, Intelligence, Negotiations, Messages, Network, My interests, The Desk (managers), Account. Transactions and Watchlists are not shown until they exist.
+9. **Tests constrain markup heavily** (about 836 brokerage tests). Asserted strings, classes and counts from `.proof/audit/tests.md` are kept; the shell never contains the words that some pages must not contain (Details, Shape, Total value, Delivery point, posted, Sample as a whole pill, Post a deal, Manager for non-managers, `/share`, `data-app=` other than the brand link, `<svg`, `name="q"` before page content).
+
+## Slices
+
+| Slice | Content | State |
+|---|---|---|
+| cp1 | brand config, mark and favicon, tokens and primitives, shell and nav, sign-in, Market Book, Overview restyle | in progress |
+| cp2 | deal detail as instrument page and desktop split view, market interest form regrouped by instrument | planned |
+| cp3 | negotiations: three-panel room layout, terms panel beside the conversation, stage timeline | planned |
+| cp4 | security fixes from the audit (D1 to D4 High: share results single out the seller, reveal copy omits the broker, links before reveal, join and PIN tokens in logs). D4 touches `core/observability.py`: coordinate with the Prime Agent | planned |
+| cp5 | model work with migration 0040: side (bid or offer), firm or indicative, expiry, structured proposals with revisions, recorded outcome | needs Danny's decision |
+| cp6 | Intelligence restyle, mobile polish, accessibility pass, demo walkthrough, final screenshots | planned |
+
+## Acceptance criteria (cp1)
+
+- [ ] Every brokerage page shows the Counterparty wordmark and mark; the tab title ends with the brand name; favicon and home-screen manifest use the new mark.
+- [ ] Changing `BROKERAGE_BRAND_NAME` changes the visible name everywhere in the brokerage UI.
+- [ ] Desktop (1024px and wider) shows a persistent rail with grouped navigation and the private-session status; phones show a bottom tab bar of at most five items; nothing scrolls sideways at 360px.
+- [ ] Dark and light themes both pass WCAG AA contrast for body text; focus is always visible; motion respects `prefers-reduced-motion`.
+- [ ] Sign-in keeps every field name, the generic error, CSRF and the byte-identical failure page, and states privacy accurately.
+- [ ] The Market Book shows one aligned row per listing on desktop (side, instrument, region, delivery, volume, unit price, notional, reference) and a compact record on phones, with tabular figures and no invented data.
+- [ ] The full brokerage test suite passes with no edited expectations (the separate `test-change` commit aside), plus ruff, `check_finite` and the dash check.
+
+## Progress log
+
+- 2026-12-24: audit done (reports in the git-excluded `.proof/audit/`: tests, security, data, routes, domain). Baseline screenshots in `.proof/baseline/` (not committed). Prime Agent and the explore-apps lane confirmed no overlap: this lane owns `layout.html` and `home.html`; keep `data-explore-app` tiles and the brand link.
+
+## Open questions for Danny
+
+1. Vendor OFL fonts (IBM Plex Sans and Mono, Source Serif 4, about 200 KB of woff2) as an exception to the no-binaries rule?
+2. Approve migration 0040 for bids, firmness, expiry and structured proposals (cp5)?
+3. Outbound share and PIN texts say "Anonymous Brokerage"; switching them to the brand name changes asserted test text (T2 `test-change`).

@@ -1,4 +1,4 @@
-"""Anonymous Brokerage pages: one blueprint (`brokerage`, prefix /brokerage) shared by every
+"""Counterparty (brokerage app) pages: one blueprint (`brokerage`, prefix /brokerage) shared by every
 module in this package. The registry imports each module here, so each one just adds routes:
 
     auth.py      sign in / out, join from an invite (QR), PIN reset link, Me
@@ -21,6 +21,8 @@ import os
 from flask import Blueprint
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+THEMES = ("dark", "light")  # cp_theme cookie values; anything else means "follow the device"
 
 bp = Blueprint("brokerage", __name__, url_prefix="/brokerage",
                static_folder=os.path.join(_APP_DIR, "static"), static_url_path="/static")
@@ -56,8 +58,10 @@ def _qty(value):
 @bp.record_once
 def _template_globals(state):
     """Constants and formatters as Jinja globals, so imported macros see them too."""
-    from platform_app.apps.brokerage import access, constants
-    state.app.jinja_env.globals.update(brk=constants, brk_label=constants.label, brk_phone=access.format_phone)
+    from platform_app.apps.brokerage import access, brand, constants, present
+    state.app.jinja_env.globals.update(brk=constants, brk_label=constants.label, brk_phone=access.format_phone,
+                                       cp_brand=brand.brand, cp_price_unit=present.price_unit,
+                                       cp_unit_price=present.unit_price, cp_tenor=present.tenor)
 
 
 @bp.app_context_processor
@@ -67,5 +71,7 @@ def _brokerage_globals():
         return {}
     from platform_app.apps.brokerage import access, queries
     member = access.current_member()
+    theme = request.cookies.get("cp_theme")
     return {"brk_member": member,
-            "brk_unread": queries.unread_total(member) if member is not None else 0}
+            "brk_unread": queries.unread_total(member) if member is not None else 0,
+            "cp_theme": theme if theme in THEMES else ""}

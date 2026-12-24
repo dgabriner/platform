@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Shared {{ listing.ref }} · Anonymous Brokerage{% endblock %}
+{% block title %}Shared {{ listing.ref }} · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <h1>Shared {{ listing.ref }}</h1>
 {% set invites = results|selectattr('outcome', 'equalto', 'invite')|list %}

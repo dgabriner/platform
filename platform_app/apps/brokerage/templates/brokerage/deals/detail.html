@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Deal {{ listing.ref }} · Anonymous Brokerage{% endblock %}
+{% block title %}Deal {{ listing.ref }} · {{ cp_brand().name }}{% endblock %}
 
 {% macro status_form() -%}
 <form class="brk-form" method="post" action="{{ url_for('brokerage.listing_status', ref=listing.ref) }}">
@@ -37,7 +37,7 @@
   {% if listing.shape %}<dt>Shape</dt><dd>{{ brk_label(brk.SHAPES, listing.shape, None) }}</dd>{% endif %}
   <dt>Starts</dt><dd>{{ listing.start_date.strftime('%b %Y') }}</dd>
   <dt>Term</dt><dd>{{ listing.term_months }} {{ 'month' if listing.term_months == 1 else 'months' }}, ends {{ listing.end_date.strftime('%b %Y') }}</dd>
-  {% if listing.price is not none %}<dt>Price</dt><dd>{{ '${:,.2f}'.format(listing.price) }} per {{ listing.quantity_unit }}</dd>{% endif %}
+  {% if listing.price is not none %}<dt>Price</dt><dd>{{ cp_unit_price(listing) }} per {{ cp_price_unit(listing) }}</dd>{% endif %}
   <dt>Pricing</dt><dd>{{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</dd>
   {% if listing.total_value is not none %}<dt>Total value</dt><dd>{{ listing.total_value|brk_money }}</dd>{% endif %}
   <dt>Posted</dt><dd>{{ posted.strftime('%b') }} {{ posted.day }}, {{ posted.year }}</dd>
