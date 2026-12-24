@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, write_only %}
+{% block title %}Anonymous Brokerage &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-app-home="brokerage">
+  <h1>Anonymous Brokerage</h1>
+  <p>Sellers, buyers and brokers trade listings anonymously</p>
+</section>
+<section class="card" style="margin-top:28px" data-ui-ready="1">
+  <h2>Getting started</h2>
+  <p class="small">This starter uses the shared form helpers (CSRF, flash, HTMX). Add a resource with
+    <code>flask new-feature NAME --app brokerage --fields "name:str"</code>; the generator writes
+    create/edit/delete forms under <code>ui/</code> using the same macros.</p>
+  {{ write_only() }}
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>Next steps</h2>
+    <p class="small">See <code>platform_app/apps/brokerage/README.md</code>.</p>
+  </section>
+  <section class="card">
+    <h2>Shared UI</h2>
+    <p class="small">Macros live in <code>platform_app/core/templates/macros/</code>; vendored HTMX and ECharts under <code>static/vendor/</code>.</p>
+  </section>
+</div>
+{% endblock %}
