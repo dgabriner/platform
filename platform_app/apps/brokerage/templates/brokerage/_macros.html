@@ -47,7 +47,7 @@
 {# One listing as a market record: a three-line record on phones, one aligned row inside .cp-book on
    desktop. Never shows who posted it. Every listing is selling interest today, so the side reads Offer. #}
 {% macro deal_card(l, href=None) -%}
-<a class="brk-card brk-deal" href="{{ href or url_for('brokerage.deal', ref=l.ref) }}">
+<a class="brk-card brk-deal" href="{{ href or url_for('brokerage.deal', ref=l.ref) }}" data-in="{{ l.energy_type }}">
   <span class="cp-d-side"><span class="cp-side">Offer</span></span>
   <span class="cp-d-inst"><span class="brk-deal-type">{{ brk_label(brk.ENERGY_TYPES, l.energy_type, None) }}</span>{% if l.delivery_point %}<span class="cp-d-spec">{{ l.delivery_point }}</span>{% endif %}</span>
   <span class="cp-d-region" title="{{ brk_label(brk.REGIONS, l.region, l.region) }}">{{ l.region }}{% if l.state %} <small>{{ l.state }}</small>{% endif %}</span>

@@ -3,17 +3,17 @@
    scroll, 44 px tap targets, 16 px or larger inputs, safe-area insets. Light and dark follow the phone.
    Loaded after brk.css by the messages pages and the deal room. */
 :root {
-  /* Counterparty tokens (brk.css): petroleum for your own messages, a quiet surface for theirs */
-  --im-blue: var(--cp-accent); --im-mine: #28504F; --im-gray: #ECE8DF; --im-gray-ink: var(--cp-ink);
-  --im-muted: var(--cp-ink-3); --im-bar: rgba(251, 250, 246, .94);
+  /* Counterparty tokens (brk.css): evergreen for your own messages, a quiet mist for theirs */
+  --im-blue: var(--cp-accent); --im-mine: #0B6B57; --im-gray: #EAF0ED; --im-gray-ink: var(--cp-ink);
+  --im-muted: var(--cp-ink-3); --im-bar: rgba(255, 255, 255, .92);
   --im-bar-line: var(--cp-line); --im-field: var(--cp-surface); --im-field-line: var(--cp-line-strong);
   --im-off: var(--cp-line-strong); --im-search: var(--cp-surface-2);
   --chat-bg: var(--cp-bg);
 }
 @supports (color: light-dark(#000, #fff)) {
   :root {
-    --im-gray: light-dark(#ECE8DF, #1B2E38); --im-bar: light-dark(rgba(251, 250, 246, .94), rgba(17, 31, 39, .94));
-    --im-mine: light-dark(#28504F, #2E5A58);
+    --im-gray: light-dark(#EAF0ED, #1A2C30); --im-bar: light-dark(rgba(255, 255, 255, .92), rgba(14, 25, 28, .92));
+    --im-mine: light-dark(#0B6B57, #1F6F5C);
   }
 }
 .brk-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
@@ -38,11 +38,11 @@
 .brk-conv::after { content: ""; position: absolute; left: 78px; right: 0; bottom: 0; border-bottom: 1px solid var(--line); }
 .brk-conv:active { background: var(--im-search); }
 .brk-dot { position: absolute; left: 2px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
-  background: var(--cp-brass); }
+  background: var(--cp-amber); }
 .brk-av { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
   color: #fff; font-weight: 600; font-size: 18px; letter-spacing: .02em;
   background: var(--cp-surface-3); color: var(--cp-ink); }
-.brk-av.deal { background: var(--cp-atlantic); color: var(--cp-brass); font-size: 18px; }
+.brk-av.deal { background: var(--cp-night-2); color: var(--cp-amber); font-size: 18px; }
 .brk-conv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .brk-conv-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .brk-conv-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -186,9 +186,9 @@ body.brk-chat-page .flash { margin: 8px 12px; }
 .cp-room-head .brk-deal { border: 1px solid var(--cp-line); border-radius: var(--cp-r-lg); background: var(--cp-surface); }
 .cp-room-head .brk-stage { margin: var(--cp-3) 0 0; }
 .cp-terms-strip { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: var(--cp-3) 0 0; padding: 10px 14px;
-  border: 1px solid var(--cp-line); border-left: 2px solid var(--cp-brass); border-radius: var(--cp-r); background: var(--cp-surface);
+  border: 1px solid var(--cp-line); border-left: 2px solid var(--cp-amber); border-radius: var(--cp-r); background: var(--cp-surface);
   color: var(--cp-ink); text-decoration: none; min-height: var(--tap); }
-.cp-terms-strip b { font-size: 10.5px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-brass-ink); }
+.cp-terms-strip b { font-size: 10.5px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-amber-ink); }
 .cp-terms-strip span { font-weight: 550; font-variant-numeric: tabular-nums; }
 .cp-terms-strip i { margin-left: auto; font-style: normal; font-size: var(--cp-fs-sm); color: var(--cp-accent); }
 .cp-room-h { margin: var(--cp-5) 0 0; }
@@ -230,7 +230,7 @@ body.brk-chat-page .flash { margin: 8px 12px; }
 .cp-prop { background: var(--cp-surface); border: 1px solid var(--cp-line-strong); border-radius: var(--cp-r-lg); overflow: hidden; text-align: left;
   scroll-margin-top: calc(var(--cp-head-h) + 16px); }
 .cp-prop:target { outline: 2px solid var(--cp-focus); outline-offset: 2px; }
-.cp-prop.is-firm { box-shadow: inset 3px 0 0 var(--cp-brass); }
+.cp-prop.is-firm { box-shadow: inset 3px 0 0 var(--cp-amber); }
 .cp-prop.is-accepted { border-color: var(--cp-ok); box-shadow: inset 3px 0 0 var(--cp-ok); }
 .cp-prop.is-superseded, .cp-prop.is-withdrawn, .cp-prop.is-expired { opacity: .78; }
 .cp-prop-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px; background: var(--cp-surface-2);
@@ -244,8 +244,8 @@ body.brk-chat-page .flash { margin: 8px 12px; }
 .cp-prop-terms > div:last-child { border-bottom: 0; }
 .cp-prop-terms dt { font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
 .cp-prop-terms dd { margin: 0; font-weight: 550; font-variant-numeric: tabular-nums; color: var(--cp-ink); }
-.cp-prop-terms > .chg { box-shadow: inset 2px 0 0 var(--cp-brass); margin-left: -12px; padding-left: 10px; }
-.cp-prop-terms > .chg dt::after { content: " \2022"; color: var(--cp-brass-ink); }
+.cp-prop-terms > .chg { box-shadow: inset 2px 0 0 var(--cp-amber); margin-left: -12px; padding-left: 10px; }
+.cp-prop-terms > .chg dt::after { content: " \2022"; color: var(--cp-amber-ink); }
 .cp-was { display: block; font-weight: 400; font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
 .cp-prop-cond { margin: 0; padding: 8px 12px; border-top: 1px solid var(--cp-line); font-size: var(--cp-fs-sm); color: var(--cp-ink-2); }
 .cp-prop-cond b, .cp-terms .cp-prop-cond b { display: block; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-ink-3); }

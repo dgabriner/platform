@@ -114,7 +114,7 @@
           </fieldset>
           {{ ui.select("expires_in", "Terms stand for", firm_hours, proposal_form.expires_in, required=False, blank="No time limit (indicative only)") }}
           {{ ui.textarea("conditions", "Conditions", proposal_form.conditions, rows=3, maxlength=1000, hint="Credit, documentation or delivery conditions. No names, phone numbers or emails before you both share who you are.") }}
-          <button class="brk-btn cp-brass" type="submit">{{ 'Send proposal' if not proposals_list else 'Send counterproposal' }}</button>
+          <button class="brk-btn cp-cta" type="submit">{{ 'Send proposal' if not proposals_list else 'Send counterproposal' }}</button>
         </form>
       </details>
       {% elif party and side == 'broker' %}
