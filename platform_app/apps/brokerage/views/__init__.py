@@ -1,4 +1,4 @@
-"""Anonymous Brokerage pages: one blueprint (`brokerage`, prefix /brokerage) shared by every
+"""Counterparty (brokerage app) pages: one blueprint (`brokerage`, prefix /brokerage) shared by every
 module in this package. The registry imports each module here, so each one just adds routes:
 
     auth.py      sign in / out, join from an invite (QR), PIN reset link, Me
@@ -21,6 +21,8 @@ import os
 from flask import Blueprint
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+THEMES = ("dark", "light")  # cp_theme cookie values; anything else means "follow the device"
 
 bp = Blueprint("brokerage", __name__, url_prefix="/brokerage",
                static_folder=os.path.join(_APP_DIR, "static"), static_url_path="/static")
@@ -56,8 +58,34 @@ def _qty(value):
 @bp.record_once
 def _template_globals(state):
     """Constants and formatters as Jinja globals, so imported macros see them too."""
-    from platform_app.apps.brokerage import access, constants
-    state.app.jinja_env.globals.update(brk=constants, brk_label=constants.label, brk_phone=access.format_phone)
+    from platform_app.apps.brokerage import access, brand, constants, present
+    state.app.jinja_env.globals.update(brk=constants, brk_label=constants.label, brk_phone=access.format_phone,
+                                       cp_brand=brand.brand, cp_price_unit=present.price_unit,
+                                       cp_unit_price=present.unit_price, cp_tenor=present.tenor, cp_notional=present.notional)
+
+
+# Errors raised inside brokerage pages keep the brokerage shell. The HTTP name stays in the page.
+# A 404 never says whether the thing exists: it may simply not be shared with this member.
+_ERRORS = {
+    400: ("Bad Request", "That could not be done.", "Reload the page and try again."),
+    403: ("Forbidden", "Your account cannot open this page.", "If you think it should, ask a desk manager."),
+    404: ("Not Found", "Nothing here, or it is not shared with you.",
+          "Check the address, or go back to the Market Book."),
+}
+
+
+def _error_page(exc):
+    from flask import render_template
+    code = getattr(exc, "code", 404)
+    title, message, hint = _ERRORS.get(code, _ERRORS[404])
+    described = getattr(exc, "description", None)
+    if code == 400 and described and described != type(exc).description:
+        message = described
+    return render_template("brokerage/error.html", code=code, title=title, message=message, hint=hint), code
+
+
+for _code in _ERRORS:
+    bp.register_error_handler(_code, _error_page)
 
 
 @bp.app_context_processor
@@ -67,5 +95,7 @@ def _brokerage_globals():
         return {}
     from platform_app.apps.brokerage import access, queries
     member = access.current_member()
+    theme = request.cookies.get("cp_theme")
     return {"brk_member": member,
-            "brk_unread": queries.unread_total(member) if member is not None else 0}
+            "brk_unread": queries.unread_total(member) if member is not None else 0,
+            "cp_theme": theme if theme in THEMES else ""}

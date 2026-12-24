@@ -537,6 +537,13 @@ def test_member_show_identity_and_activity(client, brk, signed_in):
     assert f"/{target.id}/unlock" not in html  # nothing to unlock
 
 
+def test_member_show_title_has_no_name(client, brk, signed_in):
+    target = brk.member("seller", name="Tilda Titleless")
+    html = _html(client.get(f"{M}/members/{target.id}"))
+    assert re.search(r"<title>(.*?)</title>", html, re.S).group(1) == "Member · Counterparty"
+    assert "Tilda Titleless" in html  # still named on the page itself
+
+
 def test_member_show_buttons_follow_state(client, brk, signed_in):
     off = brk.member("buyer", status="disabled")
     off.hard_locked = True
@@ -731,10 +738,24 @@ def test_pin_reset_link(client, brk, signed_in):
     sms = htmllib.unescape(m.group(1))
     assert sms.startswith(f"sms:{target.phone_e164}?&body=")
     body = unquote(sms.split("body=", 1)[1])
-    assert body == f"Use this link to set a new Anonymous Brokerage PIN: {url}"
+    # test-change (cp4, approved T2): outbound texts use the brand name, by default Counterparty
+    assert body == f"Use this link to set a new Counterparty PIN: {url}"
     assert f"expires in {PIN_RESET_HOURS} hours" in html and "works once" in html
     left = invite.expires_at - utcnow()
     assert dt.timedelta(hours=PIN_RESET_HOURS - 1) < left <= dt.timedelta(hours=PIN_RESET_HOURS)
+
+
+def test_pin_text_and_qr_labels_use_the_configured_brand_name(app, client, brk, signed_in):
+    app.config["BROKERAGE_BRAND_NAME"] = "Basis"
+    html = _html(_act(client, brk.member("buyer"), "pin_reset"))
+    url = _url_from(html, "pin-url")
+    sms = htmllib.unescape(re.search(r'href="(sms:[^"]+)"', html).group(1))
+    assert unquote(sms.split("body=", 1)[1]) == f"Use this link to set a new Basis PIN: {url}"
+    assert "<title>Set a new Basis PIN</title>" in html
+    invite, _ = brk.invite(signed_in)
+    page = _html(client.get(f"{M}/invites/{invite.id}"))
+    assert "<title>Join Basis</title>" in page
+    assert "Anonymous Brokerage" not in html + page and "Counterparty" not in unquote(sms)
 
 
 def test_new_pin_reset_link_ends_older_ones_for_that_member_only(client, brk, signed_in):
