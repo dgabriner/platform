@@ -11,20 +11,22 @@ A reviewer can open this spec and judge whether a Hello DB page keeps the copper
 
 ## Why now
 
-Copper `#9a4a24` is already the site accent. Wave 1 pull requests are still open and already change shared CSS, nav, and home spacing:
+Copper `#9a4a24` is already the site accent. Wave 1 work is on main. PRs #6, #7, #8, and #9 are closed. Their commits landed through PR #10. Current main is `8e1f0b8` after PR #11.
 
-| PR | Title |
+| Landed change | What main has now |
 |---|---|
-| #6 | Use the copper accent for the form focus ring |
-| #7 | Mark the current nav link and expose the phone menu state |
-| #8 | Add space between the home hero and the dashboard cards |
-| #9 | Add the Platform Base upgrade plan |
+| Copper form focus ring (from #6) | Form `:focus` uses `rgba(154, 74, 36, .18)` with the copper border |
+| Nav current link and phone menu (from #7) | Open nav links set `aria-current="page"`. With JavaScript, a Menu button sets `aria-expanded` |
+| Home hero spacing (from #8) | `/home` wraps the cards in `.home-after-hero` with `margin-top: 20px` |
+| Upgrade plan (from #9) | `docs/specs/ab2-upgrade-plan.md` is on main |
 
-This branch writes the design and information-architecture contract. It does not restyle pages while those pull requests are open. Shared CSS, nav templates, and brokerage CSS stay untouched here.
+PR #13 (`cursor/home-command-center-3721`, "Show app purpose and next actions on home") is in review. It already starts the `/home` command center: signed-out cards show app purpose, signed-in home has a Start here brief, and the stylesheet cache key is `home-brief`. This spec does not fight that PR. Later home work builds on whatever lands from #13.
+
+This branch writes the design and information-architecture contract. It stays docs only. Shared CSS, nav templates, and brokerage CSS stay untouched here.
 
 ## Scope
 
-- In: this spec, the current token inventory, target qualities, component rules, shell IA, later shared macros, a per-app readiness checklist, and the implementation sequence after PRs #6 through #9 merge.
+- In: this spec, the current token inventory, target qualities, component rules, shell IA, later shared macros, a per-app readiness checklist, and the implementation sequence after this spec is reviewed.
 - Out (non-goals): a visual rewrite, edits to `platform_app/core/static/css/app.css`, nav templates, or brokerage CSS, a brokerage teal-or-copper decision (S8 in `docs/specs/ab2-upgrade-plan.md`), live fetch, auth changes, new dependencies, screenshots in git.
 
 ## Allowed paths (this branch)
@@ -39,7 +41,7 @@ This branch writes the design and information-architecture contract. It does not
 - Mixing brokerage PIN sign-in with platform email login
 - En dashes or em dashes
 
-## Current inventory (main at `5a0973d`)
+## Current inventory (main at `8e1f0b8`)
 
 Tokens live in `platform_app/core/static/css/app.css`. Pages that use the platform shell extend `platform_app/core/templates/base.html`. Shared macros live in `platform_app/core/templates/macros/`.
 
@@ -67,7 +69,7 @@ Tokens live in `platform_app/core/static/css/app.css`. Pages that use the platfo
 
 Legacy bakery aliases (`--cream`, `--crust`, `--cocoa`, `--flour`, `--butter`, `--berry`, `--sage`) still point at the tokens above. New CSS uses the semantic names.
 
-Known leftover on main: form `:focus` still draws a green ring `rgba(29, 78, 69, .18)`. PR #6 changes that ring to copper. `:focus-visible` already uses copper.
+Form `:focus` already uses a copper ring `rgba(154, 74, 36, .18)` and a copper border. `:focus-visible` uses copper. The 18 percent ring alone is still low contrast, so the solid border stays.
 
 ### Type and layout today
 
@@ -78,8 +80,9 @@ Known leftover on main: form `:focus` still draws a green ring `rgba(29, 78, 69,
 - Home card metric: `22px` with tabular numbers
 - Wrap: `min(1120px, 100%)`, padding `20px 16px 56px` (phone `12px`)
 - Phone breakpoint: `800px` for nav, `760px` for `.pro-split`
-- Header: copper bar, wrapping pill links, Menu checkbox under `800px`
-- Home: marketing-style hero, then a grid of equal app cards (`min-height: 132px`)
+- Header: copper bar, wrapping pill links, Menu under `800px`. Checkbox Menu stays the no-script path. With JavaScript, a button exposes `aria-expanded`. Current links set `aria-current="page"`
+- Home on main: hero, `.home-after-hero` gap, then a grid of equal app cards (`min-height: 132px`). Stylesheet cache key is still `copper-header`
+- PR #13, in review: signed-out cards name app purpose, signed-in `/home` adds a Start here brief, cache key `home-brief`. Do not duplicate or reverse that work on this branch
 - Repeated inline `margin-top: 28px` on app cards (upgrade plan S5: 107 hits in 47 files)
 
 ### Shared macros today
@@ -160,7 +163,7 @@ Use a 4px base. Prefer these steps: `4, 8, 12, 16, 24, 32`.
 | `--space-5` | `24px` | Gap between page sections |
 | `--space-6` | `32px` | Rare. Page end only |
 
-Replace inline `margin-top: 28px` with one stack class (upgrade plan S5). PR #8's `.home-after-hero { margin-top: 20px; }` is the home exception until the spacing pass lands. After that pass, home uses `--space-5`.
+Replace inline `margin-top: 28px` with one stack class (upgrade plan S5). `.home-after-hero { margin-top: 20px; }` is already on main as the home exception until the spacing pass lands. After that pass, home uses `--space-5`. If PR #13 lands first, keep its Start here brief and apply the same gap under that brief.
 
 Panel padding: `16px` desktop, `12px` phone. Hero padding drops from `28px` to `16px`.
 
@@ -206,7 +209,7 @@ Use `csrf_field()`, `field()`, and `actions()`. Do not hand-build a second form 
 - Primary action is one copper button. Cancel is `.btn-ghost`. Delete is `.btn-danger` and keeps `hx-confirm`.
 - Viewer pages show `write_only()` and hide write controls.
 - Number inputs keep `step` and go through `parse_finite()` on the server.
-- Focus: copper border plus a visible ring. After PR #6 the ring is copper. The ring alone is not enough contrast. Keep the solid border.
+- Focus: copper border plus the copper ring already on main. The ring alone is not enough contrast. Keep the solid border.
 - Do not remove `:focus-visible` outlines on buttons and links.
 
 ### 3.6 Charts and maps
@@ -239,10 +242,10 @@ Flash messages stay in `base.html` with `role="status"` or `role="alert"`.
 
 - Every interactive control is reachable by Tab in visual order.
 - Focus is visible on the copper header and on paper surfaces. Header controls use a light ring. Page controls use copper.
-- PR #7 adds `aria-current="page"` and a JavaScript menu button with `aria-expanded`. Keep the checkbox Menu as the no-script path.
+- Main already sets `aria-current="page"` on the open nav link and, with JavaScript, a Menu button with `aria-expanded`. Keep the checkbox Menu as the no-script path.
 - Add a skip link to `#content` in the shell pass. `base.html` already has `main#content`.
 - Search in the header keeps a visible label (`aria-label` today). The results page keeps a real `<label>`.
-- Do not trap focus in the phone menu. Escape closes the scripted menu once PR #7 lands.
+- Do not trap focus in the phone menu. Escape should close the scripted menu. Main does not bind Escape yet.
 - Dialogs are rare. Prefer a page or a `<details>` disclosure.
 - Honor `prefers-reduced-motion: reduce`: no decorative transition on cards or charts.
 
@@ -295,11 +298,13 @@ Stop these patterns on platform pages:
 
 ### 5.2 Command center
 
-`/home` becomes a command center:
+`/home` becomes a command center. PR #13 is the first step and is in review: signed-out cards name what each app is for, and signed-in home starts with a Start here brief of inbox, alerts, and apps that still need a first open. Later work extends that brief. It does not replace it with a second home layout.
+
+Target shape after #13 lands:
 
 1. Title row: workspace name, as-of if a figure has one
-2. Attention strip: unread inbox count, firing alerts, items due soon. Each item links to the source
-3. App rows or compact tiles: name, one metric, one detail, Example badge when needed
+2. Start here / attention strip: unread inbox, firing alerts, items due soon. Each item links to the source
+3. App rows or compact tiles: name, purpose or metric, one detail, Example badge when needed
 4. Empty apps stay reachable and look quieter (`.is-empty` already exists)
 
 Signed-out `/home` keeps a short sign-in prompt to platform `/login`. It does not offer brokerage PIN fields.
@@ -318,7 +323,7 @@ Later shell work:
 
 The switcher lists enabled apps from the registry, marks the current app, and stays usable at `390px` inside Menu. Home, Watchlists, Alerts, and Inbox stay core destinations. API docs and Admin stay secondary.
 
-Until that pass lands, PR #7's current-link mark is the required nav improvement. Do not start the switcher while PRs #6, #7, and #8 are open.
+Until that pass lands, the current-link mark already on main is the required nav improvement. The switcher is a later small branch. It does not edit brokerage CSS.
 
 ### 5.4 Search
 
@@ -345,7 +350,7 @@ Do not put PIN fields on `/login`. Do not put email and password fields on the b
 
 ## 6. Shared components worth adding later
 
-Add these only after PRs #6 through #9 merge, and only as extensions of the existing macros. One component per branch.
+Add these after this spec is reviewed, and only as extensions of the existing macros. One component per branch. If PR #13 is still open, do not add a second home brief or a second home cache-key change.
 
 | Component | Extends | Purpose |
 |---|---|---|
@@ -372,7 +377,7 @@ Identity and shell
 
 - [ ] Page extends `base.html`, except brokerage pages, which extend `brokerage/layout.html`
 - [ ] Copper `#9a4a24` is still the platform accent on this page
-- [ ] Current nav item is marked once PR #7 is on main
+- [ ] Current nav item is marked with `aria-current="page"`
 - [ ] Brokerage PIN pages are not mixed into this app's templates
 
 Hierarchy and space
@@ -404,24 +409,26 @@ Access and phone
 - [ ] Tap targets are at least `44px`
 - [ ] Search, inbox, and the app home remain reachable from the shell
 
-Pass rule: every line passes, or the review post lists the fails and the follow-up branch. Do not waive a line because a Wave 1 PR is still open. Wait for that PR, then recheck.
+Pass rule: every line passes, or the review post lists the fails and the follow-up branch. If PR #13 is still in review, judge `/home` against main plus the #13 brief, and do not fail an app page for missing that brief.
 
-## 8. Implementation sequence after PRs #6 through #9 merge
+## 8. Implementation sequence after this spec is reviewed
 
-Do not start these code branches while #6, #7, or #8 is open. #9 is the upgrade plan. Read it before Wave 2 style work. Brokerage CSS stays frozen until Danny lifts that freeze. S8 stays his decision.
+Wave 1 is already on main. Implementation no longer waits on PRs #6 through #9. After this spec is reviewed, start one small branch at a time. Do not edit brokerage CSS. Read `docs/specs/ab2-upgrade-plan.md` before later style work. S8 stays Danny's decision.
+
+If PR #13 is still open, do not start a competing `/home` rewrite. Token, spacing, table, form, and chart branches can proceed without touching the home brief.
 
 Order:
 
-1. **Wait.** Confirm #6, #7, #8, and #9 are merged. Re-read `app.css`, `base.html`, `_nav.html`, and `/home` on that tip. Rebase this spec if a token or home class changed.
+1. **Review this spec.** Re-read `app.css`, `base.html`, `_nav.html`, and `/home` on current main. If #13 has merged, treat its Start here brief and `home-brief` cache key as the home baseline.
 2. **Token and type pass (T2).** Add type and space tokens. Lower hero `h1` to the page-title step. Keep copper. CSS tests pin `#9a4a24` and the new title size. Do not restyle brokerage.
 3. **Spacing pass (T1 or T2).** One stack class. Replace inline `margin-top: 28px` in generators first, then apps, in small branches (upgrade plan S5).
 4. **Page header macro (T2).** `page_header` on core search, inbox, and one reference app (demo or commodities). App homes lose the marketing hero.
 5. **Table and form pass (T2).** Numeric alignment, `data_table`, `field_error`. Keep existing table tests green.
 6. **Chart panel (T2).** Provenance, last value, loading, and error on `series_chart`. No new chart library.
-7. **Command center (T2).** `/home` attention strip, quieter empty apps, compact metrics. Keep Example badges and existing home card tests, or mark a `test-change` if a selector must move.
-8. **App switcher and skip link (T2).** After PR #7's current-link and menu state are on main. Phone Menu still works with no script.
+7. **Command center follow-up (T2).** After #13 lands, extend the Start here brief with quieter empty apps and compact metrics if those gaps remain. Keep Example badges and existing home card tests, or mark a `test-change` if a selector must move.
+8. **App switcher and skip link (T2).** Current-link and menu state are already on main. Phone Menu still works with no script.
 9. **Per-app readiness.** One app per branch, checklist in the review post. Commodities and portfolio first (numbers), then real estate, opportunities, projects, meals, world data, land, demo.
-10. **Brokerage follow-ups.** Only after the freeze lifts: S6 tap targets, S7 focus-visible, S9 split CSS. S8 waits for Danny.
+10. **Brokerage follow-ups.** Brokerage CSS stays out of these branches. S6 tap targets, S7 focus-visible, and S9 split CSS wait for their own brokerage branches. S8 waits for Danny.
 
 Each code branch stays under about 300 changed lines when it can, runs `make check`, and does not mix a refactor with a behavior change.
 
@@ -434,7 +441,7 @@ Each code branch stays under about 300 changed lines when it can, runs `make che
 5. The spec describes the command center, app switcher, search, and inbox, and keeps brokerage PIN auth visually and technically separate from platform email login.
 6. The spec lists later shared components that extend the existing macros.
 7. The spec includes a readiness checklist a reviewer can apply to each app.
-8. The spec sequences implementation after PRs #6 through #9 merge and forbids a visual rewrite while #6, #7, and #8 are open.
+8. The spec records that Wave 1 is on main, notes PR #13 as the in-review home command center start, and sequences later implementation as one small branch at a time after this spec is reviewed, without editing brokerage CSS.
 9. This branch does not edit `app.css`, nav templates, or brokerage CSS.
 10. The spec and commit message contain no en dashes or em dashes.
 
@@ -470,10 +477,12 @@ The assistant may:
 
 ## Verification evidence
 
-- Baseline: `origin/main` `5a0973d`. Docs only. No CSS, nav, or brokerage files in the diff.
-- `VENV=.venv/bin make check` on this branch: ruff passed, finite-check ok, binary-size ok, hooks-test 113/113, SQLite pytest 100% with no failures, `flask db check` reported no new upgrade operations. SKIPPED: test-pg (no `.env.postgres`), secrets (gitleaks not installed). Postgres is not installed on this box.
-- First `make check` failed two demo-script tests because `ss` was missing, so `scripts/demo.sh` could not see a held port. After installing `iproute2`, those two tests passed and the full gate above passed. This branch does not change those tests.
+- Baseline: `origin/main` `8e1f0b8`. Docs only. No CSS, nav, or brokerage files in the diff.
+- Re-read on that tip: form focus ring is copper, nav marks `aria-current="page"`, `/home` uses `.home-after-hero`.
+- `VENV=.venv/bin make check` on this branch: ruff passed, finite-check ok, binary-size ok, hooks-test 113/113, SQLite pytest 100%, Postgres pytest 100% on Postgres 16 with PostGIS (Postgres 17 packages were not available on this box), `flask db check` reported no new upgrade operations.
+- secrets: gitleaks ran and reported 2 findings, both in `platform_app/apps/brokerage/tests/test_messages.py` on commits already on main. Those lines are fixture `client_token` values in a brokerage test. This branch does not edit that file. `make check` therefore exited 1 on the secrets gate.
+- No gate was skipped.
 
 ## AI contract pointer
 
-Task spec template: `docs/specs/TASK_SPEC_TEMPLATE.md`. Prior UI pass: `docs/specs/ui-professional-mobile.md`. Wave plan: `docs/specs/ab2-upgrade-plan.md` on PR #9.
+Task spec template: `docs/specs/TASK_SPEC_TEMPLATE.md`. Prior UI pass: `docs/specs/ui-professional-mobile.md`. Wave plan: `docs/specs/ab2-upgrade-plan.md`.
