@@ -1,6 +1,6 @@
 """portfolio research terminal: books, cash, FX, snapshots, NAV, journal
 
-Revision ID: 0040_pf_research_terminal
+Revision ID: 0041_pf_research_terminal
 Revises: 0039_brk_brokerage
 Create Date: 2026-12-23 20:00:00.000000
 
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0040_pf_research_terminal"
+revision = "0041_pf_research_terminal"
 down_revision = "0039_brk_brokerage"
 branch_labels = None
 depends_on = None

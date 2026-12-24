@@ -3,7 +3,7 @@
 Analysis-only research terminal: holdings, cash, FX, returns, macro research, and scenario risk.
 No trade execution, not advice. Workspace-scoped books with pages, API, admin, seed and tests.
 
-## Research terminal (0040)
+## Research terminal (0041)
 
 Four workflows: Overview (`/portfolio/`), Holdings (`/portfolio/holdings`), Research
 (`/portfolio/research`), Risk Lab (`/portfolio/risk`). Snapshot quantity stays on the holding.

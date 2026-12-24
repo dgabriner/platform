@@ -1,14 +1,14 @@
-"""Migration 0040_pf_research_terminal: additive books, cash, FX, journal; children survive."""
+"""Migration 0041_pf_research_terminal: additive books, cash, FX, journal; children survive."""
 import flask_migrate
 from sqlalchemy import inspect, text
 
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV, HEAD = "0039_brk_brokerage", "0040_pf_research_terminal"
+PREV, HEAD = "0039_brk_brokerage", "0041_pf_research_terminal"
 
 
-def test_0040_upgrade_downgrade_keeps_a_transaction(tmp_path):
+def test_0041_upgrade_downgrade_keeps_a_transaction(tmp_path):
     url = f"sqlite:///{tmp_path / 'm.db'}"
     app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": url})
     with app.app_context():
@@ -36,7 +36,7 @@ def test_0040_upgrade_downgrade_keeps_a_transaction(tmp_path):
         db.session.remove()
 
 
-def test_0040_is_the_single_head_on_0039():
+def test_0041_is_the_single_head_on_0039():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory
