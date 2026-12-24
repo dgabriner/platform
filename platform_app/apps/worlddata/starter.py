@@ -57,7 +57,7 @@ def _count(model, ws_id) -> int:
         db.select(db.func.count(model.id)).where(model.workspace_id == ws_id)).scalar()
 
 
-def load() -> dict:
+def load(workspace=None) -> dict:
     from platform_app.apps.worlddata import _ensure_series_links, _ensure_thesis
     from platform_app.apps.worlddata.macro_series import MACRO_DEFINITIONS, SPREAD_EXTERNAL_ID, SPREAD_SOURCE
     from platform_app.apps.worlddata.macro_series import ensure_macro_series
@@ -69,7 +69,7 @@ def load() -> dict:
     from platform_app.core.workspaces import ensure_default_workspace
 
     theses, edges = starter_theses(), starter_edges()  # checked before any write
-    ws = ensure_default_workspace()
+    ws = workspace if workspace is not None else ensure_default_workspace()
     keys = [("fred", ext) for ext, *_ in MACRO_DEFINITIONS] + [(SPREAD_SOURCE, SPREAD_EXTERNAL_ID)]
 
     def existing_series():

@@ -109,6 +109,12 @@ a.brk-card:active { transform: scale(.99); }
   text-align: center; text-decoration: none; color: inherit; display: grid; gap: 2px; }
 .brk-stats b { font-size: 1.4rem; }
 .brk-stats span { font-size: .8rem; color: var(--muted); }
+.brk-explore { margin-top: 26px; }
+.brk-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.brk-app { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px;
+  min-height: var(--tap); text-decoration: none; color: inherit; display: grid; gap: 4px; align-content: start; }
+.brk-app b { color: var(--accent); }
+.brk-app span { font-size: .85rem; color: var(--muted); }
 dl.brk-terms { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; }
 dl.brk-terms dt { color: var(--muted); }
 dl.brk-terms dd { margin: 0; font-weight: 600; text-align: right; }

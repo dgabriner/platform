@@ -17,4 +17,14 @@
 </div>
 <h2>Latest deals</h2>
 {% for l in recent %}{{ ui.deal_card(l) }}{% else %}{{ ui.empty("No deals yet.") }}{% endfor %}
+{% if apps %}
+<section class="brk-explore" aria-labelledby="brk-explore-h">
+  <h2 id="brk-explore-h">Explore the platform</h2>
+  <p class="brk-muted">Look around the other apps on this platform. They open view only. To come back, open Menu and tap Brokerage.</p>
+  <div class="brk-apps">
+    {% for a in apps %}<a class="brk-app" href="{{ a.url }}" data-explore-app="{{ a.name }}"><b>{{ a.title }}</b><span>{{ a.description }}</span></a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}
