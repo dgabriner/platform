@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}PIN reset link · Anonymous Brokerage{% endblock %}
+{% block title %}PIN reset link · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('brokerage.member_show', member_id=target.id) }}">&larr; {{ target.display_name }}</a></p>
 <h1>New PIN link for {{ target.display_name }}</h1>

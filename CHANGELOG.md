@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hide brokerage link tokens in logs (ab3-redact-brokerage-tokens). The access log, `redact_text`, the 500 log and alert titles now hide the token segment of `/brokerage/join/<token>` and `/brokerage/pin/<token>` as they already did for `/invite/` and `/reset/` (one helper, `observability.redacted_path`). A logged PIN-reset link would let a log reader take over that account for 24 hours.
 - Platform design system spec (platform-design-system). Docs only. Keeps copper `#9a4a24`, records the current tokens on main `8e1f0b8`, and sets type, spacing, table, form, chart, state, focus, keyboard, mobile, and shell rules. Wave 1 is already on main. PR #13 is in review as the first home command center step. After this spec is reviewed, implementation proceeds one small branch at a time. No CSS, nav, or brokerage edits.
 
 - Home command center (home-command-center). Signed-out `/home` cards name what each app is for, and still ask the visitor to sign in. Signed-in `/home` starts with a short brief: inbox, alerts, and apps that still need a first record. Signed-out `/homebase` offers Sign in to open for each app, returning to that app after login. The stylesheet cache key is `home-brief`.

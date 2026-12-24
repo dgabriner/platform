@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Join · Anonymous Brokerage{% endblock %}
+{% block title %}Join · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 {% if already %}
 <section class="brk-hero">
@@ -13,7 +13,7 @@
 {% else %}
 {% set role_hints = {"seller": "I have energy to sell", "buyer": "I want to buy energy", "broker": "I bring buyers and sellers together"} %}
 <section class="brk-hero">
-  <h1>Join the Anonymous Brokerage</h1>
+  <h1>Join {{ cp_brand().name }}</h1>
   {% if inviter %}<p>Invited by <strong>{{ inviter }}</strong></p>{% endif %}
   {% if invite.label %}<p>{{ ui.pill(invite.label) }}</p>{% endif %}
   <p class="brk-muted">Others see only your role and a short code. Names and phones are shared only when both sides of a deal agree.</p>
