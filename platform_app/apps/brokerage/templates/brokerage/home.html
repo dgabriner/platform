@@ -29,6 +29,12 @@
   <section class="cp-panel cp-ov-desk" aria-labelledby="h-desk">
     <div class="cp-panel-head"><h2 id="h-desk">Your desk</h2></div>
     <div class="cp-panel-body">
+      {% if awaiting %}
+      <a class="cp-attn" href="{{ url_for('brokerage.room', room_id=awaiting[0].id) if awaiting|length == 1 else url_for('brokerage.inbox') }}" data-attention="{{ awaiting|length }}">
+        <b>{{ awaiting|length }}</b> {{ 'negotiation needs' if awaiting|length == 1 else 'negotiations need' }} your response
+        <span>{% for r in awaiting[:3] %}{{ r.listing.ref }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
+      </a>
+      {% endif %}
       <div class="brk-stats">
         <a href="{{ url_for('brokerage.inbox') }}" data-stat="unread"><b>{{ unread }}</b><span>unread {{ 'room' if unread == 1 else 'rooms' }}</span></a>
         <a href="{{ url_for('brokerage.shared') }}" data-stat="shared"><b>{{ shared_new }}</b><span>new shared</span></a>

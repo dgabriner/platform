@@ -66,7 +66,9 @@ def home():
         db.select(db.func.count()).select_from(Listing)
         .where(Listing.workspace_id == ws_id, Listing.owner_id == member.id,
                Listing.status.in_(("active", "paused", "under_contract")))).scalar()
+    from platform_app.apps.brokerage.views.negotiate import awaiting_me
     return render_template("brokerage/home.html", member=member, recent=recent, my_count=mine,
+                           awaiting=awaiting_me(member),
                            shared_new=new_shared_count(member), unread=queries.unread_room_count(member),
                            kpi=mkt.overview(ws_id), energy=mkt.energy_bars(mkt.active_counts(ws_id)),
                            strip=mkt.reference_strip(mkt.references(ws_id)), apps=platform_apps())
