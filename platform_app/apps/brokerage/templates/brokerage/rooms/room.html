@@ -30,12 +30,15 @@
 {% if can_reveal %}
 <section class="brk-card" id="reveal">
   <h2>Share who you are?</h2>
-  <p class="brk-muted">Names, phones and companies stay hidden until both sides agree.</p>
+  {#- With a broker in the room, the broker gets the same details as the other side: say so. -#}
+  <p class="brk-muted">Names, phones and companies stay hidden until both sides agree.{% if room.broker_id %} Then {{ reveal_to }} see yours.{% endif %}</p>
   <p>{% if other_agreed %}{{ ui.pill('The ' ~ other_side ~ ' agreed', 'ok') }}{% else %}{{ ui.pill('The ' ~ other_side ~ ' has not agreed yet', 'muted') }}{% endif %}</p>
   {% if i_agreed %}
-  <p>You agreed. Names show as soon as the {{ other_side }} agrees too.</p>
+  <p>You agreed. {% if room.broker_id %}Your name, phone and company go to {{ reveal_to }} as soon as the {{ other_side }} agrees too.{% else %}Names show as soon as the {{ other_side }} agrees too.{% endif %}</p>
   {% else %}
-  <form method="post" action="{{ url_for('brokerage.room_reveal', room_id=room.id) }}" data-confirm="Share your name, phone and company with the {{ other_side }} once they agree too?">
+  {% set reveal_confirm = ("Share your name, phone and company with " ~ reveal_to ~ " once the " ~ other_side ~ " agrees too?")
+                          if room.broker_id else ("Share your name, phone and company with the " ~ other_side ~ " once they agree too?") %}
+  <form method="post" action="{{ url_for('brokerage.room_reveal', room_id=room.id) }}" data-confirm="{{ reveal_confirm }}">
     {{ ui.csrf() }}
     <button class="brk-btn" type="submit">Agree to share who I am</button>
   </form>
@@ -110,7 +113,7 @@
   <textarea id="brk-body" name="body" rows="1" maxlength="{{ brk.MESSAGE_MAX }}" required aria-label="Message" placeholder="Message" enterkeyhint="send"></textarea>
   <button class="brk-send" type="submit" aria-label="Send"><span class="brk-send-dot"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13.5V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
 </form>
-{% if not room.revealed %}<p class="brk-muted"><small>Keep phone numbers and emails out until you both agree to share who you are.</small></p>{% endif %}
+{% if not room.revealed %}<p class="brk-muted"><small>Keep phone numbers and emails out until {% if room.broker_id %}the buyer and the seller both agree to share who they are{% else %}you both agree to share who you are{% endif %}.</small></p>{% endif %}
 {% elif party %}
 <p class="brk-muted" id="compose">This room is closed for new messages.</p>
 {% elif manager_view %}

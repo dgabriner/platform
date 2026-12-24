@@ -674,6 +674,82 @@ def test_reveal_one_side_then_both(client, brk):
     assert_shown(_html(client.get(_url(room))), seller)
 
 
+def _reveal_card(html):
+    return html.split('id="reveal"', 1)[1].split("</section>", 1)[0]
+
+
+def test_reveal_copy_without_a_broker_names_only_the_other_side(client, brk):
+    seller, buyer = _people(brk)
+    room = brk.room(brk.listing(seller), buyer)
+    brk.login(client, seller)
+    card = _reveal_card(_html(client.get(_url(room))))
+    assert "Names, phones and companies stay hidden until both sides agree.</p>" in card
+    assert 'data-confirm="Share your name, phone and company with the buyer once they agree too?"' in card
+    assert not re.search(r"\bbroker\b", card)
+    html = _html(client.post(_url(room, "/reveal"), follow_redirects=True))
+    assert "Thanks. Names show as soon as the other side agrees too." in html
+    assert "You agreed. Names show as soon as the buyer agrees too." in html
+    assert not re.search(r"\bbroker\b", _reveal_card(html))
+    assert "until you both agree to share who you are" in html
+    brk.logout(client)
+    brk.login(client, buyer)
+    html = _html(client.post(_url(room, "/reveal"), follow_redirects=True))
+    assert "Both sides agreed. Names and phone numbers are shown below." in html
+    assert _msgs(room)[-1].body == rooms_view.BOTH_REVEALED
+
+
+def test_reveal_copy_names_the_broker_when_the_room_has_one(client, brk):
+    seller, buyer = _people(brk)
+    broker = brk.member("broker", name="Bea Broker", company="Bea Brokerage Co")
+    room = brk.room(brk.listing(seller), buyer, broker=broker)
+    brk.login(client, seller)
+    html = _html(client.get(_url(room)))
+    card = _reveal_card(html)
+    assert "stay hidden until both sides agree. Then the buyer and the buyer&#39;s broker see yours.</p>" in card
+    assert ('data-confirm="Share your name, phone and company with the buyer and the buyer&#39;s broker once the '
+            'buyer agrees too?"') in card
+    assert "until the buyer and the seller both agree to share who they are" in html
+    html = _html(client.post(_url(room, "/reveal"), follow_redirects=True))
+    assert ("Thanks. Your name, phone and company go to the buyer and the buyer&#39;s broker as soon as the "
+            "buyer agrees too.") in html
+    assert ("You agreed. Your name, phone and company go to the buyer and the buyer&#39;s broker as soon as the "
+            "buyer agrees too.") in _reveal_card(html)
+    brk.logout(client)
+
+    brk.login(client, buyer)
+    card = _reveal_card(_html(client.get(_url(room))))
+    assert "Then the seller and your broker see yours.</p>" in card
+    assert ('data-confirm="Share your name, phone and company with the seller and your broker once the seller '
+            'agrees too?"') in card
+    html = _html(client.post(_url(room, "/reveal"), follow_redirects=True))
+    assert ("Both sides agreed. You, the seller and your broker now see each other&#39;s names, phone numbers "
+            "and companies.") in html
+    assert _msgs(room)[-1].body == rooms_view.BOTH_REVEALED_WITH_BROKER
+    assert "the buyer's broker" in rooms_view.BOTH_REVEALED_WITH_BROKER and "you both" not in _msgs(room)[-1].body
+    brk.logout(client)
+
+    # What the copy promised: the broker now has the seller's name, phone and company.
+    brk.login(client, broker)
+    assert_shown(_html(client.get(_url(room))), seller)
+
+
+def test_interest_flash_names_the_broker_when_one_joins(client, brk):
+    seller, buyer = _people(brk)
+    broker = brk.member("broker", name="Bea Broker")
+    buyer.invited_by_id = broker.id
+    db.session.commit()
+    listing = brk.listing(seller)
+    _share(listing, broker, buyer)
+    brk.login(client, buyer)
+    html = _html(client.post(f"/brokerage/deals/{listing.ref}/interest", follow_redirects=True))
+    assert _rooms()[0].broker_id == broker.id
+    assert ("Names stay hidden until you and the seller both agree. Then the seller and your broker see "
+            "yours.") in html
+    other = brk.listing(seller)
+    html = _html(client.post(f"/brokerage/deals/{other.ref}/interest", follow_redirects=True))
+    assert "Names stay hidden until you both agree." in html  # no share from the broker: no broker
+
+
 def test_reveal_from_negotiating_moves_to_revealed(client, brk):
     seller, buyer = _people(brk)
     room = brk.room(brk.listing(seller), buyer, stage="negotiating")
