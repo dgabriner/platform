@@ -59,6 +59,11 @@
       document.cookie = "cp_theme=; path=/; max-age=0; SameSite=Lax";
     }
     t.setAttribute("aria-label", "Colour theme: " + (next || "device"));
+    var dark = next === "dark" || (next === "" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+      m.removeAttribute("media");
+      m.setAttribute("content", dark ? "#0E191C" : "#FFFFFF");
+    });
   });
 
   // Search and go to: a dialog with the book search and the main pages.

@@ -33,14 +33,17 @@
   <section class="cp-panel" aria-labelledby="h-attn">
     <div class="cp-panel-head"><h2 id="h-attn">Needs attention</h2><a href="{{ url_for('brokerage.inbox', all=1) }}">All rooms</a></div>
     <div class="cp-panel-body">
-      <div class="cp-q{% if not queues.expiring %} is-empty{% endif %}"><h3 class="cp-h3">Firm terms expiring within 24 hours <b class="cp-count">{{ queues.totals.expiring }}</b></h3>
-      {{ queue(queues.expiring, "No firm terms are about to expire.", note_awaiting) }}{{ more(queues.totals.expiring) }}</div>
-      <div class="cp-q{% if not queues.awaiting %} is-empty{% endif %}"><h3 class="cp-h3">Terms awaiting a response <b class="cp-count">{{ queues.totals.awaiting }}</b></h3>
-      {{ queue(queues.awaiting, "No open terms are waiting on anyone.", note_awaiting) }}{{ more(queues.totals.awaiting) }}</div>
-      <div class="cp-q{% if not queues.agreed %} is-empty{% endif %}"><h3 class="cp-h3">Agreed, names not shared <b class="cp-count">{{ queues.totals.agreed }}</b></h3>
-      {{ queue(queues.agreed, "Nothing agreed is waiting on the reveal.", note_agreed) }}{{ more(queues.totals.agreed) }}</div>
-      <div class="cp-q{% if not queues.quiet %} is-empty{% endif %}"><h3 class="cp-h3">Quiet inquiries, over a day old <b class="cp-count">{{ queues.totals.quiet }}</b></h3>
-      {{ queue(queues.quiet, "No inquiry has gone quiet.", note_quiet) }}{{ more(queues.totals.quiet) }}</div>
+      {# queues with work first, in this order; empty ones after, one quiet line each #}
+      {% set _qs = [
+        ("Firm terms expiring within 24 hours", queues.expiring, queues.totals.expiring, "No firm terms are about to expire.", note_awaiting),
+        ("Terms awaiting a response", queues.awaiting, queues.totals.awaiting, "No open terms are waiting on anyone.", note_awaiting),
+        ("Agreed, names not shared", queues.agreed, queues.totals.agreed, "Nothing agreed is waiting on the reveal.", note_agreed),
+        ("Quiet inquiries, over a day old", queues.quiet, queues.totals.quiet, "No inquiry has gone quiet.", note_quiet),
+      ] %}
+      {% for title, rows, total, empty_text, note in (_qs|selectattr(1)|list) + (_qs|rejectattr(1)|list) %}
+      <div class="cp-q{% if not rows %} is-empty{% endif %}"><h3 class="cp-h3">{{ title }} <b class="cp-count">{{ total }}</b></h3>
+      {{ queue(rows, empty_text, note) }}{{ more(total) }}</div>
+      {% endfor %}
     </div>
   </section>
 
@@ -87,7 +90,7 @@
 
   <section class="cp-panel" aria-labelledby="new-qr">
     <details class="cp-fold">
-    <summary><h2 id="new-qr">New QR invite</h2><small>for a booth, a meeting or a client</small></summary>
+    <summary><span class="cp-sum-title" id="new-qr">New QR invite</span><small>for a booth, a meeting or a client</small></summary>
     <div class="cp-panel-body">
     <form class="brk-form" method="post" action="{{ url_for('brokerage.invites') }}">
       {{ ui.csrf() }}

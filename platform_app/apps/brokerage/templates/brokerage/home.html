@@ -55,13 +55,15 @@
 </div>
 
 {% if apps %}
-<details class="brk-explore">
-  <summary><h2 id="brk-explore-h">Explore the platform</h2></summary>
+<section class="brk-explore" aria-labelledby="brk-explore-h">
+<details>
+  <summary><span class="cp-sum-title" id="brk-explore-h">Explore the platform</span></summary>
   <p class="brk-muted">Look around the other apps on this platform. They open view only. To come back, open Menu and tap Brokerage.</p>
   <div class="brk-apps">
     {% for a in apps %}<a class="brk-app" href="{{ a.url }}" data-explore-app="{{ a.name }}"><b>{{ a.title }}</b><span>{{ a.description }}</span></a>
     {% endfor %}
   </div>
 </details>
+</section>
 {% endif %}
 {% endblock %}
