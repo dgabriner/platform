@@ -24,4 +24,10 @@ def _landing():
     hidden = hidden_apps_for(current_user)
     apps = [m for m in registry.manifests(registry.enabled_names()) if m.name not in hidden]
     nav = [item for item in registry.nav_items(current_user) if item["app"] not in hidden]
-    return render_template("core/index.html", apps=apps, nav=nav)
+    signed_in = bool(current_user.is_authenticated)
+    return render_template(
+        "core/index.html",
+        apps=apps,
+        nav=nav,
+        signed_in=signed_in,
+    )
