@@ -64,6 +64,30 @@ def _template_globals(state):
                                        cp_unit_price=present.unit_price, cp_tenor=present.tenor, cp_notional=present.notional)
 
 
+# Errors raised inside brokerage pages keep the brokerage shell. The HTTP name stays in the page.
+# A 404 never says whether the thing exists: it may simply not be shared with this member.
+_ERRORS = {
+    400: ("Bad Request", "That could not be done.", "Reload the page and try again."),
+    403: ("Forbidden", "Your account cannot open this page.", "If you think it should, ask a desk manager."),
+    404: ("Not Found", "Nothing here, or it is not shared with you.",
+          "Check the address, or go back to the Market Book."),
+}
+
+
+def _error_page(exc):
+    from flask import render_template
+    code = getattr(exc, "code", 404)
+    title, message, hint = _ERRORS.get(code, _ERRORS[404])
+    described = getattr(exc, "description", None)
+    if code == 400 and described and described != type(exc).description:
+        message = described
+    return render_template("brokerage/error.html", code=code, title=title, message=message, hint=hint), code
+
+
+for _code in _ERRORS:
+    bp.register_error_handler(_code, _error_page)
+
+
 @bp.app_context_processor
 def _brokerage_globals():
     from flask import has_request_context, request

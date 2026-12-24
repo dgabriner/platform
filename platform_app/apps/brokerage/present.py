@@ -2,14 +2,14 @@
 
 Listings store one `quantity_unit` and no separate price unit, so the price unit is implied:
 energy and certificates are priced per unit of quantity. For MW-sized listings the sell form
-tells the seller the convention (power and PPAs per MWh, storage and capacity per MW-month,
-anything else per MW), and the sample market follows it. Gas prices keep three decimals,
+tells the seller the convention (power and PPAs per MWh; storage, capacity and other products
+per MW-month), and the sample market follows it. Gas prices keep three decimals,
 everything else two. Nothing here invents a figure: a listing without a price shows its
 pricing basis instead, and a notional shows only where quantity times price is a value.
 """
 PRICE_DECIMALS = {"MMBtu": 3, "Dth": 3}
 MW_PER_MWH_TYPES = ("power", "renewable_ppa")
-MW_PER_MONTH_TYPES = ("storage",)
+MW_PER_MONTH_TYPES = ("storage", "other")  # capacity (UCAP, RA) is listed as storage or other
 VOLUME_UNITS = ("MWh", "MMBtu", "Dth", "REC", "tCO2e")  # units where quantity x unit price is a contract value
 
 

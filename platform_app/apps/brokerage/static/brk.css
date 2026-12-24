@@ -1,8 +1,22 @@
 /* Counterparty design system (brokerage app only). Sections:
-   1 tokens  2 base and type  3 shell (header, rail, tab bar)  4 feedback  5 buttons  6 forms
+   0 fonts  1 tokens  2 base and type  3 shell (header, rail, tab bar)  4 feedback  5 buttons  6 forms
    7 records, lists, pills, terms  8 Market Book  9 legacy deal-room chat  10 sign-in  11 utilities
    Themes: tokens use light-dark(). <html data-theme="dark|light"> pins one (cookie cp_theme);
    without it the device decides. Older class names (brk-*) are kept because tests and scripts use them. */
+
+/* 0 fonts: self-hosted Latin subsets (SIL OFL 1.1, licenses in fonts/), no third-party requests */
+@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
+  src: url("fonts/source-serif-4-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 /* 1 tokens ------------------------------------------------------------------------------------ */
 :root {
@@ -435,6 +449,77 @@ a.brk-deal:focus-visible { outline-offset: -2px; }
   .cp-filter-bar > details > form > .brk-btn { min-width: 0; }
 }
 
+/* 8b instrument page and the book's split view ----------------------------------------------------- */
+.cp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--cp-3); font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+.cp-crumbs a { color: var(--cp-ink-2); text-decoration: none; }
+.cp-crumbs a:hover { color: var(--cp-accent); text-decoration: underline; }
+.cp-crumbs .cp-mono { color: var(--cp-ink-3); }
+.cp-book-flat { border: 0; border-radius: 0; }
+.cp-inst-head { display: grid; gap: var(--cp-4); grid-template-columns: minmax(0, 1fr); padding: 0 0 var(--cp-4); border-bottom: 1px solid var(--cp-line); }
+.cp-inst-head .brk-deal-top { display: flex; align-items: baseline; gap: 10px; margin: 0 0 var(--cp-2); }
+.cp-inst-head .brk-deal-type { font-size: var(--cp-fs-sm); font-weight: 600; color: var(--cp-ink-2); }
+.cp-inst-head h1 { margin: 0; font-size: 26px; line-height: 1.15; }
+.cp-inst-where { display: block; font-family: var(--cp-sans); font-size: var(--cp-fs-lg); font-weight: 500; color: var(--cp-ink-2); margin-top: 6px; letter-spacing: 0; }
+.cp-inst-sub { margin: var(--cp-2) 0 var(--cp-3); color: var(--cp-ink-2); font-size: var(--cp-fs-md); font-variant-numeric: tabular-nums; }
+.cp-dot { display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--cp-ink-3); vertical-align: middle; margin: 0 8px; }
+.cp-inst-px { display: flex; flex-direction: column; gap: 2px; padding: var(--cp-3) var(--cp-4); background: var(--cp-surface);
+  border: 1px solid var(--cp-line); border-left: 2px solid var(--cp-offer); border-radius: var(--cp-r); align-self: start; min-width: 0; }
+.cp-inst-px b { font-family: var(--cp-serif); font-weight: 500; font-size: 34px; line-height: 1.05; letter-spacing: -.01em; color: var(--cp-ink); }
+.cp-inst-px .cp-inst-noprice { font-size: 24px; }
+.cp-inst-unit { font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+.cp-inst-val { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--cp-line); font-size: var(--cp-fs-sm); color: var(--cp-ink-2); font-variant-numeric: tabular-nums; }
+.cp-inst-by { margin: var(--cp-3) 0 0; font-size: var(--cp-fs-sm); }
+.cp-inst-grid { display: grid; gap: 0 var(--cp-6); grid-template-columns: minmax(0, 1fr); }
+.cp-inst-main, .cp-inst-side { min-width: 0; }
+.cp-h2 { margin: var(--cp-5) 0 var(--cp-2); }
+.cp-h2 small { margin-left: 8px; font-size: var(--cp-fs-xs); font-weight: 500; letter-spacing: .02em; text-transform: none; color: var(--cp-ink-3); }
+.cp-sheet { padding: 0 var(--cp-4); }
+.cp-sheet dl.brk-terms { border-top: 0; }
+.cp-sheet dl.brk-terms > :nth-last-child(-n+2) { border-bottom: 0; }
+.cp-prose { font-family: var(--cp-serif); font-size: 16px; line-height: 1.6; padding: var(--cp-4); }
+.cp-prose p { margin: 0; max-width: 68ch; }
+.cp-small { font-size: var(--cp-fs-sm); }
+.cp-book-mini { border: 1px solid var(--cp-line); border-radius: var(--cp-r-lg); margin: 0 0 var(--cp-2); }
+.cp-inst-side .cp-panel { padding: 0 var(--cp-4) var(--cp-2); }
+.cp-inst-side .cp-panel > .cp-h2:first-child { margin-top: var(--cp-4); }
+.cp-inst-side .brk-actions { display: grid; }
+.cp-inst-side .brk-actions .brk-btn, .cp-inst-side .brk-actions form, .cp-inst-side .brk-actions form .brk-btn { width: 100%; }
+.cp-status-form { display: flex; align-items: flex-end; gap: var(--cp-2); margin: 0 0 var(--cp-3); }
+.cp-status-form .brk-field { flex: 1 1 auto; margin: 0; }
+.cp-scope { margin: var(--cp-3) 0; padding: var(--cp-3) var(--cp-4); font-size: var(--cp-fs-sm); color: var(--cp-ink-2); line-height: 1.55;
+  border-left: 2px solid var(--cp-brass); background: var(--cp-surface-2); border-radius: 0 var(--cp-r) var(--cp-r) 0; }
+.cp-scope b { display: block; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-brass-ink); margin-bottom: 2px; }
+.cp-panel-only { display: none; }
+@media (min-width: 720px) {
+  .cp-inst-head { grid-template-columns: minmax(0, 1fr) minmax(220px, auto); align-items: end; }
+  .cp-inst-head h1 { font-size: 32px; }
+  .cp-inst-px { min-width: 220px; }
+}
+@media (min-width: 1100px) {
+  .cp-inst-grid { grid-template-columns: minmax(0, 1fr) 340px; }
+  .cp-inst-side { position: sticky; top: calc(var(--cp-head-h) + var(--cp-4)); align-self: start; padding-top: var(--cp-5); }
+  .cp-inst-side .cp-panel > .cp-h2:first-child { margin-top: var(--cp-4); }
+}
+/* split view: on wide screens a row opens in a panel beside the book (brk.js); without JS rows are plain links */
+.cp-book-split { display: block; }
+.cp-book-panel { display: none; }
+@media (min-width: 1360px) {
+  .cp-book-split.is-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 34%); gap: var(--cp-4); align-items: start; }
+  .cp-book-split.is-open .cp-book-panel { display: block; position: sticky; top: calc(var(--cp-head-h) + var(--cp-3));
+    max-height: calc(100vh - var(--cp-head-h) - var(--cp-5)); overflow: auto; overscroll-behavior: contain;
+    background: var(--cp-surface); border: 1px solid var(--cp-line); border-radius: var(--cp-r-lg); padding: var(--cp-3) var(--cp-4) var(--cp-4); }
+  .cp-book-panel .cp-panel-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--cp-2); margin: 0 0 var(--cp-3);
+    padding-bottom: var(--cp-2); border-bottom: 1px solid var(--cp-line); font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+  .cp-book-panel .cp-inst-head { grid-template-columns: minmax(0, 1fr); }
+  .cp-book-panel .cp-inst-head h1 { font-size: 24px; }
+  .cp-book-panel .cp-inst-grid { grid-template-columns: minmax(0, 1fr); }
+  .cp-book-panel .cp-inst-side { position: static; padding-top: 0; }
+  .cp-book-panel .cp-near, .cp-book-panel .cp-crumbs { display: none; }
+  .cp-book-panel .cp-panel-only { display: inline-flex; }
+  .cp-book a.brk-deal[aria-current="true"] { background: var(--cp-accent-soft); box-shadow: inset 2px 0 0 var(--cp-accent); }
+  .cp-book-panel.is-loading { opacity: .6; }
+}
+
 /* 9 deal-room chat (older markup, restyled further in brk-chat.css) -------------------------------- */
 .brk-chat { display: flex; flex-direction: column; gap: 8px; margin: var(--cp-3) 0; }
 .brk-msg { max-width: 85%; padding: 9px 12px; border-radius: var(--cp-r-lg); background: var(--cp-surface); border: 1px solid var(--cp-line);
@@ -538,3 +623,14 @@ dialog.cp-cmd::backdrop { background: rgba(8, 14, 18, .55); }
 .cp-cmd li a small { margin-left: auto; color: var(--cp-ink-3); }
 .cp-cmd-foot { display: flex; gap: var(--cp-4); padding: 8px var(--cp-4); border-top: 1px solid var(--cp-line); font-size: 11.5px; color: var(--cp-ink-3); }
 .cp-cmd-foot kbd { font-family: var(--cp-mono); font-size: 10.5px; padding: 0 4px; border: 1px solid var(--cp-line-strong); border-radius: 2px; }
+.cp-book-panel .cp-inst-h { margin: 0; font-family: var(--cp-serif); font-weight: 400; font-size: 24px; line-height: 1.15; letter-spacing: -.005em;
+  text-transform: none; color: var(--cp-ink); }
+/* phones and tablets: the next step comes right after the price, not after the terms */
+@media (max-width: 1099.98px) {
+  .cp-inst-grid { display: flex; flex-direction: column; }
+  .cp-inst-side { order: -1; margin-top: var(--cp-4); }
+  .cp-inst-side .cp-panel > .cp-h2:first-child { margin-top: var(--cp-3); }
+}
+/* error pages inside the brokerage */
+.cp-error { max-width: 560px; padding: var(--cp-6) 0; }
+.cp-error h1 { margin: var(--cp-2) 0 var(--cp-3); }

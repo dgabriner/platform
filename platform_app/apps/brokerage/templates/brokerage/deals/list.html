@@ -89,6 +89,7 @@
 <p class="cp-note"><b>Sample data</b><span>Rows marked Sample are fictional listings built from public market information so the book can be tried out. They are not offers and no member stands behind them.</span></p>
 {% endif %}
 
+<div class="cp-book-split">
 <div class="cp-book" role="region" aria-label="Market Book listings">
   <div class="cp-book-head">
     <span>Side</span>
@@ -118,6 +119,11 @@
   </span>
 </nav>
 {% endif %}
+</div>
+<aside class="cp-book-panel" id="cp-book-panel" tabindex="-1" aria-label="Selected listing">
+  <div class="cp-panel-bar"><span>Selected listing</span><button class="brk-btn ghost small" type="button" data-panel-close>Close <kbd>Esc</kbd></button></div>
+  <div data-panel-body></div>
+</aside>
 </div>
 <p class="brk-muted cp-keys"><small>Keyboard: <kbd>j</kbd> and <kbd>k</kbd> move between rows, <kbd>Enter</kbd> opens one, <kbd>/</kbd> searches.</small></p>
 {% endblock %}

@@ -5,6 +5,7 @@
 //   <button data-theme-toggle>                        device, dark, light; kept in the cp_theme cookie
 //   <button data-cmd-open> and <dialog id="cp-cmd">   search and go to; "/" or Ctrl+K opens it
 //   .cp-book                                          j and k move between rows, Enter opens one
+//   .cp-book-split                                    on wide screens a row opens in a panel beside the book
 (function () {
   "use strict";
   // htmx sends the CSRF token on every request it makes (core checks X-CSRFToken).
@@ -92,4 +93,52 @@
     rows[i].focus();
     rows[i].scrollIntoView({ block: "nearest" });
   });
+
+  // Market Book split view. Rows stay ordinary links: narrow screens, modified clicks and failures
+  // all fall back to the full instrument page.
+  var split = document.querySelector(".cp-book-split");
+  var panel = split && split.querySelector(".cp-book-panel");
+  var wide = window.matchMedia ? window.matchMedia("(min-width: 1360px)") : { matches: false };
+  var current = null;
+  function closePanel() {
+    if (!split || !split.classList.contains("is-open")) { return false; }
+    split.classList.remove("is-open");
+    panel.querySelector("[data-panel-body]").replaceChildren();
+    if (current) { current.removeAttribute("aria-current"); current.focus(); current = null; }
+    return true;
+  }
+  function openRow(row) {
+    panel.classList.add("is-loading");
+    fetch(row.href, { credentials: "same-origin", headers: { "X-Requested-With": "brk-split" } })
+      .then(function (r) { if (!r.ok || r.redirected) { throw new Error("page"); } return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var inst = doc.querySelector("[data-instrument]");
+        if (!inst) { throw new Error("page"); }
+        var h1 = inst.querySelector("h1");
+        if (h1) { var h = doc.createElement("h2"); h.className = "cp-inst-h"; h.innerHTML = h1.innerHTML; h1.replaceWith(h); }
+        panel.querySelector("[data-panel-body]").replaceChildren(document.importNode(inst, true));
+        if (current) { current.removeAttribute("aria-current"); }
+        current = row;
+        row.setAttribute("aria-current", "true");
+        split.classList.add("is-open");
+        panel.classList.remove("is-loading");
+        panel.scrollTop = 0;
+        panel.focus({ preventScroll: true });
+      })
+      .catch(function () { window.location.href = row.href; });
+  }
+  if (split && panel) {
+    document.addEventListener("click", function (e) {
+      if (e.target.closest("[data-panel-close]")) { closePanel(); return; }
+      var row = e.target.closest(".cp-book-split > .cp-book a.brk-deal");
+      if (!row || !wide.matches || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+      e.preventDefault();
+      openRow(row);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !(cmd && cmd.open) && closePanel()) { e.preventDefault(); }
+    });
+    if (wide.addEventListener) { wide.addEventListener("change", function () { if (!wide.matches) { closePanel(); } }); }
+  }
 })();
