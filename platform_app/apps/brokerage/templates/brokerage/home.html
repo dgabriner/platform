@@ -1,26 +1,30 @@
-{% extends "base.html" %}
-{% from "macros/forms.html" import csrf_field, write_only %}
-{% block title %}Anonymous Brokerage &middot; Hello, DB{% endblock %}
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
 {% block content %}
-<section class="hero" data-app-home="brokerage">
-  <h1>Anonymous Brokerage</h1>
-  <p>Sellers, buyers and brokers trade listings anonymously</p>
+<section class="brk-hero">
+  <p class="brk-muted">You are <strong>{{ member.public_label }}</strong> to everyone else.</p>
+  <h1>Hi, {{ member.display_name.split(' ')[0] }}</h1>
 </section>
-<section class="card" style="margin-top:28px" data-ui-ready="1">
-  <h2>Getting started</h2>
-  <p class="small">This starter uses the shared form helpers (CSRF, flash, HTMX). Add a resource with
-    <code>flask new-feature NAME --app brokerage --fields "name:str"</code>; the generator writes
-    create/edit/delete forms under <code>ui/</code> using the same macros.</p>
-  {{ write_only() }}
-</section>
-<div class="grid">
-  <section class="card">
-    <h2>Next steps</h2>
-    <p class="small">See <code>platform_app/apps/brokerage/README.md</code>.</p>
-  </section>
-  <section class="card">
-    <h2>Shared UI</h2>
-    <p class="small">Macros live in <code>platform_app/core/templates/macros/</code>; vendored HTMX and ECharts under <code>static/vendor/</code>.</p>
-  </section>
+<div class="brk-actions">
+  <a class="brk-btn" href="{{ url_for('brokerage.deals') }}">Browse deals</a>
+  {% if member.role in ('seller', 'broker') or member.is_manager %}<a class="brk-btn" href="{{ url_for('brokerage.listing_new') }}">Post a deal</a>{% endif %}
+  {% if member.is_manager %}<a class="brk-btn ghost" href="{{ url_for('brokerage.invites') }}">Invite with a QR code</a>{% endif %}
 </div>
+<div class="brk-stats">
+  <a href="{{ url_for('brokerage.inbox') }}"><b>{{ unread }}</b><span>unread {{ 'room' if unread == 1 else 'rooms' }}</span></a>
+  <a href="{{ url_for('brokerage.shared') }}"><b>{{ shared_new }}</b><span>new shared</span></a>
+  {% if member.role in ('seller', 'broker') or member.is_manager %}<a href="{{ url_for('brokerage.my_listings') }}"><b>{{ my_count }}</b><span>your listings</span></a>{% endif %}
+</div>
+<h2>Latest deals</h2>
+{% for l in recent %}{{ ui.deal_card(l) }}{% else %}{{ ui.empty("No deals yet.") }}{% endfor %}
+{% if apps %}
+<section class="brk-explore" aria-labelledby="brk-explore-h">
+  <h2 id="brk-explore-h">Explore the platform</h2>
+  <p class="brk-muted">Look around the other apps on this platform. They open view only. To come back, open Menu and tap Brokerage.</p>
+  <div class="brk-apps">
+    {% for a in apps %}<a class="brk-app" href="{{ a.url }}" data-explore-app="{{ a.name }}"><b>{{ a.title }}</b><span>{{ a.description }}</span></a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

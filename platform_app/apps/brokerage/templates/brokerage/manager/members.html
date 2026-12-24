@@ -1,0 +1,62 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Members · Anonymous Brokerage{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('brokerage.manager') }}">&larr; Manager</a></p>
+<h1>Members</h1>
+
+<form class="brk-form" method="get" action="{{ url_for('brokerage.members') }}" role="search">
+  <label class="brk-field">
+    <span class="brk-label">Search</span>
+    <input type="search" name="q" value="{{ q }}" maxlength="80" autocomplete="off" placeholder="Name, handle, phone or company">
+  </label>
+  <div class="brk-grid2">
+    <label class="brk-field">
+      <span class="brk-label">Role</span>
+      <select name="role">
+        <option value="">Everyone</option>
+        {% for v, text in brk.ROLES %}<option value="{{ v }}"{% if v == role %} selected{% endif %}>{{ text }}s</option>{% endfor %}
+        <option value="manager"{% if role == 'manager' %} selected{% endif %}>Managers</option>
+      </select>
+    </label>
+    <label class="brk-field">
+      <span class="brk-label">Status</span>
+      <select name="status">
+        <option value="">Any</option>
+        <option value="active"{% if status == 'active' %} selected{% endif %}>Active</option>
+        <option value="disabled"{% if status == 'disabled' %} selected{% endif %}>Disabled</option>
+      </select>
+    </label>
+  </div>
+  <button class="brk-btn" type="submit">Search</button>
+</form>
+
+<p class="brk-muted" data-total="{{ total }}">{{ total }} {{ 'member' if total == 1 else 'members' }}{% if q or role or status %} found · <a href="{{ url_for('brokerage.members') }}">Clear</a>{% endif %}</p>
+<ul class="brk-list">
+  {% for row in people %}{% set m = row.m %}
+  <li><a href="{{ url_for('brokerage.member_show', member_id=m.id) }}" data-member="{{ m.id }}">
+    <span class="brk-avatar" aria-hidden="true">{{ m.handle[:2] }}</span>
+    <div class="brk-grow">
+      <div class="brk-ellipsis"><strong>{{ m.display_name }}</strong> <small class="brk-muted">{{ m.handle }}</small></div>
+      <div class="brk-deal-meta">
+        {{ ui.pill(m.role_label) }}
+        {% if m.is_manager %}{{ ui.pill('Manager', 'ok') }}{% endif %}
+        {% if m.status == 'active' %}{{ ui.pill('Active', 'muted') }}{% else %}{{ ui.pill('Disabled', 'warn') }}{% endif %}
+        {% if row.locked %}{{ ui.pill('Locked', 'warn') }}{% endif %}
+      </div>
+      <small class="brk-muted">Last sign-in: {{ m.last_login_at|localtime if m.last_login_at else 'never' }}</small>
+    </div>
+  </a></li>
+  {% else %}
+  <li>{{ ui.empty("No members match.") }}</li>
+  {% endfor %}
+</ul>
+
+{% if pages > 1 %}
+<nav class="brk-row" aria-label="Pages">
+  {% if page > 1 %}<a class="brk-btn ghost small" href="{{ url_for('brokerage.members', page=page - 1, **args) }}" rel="prev">Previous</a>{% endif %}
+  <span class="brk-muted">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a class="brk-btn ghost small" href="{{ url_for('brokerage.members', page=page + 1, **args) }}" rel="next">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

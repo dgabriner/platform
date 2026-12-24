@@ -1,0 +1,57 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% set title = "Edit contact" if contact else "Add contact" %}
+{% block title %}{{ title }} · Anonymous Brokerage{% endblock %}
+{% block content %}
+<p><a href="{{ next or url_for('brokerage.contacts') }}">&larr; Back</a></p>
+<h1>{{ title }}{% if is_member %} {{ ui.pill('Member', 'ok') }}{% endif %}</h1>
+{% if contact %}
+<div class="brk-row">
+  <a class="brk-btn ghost" href="tel:{{ contact.phone_e164 }}">Call</a>
+  <a class="brk-btn ghost" href="{{ sms_href(contact.phone_e164, '') }}">Text</a>
+</div>
+{% endif %}
+<form class="brk-form" method="post"
+      action="{{ url_for('brokerage.contact_edit', contact_id=contact.id) if contact else url_for('brokerage.contact_new') }}">
+  {{ ui.csrf() }}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {{ ui.field("name", "Name", values.name, required=True, error=errors.name,
+              attrs='maxlength="120" autocomplete="name" autocapitalize="words"') }}
+  {{ ui.phone_input("phone", "Mobile number", values.phone, error=errors.phone) }}
+  {{ ui.field("company", "Company", values.company, error=errors.company,
+              attrs='maxlength="160" autocomplete="organization"') }}
+  {{ ui.textarea("notes", "Notes", values.notes, rows=3, maxlength=500, hint="Only you see this.", error=errors.notes) }}
+  <button class="brk-btn" type="submit">Save contact</button>
+</form>
+{% if contact %}
+<form class="brk-form" method="post" action="{{ url_for('brokerage.contact_delete', contact_id=contact.id) }}"
+      data-confirm="Delete this contact? Deals you already shared with them stay shared.">
+  {{ ui.csrf() }}
+  <div class="brk-actions"><button class="brk-btn bad" type="submit">Delete contact</button></div>
+</form>
+{% else %}
+<h2>Have a list?</h2>
+<details class="brk-filters" id="paste"{% if bulk_open %} open{% endif %}>
+  <summary>Paste a list</summary>
+  <form class="brk-form" method="post" action="{{ url_for('brokerage.contact_new') }}">
+    {{ ui.csrf() }}
+    <input type="hidden" name="mode" value="bulk">
+    <label class="brk-field{% if bulk_error %} has-error{% endif %}">
+      <span class="brk-label">One contact per line</span>
+      <textarea name="lines" rows="8" required autocapitalize="words"
+                placeholder="Jane Doe, (415) 555-0123">{{ bulk_text }}</textarea>
+      <small class="brk-hint">Name, phone or phone, name. Columns copied from a spreadsheet work too. Up to 500 lines.</small>
+      {% if bulk_error %}<small class="brk-error">{{ bulk_error }}</small>{% endif %}
+    </label>
+    {% if bad_lines %}
+    <div class="brk-card">
+      <p><strong>Could not read:</strong></p>
+      <ul>{% for line in bad_lines %}<li><code>{{ line }}</code></li>{% endfor %}</ul>
+      {% if bad_more %}<p class="brk-muted"><small>and {{ bad_more }} more</small></p>{% endif %}
+    </div>
+    {% endif %}
+    <button class="brk-btn" type="submit">Add these contacts</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

@@ -37,14 +37,14 @@ def watchlist_notes(source_desc: str, source: str, external_id: str) -> str:
     return f"Source: {STARTER_LABEL}. Series: {source}:{external_id} ({source_desc})."
 
 
-def load() -> dict:
+def load(workspace=None) -> dict:
     from platform_app.apps.commodities.models.commodity import Commodity
     from platform_app.core.data.refresh import add_series
     from platform_app.core.models import Series
     from platform_app.core.workspaces import ensure_default_workspace
 
     check_clean(*(row[0] for row in WATCHLIST), *(row[5] for row in WATCHLIST))
-    ws = ensure_default_workspace()
+    ws = workspace if workspace is not None else ensure_default_workspace()
     names = {n for (n,) in db.session.execute(
         db.select(Commodity.name).filter_by(workspace_id=ws.id)).all()}
     created = new_series = 0

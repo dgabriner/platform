@@ -1,0 +1,86 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Deal {{ listing.ref }} · Anonymous Brokerage{% endblock %}
+
+{% macro status_form() -%}
+<form class="brk-form" method="post" action="{{ url_for('brokerage.listing_status', ref=listing.ref) }}">
+  {{ ui.csrf() }}
+  {{ ui.select("status", "Status", brk.LISTING_STATUSES, listing.status, required=True) }}
+  <button class="brk-btn ghost" type="submit">Update status</button>
+</form>
+{%- endmacro %}
+
+{% block content %}
+<p><a href="{{ url_for('brokerage.deals') }}">&larr; All deals</a></p>
+
+<div class="brk-deal-top">
+  <span class="brk-deal-type">{{ brk_label(brk.ENERGY_TYPES, listing.energy_type, None) }}</span>
+  <span class="brk-deal-ref">{{ listing.ref }}</span>
+</div>
+<h1>{{ listing.quantity|brk_qty }} {{ listing.quantity_unit }}</h1>
+<div class="brk-deal-meta">
+  {{ ui.pill(brk_label(brk.LISTING_STATUSES, listing.status, None), 'ok' if listing.status == 'active' else 'muted') }}
+  {% if listing.is_sample %}{{ ui.pill('Sample', 'warn') }}{% endif %}
+</div>
+
+<p class="brk-muted">
+  {% if is_owner %}Posted by you. Others see <strong>{{ listing.owner.public_label }}</strong>.
+  {% else %}Posted by <strong>{{ listing.owner.public_label }}</strong>{% endif %}
+</p>
+
+<div class="brk-card">
+<dl class="brk-terms">
+  <dt>Type</dt><dd>{{ brk_label(brk.ENERGY_TYPES, listing.energy_type, None) }}</dd>
+  <dt>Region</dt><dd>{{ brk_label(brk.REGIONS, listing.region, None) }}{% if listing.state %}, {{ listing.state }}{% endif %}</dd>
+  {% if listing.delivery_point %}<dt>Delivery point</dt><dd>{{ listing.delivery_point }}</dd>{% endif %}
+  <dt>Quantity</dt><dd>{{ listing.quantity|brk_qty }} {{ listing.quantity_unit }}</dd>
+  {% if listing.shape %}<dt>Shape</dt><dd>{{ brk_label(brk.SHAPES, listing.shape, None) }}</dd>{% endif %}
+  <dt>Starts</dt><dd>{{ listing.start_date.strftime('%b %Y') }}</dd>
+  <dt>Term</dt><dd>{{ listing.term_months }} {{ 'month' if listing.term_months == 1 else 'months' }}, ends {{ listing.end_date.strftime('%b %Y') }}</dd>
+  {% if listing.price is not none %}<dt>Price</dt><dd>{{ '${:,.2f}'.format(listing.price) }} per {{ listing.quantity_unit }}</dd>{% endif %}
+  <dt>Pricing</dt><dd>{{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</dd>
+  {% if listing.total_value is not none %}<dt>Total value</dt><dd>{{ listing.total_value|brk_money }}</dd>{% endif %}
+  <dt>Posted</dt><dd>{{ posted.strftime('%b') }} {{ posted.day }}, {{ posted.year }}</dd>
+</dl>
+</div>
+
+{% if listing.details %}
+<h2>Details</h2>
+<div class="brk-card"><p>{% for line in listing.details.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></div>
+{% endif %}
+
+{% if is_owner %}
+<div class="brk-actions">
+  <a class="brk-btn" href="{{ url_for('brokerage.listing_edit', ref=listing.ref) }}">Edit deal</a>
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.inbox') }}">{{ interested }} interested</a>
+  {% if can_share %}<a class="brk-btn ghost" href="{{ url_for('brokerage.share', ref=listing.ref) }}">Share with contacts</a>{% endif %}
+</div>
+{{ status_form() }}
+{% else %}
+<div class="brk-actions">
+  {% if my_room %}
+  <a class="brk-btn" href="{{ url_for('brokerage.room', room_id=my_room.id) }}">Open deal room</a>
+  {% elif can_ask %}
+  <form method="post" action="{{ url_for('brokerage.room_open', ref=listing.ref) }}">
+    {{ ui.csrf() }}
+    <button class="brk-btn" type="submit">I'm interested</button>
+  </form>
+  <p class="brk-muted"><small>The seller sees you as {{ member.public_label }}. You choose when to share who you are.</small></p>
+  {% elif listing.status == 'active' and member.role == 'seller' %}
+  <p class="brk-muted"><small>Only buyers and brokers can ask about a deal.</small></p>
+  {% endif %}
+  {% for r in broker_rooms %}
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.room', room_id=r.id) }}">Open your client's deal room</a>
+  {% endfor %}
+  {% if can_share %}<a class="brk-btn ghost" href="{{ url_for('brokerage.share', ref=listing.ref) }}">Share with contacts</a>{% endif %}
+</div>
+{% if can_edit %}
+<h2>Manage this deal</h2>
+<p class="brk-muted"><small>You can change this deal because you are a manager. {{ interested }} interested.</small></p>
+<div class="brk-actions">
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.listing_edit', ref=listing.ref) }}">Edit deal</a>
+</div>
+{{ status_form() }}
+{% endif %}
+{% endif %}
+{% endblock %}

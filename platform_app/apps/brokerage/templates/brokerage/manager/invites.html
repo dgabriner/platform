@@ -1,0 +1,42 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}QR invites · Anonymous Brokerage{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('brokerage.manager') }}">&larr; Manager</a></p>
+<h1>QR invites</h1>
+
+<section class="brk-card" aria-labelledby="new-qr">
+  <h2 id="new-qr">New QR invite</h2>
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <form class="brk-form" method="post" action="{{ url_for('brokerage.invites') }}">
+    {{ ui.csrf() }}
+    {{ ui.select("role", "They join as", brk.ROLES, value=form.role, blank="Let them choose") }}
+    {{ ui.field("label", "Label", form.label, hint="Helps you find it later. Example: Energy Expo booth.",
+                attrs='maxlength="120" autocomplete="off"') }}
+    <div class="brk-grid2">
+      {{ ui.field("max_uses", "People", form.max_uses, type="number", required=True,
+                  attrs='inputmode="numeric" min="1" max="' ~ brk.INVITE_MAX_USES ~ '" step="1"') }}
+      {{ ui.field("days", "Days", form.days, type="number", required=True,
+                  attrs='inputmode="numeric" min="1" max="' ~ brk.INVITE_MAX_DAYS ~ '" step="1"') }}
+    </div>
+    <button class="brk-btn" type="submit">Make QR code</button>
+  </form>
+</section>
+
+<h2>All invites</h2>
+<ul class="brk-list">
+  {% for i in invites %}
+  <li><a href="{{ url_for('brokerage.invite_show', invite_id=i.id) }}" data-invite="{{ i.id }}">
+    <div class="brk-grow">
+      <div class="brk-ellipsis"><strong>{{ i.label or 'No label' }}</strong></div>
+      <small class="brk-muted">{{ brk_label(brk.ROLES, i.role, 'They choose') }} · {{ i.uses }}/{{ i.max_uses }} used · expires {{ i.expires_at|localtime }}</small><br>
+      <small class="brk-muted">By {{ i.created_by.display_name if i.created_by else 'the system' }}{% if i.listing_id %} · deal share{% endif %}</small>
+    </div>
+    {{ ui.pill(i.state, 'ok' if i.state == 'active' else 'muted') }}
+  </a></li>
+  {% else %}
+  <li>{{ ui.empty("No invites yet. Make one above.") }}</li>
+  {% endfor %}
+</ul>
+{% if total > shown %}<p class="brk-muted">Showing the newest {{ shown }} of {{ total }}.</p>{% endif %}
+{% endblock %}

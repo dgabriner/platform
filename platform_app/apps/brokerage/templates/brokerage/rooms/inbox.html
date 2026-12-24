@@ -1,0 +1,34 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Inbox · Anonymous Brokerage{% endblock %}
+{% block content %}
+<h1>Inbox</h1>
+{% if member.is_manager %}
+<div class="brk-row">
+  <a class="brk-btn small{% if show_all %} ghost{% endif %}" href="{{ url_for('brokerage.inbox') }}"{% if not show_all %} aria-current="page"{% endif %}>My rooms</a>
+  <a class="brk-btn small{% if not show_all %} ghost{% endif %}" href="{{ url_for('brokerage.inbox', all=1) }}"{% if show_all %} aria-current="page"{% endif %}>All rooms</a>
+</div>
+{% endif %}
+{% if rows %}
+<ul class="brk-list" aria-label="Deal rooms">
+  {% for row in rows %}{% set r = row.room %}
+  <li><a href="{{ url_for('brokerage.room', room_id=r.id) }}" data-room="{{ r.id }}">
+    <div class="brk-grow">
+      <div class="brk-ellipsis"><b>{{ r.listing.ref }}</b> · {{ brk_label(brk.ENERGY_TYPES, r.listing.energy_type, None) }} · {{ r.listing.quantity|brk_qty }} {{ r.listing.quantity_unit }}</div>
+      <div class="brk-ellipsis">{{ row.who }}</div>
+      {% if row.snippet %}<div class="brk-ellipsis brk-muted"><small>{% if row.system %}<em>{{ row.snippet }}</em>{% else %}{{ row.snippet }}{% endif %}</small></div>{% endif %}
+      <div class="brk-deal-meta">
+        {% if row.unread %}<span class="brk-pill warn" data-unread>&#9679; New</span>{% endif %}
+        {{ ui.pill(brk_label(brk.ROOM_STAGES, r.stage, None), 'ok' if r.stage in ('revealed', 'contract') else ('muted' if r.stage in ('declined', 'closed') else '')) }}
+      </div>
+    </div>
+  </a></li>
+  {% endfor %}
+</ul>
+{% if rows|length >= limit %}<p class="brk-muted"><small>Showing the {{ limit }} most recent rooms.</small></p>{% endif %}
+{% elif show_all %}
+{{ ui.empty("No deal rooms yet.") }}
+{% else %}
+{{ ui.empty("No deal rooms yet. Open a deal and tap I'm interested to talk with the seller. Rooms for your own deals show up here too.", url_for('brokerage.deals'), "Browse deals") }}
+{% endif %}
+{% endblock %}
