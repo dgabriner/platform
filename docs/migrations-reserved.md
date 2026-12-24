@@ -25,7 +25,8 @@ While several lanes are open at once, each new revision uses its reserved id and
 | 0044 | meal_kitchen | meals kitchen lane | 0039 while parallel | reserved |
 | 0045 | pb_os_links | projects OS lane | 0039 while parallel | reserved |
 | 0046 | wd_research_os | World Data research lane | 0039 while parallel | reserved |
-| 0047 | next free | (unassigned) | 0046 after the chain lands | free |
+| 0047 | brk_negotiations | cp3-negotiations (Counterparty, Danny approved 2026-12-24) | main head when it lands (0039 today) | review |
+| 0048 | next free | (unassigned) | after the chain lands | free |
 
 Lanes without a migration reserve nothing.
 

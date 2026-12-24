@@ -80,7 +80,10 @@ ROOMS = (
         ("buyer", "Is the full 50,000 available, or would you split it?"),
         ("seller", "We can split into 10,000 lots. 38.90 holds for the full block."),
         ("buyer", "Can you do 25,000 V2026 at 38.40 if we settle in January?"),
+        ("propose", "buyer", dict(price=38.40, quantity=25000, hours=48, conditions="Settlement in January 2027.")),
         ("seller", "38.65 for 25,000 with January settlement works for us."),
+        ("propose", "seller", dict(price=38.65, quantity=25000, firm=True, hours=24,
+                                   conditions="Settlement in January 2027.")),
         ("buyer", "Let me take that to our risk committee on Thursday."),
     )),
     dict(match=dict(energy_type="recs", region="PJM", price=24.5), buyer="midwest", days_ago=3, script=(
@@ -100,9 +103,9 @@ ROOMS = (
     )),
     dict(match=dict(energy_type="natural_gas", price=3.04), buyer="midwest", days_ago=3, script=(
         ("interest",),
-        ("buyer", "Would you price the Cal-27 strip at 2.98 for the full 10,000 a day?"),
-        ("seller", "3.01 is our best on the full volume."),
-        ("buyer", "Done at 3.01. Ready to share names and paper it."),
+        ("buyer", "Would you price the Cal-27 strip at 2.98 for the full 10,000 a day? 3.01 is our ceiling."),
+        ("propose", "seller", dict(price=3.01, firm=True, hours=4, conditions="Under our NAESB base contract.")),
+        ("accept", "buyer"),
         ("reveal", "buyer"),
         ("reveal", "seller"),
         ("both",),
@@ -129,11 +132,15 @@ ROOMS = (
         ("buyer", "Is this UCAP for the whole 2027/28 delivery year?"),
         ("seller", "Yes, June 2027 through May 2028, 50 MW flat."),
         ("buyer", "Could you price 25 MW instead of 50?"),
+        ("propose", "buyer", dict(quantity=25, hours=None)),
         ("seller", "We prefer the full block, but 25 MW works at a small premium."),
+        ("propose", "seller", dict(quantity=25, price_factor=1.03, hours=168)),
     )),
     dict(match=dict(energy_type="recs", region="ISONE", price=38.5), buyer="valley", days_ago=2, script=(
         ("interest",),
         ("buyer", "Interested in 5,000 of the V2026 Class I. Any flexibility on transfer timing?"),
+        ("propose", "buyer", dict(quantity=5000, price_delta=-0.75, hours=168,
+                                  conditions="Transfer in NEPOOL-GIS by end of Q2 2027.")),
         ("buyer", "We could also take the full 10,000 if the price comes down a little."),
     )),
 )
@@ -248,6 +255,35 @@ _MOVE_TEXT = {
 }
 _LISTING_STATUS_AFTER = {"contract": "under_contract", "closed": "closed"}
 _STEP = dt.timedelta(hours=5)
+_ACCEPTED = ("{name} accepted proposal {seq}. Terms agreed and recorded here. "
+             "Confirm the deal under your own agreements.")
+
+
+def _propose(room, listing, author, side, terms: dict, at, proposals: list):
+    """A sample proposal on `listing`'s terms with the script's changes; earlier open terms are
+    superseded, exactly as views/negotiate.py does it."""
+    from platform_app.apps.brokerage.models.proposal import Proposal
+    price = terms.get("price", listing.price)
+    if price is not None and "price_delta" in terms:
+        price = round(price + terms["price_delta"], 3)
+    if price is not None and "price_factor" in terms:
+        price = round(price * terms["price_factor"], 2)
+    for earlier in proposals:
+        if earlier.status == "open":
+            earlier.status = "superseded"
+    hours = terms.get("hours", 24)
+    proposal = Proposal(
+        workspace_id=room.workspace_id, room_id=room.id, author_id=author.id, seq=len(proposals) + 1, side=side,
+        quantity=float(terms.get("quantity", listing.quantity)), quantity_unit=listing.quantity_unit, price=price,
+        price_type=listing.price_type if listing.price_type in ("fixed", "index") else "fixed",
+        start_date=listing.start_date, term_months=listing.term_months, shape=listing.shape or "",
+        firmness="firm" if terms.get("firm") else "indicative",
+        expires_at=at + dt.timedelta(hours=hours) if hours else None,
+        conditions=terms.get("conditions"), status="open", created_at=at)
+    db.session.add(proposal)
+    db.session.flush()
+    proposals.append(proposal)
+    return proposal
 
 
 # --- helpers ---------------------------------------------------------------------------------------
@@ -387,10 +423,25 @@ def _play(room: Room, listing: Listing, script, start, sides: dict) -> list:
     def label(side):  # the anonymous room label, as views/rooms.py writes it ("Buyer K7F2")
         return f"{side.title()} {sides[side].handle}"
 
+    proposals = []
     for step in script:
         kind = step[0]
         sender, body, system = None, None, True
-        if kind == "interest":
+        if kind == "propose":
+            proposal = _propose(room, listing, sides[step[1]], step[1], step[2], t, proposals)
+            db.session.add(Message(workspace_id=room.workspace_id, room_id=room.id, sender_id=proposal.author_id,
+                                   kind="proposal", proposal_id=proposal.id, created_at=t,
+                                   body=f"{'Proposal' if proposal.seq == 1 else 'Counterproposal'} {proposal.seq}"))
+            if room.stage == "inquiry":
+                room.stage = "negotiating"
+            times.append(t)
+            t += _STEP
+            continue
+        if kind == "accept":
+            proposal = proposals[-1]
+            proposal.status, proposal.responded_by_id, proposal.responded_at = "accepted", sides[step[1]].id, t
+            body = _ACCEPTED.format(name=label(step[1]), seq=proposal.seq)
+        elif kind == "interest":
             body = _INTEREST.format(name=label("buyer"), ref=listing.ref)
         elif kind == "reveal":
             body = _AGREED.format(name=label(step[1]))
@@ -656,6 +707,9 @@ def clear_samples() -> dict:
         Message.room_id.in_(room_ids), Message.sender_id.in_(people))))
     delete("documents", db.delete(Document).where(Document.workspace_id == ws_id, or_(
         Document.room_id.in_(room_ids), Document.uploader_id.in_(people))))
+    from platform_app.apps.brokerage.models.proposal import Proposal
+    delete("proposals", db.delete(Proposal).where(Proposal.workspace_id == ws_id, or_(
+        Proposal.room_id.in_(room_ids), Proposal.author_id.in_(people), Proposal.responded_by_id.in_(people))))
     delete("rooms", db.delete(Room).where(Room.id.in_(room_ids)))
 
     invite_ids = list(db.session.execute(

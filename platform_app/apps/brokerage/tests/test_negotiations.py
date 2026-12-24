@@ -223,3 +223,30 @@ def test_buyer_listing_firmness_is_shown_only_while_firm(client, brk):
     firm_row = html.split(f">{firm.ref}<")[0].rsplit('class="brk-card brk-deal"', 1)[1]
     lapsed_row = html.split(f">{lapsed.ref}<")[0].rsplit('class="brk-card brk-deal"', 1)[1]
     assert "Firm" in firm_row and "Firm" not in lapsed_row
+
+
+def test_sample_market_includes_negotiations_and_clear_removes_them(app, brk):
+    from platform_app.apps.brokerage import market_seed
+    from platform_app.apps.brokerage.models.room import Room
+    market_seed.seed_market()
+    db.session.commit()
+    rows = db.session.execute(db.select(Proposal)).scalars().all()
+    assert len(rows) == 6 and {p.status for p in rows} >= {"superseded", "accepted", "open"}
+    agreed = [p for p in rows if p.status == "accepted"]
+    assert len(agreed) == 1 and agreed[0].room.stage == "contract" and agreed[0].responded_by_id == agreed[0].room.buyer_id
+    for p in rows:
+        line = db.session.execute(db.select(Message).where(Message.proposal_id == p.id)).scalars().one()
+        assert line.kind == "proposal" and line.created_at == p.created_at
+        assert p.author_id in (p.room.buyer_id, p.room.seller_id)
+    market_seed.clear_samples()
+    db.session.commit()
+    assert db.session.execute(db.select(db.func.count(Proposal.id))).scalar() == 0
+    assert db.session.execute(db.select(db.func.count(Room.id))).scalar() == 0
+
+
+def test_sample_listing_scope_note_says_it_is_fictional(client, brk):
+    seller = brk.member("seller")
+    listing = brk.listing(seller, is_sample=True)
+    switch(client, brk, brk.member("buyer"))
+    html = client.get(f"/brokerage/deals/{listing.ref}").data.decode()
+    assert "fictional sample listing" in html and "A seller's stated interest" not in html

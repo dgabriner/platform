@@ -89,6 +89,7 @@
     var rows = Array.prototype.slice.call(book.querySelectorAll("a.brk-deal"));
     if (!rows.length) { return; }
     var i = rows.indexOf(document.activeElement);
+    if (i < 0 && typeof current !== "undefined" && current) { i = rows.indexOf(current); }  // after a row opened in the panel
     i = k === "j" ? Math.min(rows.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
     e.preventDefault();
     rows[i].focus();
@@ -138,7 +139,9 @@
       openRow(row);
     });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && !(cmd && cmd.open) && closePanel()) { e.preventDefault(); }
+      if (e.key !== "Escape" || (cmd && cmd.open)) { return; }
+      if (typing(document.activeElement) && !panel.contains(document.activeElement)) { return; }  // Esc in the search box stays there
+      if (closePanel()) { e.preventDefault(); }
     });
     if (wide.addEventListener) { wide.addEventListener("change", function () { if (!wide.matches) { closePanel(); } }); }
   }
