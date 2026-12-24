@@ -35,6 +35,7 @@ from platform_app.core.utils import to_local, utcnow
 FILTERS = ("region", "energy_type", "qmin", "qmax", "start_from", "start_to", "term_max", "price_type", "q")
 Q_MAX = 40
 DEFAULT_SORT = "new"
+NEARBY = 4  # other active listings of the same type and region on a deal page, for context only
 _ORDER = {
     "new": (Listing.created_at.desc(), Listing.id.desc()),
     "start": (Listing.start_date.asc(), Listing.id.desc()),
@@ -184,7 +185,10 @@ def deal(ref):
     can_ask = (not is_owner and my_room is None and listing.status == "active"
                and (member.role in ("buyer", "broker") or member.is_manager))
     can_share = listing.status == "active" and (member.role == "broker" or member.is_manager)
+    nearby = db.session.execute(
+        browse_query({"energy_type": listing.energy_type, "region": listing.region})
+        .where(Listing.id != listing.id).order_by(*_ORDER[DEFAULT_SORT]).limit(NEARBY)).scalars().all()
     return render_template(
         "brokerage/deals/detail.html", listing=listing, member=member, is_owner=is_owner, can_edit=can_edit,
         interested=interested, my_room=my_room, broker_rooms=broker_rooms or [], can_ask=can_ask,
-        can_share=can_share, posted=to_local(listing.created_at))
+        can_share=can_share, posted=to_local(listing.created_at), nearby=nearby)

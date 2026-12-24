@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Messages · Anonymous Brokerage{% endblock %}
+{% block title %}Messages · {{ cp_brand().name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
 {% block content %}
 {#- Direct texts and deal rooms in one list, newest activity first. Deal rooms show the other side

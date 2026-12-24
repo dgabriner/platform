@@ -1,19 +1,45 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Sign in · Anonymous Brokerage{% endblock %}
+{% block title %}Sign in · {{ cp_brand().name }}{% endblock %}
+{% block body_class %} cp-auth-page{% endblock %}
 {% block content %}
-<section class="brk-hero">
-  <h1>Sign in</h1>
-  <p class="brk-muted">Use your mobile number and PIN.</p>
-</section>
-{% if error %}<div class="flash error" role="alert" id="login-error">{{ error }}</div>{% endif %}
-<form class="brk-form" method="post" action="{{ url_for('brokerage.login', next=next) if next else url_for('brokerage.login') }}">
-  {{ ui.csrf() }}
-  {{ ui.phone_input(value=phone) }}
-  {{ ui.pin_input() }}
-  <label class="brk-check"><input type="checkbox" name="remember" value="1"{% if remember %} checked{% endif %}> Keep me signed in on this phone</label>
-  <button class="brk-btn" type="submit">Sign in</button>
-</form>
-<p class="brk-muted">New here? Open the invite link or scan the QR code from your broker or manager.</p>
-<p class="brk-muted">Forgot your PIN? Ask a manager for a reset link.</p>
+{% set B = cp_brand() %}
+<div class="cp-auth">
+  <section class="cp-auth-brand" aria-label="About {{ B.name }}">
+    <a class="cp-auth-lockup" href="{{ url_for('brokerage.home') }}"><img class="cp-mark" src="{{ url_for('brokerage.static', filename='cp-mark.svg') }}" alt="" width="30" height="30"><span class="cp-wordmark">{{ B.name }}</span></a>
+    <div class="cp-auth-title">
+      <span class="cp-eyebrow">{{ B.descriptor }}</span>
+      <p class="cp-tagline">{{ B.tagline }}</p>
+      <p>A private workspace for energy and environmental markets. Members list market interest and negotiate in deal rooms under a market label.</p>
+    </div>
+    <ul class="cp-auth-points">
+      <li><b>Membership</b><span>By invitation only, from a broker or a desk manager.</span></li>
+      <li><b>Identity</b><span>Market pages show your market label, not your name. The broker who invited you, members you invite or share a deal with, brokers who keep your number, members you message and desk managers can see who you are. A buyer and seller in a deal room see each other's names once both agree; a broker in a deal room is named to both sides.</span></li>
+      <li><b>Scope</b><span>Records market interest and negotiations. It does not execute, clear or settle trades.</span></li>
+    </ul>
+  </section>
+  <section class="cp-auth-form">
+    <div class="cp-auth-card">
+      <h1>Sign in</h1>
+      <p class="cp-lede">Access your market workspace with your mobile number and PIN.</p>
+      {% if error %}<div class="flash error" role="alert" id="login-error">{{ error }}</div>{% endif %}
+      <form class="brk-form" method="post" action="{{ url_for('brokerage.login', next=next) if next else url_for('brokerage.login') }}">
+        {{ ui.csrf() }}
+        {{ ui.phone_input(value=phone) }}
+        {{ ui.pin_input() }}
+        <label class="brk-check"><input type="checkbox" name="remember" value="1"{% if remember %} checked{% endif %}> Keep me signed in on this phone</label>
+        <button class="brk-btn cp-brass" type="submit">Sign in</button>
+      </form>
+      <div class="cp-auth-help">
+        <p>New here? Open the invite link or scan the QR code from your broker or manager.</p>
+        <p>Forgot your PIN? Ask a manager for a reset link.</p>
+      </div>
+      <div class="cp-auth-points-sm">
+        <p><b>Identity</b> Market pages show your market label, not your name. Your broker, members you deal with directly and desk managers can see who you are.</p>
+        <p><b>Scope</b> Records market interest and negotiations. It does not execute, clear or settle trades.</p>
+      </div>
+      <p class="cp-auth-legal">{{ brk.PIN_SOFT_LOCK_AFTER }} wrong PINs in a row pause sign-in for {{ brk.PIN_SOFT_LOCK_MINUTES }} minutes; after {{ brk.PIN_HARD_LOCK_AFTER }}, a manager has to unlock the account. Use a shared device only with &ldquo;Keep me signed in&rdquo; turned off.</p>
+    </div>
+  </section>
+</div>
 {% endblock %}

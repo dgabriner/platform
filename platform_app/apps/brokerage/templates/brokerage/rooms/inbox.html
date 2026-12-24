@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Inbox · Anonymous Brokerage{% endblock %}
+{% block title %}Inbox · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <h1>Inbox</h1>
 {% if member.is_manager %}
