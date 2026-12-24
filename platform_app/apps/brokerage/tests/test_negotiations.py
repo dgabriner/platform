@@ -152,6 +152,7 @@ def test_expired_terms_cannot_be_accepted(client, brk, deal):
     dict(price="nan"), dict(quantity="0"), dict(quantity="-5"), dict(term_months="0"),
     dict(start_date="not-a-date"), dict(shape="weird"), dict(firmness="binding"), dict(expires_in="5"),
     dict(price_type="swap"), dict(conditions="Call me on 415 555 0199"), dict(conditions="x" * 1001),
+    dict(price_type="negotiable"), dict(price="", price_type="index"),   # terms carry a price
 ])
 def test_bad_terms_are_refused(client, brk, deal, kw):
     room = deal["room"]
@@ -277,3 +278,19 @@ def test_desk_queues_for_managers(client, brk, deal):
     assert "not matches or trades" in html
     switch(client, brk, deal["buyer"])
     assert client.get("/brokerage/manager").status_code == 403
+
+def test_withdraw_refused_in_a_closed_room_and_panel_after_withdrawal(client, brk, deal):
+    room = deal["room"]
+    switch(client, brk, deal["buyer"])
+    propose(client, room)
+    (p,) = proposals(room)
+    client.post(f"/brokerage/rooms/{room.id}/proposals/{p.id}/withdraw")
+    html = room_html(client, room)
+    assert "No terms are open right now" in html and "No open terms" in html and "Nobody has put" not in html
+    propose(client, room, price="47.50")
+    second = proposals(room)[-1]
+    room.stage = "declined"
+    db.session.commit()
+    client.post(f"/brokerage/rooms/{room.id}/proposals/{second.id}/withdraw")
+    db.session.refresh(second)
+    assert second.status == "open"

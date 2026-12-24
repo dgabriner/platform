@@ -14,7 +14,10 @@ share them, exactly as before.
 """
 from __future__ import annotations
 
+import datetime as dt
+
 from flask import abort, flash, redirect, request
+from sqlalchemy.exc import IntegrityError
 
 from platform_app.apps.brokerage import access, proposals, queries
 from platform_app.apps.brokerage.access import member_required
@@ -42,11 +45,6 @@ def room_proposals(room) -> list[Proposal]:
         access.scoped(Proposal).where(Proposal.room_id == room.id).order_by(Proposal.seq)).scalars().all()
 
 
-def agreed(room) -> Proposal | None:
-    return db.session.execute(
-        access.scoped(Proposal).where(Proposal.room_id == room.id, Proposal.status == "accepted")).scalar()
-
-
 def can_propose(room, member, history=None) -> bool:
     if room.side_of(member) not in proposals.PRINCIPALS or room.stage in CLOSED_STAGES:
         return False
@@ -72,8 +70,7 @@ def proposal_new(room_id):
     if not can_propose(room, member, history):
         return _form_error(room, "Terms can no longer be put forward in this room.")
     now = utcnow()
-    import datetime as _dt
-    recent = sum(1 for p in history if p.author_id == member.id and p.created_at > now - _dt.timedelta(hours=1))
+    recent = sum(1 for p in history if p.author_id == member.id and p.created_at > now - dt.timedelta(hours=1))
     if recent >= PROPOSALS_PER_HOUR:
         return _form_error(room, "That is a lot of proposals at once. Wait a while and try again.")
     values, errors = proposals.parse(request.form, room, now)
@@ -102,7 +99,12 @@ def proposal_new(room_id):
                    f"{name} put forward {'firm' if proposal.firmness == 'firm' else 'indicative'} terms. "
                    "Open the deal room to review them.")
     _mark_read(room, member)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # Two sends at the same moment (a double tap): the other one is already recorded.
+        db.session.rollback()
+        return _form_error(room, "Those terms crossed with terms sent at the same moment. Check the latest terms.")
     flash(f"{kind} {proposal.seq} sent. The other side can accept it, counter or reply.", "success")
     return redirect(_room_url(room, "terms"))
 
@@ -161,6 +163,8 @@ def proposal_withdraw(room_id, proposal_id):
     proposal = _proposal_or_404(room, proposal_id)
     if proposal.author_id != member.id:
         abort(403)
+    if room.stage in CLOSED_STAGES:
+        return _form_error(room, "This room is closed.")
     if proposal.status != "open":
         return _form_error(room, "Only open terms can be withdrawn.")
     now = utcnow()
@@ -204,7 +208,7 @@ def negotiation_context(room, member) -> dict:
     return dict(proposals_list=history, latest_proposal=latest,
                 agreed_proposal=next((p for p in history if p.status == "accepted"), None),
                 can_propose=can_propose(room, member, history), proposal_form=proposals.initial(room, latest),
-                firmness_choices=proposals.FIRMNESS, firm_hours=proposals.FIRM_HOURS,
+                firmness_choices=proposals.FIRMNESS, firm_hours=proposals.FIRM_HOURS, price_types=proposals.PRICE_TYPES_TERMS,
                 listing_rows=proposals.term_rows(room.listing))
 
 
