@@ -40,6 +40,8 @@ UPLOAD_SLACK_BYTES = 64 * 1024   # multipart headers and the CSRF field on top o
 CLOSED_STAGES = ("declined", "closed")
 BOTH_REVEALED = ("Both sides agreed. Names and phone numbers are now shown to you both. "
                  "You can share documents below.")
+BOTH_REVEALED_WITH_BROKER = ("Both sides agreed. Names, phone numbers and companies are now shown to the buyer, "
+                             "the seller and the buyer's broker. You can share documents below.")
 
 
 # --- small helpers ---------------------------------------------------------------------------
@@ -96,6 +98,15 @@ def _locked(room) -> Room:
 def _mark_read(room, member) -> None:
     if _is_party(room, member):
         queries.mark_room_read(room, member)
+
+
+def _reveal_audience(room, side) -> str:
+    """Who sees the name, phone and company of `side` (buyer or seller) once both sides agree: the
+    other side, plus the room's broker when there is one. The broker is the buyer's, named by role."""
+    other = "the seller" if side == "buyer" else "the buyer"
+    if room.broker_id is None:
+        return other
+    return other + (" and your broker" if side == "buyer" else " and the buyer's broker")
 
 
 def _htmx() -> bool:
@@ -192,7 +203,11 @@ def room_open(ref):
         if existing is None:
             raise
         return redirect(_room_url(existing))
-    flash("You are in the deal room. Say hello. Names stay hidden until you both agree.", "success")
+    if room.broker_id is None:
+        flash("You are in the deal room. Say hello. Names stay hidden until you both agree.", "success")
+    else:
+        flash("You are in the deal room. Say hello. Names stay hidden until you and the seller both agree. "
+              f"Then {_reveal_audience(room, 'buyer')} see yours.", "success")
     return redirect(_room_url(room))
 
 
@@ -281,7 +296,8 @@ def _room_context(room, member) -> dict:
         can_reveal=side in ("buyer", "seller") and not room.revealed and room.stage != "declined",
         i_agreed=(room.buyer_reveal_at if side == "buyer" else room.seller_reveal_at) is not None,
         other_agreed=(room.seller_reveal_at if side == "buyer" else room.buyer_reveal_at) is not None,
-        other_side=other_side, moves=_moves(room, member),
+        other_side=other_side, reveal_to=_reveal_audience(room, side) if other_side else "",
+        moves=_moves(room, member),
         can_upload=room.revealed and (party or member.is_manager), upload_on=uploads.upload_dir() is not None,
         upload_limit=uploads.limit_text(), documents=documents, **_messages_context(room, member),
         **_negotiation(room, member))
@@ -422,14 +438,23 @@ def room_reveal(room_id):
     if room.revealed:
         if room.stage in ("inquiry", "negotiating"):
             room.stage = "revealed"
-        _system(room, BOTH_REVEALED, now)
+        _system(room, BOTH_REVEALED if room.broker_id is None else BOTH_REVEALED_WITH_BROKER, now)
         _notify_others(room, member, f"Names are shared on {room.listing.ref}",
                        "Both sides agreed. Open the deal room to see names, phone numbers and documents.")
-        flash("Both sides agreed. Names and phone numbers are shown below.", "success")
+        if room.broker_id is None:
+            flash("Both sides agreed. Names and phone numbers are shown below.", "success")
+        else:
+            flash(f"Both sides agreed. You, {_reveal_audience(room, side)} now see each other's names, "
+                  "phone numbers and companies.", "success")
     else:
         _notify_others(room, member, f"{name} wants to share names on {room.listing.ref}",
                        f"{name} agreed to share who they are. Agree in the deal room to see each other's names.")
-        flash("Thanks. Names show as soon as the other side agrees too.", "success")
+        if room.broker_id is None:
+            flash("Thanks. Names show as soon as the other side agrees too.", "success")
+        else:
+            other = "seller" if side == "buyer" else "buyer"
+            flash(f"Thanks. Your name, phone and company go to {_reveal_audience(room, side)} as soon as the "
+                  f"{other} agrees too.", "success")
     _mark_read(room, member)
     db.session.commit()
     return redirect(_room_url(room))

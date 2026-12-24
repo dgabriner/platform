@@ -285,6 +285,46 @@ def test_thread_page_marks_read_and_shows_receipts(client, brk):
     assert re.search(r'<p class="brk-receipt" data-receipt>Read \d{1,2}:\d\d [AP]M</p>', html)
 
 
+def test_thread_title_has_no_name(client, brk):
+    broker, buyer = _pair(brk)
+    t = _thread(broker, buyer)
+    brk.login(client, buyer)
+    html = _html(client.get(f"/brokerage/t/{t.id}"))
+    assert re.search(r"<title>(.*?)</title>", html, re.S).group(1) == "Messages · Counterparty"
+    assert "Bea Broker" in html  # still named on the page itself
+
+
+def test_composer_note_says_what_the_other_person_sees(client, brk):
+    mgr = brk.manager(name="Max Manager")
+    buyer = brk.member("buyer", name="Bruno Buyer")
+    t = _thread(mgr, buyer)
+    brk.login(client, mgr)
+    # A buyer with no other link to a manager sees the manager's name, not phone or company.
+    assert not queries.may_see_details(buyer, mgr)
+    html = _html(client.get(f"/brokerage/t/{t.id}"))
+    assert "<small>Bruno Buyer sees your name in this chat.</small>" in html
+    brk.logout(client)
+    brk.login(client, buyer)
+    html = _html(client.get(f"/brokerage/t/{t.id}"))
+    assert "<small>Max Manager sees your name in this chat, and your phone and company.</small>" in html
+    brk.logout(client)
+    buyer.status = "disabled"
+    db.session.commit()
+    brk.login(client, mgr)
+    html = _html(client.get(f"/brokerage/t/{t.id}"))
+    assert "This account is paused" in html and "data-name-note" not in html  # nothing can be sent
+
+
+def test_composer_note_with_contacts_on_both_sides(client, brk):
+    broker, buyer = _pair(brk)
+    t = _thread(broker, buyer)
+    for me, other in ((broker, buyer), (buyer, broker)):
+        brk.login(client, me)
+        html = _html(client.get(f"/brokerage/t/{t.id}"))
+        assert f"<small>{other.display_name} sees your name in this chat, and your phone and company.</small>" in html
+        brk.logout(client)
+
+
 def test_thread_page_layout(client, brk):
     broker, buyer = _pair(brk)
     t = _thread(broker, buyer)

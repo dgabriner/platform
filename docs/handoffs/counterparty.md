@@ -85,13 +85,15 @@ For the Claude Code session that turns the Anonymous Brokerage (`platform_app/ap
   - The live owner manager was created by a one-time server script with a random PIN plus a single-use PIN-reset link that the owner opened himself. Agents must never type or store a user's PIN.
 - **Anonymity rules.**
   - Members appear as `Role HANDLE` (for example `Seller K7F2`) via `Member.public_label` and `queries.label_for`. Free text that others see before a reveal (listing details, delivery point, share notes, pre-reveal room messages) is refused when `access.contact_info_in` finds an email, or a phone-like run of 10 or more digits.
-  - The reveal is mutual (buyer and seller). After it, names, phones and companies show to the room's parties and documents open. A broker the buyer was invited by is named from the start, and learns the seller only after the reveal.
+  - The reveal is mutual (buyer and seller). After it, names, phones and companies show to the room's parties and documents open. A broker the buyer was invited by is named from the start, and learns the seller only after the reveal; the reveal consent copy names that broker by role (cp4).
   - Managers see identities everywhere.
 - **Texting visibility (`queries.py`).**
   - `known_member_ids` (who may text whom) includes contacts in either direction, invites, shares, revealed rooms (pre-reveal rooms only name the broker to the parties), threads that hold at least one text, and managers.
   - `details_member_ids` (who sees another person's company and phone) is narrower: contacts either way, invites, revealed rooms, or the viewer being a manager.
   - Keep "may text" and "may see details" separate.
-- **Share results** never single out the listing owner or a paused account; both read "Sent in the app".
+- **Share results** never single out the listing owner or a paused account. Both get the same stored `Share` row as any member ("Sent in the app", then "Already has this deal", and the "Sent before" mark), but no notification, and the owner never sees a share of their own deal under Shared with me (cp4).
+- **Deal room links** show as plain text until both sides reveal; direct threads link as before (cp4).
+- **Join** with a phone that is already a member answers the generic `JOIN_REFUSED` (400, counted by the join rate limit), never "has an account" (cp4).
 
 **[decision] Accepted limits** (spec, "Known limits"):
 - Phones are not SMS-verified.
