@@ -15,6 +15,10 @@ class PantryItem(WorkspaceScoped, db.Model):
     food = db.relationship(Food)
     grams = db.Column(db.Float, nullable=False)
     note = db.Column(db.String(200), nullable=True)
+    location = db.Column(db.String(20), nullable=False, default="pantry")
+    purchased_on = db.Column(db.Date, nullable=True)
+    expires_on = db.Column(db.Date, nullable=True)
+    leftover = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

@@ -44,6 +44,9 @@ class ShoppingItem(WorkspaceScoped, db.Model):
     checked = db.Column(db.Boolean, nullable=False, default=False)
     checked_at = db.Column(db.DateTime, nullable=True)
     position = db.Column(db.Integer, nullable=False, default=0)
+    package_grams = db.Column(db.Float, nullable=True)
+    estimated_price = db.Column(db.Float, nullable=True)
+    store_name = db.Column(db.String(80), nullable=True)
 
     def __str__(self):
         return f"{self.buy_grams:g} g {self.name}"

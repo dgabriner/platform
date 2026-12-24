@@ -183,9 +183,29 @@
     });
   }
 
+  function bindCookTimer() {
+    var btn = document.querySelector("[data-timer-start]");
+    if (!btn || btn._timerBound) return;
+    btn._timerBound = true;
+    btn.addEventListener("click", function () {
+      var wrap = document.querySelector("[data-timer-minutes]");
+      var left = document.querySelector("[data-timer-left]");
+      if (!wrap || !left) return;
+      var remain = parseInt(wrap.getAttribute("data-timer-minutes"), 10) * 60;
+      btn.disabled = true;
+      var tick = setInterval(function () {
+        remain -= 1;
+        var m = Math.floor(remain / 60), s = remain % 60;
+        left.textContent = m + ":" + (s < 10 ? "0" : "") + s;
+        if (remain <= 0) { clearInterval(tick); left.textContent = "done"; }
+      }, 1000);
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     bindPrint();
     bindAutoSubmit();
+    bindCookTimer();
     loadCharts();
     loadSeasonality();
     loadPieCharts();
@@ -195,6 +215,7 @@
   document.body.addEventListener("htmx:afterSettle", function () {
     bindPrint();
     bindAutoSubmit();
+    bindCookTimer();
     loadCharts();
     loadSeasonality();
     loadPieCharts();

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, write_only %}
+{% block title %}Nutrition &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-nutrition>
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / nutrition</p>
+  <h1>Week of {{ start.strftime("%b %d, %Y") }}</h1>
+  <p>Daily and weekly totals from planned meals. Unknown nutrients stay unknown. These ranges are for planning, not medical advice.</p>
+  <p class="small"><a href="?week={{ prev_week }}" style="color:inherit">previous week</a> &middot;
+    <a href="?week={{ next_week }}" style="color:inherit">next week</a></p>
+</section>
+
+<section class="card" style="margin-top:24px">
+  <h2>Days</h2>
+  <table class="data">
+    <thead><tr><th>Day</th><th>Kind</th><th>kcal</th><th>Protein</th><th>Carb</th><th>Fat</th><th>Fiber</th><th>Sodium</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr data-row="nutrition-day" data-kind="{{ r.kind }}">
+        <td>{{ r.day.strftime("%a %b %d") }}</td>
+        <td>{{ r.kind }}{% if r.target %} <span class="small">target {{ r.target.kcal_min or "?" }}-{{ r.target.kcal_max or "?" }} kcal</span>{% endif %}</td>
+        {% for num in ("208", "203", "205", "204", "291", "307") %}
+        {% set cell = r.nutrients[num] %}
+        <td data-status="{{ cell.status }}">{% if cell.status == "unknown" %}unknown{% else %}{{ "%.0f"|format(cell.amount) }}{% if cell.status == "partial" %} <span class="small">partial</span>{% endif %}{% endif %}</td>
+        {% endfor %}
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  <h3 style="margin-top:16px">Week</h3>
+  <p data-week-nutrition>{% for num, label in (("208", "kcal"), ("203", "protein"), ("205", "carb"), ("204", "fat"), ("291", "fiber"), ("307", "sodium")) %}
+    {{ label }}: {% if week[num].status == "unknown" %}unknown{% else %}{{ "%.0f"|format(week[num].amount) }}{% if week[num].status == "partial" %} partial{% endif %}{% endif %}{% if not loop.last %} &middot; {% endif %}
+  {% endfor %}</p>
+</section>
+
+<section class="card" style="margin-top:24px">
+  <h2>Targets</h2>
+  <p class="small">Set household ranges for default, training, rest and endurance days.</p>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.save_target') }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="day_kind">Day kind</label>
+    <select id="day_kind" name="day_kind">{% for k in kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select>
+    {{ field('person_label', 'Person or household', value='household') }}
+    {{ field('kcal_min', 'kcal min', type='number') }}
+    {{ field('kcal_max', 'kcal max', type='number') }}
+    {{ field('protein_g', 'Protein g', type='number') }}
+    {{ field('carb_g', 'Carb g', type='number') }}
+    {{ field('fat_g', 'Fat g', type='number') }}
+    {{ field('fiber_g', 'Fiber g', type='number') }}
+    {{ field('sodium_mg', 'Sodium mg', type='number') }}
+    <div class="form-actions"><button type="submit">Save targets</button></div>
+  </form>
+  <form method="post" action="{{ url_for('meals_kitchen.save_day_kind') }}" class="inline-form" style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('day', 'Day', type='date', required=true) }}
+    <label for="kind">Kind</label>
+    <select id="kind" name="kind">{% for k in kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select>
+    <div class="form-actions"><button type="submit">Mark day</button></div>
+  </form>
+  {% else %}{{ write_only() }}{% endif %}
+  {% if targets %}
+  <ul class="list">{% for t in targets %}
+    <li data-row="nutrition-target">{{ t.person_label }} {{ t.day_kind }}:
+      {{ t.kcal_min or "?" }}-{{ t.kcal_max or "?" }} kcal,
+      protein {{ t.protein_g or "unknown" }} g</li>
+  {% endfor %}</ul>
+  {% endif %}
+</section>
+{% endblock %}

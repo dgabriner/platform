@@ -197,10 +197,13 @@ def test_seed_adds_foods_and_ingredients_in_grams(client, db, login, viewer):
     seed()
     db.session.commit()
     recipes = {r.name: r for r in db.session.execute(db.select(Recipe)).scalars()}
-    assert [len(r.ingredient_rows) for r in recipes.values()] == [4, 4, 2]
-    assert all(recipe_nutrition(r)["complete"] for r in recipes.values())
-    assert db.session.execute(db.select(db.func.count(Food.id))).scalar() == 33
-    assert db.session.execute(db.select(db.func.count(PantryItem.id))).scalar() == 1
+    # test-change: flask seed now also writes kitchen demonstration recipes, foods and pantry
+    originals = [recipes[n] for n in ("Example Lentil Soup (fake)", "Example Overnight Oats (fake)",
+                                      "Example Sourdough Toast (fake)")]
+    assert [len(r.ingredient_rows) for r in originals] == [4, 4, 2]
+    assert all(recipe_nutrition(r)["complete"] for r in originals)
+    assert db.session.execute(db.select(db.func.count(Food.id))).scalar() >= 33
+    assert db.session.execute(db.select(db.func.count(PantryItem.id))).scalar() >= 1
     login(viewer)
     html = client.get("/meals/shopping").get_data(as_text=True)
     assert 'data-shopping-print' in html and 'data-row="shop-item"' in html
