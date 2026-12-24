@@ -126,7 +126,7 @@ else
   APP_URL=$(env_value DATABASE_URL || true)
   TEST_URL=$(env_value TEST_DATABASE_URL || true)
 fi
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 write_env_file() {  # the example with the generated password; 0600 from the first byte, never echoed
   local example="$REPO/.env.postgres.example" text
   if [ -f "$example" ]; then text=$(<"$example"); else text=$'DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/hello\nTEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/hello_test'; fi
@@ -139,7 +139,7 @@ write_env_file() {  # the example with the generated password; 0600 from the fir
   rm -f "$ENV_TMP"; ENV_TMP=
   return 1
 }
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 create_role_and_env() {  # a fresh box: env file written (temp) first, then CREATE ROLE, then the file moved in
   write_env_file || { echo "box_restore: could not write a temp env file next to $ENV_FILE" >&2; return 1; }
   if ! create_role; then rm -f "$ENV_TMP"; ENV_TMP=; return 1; fi
@@ -184,13 +184,13 @@ N_WOULD_ENV=$N_WOULD  # a dry-run chmod of the env file does not stop the databa
 
 # --- 1. packages ----------------------------------------------------------------------------------
 PKGS=("postgresql-$PG_VERSION" "postgresql-$PG_VERSION-postgis-3" "postgresql-client-$PG_VERSION" make gitleaks)
-installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+installed() { grep -q 'install ok installed' <<< "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)"; }  # no pipe: grep -q under pipefail races (SC2337)
 MISSING=()
 for p in "${PKGS[@]}"; do installed "$p" || MISSING+=("$p"); done
-# shellcheck disable=SC2317  # reached through act and the helpers below
+# shellcheck disable=SC2317,SC2329  # reached through act and the helpers below
 as_root() { if [ -n "$SUDO" ]; then "$SUDO" -n "$@"; else "$@"; fi; }
 as_postgres() { if [ -n "$SUDO" ]; then "$SUDO" -n -u postgres "$@"; else runuser -u postgres -- "$@"; fi; }
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 apt_install() { as_root apt-get update -q && as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@"; }
 PKGS_READY=1
 if [ ${#MISSING[@]} = 0 ]; then
@@ -227,17 +227,17 @@ fi
 # --- 3. to 6. server, role, databases, PostGIS, login ---------------------------------------------
 admin_sql() { as_postgres psql -X -q -v ON_ERROR_STOP=1 -p "$PG_PORT" "$@"; }
 q() { admin_sql -tA "$@" 2>/dev/null | tr -d '[:space:]'; }
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 sql_in() {  # sql_in DB SQL: the statement goes on stdin, so a password never reaches argv (ps, sudo logs)
   printf '%s\n' "$2" | admin_sql -d "$1"
 }
-# shellcheck disable=SC2317  # called from create_role
+# shellcheck disable=SC2317,SC2329  # called from create_role
 scrub() {  # scrub TEXT: TEXT with the password (raw and SQL-quoted) replaced
   local t=$1
   [ -n "$PG_PASS" ] && { t=${t//"$PG_PASS"/[password hidden]}; t=${t//"$pass_sql"/[password hidden]}; }
   printf '%s' "$t"
 }
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 create_role() {  # one psql session on stdin: server statement logs off, terse errors, then CREATE ROLE
   local out rc
   out=$(printf '%s\n' '\set VERBOSITY terse' \
@@ -340,9 +340,9 @@ if bad:
     sys.exit(1)
 PY
 }
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 venv_create() { python3 -m venv "$VENV" && "$VENV/bin/pip" install -q -r "$REQ"; }
-# shellcheck disable=SC2317  # called through act
+# shellcheck disable=SC2317,SC2329  # called through act
 pip_sync() { "$VENV/bin/pip" install -q -r "$REQ"; }
 venv_busy() {  # a pytest or make run would be using the shared venv
   pgrep -x make >/dev/null 2>&1 || pgrep -f -- '(^|[ /])pytest( |$)|-m pytest' >/dev/null 2>&1
