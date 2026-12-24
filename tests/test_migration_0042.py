@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0041_pf_research_terminal"
+PREV = "0047_brk_negotiations"
 HEAD = "0042_re_acquisition_workbench"
 NEW_TABLES = {
     "re_desks", "re_dossier_facts", "re_saved_searches", "re_compare_sets",
@@ -63,11 +63,11 @@ def test_0042_up_down_up_keeps_properties_and_brokerage(app_at_prev):
     assert BROKERAGE_TABLES <= set(inspect(db.engine).get_table_names())
 
 
-def test_0042_is_the_single_head_on_0041():
+def test_0042_is_the_single_head_on_0047():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         assert script.get_heads() == [HEAD]
         assert script.get_revision(HEAD).down_revision == PREV
-        assert script.get_revision(PREV).down_revision == "0040_cmd_procurement"
+        assert script.get_revision(PREV).down_revision == "0041_pf_research_terminal"

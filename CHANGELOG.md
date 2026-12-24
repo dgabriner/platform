@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on portfolio migration `0041_pf_research_terminal` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
+- Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on negotiations migration `0047_brk_negotiations` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
 
 - Portfolio research terminal (pf-research-terminal). Books, cash, FX, snapshots, NAV, and a journal sit on commodities migration `0040_cmd_procurement` as `0041_pf_research_terminal`. Analysis only. Live fetch stays off.
 

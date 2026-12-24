@@ -1,0 +1,49 @@
+{#- One structured proposal as it appears in the conversation. `c` is a card from
+    views/negotiate.cards(): the proposal, its terms compared with the revision before it (the
+    first with the listing's asking terms), its state and what this viewer may do with it. -#}
+{% import "brokerage/_macros.html" as ui %}
+{%- set p = c.p %}
+<article class="cp-prop is-{{ 'expired' if c.expired else p.status }}{{ ' is-firm' if p.firmness == 'firm' and c.live }}" id="p{{ p.id }}" data-proposal="{{ p.id }}" aria-label="{{ c.kind }} {{ p.seq }}">
+  <header class="cp-prop-head">
+    <span class="cp-prop-kind">{{ c.kind }} <b>{{ p.seq }}</b></span>
+    <span class="cp-prop-by">{{ c.author }}</span>
+    <span class="cp-prop-state">
+      {%- if p.status == 'accepted' %}<span class="cp-tag ok">Terms agreed</span>
+      {%- elif p.status == 'withdrawn' %}<span class="cp-tag muted">Withdrawn</span>
+      {%- elif p.status == 'superseded' %}<span class="cp-tag muted">Superseded</span>
+      {%- elif c.expired %}<span class="cp-tag muted">Expired</span>
+      {%- elif p.firmness == 'firm' %}<span class="cp-tag firm">Firm until {{ p.expires_at|localtime('%b %d, %I:%M %p') }}</span>
+      {%- else %}<span class="cp-tag">Indicative{% if p.expires_at %} until {{ p.expires_at|localtime('%b %d, %I:%M %p') }}{% endif %}</span>{% endif -%}
+    </span>
+  </header>
+  <dl class="cp-prop-terms">
+    {% for name, text, was in c.rows %}
+    <div{% if was %} class="chg"{% endif %}><dt>{{ name }}</dt><dd>{{ text }}{% if was %} <small class="cp-was">{{ c.base }} {{ was }}</small>{% endif %}</dd></div>
+    {% endfor %}
+  </dl>
+  {% if p.conditions %}<p class="cp-prop-cond"><b>Conditions</b> {% for line in p.conditions.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% endif %}
+  {% if p.status == 'accepted' %}
+  <p class="cp-prop-foot">Accepted by {{ c.responder }} · {{ p.responded_at|localtime('%b %d, %I:%M %p') }}. Recorded here; the parties confirm the deal under their own agreements.</p>
+  {% elif p.status == 'withdrawn' %}
+  <p class="cp-prop-foot">Withdrawn by {{ c.responder }} · {{ p.responded_at|localtime('%b %d, %I:%M %p') }}</p>
+  {% endif %}
+  {% if c.can_accept or c.can_withdraw %}
+  <div class="cp-prop-actions">
+    {% if c.can_accept %}
+    <form method="post" action="{{ url_for('brokerage.proposal_accept', room_id=p.room_id, proposal_id=p.id) }}"
+          data-confirm="Accept {{ c.kind|lower }} {{ p.seq }}? This records these terms as agreed in the room. It does not execute or confirm a trade.">
+      {{ ui.csrf() }}
+      <button class="brk-btn small cp-brass" type="submit">Accept terms</button>
+    </form>
+    <a class="brk-btn small ghost" href="#terms" data-open-terms>Counter</a>
+    {% endif %}
+    {% if c.can_withdraw %}
+    <form method="post" action="{{ url_for('brokerage.proposal_withdraw', room_id=p.room_id, proposal_id=p.id) }}"
+          data-confirm="Withdraw {{ c.kind|lower }} {{ p.seq }}?">
+      {{ ui.csrf() }}
+      <button class="brk-btn small ghost" type="submit">Withdraw</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>

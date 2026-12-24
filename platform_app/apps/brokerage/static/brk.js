@@ -6,6 +6,7 @@
 //   <button data-cmd-open> and <dialog id="cp-cmd">   search and go to; "/" or Ctrl+K opens it
 //   .cp-book                                          j and k move between rows, Enter opens one
 //   .cp-book-split                                    on wide screens a row opens in a panel beside the book
+//   [data-room-list], [data-open-terms]               deal room: negotiations list, open the terms form
 (function () {
   "use strict";
   // htmx sends the CSRF token on every request it makes (core checks X-CSRFToken).
@@ -88,6 +89,7 @@
     var rows = Array.prototype.slice.call(book.querySelectorAll("a.brk-deal"));
     if (!rows.length) { return; }
     var i = rows.indexOf(document.activeElement);
+    if (i < 0 && typeof current !== "undefined" && current) { i = rows.indexOf(current); }  // after a row opened in the panel
     i = k === "j" ? Math.min(rows.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
     e.preventDefault();
     rows[i].focus();
@@ -137,8 +139,36 @@
       openRow(row);
     });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && !(cmd && cmd.open) && closePanel()) { e.preventDefault(); }
+      if (e.key !== "Escape" || (cmd && cmd.open)) { return; }
+      if (typing(document.activeElement) && !panel.contains(document.activeElement)) { return; }  // Esc in the search box stays there
+      if (closePanel()) { e.preventDefault(); }
     });
     if (wide.addEventListener) { wide.addEventListener("change", function () { if (!wide.matches) { closePanel(); } }); }
   }
+  // Deal room. Very wide screens show your negotiations beside the room (the inbox list, fetched);
+  // "Counter" on a proposal opens the terms form before the link scrolls to it.
+  var roomList = document.querySelector("[data-room-list]");
+  if (roomList && window.matchMedia && window.matchMedia("(min-width: 1600px)").matches && window.DOMParser) {
+    fetch(roomList.getAttribute("data-room-list"), { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok || r.redirected) { throw new Error("list"); } return r.text(); })
+      .then(function (html) {
+        var list = new DOMParser().parseFromString(html, "text/html").querySelector("ul.brk-list");
+        if (!list) { return; }
+        var current = roomList.getAttribute("data-room-current");
+        list.querySelectorAll("a[data-room]").forEach(function (a) {
+          if (a.getAttribute("data-room") === current) { a.setAttribute("aria-current", "page"); }
+        });
+        var h = document.createElement("h2");
+        h.textContent = "Negotiations";
+        roomList.replaceChildren(h, document.importNode(list, true));
+        roomList.hidden = false;
+        roomList.parentNode.classList.add("has-list");
+      })
+      .catch(function () {});
+  }
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest("[data-open-terms]")) { return; }
+    var form = document.getElementById("propose");
+    if (form) { form.open = true; }
+  });
 })();
