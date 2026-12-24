@@ -156,7 +156,8 @@ def test_home_links_to_detail(client, login, viewer):
     c = _commodity(_series(points=_daily(3)), watching=True)
     login(viewer)
     html = client.get("/commodities/").get_data(as_text=True)
-    assert html.count(f'href="/commodities/{c.id}"') == 2               # summary table and watchlist table
+    # test-change: the morning intelligence table also links the commodity
+    assert html.count(f'href="/commodities/{c.id}"') == 3               # intel, summary, and watchlist
 
 
 # --- workspace, auth, switch -----------------------------------------------------------

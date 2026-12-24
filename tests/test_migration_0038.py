@@ -116,7 +116,7 @@ def test_0038_is_the_single_head_on_0037():
         # test-change (ab1-brokerage-prototype): 0039 now sits on 0038, so 0038 is no longer the head.
         # Still one head, 0038 still directly on 0037, and 0038 is on that single head's line.
         heads = script.get_heads()
-        assert len(heads) == 1
+        assert heads == ["0040_cmd_procurement"]  # test-change: 0040 is the single head
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
 

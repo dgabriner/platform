@@ -18,7 +18,7 @@ While several lanes are open at once, each new revision uses its reserved id and
 | 0037 | opp_opportunities | pr14 Opportunity Watch | 0036 | on main |
 | 0038 | wd_feed_demo | connect-keyless | 0037 | on main |
 | 0039 | brk_brokerage | ab1-brokerage-prototype (PR #5) | 0038 | on main |
-| 0040 | cmd_procurement | commodities intelligence lane | 0039 while parallel | reserved |
+| 0040 | cmd_procurement | commodities intelligence lane | 0039 | in progress |
 | 0041 | pf_research_terminal | portfolio research lane | 0039 while parallel | reserved |
 | 0042 | re_acquisition_workbench | real estate acquisition lane | 0039 while parallel | reserved |
 | 0043 | opp_engine | opportunities engine lane | 0039 while parallel | reserved |
