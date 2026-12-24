@@ -1,4 +1,4 @@
-"""Migration 0039_cmd_procurement: additive commodities procurement tables."""
+"""Migration 0040_cmd_procurement: additive commodities procurement tables."""
 import flask_migrate
 import pytest
 from sqlalchemy import inspect, text
@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV, HEAD = "0038_wd_feed_demo", "0039_cmd_procurement"
+PREV, HEAD = "0039_brk_brokerage", "0040_cmd_procurement"
 
 
 @pytest.fixture()
@@ -18,7 +18,7 @@ def app_at_prev(tmp_path):
         db.session.remove()
 
 
-def test_0039_is_the_single_head_on_0038():
+def test_0040_is_the_single_head_on_0039():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory
@@ -27,7 +27,7 @@ def test_0039_is_the_single_head_on_0038():
         assert script.get_revision(HEAD).down_revision == PREV
 
 
-def test_0039_upgrade_downgrade_keeps_commodity(app_at_prev):
+def test_0040_upgrade_downgrade_keeps_commodity(app_at_prev):
     ws = db.session.execute(text("SELECT id FROM workspaces WHERE slug = 'default'")).scalar()
     if ws is None:
         db.session.execute(text(

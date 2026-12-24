@@ -99,7 +99,7 @@ series are badged: "Fixture data is for test and demo only".
 
 `/commodities/procurement` lists inflation, savings, investigation items, coverage, recipe sensitivity, and mill versus commercial flour. Each row shows the formula and assumptions.
 
-Migration `0039_cmd_procurement` adds the new tables and lineage columns. Demo seed writes example suppliers and a mill profile. Live fetch stays off by default.
+Migration `0040_cmd_procurement` adds the new tables and lineage columns. Demo seed writes example suppliers and a mill profile. Live fetch stays off by default.
 
 ## Next steps
 

@@ -22,8 +22,8 @@ A member can store supplier quotes, see landed cost per pound, compare that cost
 3. Another workspace's suppliers and quotes return 404 or stay hidden.
 4. The mill calculator uses extraction rate, throughput, equipment, electricity, labor, maintenance, and transport, and prints each term.
 5. Workbench rows include assumptions, source data, and the calculation. Demo seed creates suppliers, quotes, consumption, a mill profile, and a named watchlist.
-6. Migration `0039_cmd_procurement` upgrades and downgrades on SQLite. `flask db check` is clean.
+6. Migration `0040_cmd_procurement` upgrades and downgrades on SQLite. `flask db check` is clean.
 
 ## Migration
 
-Additive only. Revises `0038_wd_feed_demo`.
+Additive only. Revises `0039_brk_brokerage`.

@@ -1,7 +1,7 @@
 """commodities: lineage columns, watchlists, suppliers, quotes, consumption, mill profile
 
-Revision ID: 0039_cmd_procurement
-Revises: 0038_wd_feed_demo
+Revision ID: 0040_cmd_procurement
+Revises: 0039_brk_brokerage
 Create Date: 2026-12-23 20:00:00
 
 Additive only. New nullable columns on cmd_commodities use ADD COLUMN. New tables hold
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0039_cmd_procurement"
-down_revision = "0038_wd_feed_demo"
+revision = "0040_cmd_procurement"
+down_revision = "0039_brk_brokerage"
 branch_labels = None
 depends_on = None
 
@@ -177,8 +177,9 @@ def downgrade():
     op.drop_table("cmd_watch_list_items")
     op.drop_index(op.f("ix_cmd_watch_lists_workspace_id"), table_name="cmd_watch_lists")
     op.drop_table("cmd_watch_lists")
-    op.drop_column("cmd_commodities", "lineage_note")
-    op.drop_column("cmd_commodities", "display_unit")
-    op.drop_column("cmd_commodities", "frequency")
-    op.drop_column("cmd_commodities", "currency")
-    op.drop_column("cmd_commodities", "price_basis")
+    with op.batch_alter_table("cmd_commodities") as batch:
+        batch.drop_column("lineage_note")
+        batch.drop_column("display_unit")
+        batch.drop_column("frequency")
+        batch.drop_column("currency")
+        batch.drop_column("price_basis")
