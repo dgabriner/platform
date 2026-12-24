@@ -112,6 +112,17 @@ def test_shared_css_uses_copper_header_palette(app, client):
     assert b"/static/css/app.css?v=copper-header" in home.data
 
 
+def test_home_hero_has_space_before_dashboard_cards(app, client):
+    html = client.get("/home").data.decode()
+    hero_at = html.find('class="hero"')
+    spacer_at = html.find('class="home-after-hero"')
+    cards_at = html.find("data-home-dashboard")
+    assert 0 <= hero_at < spacer_at < cards_at
+    css = Path(app.static_folder, "css", "app.css").read_text()
+    assert ".home-after-hero { margin-top: 20px; }" in css
+    assert 'style="' not in html.split('class="home-after-hero"', 1)[1].split(">", 1)[0]
+
+
 def _fixture_series(db, ext="FAKE-WHEAT-TEST"):
     from platform_app.core.models import Series
     s = Series(source="fake", external_id=ext, title="Wheat fixture", meta={"example": True})
