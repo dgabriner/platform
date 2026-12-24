@@ -1,6 +1,6 @@
 """realestate: acquisition workbench tables
 
-Revision ID: 0040_re_acquisition_workbench
+Revision ID: 0042_re_acquisition_workbench
 Revises: 0039_brk_brokerage
 Create Date: 2026-12-23 20:00:00
 
@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0040_re_acquisition_workbench"
+revision = "0042_re_acquisition_workbench"
 down_revision = "0039_brk_brokerage"
 branch_labels = None
 depends_on = None

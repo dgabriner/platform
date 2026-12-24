@@ -22,7 +22,7 @@ Real Estate Watch already stores listings, watch areas and a simple deal calcula
 ## Allowed paths
 
 - `platform_app/apps/realestate/`
-- `migrations/versions/0040_re_acquisition_workbench.py`
+- `migrations/versions/0042_re_acquisition_workbench.py`
 - `docs/specs/re-acquisition-workbench.md`, `docs/realestate-underwriting.md`, `docs/realestate-gis-sources.md`
 - `docs/migrations-reserved.md`, Real Estate README
 - tests that pin the Alembic head
@@ -49,8 +49,8 @@ Real Estate Watch already stores listings, watch areas and a simple deal calcula
 
 ## Rollout
 
-- Migration `0040_re_acquisition_workbench` revises `0039_brk_brokerage`. Additive tables only.
-- Rollback: downgrade 0040. Existing properties stay.
+- Migration `0042_re_acquisition_workbench` revises `0039_brk_brokerage`. Additive tables only.
+- Rollback: downgrade 0042. Existing properties stay.
 
 ## Open questions
 
