@@ -88,8 +88,13 @@ def _notify_others(room, actor, title, body) -> None:
 
 
 def _locked(room) -> Room:
-    """`room` read again under a row lock (FOR UPDATE on Postgres; SQLite has one writer at a
-    time anyway), so two taps at the same moment cannot both act on the old state."""
+    """`room` read again under a write lock, so two taps at the same moment cannot both act on the
+    old state. Postgres locks the row with FOR UPDATE. SQLite ignores FOR UPDATE and takes its write
+    lock only at a transaction's first write, so a no-op UPDATE of the row comes first: a second
+    request waits there until the first commits, and every read after it sees that commit."""
+    db.session.execute(
+        db.update(Room).where(Room.id == room.id, Room.workspace_id == room.workspace_id)
+        .values(updated_at=Room.updated_at).execution_options(synchronize_session=False))
     return db.session.execute(
         db.select(Room).where(Room.id == room.id, Room.workspace_id == room.workspace_id).with_for_update()
         .execution_options(populate_existing=True)).scalar_one()

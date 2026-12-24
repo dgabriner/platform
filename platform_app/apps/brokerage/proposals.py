@@ -24,6 +24,7 @@ from platform_app.core.numbers import NotFiniteError, parse_int
 from platform_app.core.utils import utcnow
 
 FIRMNESS = (("indicative", "Indicative"), ("firm", "Firm"))
+PRICE_TYPES_TERMS = tuple((v, t) for v, t in PRICE_TYPES if v in ("fixed", "index"))  # terms carry a price
 CONDITIONS_MAX = 1000
 FIRM_HOURS = (("1", "1 hour"), ("4", "4 hours"), ("24", "24 hours"), ("72", "3 days"), ("168", "7 days"))
 FIELDS = ("quantity", "price", "price_type", "start_date", "term_months", "shape", "firmness",
@@ -37,7 +38,7 @@ def initial(room, last=None) -> dict:
     return {
         "quantity": f"{src.quantity:,.10g}",
         "price": "" if src.price is None else f"{src.price:.10g}",
-        "price_type": src.price_type if src.price_type in {v for v, _ in PRICE_TYPES} else "fixed",
+        "price_type": src.price_type if src.price_type in {v for v, _ in PRICE_TYPES_TERMS} else "fixed",
         "start_date": src.start_date.isoformat(),
         "term_months": str(src.term_months),
         "shape": src.shape or "",
@@ -68,8 +69,8 @@ def parse(form, room, now=None) -> tuple[dict, dict]:
 
     price_type = text("price_type") or "fixed"
     values["price_type"] = price_type
-    if price_type not in {v for v, _ in PRICE_TYPES}:
-        errors["price_type"] = "Pick a price type."
+    if price_type not in {v for v, _ in PRICE_TYPES_TERMS}:
+        errors["price_type"] = "Pick fixed price or index plus adder."
 
     raw = text("price")
     values["price"] = raw or None
@@ -79,8 +80,8 @@ def parse(form, room, now=None) -> tuple[dict, dict]:
             errors["price"] = problem
         else:
             values["price"] = number
-    elif price_type == "fixed":
-        errors["price"] = "A fixed-price proposal needs a price."
+    else:
+        errors["price"] = "Terms need a price (the adder for index pricing)."
 
     raw = text("start_date")
     values["start_date"] = raw

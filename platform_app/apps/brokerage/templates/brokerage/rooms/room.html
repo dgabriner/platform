@@ -29,6 +29,7 @@
     <a class="cp-terms-strip" href="#terms">
       {% if agreed_proposal %}<b>Terms agreed</b><span>{{ cp_unit_price(agreed_proposal) or brk_label(brk.PRICE_TYPES, agreed_proposal.price_type, None) }} · {{ agreed_proposal.quantity|brk_qty }} {{ agreed_proposal.quantity_unit }} · {{ agreed_proposal.start_date.strftime('%b %Y') }}, {{ cp_tenor(agreed_proposal.term_months) }}</span>
       {% elif on_table %}<b>On the table</b><span>Proposal {{ on_table.seq }}: {{ cp_unit_price(on_table) or brk_label(brk.PRICE_TYPES, on_table.price_type, None) }} · {{ on_table.quantity|brk_qty }} {{ on_table.quantity_unit }}{% if on_table.firmness == 'firm' and on_table.is_live() %} · Firm{% endif %}</span>
+      {% elif proposals_list %}<b>No open terms</b><span>Earlier proposals are in the history</span>
       {% else %}<b>Listed terms</b><span>No proposal yet</span>{% endif %}
       <i>Review terms</i>
     </a>
@@ -74,7 +75,7 @@
       <p class="cp-terms-lede">Proposal {{ on_table.seq }} is on the table{% if on_table.expires_at %}{% if on_table.is_live() %}, open until {{ on_table.expires_at|localtime('%b %d, %I:%M %p') }}{% else %}; it expired {{ on_table.expires_at|localtime('%b %d, %I:%M %p') }}{% endif %}{% endif %}.</p>
       {% set shown = on_table %}
       {% else %}
-      <p class="cp-terms-lede">The seller's listed terms. Nobody has put a proposal forward yet.</p>
+      <p class="cp-terms-lede">{% if proposals_list %}No terms are open right now; earlier proposals are in the history below. These are the seller's listed terms.{% else %}The seller's listed terms. Nobody has put a proposal forward yet.{% endif %}</p>
       {% set shown = listing %}
       {% endif %}
       <dl class="brk-terms cp-terms-dl">
@@ -99,7 +100,7 @@
             {{ ui.field("price", "Price per " ~ cp_price_unit(listing), proposal_form.price, attrs='inputmode="decimal" autocomplete="off" maxlength="20"') }}
           </div>
           <div class="brk-grid2">
-            {{ ui.select("price_type", "Pricing", brk.PRICE_TYPES, proposal_form.price_type, required=True) }}
+            {{ ui.select("price_type", "Pricing", price_types, proposal_form.price_type, required=True) }}
             {{ ui.select("shape", "Profile", brk.SHAPES, proposal_form.shape, required=True) }}
           </div>
           <div class="brk-grid2">

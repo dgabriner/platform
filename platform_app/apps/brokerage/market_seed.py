@@ -274,7 +274,8 @@ def _propose(room, listing, author, side, terms: dict, at, proposals: list):
     hours = terms.get("hours", 24)
     proposal = Proposal(
         workspace_id=room.workspace_id, room_id=room.id, author_id=author.id, seq=len(proposals) + 1, side=side,
-        quantity=float(terms.get("quantity", listing.quantity)), quantity_unit=listing.quantity_unit, price=price,
+        quantity=float(terms.get("quantity", listing.quantity)),  # finite-ok: script constant
+        quantity_unit=listing.quantity_unit, price=price,
         price_type=listing.price_type if listing.price_type in ("fixed", "index") else "fixed",
         start_date=listing.start_date, term_months=listing.term_months, shape=listing.shape or "",
         firmness="firm" if terms.get("firm") else "indicative",
@@ -677,6 +678,10 @@ def clear_samples() -> dict:
     keep_people |= set(db.session.execute(
         db.select(Listing.owner_id).where(Listing.id.in_(kept_listing_ids))).scalars())
     if kept_listing_ids:
+        from platform_app.apps.brokerage.models.proposal import Proposal
+        db.session.execute(db.update(Proposal).where(
+            Proposal.workspace_id == ws_id, Proposal.room_id.in_({r.id for r in kept_rooms}), Proposal.status == "open",
+            Proposal.author_id.in_(keep_people)).values(status="withdrawn").execution_options(synchronize_session=False))
         db.session.execute(db.update(Listing).where(Listing.id.in_(kept_listing_ids))
                            .values(status="withdrawn").execution_options(synchronize_session=False))
         db.session.execute(db.update(Member).where(Member.id.in_(keep_people))
