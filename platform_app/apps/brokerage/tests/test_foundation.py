@@ -122,6 +122,15 @@ def test_invite_token_is_hashed_and_usable(app, brk):
     assert services.find_invite(token) is None and inv.state == "used up"
 
 
+def test_invite_token_can_be_shown_again_only_with_the_secret(app, brk):
+    inv, token = brk.invite(None, max_uses=25)
+    assert services.invite_token(inv) == token and len(token) == 34
+    assert inv.token_prefix == token[:12] and access.token_hash(token) == inv.token_hash
+    app.config["SECRET_KEY"] = "rotated"
+    assert services.invite_token(inv) is None
+    assert services.find_invite(token) is inv  # a link already handed out keeps working
+
+
 def test_invite_expired_or_revoked(app, brk):
     inv, token = brk.invite(None, days=1)
     inv.expires_at = utcnow() - dt.timedelta(seconds=1)

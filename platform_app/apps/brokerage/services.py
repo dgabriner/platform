@@ -154,8 +154,9 @@ def create_invite(*, created_by: Member | None, kind="join", role="", label="", 
             raise ValueError(f"Days must be between 1 and {INVITE_MAX_DAYS}.") from None
         expires = utcnow() + dt.timedelta(days=days)
     ws = access.workspace(create=True)
-    token = access.new_token()
-    invite = BrkInvite(workspace_id=ws.id, token_hash=access.token_hash(token), token_prefix=token[:8], kind=kind,
+    prefix = access.new_token()[:12]
+    token = _invite_token(prefix)
+    invite = BrkInvite(workspace_id=ws.id, token_hash=access.token_hash(token), token_prefix=prefix, kind=kind,
                     role=role, label=(label or "").strip()[:120], max_uses=max_uses, expires_at=expires,
                     created_by_id=created_by.id if created_by is not None else None,
                     member_id=member.id if member is not None else None,
@@ -163,6 +164,27 @@ def create_invite(*, created_by: Member | None, kind="join", role="", label="", 
     db.session.add(invite)
     db.session.flush()
     return invite, token
+
+
+def _invite_token(prefix: str) -> str:
+    """Raw token = random prefix + HMAC(SECRET_KEY, prefix). The database keeps only the prefix
+    and sha256(token), so a copy of the database alone cannot rebuild a link, while a manager's
+    page can show an event QR again later (invite_token)."""
+    import base64
+    import hashlib
+    import hmac
+
+    from flask import current_app
+    key = str(current_app.config["SECRET_KEY"]).encode()
+    mac = hmac.new(key, b"brk-invite:" + prefix.encode(), hashlib.sha256).digest()
+    return prefix + base64.urlsafe_b64encode(mac).decode().rstrip("=")[:22]
+
+
+def invite_token(invite: BrkInvite) -> str | None:
+    """The raw token of `invite` for showing its link or QR code again, or None when it cannot
+    be rebuilt (for example after SECRET_KEY changed)."""
+    token = _invite_token(invite.token_prefix)
+    return token if access.token_hash(token) == invite.token_hash else None
 
 
 def find_invite(token: str, kind: str = "join") -> BrkInvite | None:
