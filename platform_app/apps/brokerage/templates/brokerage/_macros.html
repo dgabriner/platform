@@ -49,7 +49,7 @@
 {% macro deal_card(l, href=None) -%}
 <a class="brk-card brk-deal" href="{{ href or url_for('brokerage.deal', ref=l.ref) }}">
   <span class="cp-d-side"><span class="cp-side">Offer</span></span>
-  <span class="cp-d-inst"><span class="brk-deal-type">{{ brk_label(brk.ENERGY_TYPES, l.energy_type, None) }}</span>{% if l.delivery_point %}<span class="cp-d-spec">{{ l.delivery_point }}</span>{% endif %}</span>
+  <span class="cp-d-inst" data-in="{{ l.energy_type }}"><span class="brk-deal-type">{{ brk_label(brk.ENERGY_TYPES, l.energy_type, None) }}</span>{% if l.delivery_point %}<span class="cp-d-spec">{{ l.delivery_point }}</span>{% endif %}</span>
   <span class="cp-d-region" title="{{ brk_label(brk.REGIONS, l.region, l.region) }}">{{ l.region }}{% if l.state %} <small>{{ l.state }}</small>{% endif %}</span>
   <span class="cp-d-dlv">{{ l.start_date.strftime('%b %Y') }} <small>{{ cp_tenor(l.term_months) }}{% if l.shape %} {{ brk_label(brk.SHAPES, l.shape, None) }}{% endif %}</small></span>
   <span class="cp-d-qty">{{ l.quantity|brk_qty }} <small>{{ l.quantity_unit }}</small></span>

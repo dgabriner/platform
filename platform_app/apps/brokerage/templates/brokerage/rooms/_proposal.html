@@ -33,7 +33,7 @@
     <form method="post" action="{{ url_for('brokerage.proposal_accept', room_id=p.room_id, proposal_id=p.id) }}"
           data-confirm="Accept {{ c.kind|lower }} {{ p.seq }}? This records these terms as agreed in the room. It does not execute or confirm a trade.">
       {{ ui.csrf() }}
-      <button class="brk-btn small cp-brass" type="submit">Accept terms</button>
+      <button class="brk-btn small cp-cta" type="submit">Accept terms</button>
     </form>
     <a class="brk-btn small ghost" href="#terms" data-open-terms>Counter</a>
     {% endif %}

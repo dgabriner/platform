@@ -7,44 +7,36 @@
 {% set can_post = member.role in ('seller', 'broker') or member.is_manager %}
 <header class="cp-page-head">
   <div>
-    <span class="cp-eyebrow">Overview</span>
     <h1>Hi, {{ member.display_name.split(' ')[0] }}</h1>
     <p>You are <strong>{{ member.public_label }}</strong> to everyone else.</p>
   </div>
-  <div class="cp-page-actions">
-    <a class="brk-btn ghost small" href="{{ url_for('brokerage.deals') }}">Open the Market Book</a>
-  </div>
 </header>
 
+{% if awaiting %}
+<a class="cp-attn" href="{{ url_for('brokerage.room', room_id=awaiting[0].id) if awaiting|length == 1 else url_for('brokerage.inbox') }}" data-attention="{{ awaiting|length }}">
+  <b>{{ awaiting|length }}</b> {{ 'negotiation needs' if awaiting|length == 1 else 'negotiations need' }} your response
+  <span>{% for r in awaiting[:3] %}{{ r.listing.ref }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
+</a>
+{% endif %}
+
 <div class="cp-ov">
-  <section class="cp-panel cp-ov-glance" aria-labelledby="h-glance">
-    <div class="cp-panel-head mk-head"><h2 id="h-glance">Market at a glance</h2><a href="{{ url_for('brokerage.market') }}">Full market</a></div>
-    <div class="cp-panel-body">
-      {{ mk.kpis(kpi) }}
-      <h3 class="cp-sub">Active listings by instrument</h3>
-      {{ mk.energy_bars(energy) }}
-    </div>
+  <section class="cp-ov-glance" aria-labelledby="h-glance">
+    <div class="cp-sec-head"><h2 id="h-glance">Market at a glance</h2><a href="{{ url_for('brokerage.market') }}">Full market</a></div>
+    {{ mk.kpis(kpi) }}
+    {{ mk.energy_bars(energy) }}
   </section>
 
-  <section class="cp-panel cp-ov-desk" aria-labelledby="h-desk">
-    <div class="cp-panel-head"><h2 id="h-desk">Your desk</h2></div>
-    <div class="cp-panel-body">
-      {% if awaiting %}
-      <a class="cp-attn" href="{{ url_for('brokerage.room', room_id=awaiting[0].id) if awaiting|length == 1 else url_for('brokerage.inbox') }}" data-attention="{{ awaiting|length }}">
-        <b>{{ awaiting|length }}</b> {{ 'negotiation needs' if awaiting|length == 1 else 'negotiations need' }} your response
-        <span>{% for r in awaiting[:3] %}{{ r.listing.ref }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
-      </a>
-      {% endif %}
-      <div class="brk-stats">
-        <a href="{{ url_for('brokerage.inbox') }}" data-stat="unread"><b>{{ unread }}</b><span>unread {{ 'room' if unread == 1 else 'rooms' }}</span></a>
-        <a href="{{ url_for('brokerage.shared') }}" data-stat="shared"><b>{{ shared_new }}</b><span>new shared</span></a>
-        {% if can_post %}<a href="{{ url_for('brokerage.my_listings') }}" data-stat="mine"><b>{{ my_count }}</b><span>your listings</span></a>{% endif %}
-      </div>
-      <div class="brk-actions">
-        {% if can_post %}<a class="brk-btn cp-brass" href="{{ url_for('brokerage.listing_new') }}">Post a deal</a>{% endif %}
-        <a class="brk-btn ghost" href="{{ url_for('brokerage.deals') }}">Browse deals</a>
-        {% if member.is_manager %}<a class="brk-btn ghost" href="{{ url_for('brokerage.invites') }}">Invite with a QR code</a>{% endif %}
-      </div>
+  <section class="cp-ov-desk" aria-labelledby="h-desk">
+    <div class="cp-sec-head"><h2 id="h-desk">Your desk</h2></div>
+    <div class="brk-stats">
+      <a href="{{ url_for('brokerage.inbox') }}" data-stat="unread"><b>{{ unread }}</b><span>unread {{ 'room' if unread == 1 else 'rooms' }}</span></a>
+      <a href="{{ url_for('brokerage.shared') }}" data-stat="shared"><b>{{ shared_new }}</b><span>new shared</span></a>
+      {% if can_post %}<a href="{{ url_for('brokerage.my_listings') }}" data-stat="mine"><b>{{ my_count }}</b><span>your listings</span></a>{% endif %}
+    </div>
+    <div class="brk-actions">
+      {% if can_post %}<a class="brk-btn cp-cta" href="{{ url_for('brokerage.listing_new') }}">Post a deal</a>{% endif %}
+      <a class="brk-btn ghost" href="{{ url_for('brokerage.deals') }}">Browse deals</a>
+      {% if member.is_manager %}<a class="brk-btn ghost" href="{{ url_for('brokerage.invites') }}">Invite with a QR code</a>{% endif %}
     </div>
   </section>
 
@@ -56,20 +48,22 @@
     {% if recent %}<p class="cp-panel-foot">Sellers' stated asks, to discuss. Not executable quotes.</p>{% endif %}
   </section>
 
-  <section class="cp-panel cp-ov-refs" aria-labelledby="h-refs">
-    <div class="cp-panel-head"><h2 id="h-refs">Reference prices</h2><a href="{{ url_for('brokerage.market', _anchor='refs') }}">All</a></div>
-    <div class="cp-panel-body">{{ mk.ref_strip(strip) }}</div>
+  <section class="cp-ov-refs" aria-labelledby="h-refs">
+    <div class="cp-sec-head"><h2 id="h-refs">Reference prices</h2><a href="{{ url_for('brokerage.market', _anchor='refs') }}">All</a></div>
+    {{ mk.ref_strip(strip) }}
   </section>
 </div>
 
 {% if apps %}
 <section class="brk-explore" aria-labelledby="brk-explore-h">
-  <h2 id="brk-explore-h">Explore the platform</h2>
+<details>
+  <summary><span class="cp-sum-title" id="brk-explore-h">Explore the platform</span></summary>
   <p class="brk-muted">Look around the other apps on this platform. They open view only. To come back, open Menu and tap Brokerage.</p>
   <div class="brk-apps">
     {% for a in apps %}<a class="brk-app" href="{{ a.url }}" data-explore-app="{{ a.name }}"><b>{{ a.title }}</b><span>{{ a.description }}</span></a>
     {% endfor %}
   </div>
+</details>
 </section>
 {% endif %}
 {% endblock %}
