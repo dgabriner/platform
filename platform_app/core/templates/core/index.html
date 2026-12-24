@@ -7,10 +7,15 @@
 </section>
 <div class="grid">
   {% for m in apps %}
+  {% set app_nav = nav|selectattr("app", "equalto", m.name)|list %}
   <section class="card" data-app="{{ m.name }}">
     <h2>{{ m.title }}</h2>
     <p class="small">{{ m.description }}</p>
-    <ul class="list">{% for item in nav if item.app == m.name %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}</ul>
+    {% if app_nav %}
+    <ul class="list">{% for item in app_nav %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}</ul>
+    {% elif not signed_in and m.home_endpoint %}
+    <p><a href="{{ url_for('auth.login', next=url_for(m.home_endpoint)) }}">Sign in to open</a></p>
+    {% endif %}
   </section>
   {% endfor %}
 </div>
