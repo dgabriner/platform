@@ -1,0 +1,36 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}New message · Anonymous Brokerage{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
+{% block content %}
+{#- Only people the member already knows (queries.known_member_ids), so names and companies show. -#}
+<div class="brk-new-head">
+  <a class="brk-cancel" href="{{ url_for('brokerage.messages') }}">Cancel</a>
+  <h1>New Message</h1>
+  <span aria-hidden="true"></span>
+</div>
+<form class="brk-to" method="get" action="{{ url_for('brokerage.message_new') }}" role="search">
+  <label for="brk-to-q">To:</label>
+  <input id="brk-to-q" type="search" name="q" value="{{ q }}" maxlength="80" enterkeyhint="search" autocomplete="off"
+         placeholder="Name or company" data-filter-input="#brk-people">
+</form>
+{% if people %}
+<ul class="brk-convs brk-people" id="brk-people" aria-label="People you can text">
+  {% for p in people %}
+  <li data-filter-text="{{ (p.display_name ~ ' ' ~ (p.company or ''))|lower }}"><a class="brk-conv" href="{{ url_for('brokerage.message_to', member_id=p.id) }}" data-person="{{ p.id }}">
+    <span class="brk-av" aria-hidden="true">{{ p.display_name|brk_initials }}</span>
+    <span class="brk-conv-main">
+      <span class="brk-conv-top"><span class="brk-conv-name">{{ p.display_name }}</span></span>
+      <span class="brk-conv-sub">{{ p.role_label }}{% if p.is_manager %} · Manager{% endif %}{% if p.company %} · {{ p.company }}{% endif %}</span>
+    </span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% if more %}<p class="brk-muted"><small>Showing the first {{ people|length }}. Type a name to find the rest.</small></p>{% endif %}
+{% elif q %}
+{{ ui.empty("No one you know matches that.", url_for('brokerage.message_new'), "Show everyone") }}
+{% else %}
+{{ ui.empty("There is no one to text yet.") }}
+{% endif %}
+<p class="brk-msgs-note brk-muted"><small>You can text people you already know: your contacts and people who have you as a contact, the person who invited you and people you invited, anyone you shared a deal with or who shared one with you, the other side of a deal room once you both agree to share names (and the broker in your rooms), and the brokerage managers.{% if member.is_manager %} As a manager you can text every member.{% endif %}</small></p>
+{% endblock %}

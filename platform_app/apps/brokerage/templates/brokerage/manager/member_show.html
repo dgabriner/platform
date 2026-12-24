@@ -23,6 +23,7 @@
 
 <div class="brk-actions">
   <a class="brk-btn" href="tel:{{ target.phone_e164 }}">Call {{ brk_phone(target.phone_e164) }}</a>
+  {% if not is_self and target.status == 'active' %}<a class="brk-btn ghost" href="{{ url_for('brokerage.message_to', member_id=target.id) }}" data-message-to="{{ target.id }}">Text</a>{% endif %}
 </div>
 
 <section class="brk-card">
