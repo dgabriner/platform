@@ -1,0 +1,17 @@
+{% extends "brokerage/layout.html" %}
+{% block title %}{{ code }} {{ title }} · {{ cp_brand().name }}{% endblock %}
+{% block content %}
+<section class="cp-error" aria-labelledby="err-h">
+  <span class="cp-eyebrow">{{ code }} · {{ title }}</span>
+  <h1 id="err-h">{{ message }}</h1>
+  <p class="brk-muted">{{ hint }}</p>
+  <div class="brk-actions">
+    {% if brk_member %}
+    <a class="brk-btn" href="{{ url_for('brokerage.deals') }}">Market Book</a>
+    <a class="brk-btn ghost" href="{{ url_for('brokerage.home') }}">Overview</a>
+    {% else %}
+    <a class="brk-btn" href="{{ url_for('brokerage.login') }}">Sign in</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

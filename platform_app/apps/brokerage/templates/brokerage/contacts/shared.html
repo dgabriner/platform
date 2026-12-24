@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Shared with me · Anonymous Brokerage{% endblock %}
+{% block title %}Shared with me · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <h1>Shared with me</h1>
 {% for s in shares %}

@@ -19,6 +19,11 @@ class Commodity(WorkspaceScoped, db.Model):
     alert_above = db.Column(db.Float, nullable=True)
     alert_below = db.Column(db.Float, nullable=True)
     notes = db.Column(db.Text, nullable=True)
+    price_basis = db.Column(db.String(40), nullable=True)
+    currency = db.Column(db.String(8), nullable=True)
+    frequency = db.Column(db.String(40), nullable=True)
+    display_unit = db.Column(db.String(40), nullable=True)
+    lineage_note = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

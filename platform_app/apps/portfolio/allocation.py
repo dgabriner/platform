@@ -102,6 +102,35 @@ def holding_allocation(holdings) -> dict:
     }
 
 
+def convert_allocation_usd(allocation, fx, as_of) -> dict:
+    """Rewrite row values into USD using the FX book. Missing FX leaves the row unconverted."""
+    rows = allocation["rows"]
+    for row in rows:
+        holding = row["holding"]
+        value = row.get("value")
+        if value is None:
+            continue
+        usd, source = fx.to_usd(value, getattr(holding, "currency", None) or "USD", as_of)
+        row["value_local"] = value
+        row["fx_source"] = source
+        if usd is None:
+            row["fx_missing"] = True
+            continue
+        row["value"] = usd
+        row["fx_missing"] = False
+    total = sum(r["value"] for r in rows if r["value"] is not None and not r.get("fx_missing")) or 0.0
+    pie = []
+    for row in rows:
+        value = row["value"]
+        row["weight"] = round(value / total * 100.0, 2) if value is not None and total > 0 and not row.get("fx_missing") else None
+        if value is not None and value > 0 and not row.get("fx_missing"):
+            pie.append({"name": row["holding"].symbol, "value": round(value, 2)})
+    allocation["total"] = round(total, 2)
+    allocation["pie"] = pie
+    allocation["fx_missing_count"] = sum(1 for r in rows if r.get("fx_missing"))
+    return allocation
+
+
 def allocation_groups(rows, attr) -> dict:
     """Group allocation rows by a holding label (asset_class or thesis_label).
 

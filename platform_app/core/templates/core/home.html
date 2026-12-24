@@ -5,12 +5,13 @@
   <h1>Home</h1>
   {% if signed_in %}
     {% set ws = current_workspace() %}
-    <p>{% if ws %}Workspace <b>{{ ws.name }}</b>. {% endif %}Open a card to go to that app.</p>
+    <p>{% if ws %}Workspace <b>{{ ws.name }}</b>. {% endif %}Start with what needs a decision, then open a card.</p>
   {% else %}
-    <p>Sign in to see your portfolio, movers, news, and inbox. Nothing here is emailed or texted.</p>
+    <p>Each card names the app and what it is for. Sign in to see your portfolio, movers, news, and inbox. Nothing here is emailed or texted.</p>
     <p><a class="btn" href="{{ url_for('auth.login') }}">Sign in</a></p>
   {% endif %}
 </section>
+{% include "core/_home_brief.html" %}
 <div class="home-after-hero">
 {% include "core/_home_cards.html" %}
 </div>

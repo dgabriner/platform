@@ -223,7 +223,8 @@ def test_share_with_a_non_member_makes_a_single_use_invite(client, brk):
     assert inv.token_hash == access.token_hash(token) and token not in (inv.token_hash, inv.token_prefix)
     sms = re.search(r'href="(sms:\+14155550142\?&amp;body=[^"]+)"', html).group(1)
     body = unquote(sms.split("body=", 1)[1])
-    assert body == f"Bea shared an energy deal with you on Anonymous Brokerage: {url}\nWorth a look"
+    # test-change (cp4, approved T2): outbound texts use the brand name, by default Counterparty
+    assert body == f"Bea shared an energy deal with you on Counterparty: {url}\nWorth a look"
     assert 'data-copy="#share-link-1"' in html and 'id="share-link-1"' in html
     assert f'data-share-url="{url}"' in html
     assert_owner_hidden(html, seller)
@@ -247,9 +248,22 @@ def test_sms_text_without_note(client, brk):
     html = html_of(client.post(share_url(listing), data={"contact_ids": [c.id]}))
     url, _ = _token_from(html)
     sms = re.search(r'href="sms:\+14155550142\?&amp;body=([^"]+)"', html).group(1)
-    assert unquote(sms) == f"Bea shared an energy deal with you on Anonymous Brokerage: {url}"
+    # test-change (cp4, approved T2): outbound texts use the brand name, by default Counterparty
+    assert unquote(sms) == f"Bea shared an energy deal with you on Counterparty: {url}"
     s = db.session.execute(db.select(Share)).scalar()
     assert s.note is None
+
+
+def test_sms_text_uses_the_configured_brand_name(app, client, brk):
+    app.config["BROKERAGE_BRAND_NAME"] = "Basis"
+    _, listing, broker = setup_deal(brk)
+    c = add(broker, "+14155550142", name="Brand Check")
+    brk.login(client, broker)
+    html = html_of(client.post(share_url(listing), data={"contact_ids": [c.id]}))
+    url, _ = _token_from(html)
+    sms = re.search(r'href="sms:\+14155550142\?&amp;body=([^"]+)"', html).group(1)
+    assert unquote(sms) == f"Bea shared an energy deal with you on Basis: {url}"
+    assert "Counterparty" not in unquote(sms) and "Anonymous Brokerage" not in html
 
 
 # --- skips ---------------------------------------------------------------------------------------
@@ -271,8 +285,68 @@ def test_skips_self_owner_and_paused_members(client, brk):
     assert "Already has this deal" not in html and "Account paused" not in html
     assert "posted" not in html.lower()
     assert "Paused Person" not in html
-    assert count(Share) == 0 and count(Notification) == 0 and count(BrkInvite) == 0
+    # test-change (cp4, D1): the owner and the paused account now get a stored share that is never
+    # delivered, so a second share and the share page read exactly as for any member
+    assert count(Share) == 2 and count(Notification) == 0 and count(BrkInvite) == 0
+    assert {s.to_member_id for s in db.session.execute(db.select(Share)).scalars()} == {seller.id, paused.id}
     assert OWNER_NAME not in html and OWNER_COMPANY not in html
+
+
+def _pills(html, name):
+    """The pill texts on the row of contact `name` (share page or share result)."""
+    row = html.split(f"<strong>{name}</strong>", 1)[1].split("</li>", 1)[0]
+    return re.findall(r'<span class="brk-pill [a-z]+">([^<]+)</span>', row)
+
+
+def test_a_broker_cannot_tell_the_owner_from_any_member(client, brk):
+    seller, listing, broker = setup_deal(brk)
+    buyer = brk.member("buyer")
+    owner_c = add(broker, seller.phone_e164, name="Owner Alias")
+    member_c = add(broker, buyer.phone_e164, name="Member Alias")
+    both = {"contact_ids": [owner_c.id, member_c.id]}
+    brk.login(client, broker)
+
+    def same(html, expected):
+        assert _pills(html, "Owner Alias") == _pills(html, "Member Alias") == expected
+        assert "posted" not in html.lower() and OWNER_NAME not in html and OWNER_COMPANY not in html
+
+    same(html_of(client.get(share_url(listing))), ["Member"])
+    same(html_of(client.post(share_url(listing), data=both)), ["Sent in the app"])
+    same(html_of(client.get(share_url(listing))), ["Member", "Sent before"])
+    same(html_of(client.post(share_url(listing), data=both)), ["Already has this deal"])
+    brk.logout(client)
+
+    other = brk.member("broker")
+    add(other, seller.phone_e164, name="Owner Alias")
+    add(other, buyer.phone_e164, name="Member Alias")
+    brk.login(client, other)
+    same(html_of(client.get(share_url(listing))), ["Member"])
+    ids = [c.id for c in db.session.execute(db.select(Contact).filter_by(owner_id=other.id)).scalars()]
+    same(html_of(client.post(share_url(listing), data={"contact_ids": ids})), ["Already has this deal"])
+
+    # Stored like any share, but only the real member is told.
+    assert count(Share, to_member_id=seller.id) == 1 and count(Share, to_member_id=buyer.id) == 1
+    assert [n.user_id for n in db.session.execute(db.select(Notification)).scalars()] == [buyer.user_id]
+    brk.logout(client)
+
+    # The owner never sees a share of their own deal.
+    brk.login(client, seller)
+    html = html_of(client.get(SHARED))
+    assert listing.ref not in html and "Nothing shared with you yet." in html
+    assert 'data-stat="shared"><b>0</b>' in html_of(client.get("/brokerage/"))
+
+
+def test_a_paused_account_reads_like_a_member_and_is_not_told(client, brk):
+    _, listing, broker = setup_deal(brk)
+    paused = brk.member("buyer", status="disabled")
+    c = add(broker, paused.phone_e164, name="Paused Pal")
+    brk.login(client, broker)
+    assert _pills(html_of(client.post(share_url(listing), data={"contact_ids": [c.id]})), "Paused Pal") == [
+        "Sent in the app"]
+    assert "Sent before" in _pills(html_of(client.get(share_url(listing))), "Paused Pal")
+    assert _pills(html_of(client.post(share_url(listing), data={"contact_ids": [c.id]})), "Paused Pal") == [
+        "Already has this deal"]
+    assert count(Share, to_member_id=paused.id) == 1 and count(Notification) == 0 and count(BrkInvite) == 0
 
 
 def test_broker_can_share_their_own_listing(client, brk):

@@ -14,20 +14,22 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 
 ## Scope
 
-- In: richer `opp_opportunities` columns, configurable categories, qualification scoring, application workbench, organization profiles, approved reusable material, deadline dashboard, saved views, source registry, fixture and manual ingest, optional research findings that need human review, additive migration `0040`, tests, README.
+- In: richer `opp_opportunities` columns, configurable categories, qualification scoring, application workbench, organization profiles, approved reusable material, deadline dashboard, saved views, source registry, fixture and manual ingest, optional research findings that need human review, additive migration `0043`, tests, README.
 - Out (non-goals): live fetches unless `CONNECTOR_ALLOW_NETWORK` is true, submitting applications, sending email or SMS, paid AI calls, inventing probability of success, dropping or renaming existing columns, cross-app imports.
 
 ## Allowed paths
 
 - `platform_app/apps/opportunities/**`
-- `migrations/versions/0040_opp_engine.py`
+- `migrations/versions/0043_opp_engine.py`
 - `docs/specs/opportunities-engine.md`
 - `docs/migrations-reserved.md`
 - `platform_app/apps/opportunities/README.md`
 - `README.md` (app table row)
-- `tests/test_migration_0024.py` (single-head assertion moves to 0040)
-- `tests/test_migration_0038.py` (keeps the single-head walk from main)
-- `tests/test_migration_0040.py`
+- `tests/test_migration_0024.py` (single-head assertion moves to 0043)
+- `tests/test_migration_0038.py` (single-head assertion moves to 0043)
+- `tests/test_migration_0040.py` (single-head assertion moves to 0043)
+- `tests/test_migration_0041.py` (single-head assertion moves to 0043)
+- `tests/test_migration_0043.py`
 
 ## Forbidden
 
@@ -62,12 +64,12 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 - Unit: scoring, eligibility questions, deadline windows, RSS parse, fingerprint dedupe, finite amounts.
 - API: existing CRUD plus new optional fields.
 - Page: dashboard sections, workbench actions, profile sensitivity, source ingest with network off, finding review, CSRF, viewer read-only.
-- Migration: 0039 up, down, up on SQLite, existing opportunity rows survive.
+- Migration: 0041 up, down, up on SQLite, existing opportunity rows survive.
 
 ## Rollout
 
 - Feature flag: `CONNECTOR_ALLOW_NETWORK` default false. `OPPORTUNITIES_AI_ENABLED` default false.
-- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0040_opp_engine`. No column drop or rename.
+- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0043_opp_engine`. No column drop or rename.
 
 ## Open questions (must be empty or answered before build)
 

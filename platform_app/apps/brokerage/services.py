@@ -27,6 +27,11 @@ from platform_app.core.workspaces import set_membership
 SYNTHETIC_EMAIL_DOMAIN = "phone.brokerage.invalid"  # .invalid never delivers (RFC 2606)
 
 
+class PhoneInUse(ValueError):
+    """create_member: the phone already belongs to a member. Pages a stranger can reach (the join
+    link) must not show this message, so they catch this and answer generically."""
+
+
 def find_member_by_phone(phone_e164: str) -> Member | None:
     ws_id = access.workspace_id()
     if ws_id is None or not phone_e164:
@@ -57,7 +62,7 @@ def create_member(*, phone, pin, name, role, company=None, is_manager=False, inv
     company = (company or "").strip()[:160] or None
     ws = access.workspace(create=True)
     if find_member_by_phone(phone_e164) is not None:
-        raise ValueError("That phone number already has an account. Sign in instead.")
+        raise PhoneInUse("That phone number already has an account. Sign in instead.")
     email = f"p{secrets.token_hex(12)}@{SYNTHETIC_EMAIL_DOMAIN}"
     user = User(email=email, name=name)
     user.set_password(password or secrets.token_urlsafe(32))

@@ -1,24 +1,27 @@
-/* Anonymous Brokerage messages: the conversation list, the "To:" picker, iPhone-style chat bubbles
+/* Counterparty messages: the conversation list, the "To:" picker, iPhone-style chat bubbles
    (direct threads and deal rooms) and the compose bar. Phone first: 360 px wide with no sideways
    scroll, 44 px tap targets, 16 px or larger inputs, safe-area insets. Light and dark follow the phone.
    Loaded after brk.css by the messages pages and the deal room. */
 :root {
-  --im-blue: #0A84FF; --im-gray: #E9E9EB; --im-gray-ink: #000000; --im-muted: #8a8a8e;
-  --im-bar: rgba(249, 249, 249, .92); --im-bar-line: rgba(0, 0, 0, .14); --im-field: #ffffff;
-  --im-field-line: #c8c8cc; --im-off: #c7c7cc; --im-search: rgba(118, 118, 128, .12);
-  --chat-bg: var(--bg);
+  /* Counterparty tokens (brk.css): petroleum for your own messages, a quiet surface for theirs */
+  --im-blue: var(--cp-accent); --im-mine: #28504F; --im-gray: #ECE8DF; --im-gray-ink: var(--cp-ink);
+  --im-muted: var(--cp-ink-3); --im-bar: rgba(251, 250, 246, .94);
+  --im-bar-line: var(--cp-line); --im-field: var(--cp-surface); --im-field-line: var(--cp-line-strong);
+  --im-off: var(--cp-line-strong); --im-search: var(--cp-surface-2);
+  --chat-bg: var(--cp-bg);
 }
-@media (prefers-color-scheme: dark) {
-  :root { --im-gray: #26252A; --im-gray-ink: #ffffff; --im-muted: #98989f; --im-bar: rgba(22, 22, 24, .9);
-          --im-bar-line: rgba(255, 255, 255, .14); --im-field: #1c1c1e; --im-field-line: #3a3a3c; --im-off: #3a3a3c;
-          --im-search: rgba(118, 118, 128, .24); }
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --im-gray: light-dark(#ECE8DF, #1B2E38); --im-bar: light-dark(rgba(251, 250, 246, .94), rgba(17, 31, 39, .94));
+    --im-mine: light-dark(#28504F, #2E5A58);
+  }
 }
 .brk-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* --- the Messages list ------------------------------------------------------------------------ */
 .brk-msgs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.brk-large-title { font-size: 34px; font-weight: 700; line-height: 1.15; letter-spacing: .01em; margin: 4px 0 10px; }
+.brk-large-title { font-family: var(--cp-serif); font-size: 28px; font-weight: 400; line-height: 1.15; margin: 4px 0 10px; }
 .brk-icon-btn { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
   color: var(--im-blue); }
 .brk-icon-btn:active { background: var(--im-search); }
@@ -35,11 +38,11 @@
 .brk-conv::after { content: ""; position: absolute; left: 78px; right: 0; bottom: 0; border-bottom: 1px solid var(--line); }
 .brk-conv:active { background: var(--im-search); }
 .brk-dot { position: absolute; left: 2px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
-  background: var(--im-blue); }
+  background: var(--cp-brass); }
 .brk-av { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
   color: #fff; font-weight: 600; font-size: 18px; letter-spacing: .02em;
-  background: linear-gradient(180deg, #a6abb9, #858a96); }
-.brk-av.deal { background: linear-gradient(180deg, #2bb38f, #1f8a70); font-size: 20px; }
+  background: var(--cp-surface-3); color: var(--cp-ink); }
+.brk-av.deal { background: var(--cp-atlantic); color: var(--cp-brass); font-size: 18px; }
 .brk-conv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .brk-conv-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .brk-conv-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -77,7 +80,7 @@
   position: relative; max-width: 78%; margin: 0; padding: 7px 12px 8px; border: 0; border-radius: 18px;
   background: var(--im-gray); color: var(--im-gray-ink); font-size: 17px; line-height: 1.3;
   white-space: pre-wrap; overflow-wrap: anywhere; }
-.brk-m.mine > .brk-b, .brk-bubbles .brk-m.mine > .brk-msg { background: var(--im-blue); color: #fff; align-self: auto; }
+.brk-m.mine > .brk-b, .brk-bubbles .brk-m.mine > .brk-msg { background: var(--im-mine); color: #fff; align-self: auto; }
 .brk-b a, .brk-bubbles .brk-msg a { color: inherit; text-decoration: underline; }
 /* The tail: a same-colored hook at the bottom corner, carved by a patch of the page color. */
 .brk-m.mine > .brk-b::before, .brk-m.theirs > .brk-b::before,
@@ -86,7 +89,7 @@
 .brk-bubbles .brk-m.mine > .brk-msg::after, .brk-bubbles .brk-m.theirs > .brk-msg::after {
   content: ""; position: absolute; bottom: 0; height: 20px; }
 .brk-m.mine > .brk-b::before, .brk-bubbles .brk-m.mine > .brk-msg::before {
-  right: -7px; width: 19px; background: var(--im-blue); border-bottom-left-radius: 15px; }
+  right: -7px; width: 19px; background: var(--im-mine); border-bottom-left-radius: 15px; }
 .brk-m.mine > .brk-b::after, .brk-bubbles .brk-m.mine > .brk-msg::after {
   right: -10px; width: 10px; background: var(--chat-bg); border-bottom-left-radius: 10px; }
 .brk-m.theirs > .brk-b::before, .brk-bubbles .brk-m.theirs > .brk-msg::before {
@@ -113,7 +116,7 @@
 .brk-receipt { align-self: flex-end; margin: 3px 2px 0 0; color: var(--im-muted); font-size: 12px; font-weight: 500; }
 .brk-m.pending > .brk-b { opacity: .55; }
 .brk-m.failed > .brk-b { opacity: .8; }
-.brk-fail { min-height: 44px; margin: 0; padding: 2px 0; border: 0; background: none; color: #ff3b30; font: inherit;
+.brk-fail { min-height: 44px; margin: 0; padding: 2px 0; border: 0; background: none; color: var(--cp-error); font: inherit;
   font-size: 13px; font-weight: 600; cursor: pointer; }
 .brk-chat-error { margin: 0 12px 6px; color: var(--bad); font-size: 15px; }
 
@@ -126,15 +129,16 @@
 .brk-send { flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; background: transparent;
   display: grid; place-items: center; cursor: pointer; }
 .brk-send-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--im-blue); color: #fff; }
+  background: var(--im-mine); color: #fff; }
 .brk-send[disabled] { cursor: default; }
 .brk-send[disabled] .brk-send-dot { background: var(--im-off); }
 
 /* --- the chat page (body.brk-chat-page): no tab bar, no brand bar, the chat fills the screen ----- */
-body.brk-chat-page { padding-bottom: 0; --chat-bg: #ffffff; background: var(--chat-bg); }
-@media (prefers-color-scheme: dark) { body.brk-chat-page { --chat-bg: #000000; } }
-body.brk-chat-page .brk-tabs, body.brk-chat-page .brk-top { display: none; }
-body.brk-chat-page .brk-main { max-width: 680px; padding: 0; }
+body.brk-chat-page { padding-bottom: 0; --chat-bg: var(--cp-surface); background: var(--chat-bg); }
+@media (max-width: 1023px) { body.brk-chat-page .brk-tabs, body.brk-chat-page .brk-top { display: none; } }
+body.brk-chat-page .brk-main { max-width: 760px; padding: 0; }
+@media (min-width: 1024px) { body.brk-chat-page .brk-main { margin: 0 auto 0 0; border-right: 1px solid var(--cp-line); min-height: calc(100vh - var(--cp-head-h)); }
+  .brk-convo { min-height: calc(100vh - var(--cp-head-h)); } .brk-convo-head { top: var(--cp-head-h); } }
 body.brk-chat-page .flash { margin: 8px 12px; }
 .brk-convo { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .brk-convo-head { position: sticky; top: 0; z-index: 6; display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px;
@@ -143,7 +147,7 @@ body.brk-chat-page .flash { margin: 8px 12px; }
   border-bottom: 1px solid var(--im-bar-line); }
 .brk-back { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0 6px 0 8px;
   color: var(--im-blue); text-decoration: none; }
-.brk-back-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--im-blue);
+.brk-back-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--im-mine);
   color: #fff; font-size: 13px; font-weight: 600; line-height: 22px; text-align: center; }
 .brk-who { justify-self: center; min-width: 0; max-width: 100%; text-align: center; }
 .brk-who > summary { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 2px;

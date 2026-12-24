@@ -11,8 +11,87 @@
   <h1>Commodities Tracker</h1>
   <p>Watch commodity prices that matter: grains, energy, metals and bakery inputs.</p>
   <p class="small"><a href="{{ url_for('commodities.basket') }}" data-hub-link="basket">Bakery-input basket</a>
-     (category filter of the watchlist; not a cost-share index)</p>
+     (category filter of the watchlist; not a cost-share index)
+     &middot; <a href="{{ url_for('commodities_desk.suppliers') }}">Suppliers</a>
+     &middot; <a href="{{ url_for('commodities_desk.procurement') }}">Procurement</a></p>
 </section>
+
+<section class="card" style="margin-top:20px" data-intel-dashboard>
+  <h2>Market in 30 seconds</h2>
+  <p class="small">As of {{ desk.as_of }}. Latest stored observation {{ desk.latest_observation or "none" }}.
+     Example, retail, wholesale, farm, proxy, and supplier prices are labeled and are not interchangeable.</p>
+  <p>
+    <a href="{{ url_for('commodities.home') }}">All watched</a>
+    {% for item in desk.lists %}
+      &middot; <a href="{{ url_for('commodities.home', list=item.id) }}">{{ item.name }}</a>
+    {% endfor %}
+  </p>
+  {% if desk.selected_list %}<p class="small">Showing watchlist {{ desk.selected_list.name }}.</p>{% endif %}
+  <div class="grid">
+    <div>
+      <h3>Biggest movers <span class="small">1 week, from latest observation</span></h3>
+      {% if desk.movers %}
+      <ul class="list">{% for row in desk.movers %}
+        <li><a href="{{ url_for('commodities.detail', item_id=row.commodity.id) }}">{{ row.commodity.name }}</a>
+          {{ "%+.2f"|format(row.changes["1w"]) }}%
+          <span class="small">{{ row.lineage.basis_label }}</span></li>
+      {% endfor %}</ul>
+      {% else %}<p class="small">No weekly change yet.</p>{% endif %}
+    </div>
+    <div>
+      <h3>Needs a look</h3>
+      <p class="small">{{ desk.unusual|length }} unusual, {{ desk.stale|length }} stale or unpriced,
+         {{ desk.proxies|length }} placeholder catalog maps.</p>
+      <ul class="list">{% for row in desk.unusual[:5] %}
+        <li>{{ row.commodity.name }}: {{ row.unusual_reasons[0] }}</li>
+      {% endfor %}</ul>
+    </div>
+  </div>
+  {% if desk.rows %}
+  <table class="data" id="commodities-intel">
+    <thead><tr>
+      <th>Name</th><th>Basis</th><th>Latest</th><th>1d</th><th>1w</th><th>1m</th><th>1q</th><th>1y</th>
+      <th>Pctile</th><th>Vol</th><th>Freshness</th><th>Reliability</th>
+    </tr></thead>
+    <tbody>
+    {% for row in desk.rows %}
+      {% set c = row.commodity %}
+      <tr data-row="intel" data-id="{{ c.id }}">
+        <td><a href="{{ url_for('commodities.detail', item_id=c.id) }}">{{ c.name }}</a></td>
+        <td class="small">{{ row.lineage.basis_label }}{% if row.lineage.placeholder %}<br>placeholder{% endif %}</td>
+        <td>{% if row.latest is not none %}{{ "%.4g"|format(row.latest) }} <span class="small">{{ row.latest_date }} {{ c.unit }}</span>{% else %}-{% endif %}</td>
+        {% for key in ("1d", "1w", "1m", "1q", "1y") %}
+        <td>{% if row.changes.get(key) is not none %}{{ "%+.2f"|format(row.changes[key]) }}%{% else %}-{% endif %}</td>
+        {% endfor %}
+        <td>{% if row.percentile is not none %}{{ row.percentile }}{% else %}-{% endif %}</td>
+        <td>{% if row.volatility_pct is not none %}{{ row.volatility_pct }}%{% else %}-{% endif %}</td>
+        <td class="small">{% if row.lineage.age_days is not none %}{{ row.lineage.age_days }}d{% if row.lineage.stale %} stale{% endif %}{% else %}-{% endif %}</td>
+        <td class="small">{{ row.lineage.reliability }}: {{ row.lineage.reliability_note }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('commodities_desk.create_watchlist') }}" class="inline-form" style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('list_name', 'New watchlist', required=true) }}
+    <label for="list_commodity_id">Add watched names</label>
+    <select id="list_commodity_id" name="commodity_id" multiple size="4">
+      {% for c in commodities %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+    </select>
+    {{ actions('Save watchlist') }}
+  </form>
+  {% endif %}
+</section>
+
+{% if compare_json %}
+<section class="card" style="margin-top:24px" data-compare-chart>
+  <h2>Rebased comparison <span class="small">first shared point = 100</span></h2>
+  {% from "macros/charts.html" import line_chart %}
+  {{ line_chart(compare_json) }}
+</section>
+{% endif %}
 
 {% if can_write %}
 <section class="card" style="margin-top:28px" data-create-form="commodity">
