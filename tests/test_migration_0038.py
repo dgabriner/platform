@@ -113,15 +113,15 @@ def test_0038_is_the_single_head_on_0037():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change (ab1-brokerage-prototype): 0039 now sits on 0038, so 0038 is no longer the head.
-        # Still one head, 0038 still directly on 0037, and 0038 is on that single head's line.
-        # test-change: 0042 real estate workbench is the single head on brokerage 0039.
+        # test-change: 0042 real estate workbench is the single head on portfolio 0041.
         heads = script.get_heads()
         assert heads == ["0042_re_acquisition_workbench"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision("0039_brk_brokerage").down_revision == HEAD
-        assert script.get_revision("0042_re_acquisition_workbench").down_revision == "0039_brk_brokerage"
+        assert script.get_revision("0040_cmd_procurement").down_revision == "0039_brk_brokerage"
+        assert script.get_revision("0041_pf_research_terminal").down_revision == "0040_cmd_procurement"
+        assert script.get_revision("0042_re_acquisition_workbench").down_revision == "0041_pf_research_terminal"
 
 
 def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):

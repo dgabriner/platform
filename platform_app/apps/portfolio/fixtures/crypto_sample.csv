@@ -1,0 +1,4 @@
+Timestamp,Transaction Type,Asset,Quantity Transacted,Spot Price at Transaction,Fees,Account
+2025-01-10 12:00:00,Buy,BTC,0.10,40000,1.50,Crypto
+2025-02-10 12:00:00,Buy,BTC,0.10,40000,1.50,Crypto
+2025-03-10 12:00:00,Sell,BTC,0.05,42000,1.00,Crypto

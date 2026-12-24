@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0039_brk_brokerage"
+PREV = "0041_pf_research_terminal"
 HEAD = "0042_re_acquisition_workbench"
 NEW_TABLES = {
     "re_desks", "re_dossier_facts", "re_saved_searches", "re_compare_sets",
@@ -16,7 +16,7 @@ BROKERAGE_TABLES = {"brk_market_refs", "brk_members"}
 
 
 @pytest.fixture()
-def app_at_0039(tmp_path):
+def app_at_prev(tmp_path):
     app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 're42.db'}"})
     with app.app_context():
         flask_migrate.upgrade(revision=PREV)
@@ -24,7 +24,7 @@ def app_at_0039(tmp_path):
         db.session.remove()
 
 
-def test_0042_up_down_up_keeps_properties_and_brokerage(app_at_0039):
+def test_0042_up_down_up_keeps_properties_and_brokerage(app_at_prev):
     tables = set(inspect(db.engine).get_table_names())
     assert not NEW_TABLES & tables
     assert BROKERAGE_TABLES <= tables
@@ -63,11 +63,11 @@ def test_0042_up_down_up_keeps_properties_and_brokerage(app_at_0039):
     assert BROKERAGE_TABLES <= set(inspect(db.engine).get_table_names())
 
 
-def test_0042_is_the_single_head_on_0039():
+def test_0042_is_the_single_head_on_0041():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         assert script.get_heads() == [HEAD]
         assert script.get_revision(HEAD).down_revision == PREV
-        assert script.get_revision(PREV).down_revision == "0038_wd_feed_demo"
+        assert script.get_revision(PREV).down_revision == "0040_cmd_procurement"

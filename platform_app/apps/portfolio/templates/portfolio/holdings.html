@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state %}
+{% block title %}Holdings &middot; Portfolio{% endblock %}
+{% block content %}
+<section class="hero" data-workflow-page="holdings">
+  <h1>Holdings</h1>
+  <p>Accounts, cash, snapshot versus ledger, and import preview. Analysis only.</p>
+</section>
+{% include "portfolio/_workflow.html" %}
+
+<section class="card" style="margin-top:20px" data-book-nav>
+  <h2>{{ book.name }} <span class="small">NAV {{ "${:,.2f}".format(nav.nav) }}</span></h2>
+  <p>Holdings {{ "${:,.2f}".format(nav.holdings_usd) }} &middot; cash {{ "${:,.2f}".format(nav.cash_usd) }}</p>
+  {% if nav.missing_fx or nav.missing_price %}
+  <p class="flash error">{{ nav.missing_fx }} row(s) missing FX; {{ nav.missing_price }} missing a price.</p>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:20px" data-accounts>
+  <h2>Accounts</h2>
+  {% if accounts %}
+  <table class="data">
+    <thead><tr><th>Account</th><th>Kind</th><th>Currency</th><th>Cash</th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+      <tr data-row="account" data-id="{{ a.id }}">
+        <td>{{ a.name }}</td><td>{{ a.kind }}</td><td>{{ a.currency }}</td>
+        <td>{% for ccy, bal in (cash_map.get(a.id) or {}).items() %}{{ ccy }} {{ "{:,.2f}".format(bal) }}{% if not loop.last %}; {% endif %}{% else %}0.00{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}{{ empty_state('accounts') }}{% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:20px" data-cash-form>
+  <h2>Cash movement</h2>
+  <form method="post" action="{{ url_for('portfolio_terminal.add_cash') }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="account_id">Account</label>
+    <select id="account_id" name="account_id" required>
+      {% for a in accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
+    </select>
+    {{ field('date', 'Date', type='date', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=cash_kind_choices) }}
+    {{ field('amount', 'Amount', type='number', required=true, step='any') }}
+    <label for="counterparty_account_id">Transfer to</label>
+    <select id="counterparty_account_id" name="counterparty_account_id">
+      <option value="">none</option>
+      {% for a in accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
+    </select>
+    {{ actions('Save cash movement') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:20px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:20px" data-reconcile>
+  <h2>Reconciliation <span class="small">{{ recon.mismatch_count }} mismatch{{ "es" if recon.mismatch_count != 1 else "" }}</span></h2>
+  <p class="small">Snapshot quantity is the holding row. Ledger quantity is replayed from transactions. Neither side is rewritten.</p>
+  <table class="data">
+    <thead><tr><th>Symbol</th><th>Account</th><th>Snapshot</th><th>Ledger</th><th>Delta</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for r in recon.rows %}
+      <tr data-row="recon" data-mismatch="{{ 'yes' if r.mismatch else 'no' }}">
+        <td>{{ r.symbol }}</td><td>{{ r.account or "" }}</td>
+        <td>{{ r.snapshot_quantity }}</td>
+        <td>{{ r.ledger_quantity if r.ledger_quantity is not none else "-" }}</td>
+        <td>{{ "{:,.4f}".format(r.delta) if r.delta is not none else "-" }}</td>
+        <td>{{ r.quantity_source }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:20px" data-import-preview>
+  <h2>Import preview</h2>
+  <p class="small">Native, brokerage (Date, Action, Symbol), or crypto (Timestamp, Transaction Type, Asset). Preview does not write.</p>
+  <form method="post" action="{{ url_for('portfolio_terminal.import_preview') }}" enctype="multipart/form-data">
+    {{ csrf_field() }}
+    <input type="file" name="file" accept=".csv,text/csv" required>
+    <button type="submit">Preview CSV</button>
+  </form>
+  {% if preview %}
+  <p data-preview-format="{{ preview.format }}">Format {{ preview.format }} &middot; {{ preview.rows|length }} parsed &middot; {{ preview.duplicates }} duplicate(s)</p>
+  {% for err in preview.errors %}<p class="flash error">{{ err }}</p>{% endfor %}
+  <table class="data">
+    <thead><tr><th>Line</th><th>Date</th><th>Symbol</th><th>Kind</th><th>Qty</th><th>Price</th><th>Amount</th><th>Dup</th></tr></thead>
+    <tbody>
+    {% for row in preview.rows %}
+      <tr data-row="preview" data-duplicate="{{ 'yes' if row.duplicate else 'no' }}">
+        <td>{{ row.line }}</td><td>{{ row.date }}</td><td>{{ row.symbol }}</td><td>{{ row.kind }}</td>
+        <td>{{ row.quantity if row.quantity is not none else "" }}</td>
+        <td>{{ row.price if row.price is not none else "" }}</td>
+        <td>{{ row.amount if row.amount is not none else "" }}</td>
+        <td>{{ "yes" if row.duplicate else "" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('portfolio_terminal.import_confirm') }}">
+    {{ csrf_field() }}
+    <textarea name="csv_text" hidden>{{ preview.csv_text }}</textarea>
+    <button type="submit">Confirm import</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

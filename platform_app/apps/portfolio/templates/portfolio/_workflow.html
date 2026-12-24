@@ -1,0 +1,10 @@
+<nav class="card" data-portfolio-workflow style="margin-top:16px">
+  <p class="small">Workflows</p>
+  <p>
+    <a href="{{ url_for('portfolio.home') }}" data-workflow="overview">Overview</a>
+    &middot; <a href="{{ url_for('portfolio_terminal.holdings_workflow') }}" data-workflow="holdings">Holdings</a>
+    &middot; <a href="{{ url_for('portfolio_terminal.research_workflow') }}" data-workflow="research">Research</a>
+    &middot; <a href="{{ url_for('portfolio_terminal.risk_workflow') }}" data-workflow="risk">Risk Lab</a>
+  </p>
+  <p class="small">Analysis only. No trade execution. Not advice.</p>
+</nav>
