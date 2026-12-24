@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "macros/charts.html" import line_chart %}
+{% block title %}Research lab &middot; World Data{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+{% endblock %}
+{% block content %}
+<section class="hero" data-research-lab>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a></p>
+  <h1>Research lab</h1>
+  <p>Compare stored series with an as-of date. Observations after that date are excluded. Correlation is not causation.</p>
+</section>
+<section class="card" style="margin-top:28px" data-lab-filters>
+  <form method="get" action="{{ url_for('worlddata_lab.lab_page') }}" class="inline-form">
+    <label>Series A
+      <select name="series_a">
+        {% for v, label in series_choices %}
+        <option value="{{ v }}" {% if filter_series_a == v %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Series B
+      <select name="series_b">
+        {% for v, label in series_choices %}
+        <option value="{{ v }}" {% if filter_series_b == v %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>As of <input type="date" name="as_of" value="{{ filter_as_of }}"></label>
+    <label>Transform
+      <select name="transform">
+        {% for v, label in transform_choices %}
+        <option value="{{ v }}" {% if filter_transform == v %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Window <input type="number" name="window" value="{{ filter_window }}" min="1" max="260"></label>
+    <label>Lag <input type="number" name="lag" value="{{ filter_lag }}" min="0" max="60"></label>
+    <button type="submit">Run</button>
+  </form>
+  {% if error %}<p class="small" data-lab-error>{{ error }}</p>{% endif %}
+  {% if empty_note %}<p class="small" data-lab-empty>{{ empty_note }}</p>{% endif %}
+</section>
+{% if loaded %}
+<section class="card" style="margin-top:28px" data-lab-series>
+  <h2>Series</h2>
+  <ul class="list">
+  {% for row in loaded %}
+    <li data-lab-series-id="{{ row.series.id }}">
+      <strong>{{ row.series.key }}</strong> {{ data_badge(row.series) }}
+      <span class="small">{{ row.units }} &middot; {{ row.frequency }} &middot; {{ row.points|length }} points on or before {{ filter_as_of }}</span>
+    </li>
+  {% endfor %}
+  </ul>
+  {% if chart_payload %}
+  <div style="margin-top:16px" data-lab-chart>{{ line_chart(chart_payload) }}</div>
+  {% endif %}
+</section>
+{% endif %}
+{% if corr_rows or lag_value is not none %}
+<section class="card" style="margin-top:28px" data-lab-corr>
+  <h2>Correlation <span class="small">not causation</span></h2>
+  {% if lag_value is not none %}<p data-lag-corr="{{ '%.4f'|format(lag_value) }}">Lag correlation: {{ '%.4f'|format(lag_value) }}</p>{% endif %}
+  {% if corr_rows %}
+  <table class="data">
+    <thead><tr><th>Date</th><th>Rolling correlation</th></tr></thead>
+    <tbody>
+    {% for day, value in corr_rows %}
+      <tr><td>{{ day.isoformat() }}</td><td>{{ '%.4f'|format(value) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

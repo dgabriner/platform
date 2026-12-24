@@ -4,7 +4,14 @@ from datetime import datetime, time
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from platform_app.apps.worlddata.models.claim import CLAIM_EFFECTS, CLAIM_KINDS, Claim
-from platform_app.apps.worlddata.models.evidence import EVIDENCE_SOURCE_TYPES, EVIDENCE_STANCES, Evidence
+from platform_app.apps.worlddata.models.evidence import (
+    CREDIBILITY_LEVELS, EPISTEMIC_KINDS, EVIDENCE_SOURCE_TYPES, EVIDENCE_STANCES,
+    REVIEW_STATUSES, Evidence,
+)
+from platform_app.apps.worlddata.models.research_question import ResearchQuestion
+from platform_app.apps.worlddata.models.thesis_version import ThesisVersion
+from platform_app.apps.worlddata.news_intel import cluster_items, suggest_theses
+from platform_app.apps.worlddata.versions import snapshot_thesis, thesis_changed
 from platform_app.apps.worlddata.models.feed import Feed
 from platform_app.apps.worlddata.models.news_item import NewsItem
 from platform_app.apps.worlddata.models.related_thesis import RELATED_THESIS_ROLES, RelatedThesis
@@ -12,6 +19,7 @@ from platform_app.apps.worlddata.models.series_link import SERIES_LINK_ROLES, Se
 from platform_app.apps.worlddata.models.thesis import THESIS_STATUSES, Thesis
 from platform_app.core.auth.decorators import current_user_id, requires_role
 from platform_app.core.extensions import db
+from platform_app.core.numbers import parse_int
 from platform_app.core.ui import (
     flash_error, flash_ok, form_str, htmx_redirect, optional_int, parse_date, require_write,
 )
@@ -38,6 +46,18 @@ def _role_choices():
 
 def _stance_choices():
     return [(s, s) for s in EVIDENCE_STANCES]
+
+
+def _epistemic_choices():
+    return [(k, k) for k in EPISTEMIC_KINDS]
+
+
+def _credibility_choices():
+    return [(k, k) for k in CREDIBILITY_LEVELS]
+
+
+def _review_choices():
+    return [(k, k) for k in REVIEW_STATUSES]
 
 def _related_role_choices():
     return [(r, r) for r in RELATED_THESIS_ROLES]
@@ -77,7 +97,13 @@ def _parse_thesis():
         raise ValueError("invalid status")
     domain = form_str("domain", max_len=80) or None
     signal = form_str("signal", max_len=40) or None
-    return dict(title=title, summary=summary, status=status, domain=domain, signal=signal)
+    confidence = None
+    raw_conf = form_str("confidence")
+    if raw_conf:
+        confidence = parse_int(raw_conf, field="confidence", min=0, max=100)
+    next_review_at = parse_date("next_review_at")
+    return dict(title=title, summary=summary, status=status, domain=domain, signal=signal,
+                confidence=confidence, next_review_at=next_review_at)
 
 
 def _parse_claim():
@@ -122,13 +148,29 @@ def _parse_evidence(thesis):
     url = form_str("url", max_len=1000) or None
     observed = parse_date("observed_at")
     observed_at = datetime.combine(observed, time.min) if observed else None
+    published = parse_date("published_at")
+    published_at = datetime.combine(published, time.min) if published else None
+    source_name = form_str("source_name", max_len=200) or None
+    epistemic_kind = form_str("epistemic_kind") or "interpretation"
+    if epistemic_kind not in EPISTEMIC_KINDS:
+        raise ValueError("invalid epistemic_kind")
+    credibility = form_str("credibility") or "unknown"
+    if credibility not in CREDIBILITY_LEVELS:
+        raise ValueError("invalid credibility")
+    review_status = form_str("review_status") or "accepted"
+    if review_status not in REVIEW_STATUSES:
+        raise ValueError("invalid review_status")
+    review_note = form_str("review_note", max_len=2000)
     claim_id = optional_int("claim_id")
     if claim_id is not None:
         claim = Claim.get_scoped_or_404(claim_id, f"Claim {claim_id} not found")
         if claim.thesis_id != thesis.id:
             raise ValueError("claim does not belong to this thesis")
     return dict(title=title, body=body, stance=stance, source_type=source_type,
-                url=url, observed_at=observed_at, claim_id=claim_id)
+                url=url, observed_at=observed_at, published_at=published_at,
+                source_name=source_name, epistemic_kind=epistemic_kind,
+                credibility=credibility, review_status=review_status,
+                review_note=review_note, claim_id=claim_id)
 
 
 
@@ -204,11 +246,13 @@ def home():
     domain_opts = sorted({t.domain for t in all_rows if t.domain})
     related_counts = _outgoing_related_counts([t.id for t in theses])
     thesis_groups = _group_theses_by_domain(theses)
+    from platform_app.apps.worlddata.dashboard import build_dashboard
+    dash = build_dashboard()
     return render_template(
         "worlddata/home.html", theses=theses, thesis_groups=thesis_groups,
         related_counts=related_counts, can_write=require_write(),
         status_choices=_status_choices(), filter_status=status, filter_domain=domain,
-        domain_opts=domain_opts)
+        domain_opts=domain_opts, dash=dash)
 
 
 @bp.get("/theses/<int:item_id>")
@@ -229,12 +273,20 @@ def thesis_detail(item_id):
     related = db.session.execute(
         RelatedThesis.scoped().where(RelatedThesis.from_thesis_id == obj.id)
         .order_by(RelatedThesis.id)).scalars().all()
+    versions = db.session.execute(
+        ThesisVersion.scoped().where(ThesisVersion.thesis_id == obj.id)
+        .order_by(ThesisVersion.version.desc())).scalars().all()
+    questions = db.session.execute(
+        ResearchQuestion.scoped().where(ResearchQuestion.thesis_id == obj.id)
+        .order_by(ResearchQuestion.id.desc())).scalars().all()
     return render_template(
         "worlddata/thesis_detail.html", thesis=obj, claims=claim_rows, falsifiers=falsifiers,
         series_links=links, evidence=evidence, related_links=related, can_write=require_write(),
+        versions=versions, questions=questions,
         kind_choices=_kind_choices(), effect_choices=_effect_choices(),
         role_choices=_role_choices(), related_role_choices=_related_role_choices(),
-        stance_choices=_stance_choices(),
+        stance_choices=_stance_choices(), epistemic_choices=_epistemic_choices(),
+        credibility_choices=_credibility_choices(), review_choices=_review_choices(),
         series_choices=_series_choices(), claim_choices=_claim_choices(obj.id),
         related_thesis_choices=_related_thesis_choices(obj.id))
 
@@ -270,6 +322,8 @@ def edit_thesis(item_id):
     except (ValueError, TypeError) as exc:
         flash_error(str(exc))
         return redirect(url_for("worlddata.edit_thesis_form", item_id=item_id))
+    if thesis_changed(obj, data):
+        snapshot_thesis(obj, note="snapshot before edit")
     for k, v in data.items():
         setattr(obj, k, v)
     db.session.commit()
@@ -404,6 +458,8 @@ def edit_evidence_form(item_id):
     obj = Evidence.get_scoped_or_404(item_id, f"Evidence {item_id} not found")
     return render_template(
         "worlddata/edit_evidence.html", item=obj, stance_choices=_stance_choices(),
+        epistemic_choices=_epistemic_choices(), credibility_choices=_credibility_choices(),
+        review_choices=_review_choices(),
         claim_choices=_claim_choices(obj.thesis_id))
 
 
@@ -451,18 +507,30 @@ def news_inbox():
     """News inbox: list items, attach to thesis/claim with stance (creates evidence)."""
     raw_feed = (request.args.get("feed_id") or "").strip()
     feed_id = int(raw_feed) if raw_feed.isdigit() else None
+    query = (request.args.get("q") or "").strip()
     stmt = NewsItem.scoped().order_by(
         NewsItem.published_at.is_(None), NewsItem.published_at.desc(), NewsItem.id.desc()
     ).limit(200)
     if feed_id is not None:
         stmt = stmt.where(NewsItem.feed_id == feed_id)
     items = db.session.execute(stmt).scalars().all()
+    if query:
+        needle = query.lower()
+        items = [i for i in items if needle in (i.title or "").lower()
+                 or needle in (i.summary or "").lower()]
     feeds = db.session.execute(Feed.scoped().order_by(Feed.name)).scalars().all()
     feed_opts = [("", "any feed")] + [(str(f.id), f.name) for f in feeds]
+    theses = db.session.execute(Thesis.scoped().order_by(Thesis.title).limit(200)).scalars().all()
+    claims = db.session.execute(Claim.scoped().limit(2000)).scalars().all()
+    claims_by_thesis = {}
+    for claim in claims:
+        claims_by_thesis.setdefault(claim.thesis_id, []).append(claim)
+    suggestions = {item.id: suggest_theses(item, theses, claims_by_thesis) for item in items}
     return render_template(
         "worlddata/news_inbox.html", items=items, can_write=require_write(),
         stance_choices=_stance_choices(), thesis_choices=_thesis_choices(),
         feed_opts=feed_opts, filter_feed_id=str(feed_id) if feed_id else "",
+        filter_q=query, clusters=cluster_items(items), suggestions=suggestions,
         attached_by_url=_attached_evidence_ids_by_url())
 
 
@@ -490,14 +558,17 @@ def attach_news(item_id):
     body = item.summary
     url = item.url
     observed = item.published_at or item.fetched_at
+    source_name = item.feed.name if item.feed is not None else None
     obj = Evidence(
         workspace_id=current_workspace_id(), thesis_id=thesis.id, claim_id=claim_id,
         source_type="news", title=title, body=body, url=url, stance=stance,
-        observed_at=observed, created_by=current_user_id())
+        observed_at=observed, published_at=item.published_at, source_name=source_name,
+        epistemic_kind="reported_claim", credibility="unknown", review_status="pending",
+        created_by=current_user_id())
     db.session.add(obj)
     db.session.commit()
-    flash_ok(f"Attached as {stance} evidence on {thesis.title}.")
-    return htmx_redirect(url_for("worlddata.thesis_detail", item_id=thesis.id))
+    flash_ok(f"Attached as pending {stance} evidence on {thesis.title}. Review it before treating it as accepted.")
+    return htmx_redirect(url_for("worlddata_review.review_queue"))
 
 
 @bp.get("/news/<int:item_id>/claims")

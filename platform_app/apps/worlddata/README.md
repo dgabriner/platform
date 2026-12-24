@@ -14,7 +14,7 @@ See `/workspace/platform-plan/WORLD_DATA_V1_DESIGN.md` for the full v1 plan.
 | Thesis detail | `/worlddata/theses/<id>`: summary, jump nav, claims, falsifiers, related theses, linked series, evidence timeline (stance mix + claim jump links) |
 | API | `/api/v1/theses`, `/detail`, `/api/v1/claims`, `/api/v1/series-links`, `/api/v1/evidence` |
 | Scopes | `worlddata:read` / `worlddata:write` |
-| Seed | four theses (oil, rates, BTC, shipping): claims/falsifiers, series links when present, evidence notes, related-thesis edges, fixture macro series |
+| Seed | four starter theses (oil, rates, BTC, shipping) plus demo USD/MXN and agriculture projects: claims/falsifiers, series links when present, evidence notes, related-thesis edges, fixture macro series |
 | Tables (W1.2) | `wd_theses`, `wd_claims`, `wd_series_links`, `wd_evidence` (migration `0026_wd_worlddata`) |
 | Feeds / news (W1.5) | `wd_feeds`, `wd_news_items` (migration `0027_wd_feeds_news`); API `/api/v1/feeds`, `/api/v1/news-items` |
 | Related theses (W2.3) | `wd_related_theses` (migration `0028_wd_related_theses`); roles drives / driven_by / correlates / hedges |
@@ -165,6 +165,25 @@ path. A second seed does not add rows or observations.
 BLS CPI-U (`bls:CUUR0000SA0`) is still the separate demo fixture from `flask seed`, not this catalog.
 Portfolio tiles list the same ids. With no observations they say they are waiting on a live fetch.
 
+## Research OS (first slice)
+
+Thesis-first research pages, still fixture and seed only. Live browser fetch stays off. AI providers stay off.
+
+| Page | Path |
+|---|---|
+| Dashboard | `/worlddata/` domain coverage, reviews due, pending evidence, open questions |
+| Evidence review | `/worlddata/review/` pending reported claims |
+| Lab | `/worlddata/lab/` as-of transforms, rolling and lag correlation (not causation) |
+| Graph | `/worlddata/graph/` related-thesis edges; drives/driven_by labeled hypothesized |
+| Briefing | `/worlddata/briefing/` daily or weekly, markdown export |
+| Forecasts | `/worlddata/forecasts/` probability, resolution, mean Brier |
+| Research | `/worlddata/research/` questions and deterministic job manifests |
+
+Demo seed also loads USD/MXN (`fx`) and agriculture theses. `flask starter-data` still loads only the original four theses.
+
+Migration `0046_wd_research_os` adds review fields, thesis confidence, versions, questions, forecasts, and jobs.
+
 ## Next steps
 
 1. Parked Lows: create API `browser_page` URL allowlist; feeds `bool_field` Enabled default; search tests still oil-only asserts; W2.3 Lows (DB self-link check, bidirectional related lists).
+2. Later research OS slices: general entity graph, more connector catalogs, `core/ai` providers behind shared interfaces.
