@@ -631,3 +631,6 @@ dialog.cp-cmd::backdrop { background: rgba(8, 14, 18, .55); }
   .cp-inst-side { order: -1; margin-top: var(--cp-4); }
   .cp-inst-side .cp-panel > .cp-h2:first-child { margin-top: var(--cp-3); }
 }
+/* error pages inside the brokerage */
+.cp-error { max-width: 560px; padding: var(--cp-6) 0; }
+.cp-error h1 { margin: var(--cp-2) 0 var(--cp-3); }

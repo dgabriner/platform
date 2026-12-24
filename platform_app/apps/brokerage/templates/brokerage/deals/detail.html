@@ -50,7 +50,7 @@
     <b class="cp-inst-noprice">{{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</b>
     <span class="cp-inst-unit">No price listed</span>
     {% endif %}
-    {% if listing.total_value is not none %}<span class="cp-inst-val">{{ listing.total_value|brk_money }} notional</span>{% endif %}
+    {% set _notional = cp_notional(listing) %}{% if _notional %}<span class="cp-inst-val">{{ _notional|brk_money }} notional</span>{% endif %}
   </div>
 </header>
 

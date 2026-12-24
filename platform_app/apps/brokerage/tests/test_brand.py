@@ -101,7 +101,8 @@ def test_manager_rail_has_the_desk(client, brk):
     (dict(quantity_unit="MMBtu", energy_type="natural_gas", price=3.045), "MMBtu", "$3.045"),
     (dict(quantity_unit="MW", energy_type="renewable_ppa", price=45.0), "MWh", "$45.00"),
     (dict(quantity_unit="MW", energy_type="storage", price=10142.0), "MW-month", "$10,142.00"),
-    (dict(quantity_unit="MW", energy_type="other", price=12.0), "MW", "$12.00"),
+    (dict(quantity_unit="MW", energy_type="other", price=3838.0), "MW-month", "$3,838.00"),
+    (dict(quantity_unit="MW", energy_type="natural_gas", price=3.0), "MW", "$3.00"),
     (dict(quantity_unit="REC", energy_type="recs", price=24.5), "REC", "$24.50"),
     (dict(quantity_unit="tCO2e", energy_type="carbon", price=None), "tCO2e", ""),
 ])
