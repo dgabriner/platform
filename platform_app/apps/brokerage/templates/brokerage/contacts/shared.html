@@ -1,0 +1,15 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Shared with me · Anonymous Brokerage{% endblock %}
+{% block content %}
+<h1>Shared with me</h1>
+{% for s in shares %}
+<section aria-label="Deal {{ s.listing.ref }}">
+  <p class="brk-muted"><small>From <strong>{{ s.sender.display_name }}</strong> · {{ s.created_at.strftime('%b') }} {{ s.created_at.day }}</small>{% if s.seen_at is none %} {{ ui.pill('New', 'ok') }}{% endif %}</p>
+  {% if s.note %}<p class="brk-card">{{ s.note }}</p>{% endif %}
+  {{ ui.deal_card(s.listing) }}
+</section>
+{% else %}
+{{ ui.empty("Nothing shared with you yet.", url_for('brokerage.deals'), "Browse deals") }}
+{% endfor %}
+{% endblock %}

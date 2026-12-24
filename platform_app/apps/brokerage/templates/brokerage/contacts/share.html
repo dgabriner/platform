@@ -1,0 +1,37 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Share {{ listing.ref }} · Anonymous Brokerage{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('brokerage.deal', ref=listing.ref) }}">&larr; Back to the deal</a></p>
+<h1>Share this deal</h1>
+{{ ui.deal_card(listing) }}
+{% set add_href = url_for('brokerage.contact_new', next=request.path) %}
+{% if contacts %}
+<form class="brk-form" method="post" action="{{ url_for('brokerage.share', ref=listing.ref) }}">
+  {{ ui.csrf() }}
+  <fieldset class="brk-field{% if errors.contacts %} has-error{% endif %}">
+    <legend class="brk-label">Send to</legend>
+    {% if errors.contacts %}<small class="brk-error" role="alert">{{ errors.contacts }}</small>{% endif %}
+    <ul class="brk-list">
+      {% for c in contacts %}
+      <li><label class="brk-check">
+        <input type="checkbox" name="contact_ids" value="{{ c.id }}"{% if c.id in picked %} checked{% endif %}>
+        <span class="brk-avatar" aria-hidden="true">{{ (c.name[:1] or '?')|upper }}</span>
+        <span class="brk-grow">
+          <span class="brk-ellipsis"><strong>{{ c.name }}</strong>{% if c.phone_e164 in member_phones %} {{ ui.pill('Member', 'ok') }}{% endif %}{% if c.id in sent_before %} {{ ui.pill('Sent before', 'muted') }}{% endif %}</span><br>
+          <small class="brk-muted">{{ brk_phone(c.phone_e164) }}</small>
+        </span>
+      </label></li>
+      {% endfor %}
+    </ul>
+  </fieldset>
+  {{ ui.textarea("note", "Note", note, rows=3, maxlength=brk.NOTE_MAX,
+                 hint="They see it with the deal. No phone numbers or emails.", error=errors.note) }}
+  <button class="brk-btn" type="submit">Share</button>
+</form>
+<div class="brk-actions"><a class="brk-btn ghost" href="{{ add_href }}">Add a contact</a></div>
+<p class="brk-muted"><small>Members get it in the app. Anyone else gets a one-time join link you text from your own phone.</small></p>
+{% else %}
+{{ ui.empty("Add a contact first, then share deals with them.", add_href, "Add a contact") }}
+{% endif %}
+{% endblock %}
