@@ -101,6 +101,7 @@ def test_manager_rail_has_the_desk(client, brk):
     (dict(quantity_unit="MMBtu", energy_type="natural_gas", price=3.045), "MMBtu", "$3.045"),
     (dict(quantity_unit="MW", energy_type="renewable_ppa", price=45.0), "MWh", "$45.00"),
     (dict(quantity_unit="MW", energy_type="storage", price=10142.0), "MW-month", "$10,142.00"),
+    (dict(quantity_unit="MW", energy_type="other", price=12.0), "MW", "$12.00"),
     (dict(quantity_unit="REC", energy_type="recs", price=24.5), "REC", "$24.50"),
     (dict(quantity_unit="tCO2e", energy_type="carbon", price=None), "tCO2e", ""),
 ])
@@ -173,3 +174,41 @@ def test_sign_in_copy_states_who_can_see_names(client):
     html = client.get(LOGIN).get_data(as_text=True)
     assert "brokers who keep your number" in html and "desk managers can see who you are" in html
     assert "a manager has to unlock the account" in html
+
+
+@pytest.mark.parametrize("kw, shown", [
+    (dict(quantity_unit="MWh", price_type="fixed", total_value=2100000.0), 2100000.0),
+    (dict(quantity_unit="MW", energy_type="renewable_ppa", price_type="fixed", total_value=6750.0), None),
+    (dict(quantity_unit="MW", energy_type="storage", price_type="fixed", total_value=850.0), None),
+    (dict(quantity_unit="MWh", price_type="index", total_value=500.0), None),
+    (dict(quantity_unit="MWh", price_type="fixed", total_value=None), None),
+])
+def test_notional_only_where_quantity_times_price_is_a_value(kw, shown):
+    assert present.notional(_listing(**kw)) == shown
+
+
+def test_sell_form_does_not_multiply_mw_by_price(app):
+    from platform_app.apps.brokerage import listing_form
+    from werkzeug.datastructures import MultiDict
+    base = {"energy_type": "renewable_ppa", "region": "ERCOT", "quantity": "150", "quantity_unit": "MW",
+            "start_date": "2027-01-01", "term_months": "120", "price": "45", "price_type": "fixed", "total_value": ""}
+    values, errors = listing_form.parse(MultiDict(base))
+    assert errors == {} and values["total_value"] is None
+    values, errors = listing_form.parse(MultiDict({**base, "total_value": "60,000,000"}))
+    assert errors == {} and values["total_value"] == 60000000.0
+
+
+def test_mw_listing_in_the_book_has_no_invented_notional(client, brk):
+    seller = brk.member("seller")
+    brk.listing(seller, quantity=150.0, quantity_unit="MW", energy_type="renewable_ppa", price=45.0,
+                price_type="fixed", total_value=6750.0)
+    brk.login(client, brk.member("buyer"))
+    html = client.get("/brokerage/deals").data.decode()
+    assert "$45.00<small>/MWh</small>" in html and "notional" not in html.split('class="cp-book"')[1]
+
+
+def test_brand_name_can_come_from_the_environment(app, monkeypatch):
+    monkeypatch.setenv("BROKERAGE_BRAND_NAME", "Basis")
+    app.config.pop("BROKERAGE_BRAND_NAME", None)
+    with app.app_context():
+        assert brand.brand().name == "Basis"
