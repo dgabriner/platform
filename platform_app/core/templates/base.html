@@ -12,11 +12,15 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="{{ home_url() }}">Hello DB</a>
-    <input type="checkbox" id="nav-toggle" class="nav-toggle-input" aria-controls="site-nav">
-    <label class="nav-toggle" for="nav-toggle">
+    <input type="checkbox" id="nav-toggle" class="nav-toggle-input" aria-controls="site-nav" aria-label="Open or close menu">
+    <label class="nav-toggle" for="nav-toggle" data-nav-fallback>
       <span class="nav-open-label">Menu</span>
       <span class="nav-close-label">Close</span>
     </label>
+    <button type="button" class="nav-toggle nav-toggle-btn" id="nav-toggle-btn" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-open-label">Menu</span>
+      <span class="nav-close-label">Close</span>
+    </button>
     <nav class="links" id="site-nav">
       {% block nav %}{% include "_nav.html" ignore missing %}{% endblock %}
     </nav>

@@ -112,6 +112,38 @@ def test_shared_css_uses_copper_header_palette(app, client):
     assert b"/static/css/app.css?v=copper-header" in home.data
 
 
+def _current_nav_links(html):
+    nav = html.split('id="site-nav"', 1)[1].split("</nav>", 1)[0]
+    return re.findall(r"<a\b[^>]*aria-current=\"page\"[^>]*>", nav)
+
+
+def test_nav_marks_aria_current_on_the_open_page_only(client, login, owner):
+    login(owner)
+    home = client.get("/home").data.decode()
+    commodities = client.get("/commodities/").data.decode()
+    home_current = _current_nav_links(home)
+    commodities_current = _current_nav_links(commodities)
+    assert len(home_current) == 1
+    assert 'data-core-nav="home"' in home_current[0]
+    assert len(commodities_current) == 1
+    assert 'data-app="commodities"' in commodities_current[0]
+    assert 'data-core-nav="home"' not in commodities_current[0]
+
+
+def test_mobile_menu_keeps_checkbox_fallback_and_exposes_a_button(app, client):
+    html = client.get("/home").data.decode()
+    assert 'id="nav-toggle"' in html
+    assert 'class="nav-toggle"' in html
+    assert "data-nav-fallback" in html
+    assert 'id="nav-toggle-btn"' in html
+    assert 'aria-expanded="false"' in html
+    assert 'aria-controls="site-nav"' in html
+    assert 'aria-label="Open or close menu"' in html
+    js = Path(app.static_folder, "js", "ui.js").read_text()
+    assert "aria-expanded" in js
+    assert "nav-toggle-btn" in js
+
+
 def _fixture_series(db, ext="FAKE-WHEAT-TEST"):
     from platform_app.core.models import Series
     s = Series(source="fake", external_id=ext, title="Wheat fixture", meta={"example": True})
