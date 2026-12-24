@@ -1,0 +1,48 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}QR invite · Anonymous Brokerage{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('brokerage.invites') }}">&larr; QR invites</a></p>
+{% set active = invite.state == 'active' %}
+{% if url and active %}
+<p class="brk-muted">{{ invite.label or 'QR invite' }}</p>
+<h1>{{ qr_line }}</h1>
+<div class="brk-qr">{{ qr }}</div>
+<div class="brk-actions">
+  <div class="brk-copy">
+    <input id="invite-url" type="text" value="{{ url }}" readonly aria-label="Invite link">
+    <button class="brk-btn small" type="button" data-copy="#invite-url">Copy</button>
+  </div>
+  <button class="brk-btn ghost" type="button" hidden data-share-url="{{ url }}" data-share-title="Join Anonymous Brokerage">Share link</button>
+</div>
+{% else %}
+<h1>{{ invite.label or 'QR invite' }}</h1>
+{% if not url %}
+<div class="flash error" role="alert">This link can no longer be shown. The site's secret key changed since it was made. Links already handed out still work. Make a new invite to get a QR code.</div>
+{% else %}
+<div class="flash error" role="alert">This invite is {{ invite.state }}. Its QR code and link no longer work.</div>
+{% endif %}
+<div class="brk-actions"><a class="brk-btn" href="{{ url_for('brokerage.invites') }}">Make a new QR invite</a></div>
+{% endif %}
+
+<section class="brk-card">
+  <dl class="brk-terms">
+    <dt>State</dt><dd>{{ ui.pill(invite.state, 'ok' if active else 'muted') }}</dd>
+    <dt>Joins as</dt><dd>{{ brk_label(brk.ROLES, invite.role, 'They choose') }}</dd>
+    <dt>Used</dt><dd>{{ invite.uses }} of {{ invite.max_uses }}</dd>
+    <dt>Expires</dt><dd>{{ invite.expires_at|localtime }}</dd>
+    {% if invite.revoked_at %}<dt>Revoked</dt><dd>{{ invite.revoked_at|localtime }}</dd>{% endif %}
+    <dt>Made by</dt><dd>{{ invite.created_by.display_name if invite.created_by else 'The system' }}</dd>
+    <dt>Made</dt><dd>{{ invite.created_at|localtime }}</dd>
+    {% if invite.listing %}<dt>Deal</dt><dd><a href="{{ url_for('brokerage.deal', ref=invite.listing.ref) }}">{{ invite.listing.ref }}</a></dd>{% endif %}
+  </dl>
+</section>
+
+{% if active %}
+<form class="brk-form" method="post" action="{{ url_for('brokerage.invite_revoke', invite_id=invite.id) }}"
+      data-confirm="Revoke this invite? Its QR code stops working right away.">
+  {{ ui.csrf() }}
+  <button class="brk-btn bad" type="submit">Revoke invite</button>
+</form>
+{% endif %}
+{% endblock %}
