@@ -9,6 +9,7 @@ import pytest
 from platform_app.apps.brokerage import access, services
 from platform_app.apps.brokerage.models.listing import Share
 from platform_app.apps.brokerage.models.member import Member
+from platform_app.apps.brokerage.views import auth as auth_view
 from platform_app.core.auth import rate_limit
 from platform_app.core.extensions import db
 from platform_app.core.models import User
@@ -381,10 +382,28 @@ def test_join_refuses_an_already_registered_phone(client, brk):
     inv, token = brk.invite(brk.manager(), role="buyer", max_uses=5)
     members = count(Member)
     r = client.post(f"/brokerage/join/{token}", data=join_data(access.format_phone(existing.phone_e164)))
-    assert r.status_code == 400 and "already has an account" in html_of(r)
+    # test-change (cp4, D6): the join link can reach a stranger, so the answer no longer confirms
+    # that the phone is a member; it is a generic refusal with the same 400 as other join errors
+    html = html_of(r)
+    assert r.status_code == 400 and auth_view.JOIN_REFUSED in html
+    assert "already has an account" not in html
     assert count(Member) == members
     db.session.refresh(inv)
     assert inv.uses == 0
+
+
+def test_join_with_a_member_phone_counts_toward_the_join_rate_limit(app, brk):
+    existing = brk.member()
+    _, token = brk.invite(brk.manager(), role="buyer", max_uses=50)
+    client = app.test_client()
+    ip = {"REMOTE_ADDR": fresh_ip()}
+    data = join_data(access.format_phone(existing.phone_e164))
+    for _ in range(rate_limit.FAIL_LIMIT):
+        r = client.post(f"/brokerage/join/{token}", data=data, environ_base=ip)
+        assert r.status_code == 400 and auth_view.JOIN_REFUSED in html_of(r)
+    r = client.post(f"/brokerage/join/{token}", data=join_data(brk.phone()), environ_base=ip)
+    assert r.status_code == 429 and "Too many tries" in html_of(r)
+    assert count(Member) == 2
 
 
 def test_join_counts_uses_until_max(app, brk):
