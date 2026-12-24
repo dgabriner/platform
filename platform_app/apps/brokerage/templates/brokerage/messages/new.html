@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}New message · Anonymous Brokerage{% endblock %}
+{% block title %}New message · {{ cp_brand().name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
 {% block content %}
 {#- Only people the member already knows (queries.known_member_ids), so names and companies show. -#}

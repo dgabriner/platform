@@ -86,7 +86,13 @@ _KEY_VALUE = re.compile(
 _SQL_PARAMS_START = "[parameters: "
 _SQL_PARAMS_END = re.compile(r"\](?=\s*(?:\(Background on this error|\n|\Z))")
 _APP_TOKEN = re.compile(r"\b(?:hdbt_|hdb_)[A-Za-z0-9_\-]{8,}")
-_RESET_PATH = re.compile(r"(/reset/)[^/\s\"']+")
+# Paths whose next segment is a secret token (a link that signs someone in or lets them join).
+_TOKEN_PATH = re.compile(r"(/(?:reset|invite|brokerage/join|brokerage/pin)/)[^/\s\"'?#]+")
+
+
+def redacted_path(path: str) -> str:
+    """`path` with the token segment of reset, invite, brokerage join and brokerage PIN links hidden."""
+    return _TOKEN_PATH.sub(r"\1<redacted>", path or "")
 
 _CSP = (
     "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; "
@@ -157,7 +163,7 @@ def redact_text(text: str) -> str:
     text = _KEY_VALUE.sub(_redact_key_value, text)
     text = _redact_sql_params(text)
     text = _APP_TOKEN.sub("[redacted-token]", text)
-    text = _RESET_PATH.sub(r"\1<redacted>", text)
+    text = _TOKEN_PATH.sub(r"\1<redacted>", text)
     return text
 
 
@@ -278,11 +284,7 @@ def init_observability(app):
             from platform_app.core.auth.tokens import current_token
             bot = bool(getattr(current_user, "is_service_account", False))
             tok = current_token()
-            path = request.path
-            if path.startswith("/invite/") and len(path) > len("/invite/"):
-                path = "/invite/<redacted>"
-            if path.startswith("/reset/") and len(path) > len("/reset/"):
-                path = "/reset/<redacted>"
+            path = redacted_path(request.path)
             extra = {
                 "method": request.method, "path": path, "status": resp.status_code,
                 "duration_ms": round((time.perf_counter() - g.get("_t0", time.perf_counter())) * 1000, 2),
@@ -301,8 +303,8 @@ def init_observability(app):
             return exc
         db.session.rollback()
         logging.getLogger("platform.errors").exception(
-            "unhandled exception", extra={"path": request.path, "method": request.method})
-        alert(f"500 on {request.method} {request.path}: {type(exc).__name__}",
+            "unhandled exception", extra={"path": redacted_path(request.path), "method": request.method})
+        alert(f"500 on {request.method} {redacted_path(request.path)}: {type(exc).__name__}",
               {"error": str(exc), "request_id": g.get("request_id"),
                "trace": traceback.format_exc(limit=8)})
         if request.path.startswith("/api/"):

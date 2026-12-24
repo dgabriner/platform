@@ -1,9 +1,9 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Me · Anonymous Brokerage{% endblock %}
+{% block title %}Me · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <section class="brk-hero">
-  <p class="brk-muted">Everyone else sees you as</p>
+  <p class="brk-muted">Market pages show you as</p>
   <h1>{{ member.public_label }}</h1>
   {% if member.is_manager %}<p>{{ ui.pill("Manager", "ok") }}</p>{% endif %}
 </section>
@@ -16,7 +16,9 @@
     <dt>Phone</dt><dd>{{ brk_phone(member.phone_e164) }}</dd>
     <dt>Company</dt><dd>{{ member.company or "Not set" }}</dd>
   </dl>
-  <p class="brk-muted"><small>Only you and managers see your name, phone and company, plus the other side of a deal after you both agree to share.</small></p>
+  {#- Who can see a member's identity: queries.known_member_ids (names in Messages),
+      queries.details_member_ids (phone and company) and queries.label_for (deal rooms). -#}
+  <p class="brk-muted" data-identity-note><small>Market pages show your market label, not your name. The person who invited you, brokers who keep your number as a contact, members you text directly and desk managers can see who you are.{% if member.role == 'broker' %} As a broker, so can the people you invite or keep as contacts, and in a deal room where you are the buyer's broker both sides see your name from the start.{% endif %}{% if member.is_manager %} As a desk manager, any member can find you by name in Messages.{% endif %} In a deal room, the buyer, the seller and the room's broker see each other's name, phone and company once the buyer and the seller both agree. Documents in a deal room are open to its buyer, seller and broker and to desk managers.</small></p>
 </div>
 
 <details class="brk-filters"{% if open_form == "profile" %} open{% endif %}>
