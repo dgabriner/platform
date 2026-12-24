@@ -250,3 +250,30 @@ def test_sample_listing_scope_note_says_it_is_fictional(client, brk):
     switch(client, brk, brk.member("buyer"))
     html = client.get(f"/brokerage/deals/{listing.ref}").data.decode()
     assert "fictional sample listing" in html and "A seller's stated interest" not in html
+
+
+def test_overview_says_which_negotiations_need_my_response(client, brk, deal):
+    room = deal["room"]
+    switch(client, brk, deal["seller"])
+    propose(client, room)
+    switch(client, brk, deal["buyer"])
+    html = client.get("/brokerage/").data.decode()
+    assert 'data-attention="1"' in html and "negotiation needs" in html and deal["listing"].ref in html
+    switch(client, brk, deal["seller"])
+    assert "data-attention" not in client.get("/brokerage/").data.decode()  # waiting on the other side
+
+
+def test_desk_queues_for_managers(client, brk, deal):
+    room = deal["room"]
+    switch(client, brk, deal["seller"])
+    propose(client, room, firmness="firm", expires_in="4")
+    quiet = brk.room(brk.listing(deal["seller"]), brk.member("buyer"))
+    quiet.created_at = utcnow() - dt.timedelta(days=2)
+    db.session.commit()
+    switch(client, brk, brk.manager())
+    html = client.get("/brokerage/manager").data.decode()
+    assert "Needs attention" in html and "Firm terms expiring within 24 hours" in html
+    assert f'href="/brokerage/rooms/{room.id}#p' in html and f'href="/brokerage/rooms/{quiet.id}"' in html
+    assert "not matches or trades" in html
+    switch(client, brk, deal["buyer"])
+    assert client.get("/brokerage/manager").status_code == 403

@@ -81,8 +81,9 @@ def manager():
         .limit(5)).scalars().all()
     rooms = [{"room": r, "buyer": queries.label_for(r, r.buyer, me), "seller": queries.label_for(r, r.seller, me)}
              for r in recent_rooms]
+    from platform_app.apps.brokerage.views.negotiate import desk_queues
     return render_template("brokerage/manager/dashboard.html", counts=counts, newest=newest, rooms=rooms,
-                           form=_invite_form())
+                           form=_invite_form(), queues=desk_queues(me))
 
 
 # --- invites ---------------------------------------------------------------------------------

@@ -648,3 +648,23 @@ dialog.cp-cmd::backdrop { background: rgba(8, 14, 18, .55); }
 .cp-nego-terms { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: 0 0 auto; text-align: right; padding-left: var(--cp-3); }
 .cp-nego-terms .cp-num { font-weight: 650; }
 .cp-nego-terms small { color: var(--cp-ink-3); white-space: nowrap; }
+/* The Desk: queues beside invites and members */
+.cp-desk { display: grid; gap: var(--cp-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.cp-desk-main, .cp-desk-side { display: grid; gap: var(--cp-4); min-width: 0; }
+.cp-desk .cp-panel > .brk-list { margin: 0; border: 0; border-radius: 0; }
+.cp-desk .cp-h3:first-child { margin-top: 0; }
+.cp-count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--cp-surface-3);
+  color: var(--cp-ink); font-size: 11px; text-align: center; letter-spacing: 0; }
+.cp-queue { margin: 0 0 var(--cp-3); }
+.cp-queue li > a { align-items: flex-start; }
+.cp-queue-empty { margin: 0 0 var(--cp-3); }
+@media (min-width: 1200px) { .cp-desk { grid-template-columns: minmax(0, 1fr) 380px; } }
+/* Overview: negotiations waiting on you */
+.cp-attn { display: block; margin: 0 0 var(--cp-3); padding: 10px 12px; border: 1px solid var(--cp-brass); border-radius: var(--cp-r);
+  background: var(--cp-surface-2); color: var(--cp-ink); text-decoration: none; font-weight: 550; }
+.cp-attn b { color: var(--cp-brass-ink); font-variant-numeric: tabular-nums; }
+.cp-attn span { display: block; margin-top: 2px; font-family: var(--cp-mono); font-size: 12px; font-weight: 400; color: var(--cp-ink-3); }
+.cp-attn:hover { border-color: var(--cp-accent); }
+.cp-desk-main > *, .cp-desk-side > *, .cp-desk .cp-panel-body, .cp-desk .brk-grow { min-width: 0; }
+.cp-desk-side .brk-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cp-desk-side .brk-actions { display: grid; }

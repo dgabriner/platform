@@ -29,7 +29,7 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 | cp3 | structured negotiations (migration 0047): proposals and counterproposals with revision comparison, firm or indicative with expiry, accept records terms, withdraw; negotiation workspace (conversation, terms panel, history; negotiations list on wide screens); Negotiations list shows where terms stand; firm or indicative listings; sample negotiations in the demo seed | PR (this branch) |
 | cp4 | privacy fixes D1, D2, D3, D6, D9, D12, D13 and the brand name in outbound texts (T2 test-change). Token-out-of-URL (server access logs) is still to do; app-log redaction is PR #18 | PR #31 |
 | cp5 | bid side (buying interest) and matching suggestions for brokers; needs a design that keeps rooms one per listing and counterparty | planned |
-| cp6 | Intelligence restyle, mobile polish, accessibility pass, demo walkthrough, final screenshots | planned |
+| cp6 | The Desk with needs-attention queues (expiring firm terms, terms awaiting a response, agreed but not revealed, quiet inquiries); Overview names negotiations waiting on you; Market Intelligence page head and two-column layout with provenance tags; demo walkthrough (`docs/guides/counterparty-demo.md`) | PR (cp6-desk-intel) |
 
 ## Acceptance criteria (cp1)
 

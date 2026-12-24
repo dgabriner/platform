@@ -1,72 +1,125 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
 {% block title %}Manager · {{ cp_brand().name }}{% endblock %}
+{% macro queue(rows, empty_text, note) -%}
+{% if rows %}
+<ul class="brk-list cp-queue">
+  {% for row in rows %}{% set r = row.room %}{% set p = row.p %}
+  <li><a href="{{ url_for('brokerage.room', room_id=r.id) }}{{ '#p' ~ p.id if p else '' }}">
+    <div class="brk-grow">
+      <div class="brk-ellipsis"><strong>{{ r.listing.ref }}</strong> · {{ brk_label(brk.ENERGY_TYPES, r.listing.energy_type, None) }} · {{ r.listing.region }}</div>
+      <small class="brk-muted">{{ note(row) }}</small>
+    </div>
+    {% if p %}<div class="cp-nego-terms"><span class="cp-num">{{ cp_unit_price(p) or brk_label(brk.PRICE_TYPES, p.price_type, None) }}</span><small>{{ p.quantity|brk_qty }} {{ p.quantity_unit }}</small></div>{% endif %}
+  </a></li>
+  {% endfor %}
+</ul>
+{% else %}<p class="brk-muted cp-small cp-queue-empty">{{ empty_text }}</p>{% endif %}
+{%- endmacro %}
+{% macro note_awaiting(row) %}{{ 'Proposal' if row.p.seq == 1 else 'Counter' }} {{ row.p.seq }} from {{ row.who }}{% if row.p.firmness == 'firm' %} · firm until {{ row.p.expires_at|localtime('%b %d, %I:%M %p') }}{% elif row.p.expires_at %} · open until {{ row.p.expires_at|localtime('%b %d, %I:%M %p') }}{% endif %}{% endmacro %}
+{% macro note_agreed(row) %}Terms agreed {{ row.p.responded_at|localtime('%b %d') }}; names not shared yet{% endmacro %}
+{% macro note_quiet(row) %}Inquiry from {{ row.who }} since {{ row.room.created_at|localtime('%b %d') }}, no terms yet{% endmacro %}
 {% block content %}
-<section class="brk-hero">
-  <p class="brk-muted">Manager Mode</p>
-  <h1>Run the brokerage</h1>
-</section>
+<header class="cp-page-head">
+  <div>
+    <span class="cp-eyebrow">Operations · Manager Mode</span>
+    <h1>The Desk</h1>
+    <p>What needs a broker's attention across every deal room, plus invites and members. Queues are worked out from recorded terms and dates; they are prompts for your judgment, not matches or trades.</p>
+  </div>
+</header>
 
-<section class="brk-card" aria-labelledby="new-qr">
-  <h2 id="new-qr">New QR invite</h2>
-  <form class="brk-form" method="post" action="{{ url_for('brokerage.invites') }}">
-    {{ ui.csrf() }}
-    {{ ui.select("role", "They join as", brk.ROLES, value=form.role, blank="Let them choose") }}
-    {{ ui.field("label", "Label", form.label, hint="Helps you find it later. Example: Energy Expo booth.",
-                attrs='maxlength="120" autocomplete="off"') }}
-    <div class="brk-grid2">
-      {{ ui.field("max_uses", "People", form.max_uses, type="number", required=True,
-                  attrs='inputmode="numeric" min="1" max="' ~ brk.INVITE_MAX_USES ~ '" step="1"') }}
-      {{ ui.field("days", "Days", form.days, type="number", required=True,
-                  attrs='inputmode="numeric" min="1" max="' ~ brk.INVITE_MAX_DAYS ~ '" step="1"') }}
+<div class="cp-desk">
+<div class="cp-desk-main">
+  <section class="cp-panel" aria-labelledby="h-attn">
+    <div class="cp-panel-head"><h2 id="h-attn">Needs attention</h2><a href="{{ url_for('brokerage.inbox', all=1) }}">All rooms</a></div>
+    <div class="cp-panel-body">
+      <h3 class="cp-h3">Firm terms expiring within 24 hours <b class="cp-count">{{ queues.expiring|length }}</b></h3>
+      {{ queue(queues.expiring, "No firm terms are about to expire.", note_awaiting) }}
+      <h3 class="cp-h3">Terms awaiting a response <b class="cp-count">{{ queues.awaiting|length }}</b></h3>
+      {{ queue(queues.awaiting, "No open terms are waiting on anyone.", note_awaiting) }}
+      <h3 class="cp-h3">Agreed, names not shared <b class="cp-count">{{ queues.agreed|length }}</b></h3>
+      {{ queue(queues.agreed, "Nothing agreed is waiting on the reveal.", note_agreed) }}
+      <h3 class="cp-h3">Quiet inquiries, over a day old <b class="cp-count">{{ queues.quiet|length }}</b></h3>
+      {{ queue(queues.quiet, "No inquiry has gone quiet.", note_quiet) }}
     </div>
-    <button class="brk-btn" type="submit">Make QR code</button>
-  </form>
-</section>
+  </section>
 
-<h2>Members</h2>
-<div class="brk-stats">
-  {% for value, text, n in counts.roles %}
-  <a href="{{ url_for('brokerage.members', role=value, status='active') }}" data-count="{{ value }}"><b>{{ n }}</b><span>{{ text|lower }}s</span></a>
-  {% endfor %}
-</div>
-<h2>Activity</h2>
-<div class="brk-stats">
-  <a href="{{ url_for('brokerage.members', role='manager', status='active') }}" data-count="managers"><b>{{ counts.managers }}</b><span>{{ 'manager' if counts.managers == 1 else 'managers' }}</span></a>
-  <a href="{{ url_for('brokerage.deals') }}" data-count="listings"><b>{{ counts.listings }}</b><span>active {{ 'deal' if counts.listings == 1 else 'deals' }}</span></a>
-  <a href="#recent-rooms" data-count="rooms"><b>{{ counts.rooms }}</b><span>open {{ 'room' if counts.rooms == 1 else 'rooms' }}</span></a>
-</div>
-<div class="brk-actions">
-  <a class="brk-btn ghost" href="{{ url_for('brokerage.invites') }}" data-count="invites"><b>{{ counts.invites }}</b> active QR {{ 'invite' if counts.invites == 1 else 'invites' }}</a>
-  <a class="brk-btn ghost" href="{{ url_for('brokerage.members') }}">All {{ counts.members }} active {{ 'member' if counts.members == 1 else 'members' }}</a>
+
+  <section class="cp-panel" aria-labelledby="h-newest">
+    <div class="cp-panel-head"><h2 id="h-newest">Newest members</h2></div>
+    <ul class="brk-list">
+      {% for m in newest %}
+      <li><a href="{{ url_for('brokerage.member_show', member_id=m.id) }}">
+        <span class="brk-avatar" aria-hidden="true">{{ m.handle[:2] }}</span>
+        <div class="brk-grow">
+          <div class="brk-ellipsis"><strong>{{ m.display_name }}</strong></div>
+          <small class="brk-muted">{{ m.public_label }} · joined {{ m.created_at|localtime('%b %d, %Y') }}{% if m.status != 'active' %} · disabled{% endif %}</small>
+        </div>
+      </a></li>
+      {% else %}
+      <li>{{ ui.empty("No members yet. Make a QR invite above.") }}</li>
+      {% endfor %}
+    </ul>
+  </section>
 </div>
 
-<h2>Newest members</h2>
-<ul class="brk-list">
-  {% for m in newest %}
-  <li><a href="{{ url_for('brokerage.member_show', member_id=m.id) }}">
-    <span class="brk-avatar" aria-hidden="true">{{ m.handle[:2] }}</span>
-    <div class="brk-grow">
-      <div class="brk-ellipsis"><strong>{{ m.display_name }}</strong></div>
-      <small class="brk-muted">{{ m.public_label }} · joined {{ m.created_at|localtime('%b %d, %Y') }}{% if m.status != 'active' %} · disabled{% endif %}</small>
+<div class="cp-desk-side">
+  <section class="cp-panel" aria-labelledby="h-counts">
+    <div class="cp-panel-head"><h2 id="h-counts">Members</h2><a href="{{ url_for('brokerage.members') }}">All {{ counts.members }} active</a></div>
+    <div class="cp-panel-body">
+      <div class="brk-stats">
+        {% for value, text, n in counts.roles %}
+        <a href="{{ url_for('brokerage.members', role=value, status='active') }}" data-count="{{ value }}"><b>{{ n }}</b><span>{{ text|lower }}s</span></a>
+        {% endfor %}
+      </div>
+      <h3 class="cp-h3">Activity</h3>
+      <div class="brk-stats">
+        <a href="{{ url_for('brokerage.members', role='manager', status='active') }}" data-count="managers"><b>{{ counts.managers }}</b><span>{{ 'manager' if counts.managers == 1 else 'managers' }}</span></a>
+        <a href="{{ url_for('brokerage.deals') }}" data-count="listings"><b>{{ counts.listings }}</b><span>active {{ 'deal' if counts.listings == 1 else 'deals' }}</span></a>
+        <a href="#recent-rooms" data-count="rooms"><b>{{ counts.rooms }}</b><span>open {{ 'room' if counts.rooms == 1 else 'rooms' }}</span></a>
+      </div>
+      <div class="brk-actions">
+        <a class="brk-btn ghost" href="{{ url_for('brokerage.invites') }}" data-count="invites"><b>{{ counts.invites }}</b> active QR {{ 'invite' if counts.invites == 1 else 'invites' }}</a>
+        <a class="brk-btn ghost" href="{{ url_for('brokerage.members') }}">All {{ counts.members }} active {{ 'member' if counts.members == 1 else 'members' }}</a>
+      </div>
     </div>
-  </a></li>
-  {% else %}
-  <li>{{ ui.empty("No members yet. Make a QR invite above.") }}</li>
-  {% endfor %}
-</ul>
+  </section>
 
-<h2 id="recent-rooms">Latest deal rooms</h2>
-<ul class="brk-list">
-  {% for r in rooms %}
-  <li><a href="{{ url_for('brokerage.room', room_id=r.room.id) }}">
-    <div class="brk-grow">
-      <div class="brk-ellipsis"><strong>{{ r.room.listing.ref }}</strong> {{ r.buyer }} and {{ r.seller }}</div>
-      <small class="brk-muted">{{ brk_label(brk.ROOM_STAGES, r.room.stage, None) }} · {{ (r.room.last_message_at or r.room.created_at)|localtime }}</small>
+  <section class="cp-panel" aria-labelledby="new-qr">
+    <div class="cp-panel-head"><h2 id="new-qr">New QR invite</h2></div>
+    <div class="cp-panel-body">
+    <form class="brk-form" method="post" action="{{ url_for('brokerage.invites') }}">
+      {{ ui.csrf() }}
+      {{ ui.select("role", "They join as", brk.ROLES, value=form.role, blank="Let them choose") }}
+      {{ ui.field("label", "Label", form.label, hint="Helps you find it later. Example: Energy Expo booth.",
+                  attrs='maxlength="120" autocomplete="off"') }}
+      <div class="brk-grid2">
+        {{ ui.field("max_uses", "People", form.max_uses, type="number", required=True,
+                    attrs='inputmode="numeric" min="1" max="' ~ brk.INVITE_MAX_USES ~ '" step="1"') }}
+        {{ ui.field("days", "Days", form.days, type="number", required=True,
+                    attrs='inputmode="numeric" min="1" max="' ~ brk.INVITE_MAX_DAYS ~ '" step="1"') }}
+      </div>
+      <button class="brk-btn" type="submit">Make QR code</button>
+    </form>
     </div>
-  </a></li>
-  {% else %}
-  <li>{{ ui.empty("No deal rooms yet.") }}</li>
-  {% endfor %}
-</ul>
+  </section>
+
+
+  <section class="cp-panel" aria-labelledby="recent-rooms">
+    <div class="cp-panel-head"><h2 id="recent-rooms">Latest deal rooms</h2></div>
+    <ul class="brk-list">
+      {% for r in rooms %}
+      <li><a href="{{ url_for('brokerage.room', room_id=r.room.id) }}">
+        <div class="brk-grow">
+          <div class="brk-ellipsis"><strong>{{ r.room.listing.ref }}</strong> {{ r.buyer }} and {{ r.seller }}</div>
+          <small class="brk-muted">{{ brk_label(brk.ROOM_STAGES, r.room.stage, None) }} · {{ (r.room.last_message_at or r.room.created_at)|localtime }}</small>
+        </div>
+      </a></li>
+      {% else %}
+      <li>{{ ui.empty("No deal rooms yet.") }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+</div>
 {% endblock %}

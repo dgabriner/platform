@@ -235,3 +235,38 @@ def terms_state(room, proposal, viewer) -> tuple[str, str]:
     if side in proposals.PRINCIPALS:
         return ("Your response", "firm")
     return ("Awaiting a response", "")
+
+
+def awaiting_me(member, limit=100) -> list:
+    """Rooms of `member` where the other side's open, unexpired terms wait for `member`'s answer."""
+    from platform_app.apps.brokerage.models.room import Room
+    if member is None:
+        return []
+    rooms = db.session.execute(queries.rooms_for(member).where(Room.stage.notin_(CLOSED_STAGES)).limit(limit)).scalars().all()
+    latest = latest_by_room([r.id for r in rooms])
+    return [r for r in rooms if terms_state(r, latest.get(r.id), member)[0] == "Your response"]
+
+
+def desk_queues(viewer, now=None, limit=200) -> dict:
+    """Workspace-wide queues for The Desk (managers): explainable, never a match or a trade."""
+    import datetime as _dt
+
+    from platform_app.apps.brokerage.models.room import Room
+    now = now or utcnow()
+    rooms = db.session.execute(
+        access.scoped(Room).where(Room.stage.notin_(CLOSED_STAGES))
+        .order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc()).limit(limit)).scalars().all()
+    latest = latest_by_room([r.id for r in rooms])
+    awaiting, expiring, agreed, quiet = [], [], [], []
+    for r in rooms:
+        p = latest.get(r.id)
+        if p is not None and p.is_live(now):
+            row = dict(room=r, p=p, who=queries.label_for(r, p.author, viewer))
+            awaiting.append(row)
+            if p.firmness == "firm" and p.expires_at is not None and p.expires_at <= now + _dt.timedelta(hours=24):
+                expiring.append(row)
+        elif p is not None and p.status == "accepted" and not r.revealed:
+            agreed.append(dict(room=r, p=p, who=queries.label_for(r, r.buyer, viewer)))
+        elif p is None and r.stage == "inquiry" and r.created_at <= now - _dt.timedelta(hours=24):
+            quiet.append(dict(room=r, p=None, who=queries.label_for(r, r.buyer, viewer)))
+    return dict(awaiting=awaiting, expiring=expiring, agreed=agreed, quiet=quiet)
