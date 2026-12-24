@@ -78,6 +78,40 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 2. Local server: `.proof/tools/devenv.sh` (copies of the scratchpad tools; paths inside point at the session scratchpad) (SQLite `cp-dev.db`, demo manager phone (415) 555-0142, test PIN in `mkmember.py`), `flask run --port 5077`. Screens: `python .proof/tools/shots.py <label> [widths] [light|dark] [pages]` writes `.proof/<label>/`.
 3. Tests: `.proof/tools/runtests.sh <label>` runs the brokerage suite in four shards (about 4 minutes) and prints failures from the junit files.
 
+## Status report (2026-12-24)
+
+Live at platform.sourflour.org (follows main): cp1 (#26), cp2 (#27) and cp4 (#31). In review: cp3 (#32, migration 0047) and cp6 (#33).
+
+| Mandate deliverable | State |
+|---|---|
+| Configurable provisional identity (name, descriptor, tagline from config or env) | done |
+| Wordmark and mark, favicon, home-screen icon | done |
+| App-scoped design system (tokens, dark and light, type, components) and self-hosted fonts | done |
+| Sign-in redesign with accurate privacy and scope copy | done |
+| Workstation shell (rail, search dialog, keyboard), phone bottom bar | done |
+| Market Book (aligned rows, filters, tabs, split view), instrument page | done |
+| Firm or indicative interest with time limits | done in #32 (offers only) |
+| Structured negotiations with revisions, comparison, accept, withdraw, expiry | done in #32 |
+| Negotiations list with where terms stand | done in #32 |
+| The Desk queues for brokers and managers | done in #33 |
+| Market Intelligence with provenance tags | done in #33 (restyle; no price history charts) |
+| Privacy fixes from the audit (D1, D2, D3, D6 partial, D9, D12, D13) | done |
+| Demo environment (sample negotiations) and walkthrough | done (#32, #33) |
+| Before and after screenshots | produced locally (not in git, per the data rules) |
+| Transactions as a separate workspace, exports | deferred: an agreed room is the transaction record today |
+| Buying interest (bids) and matching suggestions | deferred: needs a design for rooms on bid listings |
+| Watchlists, saved views | deferred |
+| Moving join and PIN tokens out of the URL path | deferred (app logs are redacted by #18) |
+
+## Next, in priority order
+
+1. Bids (buying interest) in the book, then explainable match suggestions on The Desk for comparable instruments only.
+2. Join and PIN-reset tokens out of the URL path (a fragment read by script, posted, then a token-free URL), so server access logs never hold them.
+3. Transaction record page for agreed rooms: agreed terms, status history, documents, an exportable summary marked as a record, not a confirmation.
+4. Instrument fields that brokers asked for: registry, vintage, certification, and settlement point, entered per instrument type.
+5. Watchlists and saved book views; notification preferences.
+6. Price history charts only from recorded observations with provenance (never generated).
+
 ## Danny's decisions (2026-12-24)
 
 "let's get everything completed, merged, and put on Live"; "i approve the merge. I do not want to do any checks myself". This lane merges its own PRs after green CI and an independent review, then checks Live. Approved: self-hosted fonts, migration 0047 (0040 to 0046 are reserved for other lanes), brand name in outbound texts.
