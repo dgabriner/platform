@@ -1333,7 +1333,13 @@ def test_script_is_executable_and_has_no_long_dashes():
     assert "set -eu" in text and "umask 077" in text
     assert "mv -T" in text  # atomic symlink swap, never ln -sfn on the live link
     assert "set -o pipefail" in text
-    assert "remote main" not in text and 'WANT="$MAIN_SHA"' not in text  # no fallback to main
+    assert "remote main" not in text  # no fallback to main
+    # test-change (ab0-follow-main, Danny's decision Dec 23, 2026): the tip of main is deployed only
+    # inside the follow-main branch, which only the exact pin "follow-main" turns on.
+    assert text.count('WANT="$MAIN_SHA"') == 1 and text.count("FOLLOW=1") == 1
+    follow = text[text.index('if [ "$FOLLOW" = "1" ]; then'):]
+    assert follow.index('WANT="$MAIN_SHA"') < follow.index("\nfi\n")
+    assert 'if [ "$#" -eq 0 ] && [ "$PIN" = "follow-main" ]; then' in text
     assert 'TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"' in text
     assert "PLATFORM_REPO_URL:-" not in text  # no default releases repo
     assert "github.com/" not in text
