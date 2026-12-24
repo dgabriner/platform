@@ -24,8 +24,18 @@ def test_home_anonymous_asks_to_sign_in(client):
     assert 'data-core-nav="home"' in html
     assert 'class="nav-toggle"' in html
     assert 'id="nav-toggle"' in html
-    assert _card(html, "portfolio").count("Sign in")
+    portfolio = _card(html, "portfolio")
+    assert portfolio.count("Sign in")
+    assert "Plan a stock portfolio against macro scenarios" in portfolio
     assert 'data-meta="example"' not in _card(html, "inbox")
+    assert "data-home-brief" not in html
+
+
+def test_homebase_anonymous_offers_sign_in_to_open_each_app(client):
+    html = client.get("/homebase").data.decode()
+    assert 'data-app="portfolio"' in html
+    assert "Sign in to open" in html
+    assert "/login?next=" in html
 
 
 def test_home_signed_in_lists_every_app(client, login, owner):
@@ -36,6 +46,10 @@ def test_home_signed_in_lists_every_app(client, login, owner):
         assert f'data-home-card="{name}"' in html
     assert "No holdings yet" in _card(html, "portfolio")
     assert "No unread" in _card(html, "inbox")
+    assert 'data-home-brief' in html
+    assert "Start here" in html
+    assert 'href="/notifications/"' in html
+    assert "No unread" in html
     account = client.get("/dashboard").data.decode()
     assert 'data-home-dashboard' in account and "Your greetings" in account
 
@@ -107,9 +121,11 @@ def test_shared_css_uses_copper_header_palette(app, client):
     assert "--accent-dark: #6f3418" in css
     assert "header.top" in css
     assert "background: var(--accent);" in css
-    home = client.get("/")
+    # test-change: `/` is the brokerage site root, so the Platform stylesheet is checked on /home.
+    # The cache key also changes because the home brief and directory cards add CSS.
+    home = client.get("/home")
     assert home.status_code == 200
-    assert b"/static/css/app.css?v=copper-header" in home.data
+    assert b"/static/css/app.css?v=home-brief" in home.data
 
 
 def test_form_focus_ring_uses_copper_accent(app):

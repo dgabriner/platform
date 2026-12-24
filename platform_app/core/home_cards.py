@@ -14,8 +14,11 @@ from platform_app.core import registry
 log = logging.getLogger(__name__)
 
 
-def card(app, title, href, metric, detail, *, example=False, empty=False):
-    """One dashboard card. ``example`` means the metric is fixture or demo seed."""
+def card(app, title, href, metric, detail, *, example=False, empty=False, directory=False):
+    """One dashboard card. ``example`` means the metric is fixture or demo seed.
+
+    ``directory`` marks a signed-out card whose metric is the app purpose, not a count.
+    """
     return {
         "app": app,
         "title": title,
@@ -24,6 +27,7 @@ def card(app, title, href, metric, detail, *, example=False, empty=False):
         "detail": detail,
         "example": bool(example),
         "empty": bool(empty),
+        "directory": bool(directory),
     }
 
 
@@ -41,9 +45,10 @@ def _directory_card(manifest):
         manifest.name,
         manifest.title,
         _endpoint_url(manifest.home_endpoint),
-        "Sign in",
-        manifest.description or "Sign in to see this workspace.",
+        manifest.description or "Open this app after you sign in.",
+        "Sign in to open this workspace.",
         empty=True,
+        directory=True,
     )
 
 
@@ -90,12 +95,15 @@ def _inbox_card(user):
 def _core_cards(user, signed_in):
     if not signed_in:
         return [
-            card("watchlists", "Watchlists", url_for("alerts.watchlists"), "Sign in",
-                 "Named lists of series in this workspace.", empty=True),
-            card("alerts", "Alerts", url_for("alerts.rules"), "Sign in",
-                 "Rules that write to your inbox when a series moves.", empty=True),
-            card("inbox", "Inbox", url_for("notify.inbox"), "Sign in",
-                 "Notifications stay in this app. Nothing is emailed or texted.", empty=True),
+            card("watchlists", "Watchlists", url_for("alerts.watchlists"),
+                 "Named lists of series in this workspace.",
+                 "Sign in to open this list.", empty=True, directory=True),
+            card("alerts", "Alerts", url_for("alerts.rules"),
+                 "Rules that write to your inbox when a series moves.",
+                 "Sign in to open these rules.", empty=True, directory=True),
+            card("inbox", "Inbox", url_for("notify.inbox"),
+                 "Notifications stay in this app. Nothing is emailed or texted.",
+                 "Sign in to open the inbox.", empty=True, directory=True),
         ]
     return [_watchlists_card(), _alerts_card(), _inbox_card(user)]
 
@@ -130,3 +138,37 @@ def home_cards(user):
         cards.append(built if built else _directory_card(manifest))
     cards.extend(_core_cards(user, signed_in))
     return cards
+
+
+def home_brief(cards, signed_in):
+    """Short next-action list for a signed-in home page. Built from cards already loaded."""
+    if not signed_in:
+        return []
+    by_app = {item["app"]: item for item in cards}
+    items = []
+    inbox = by_app.get("inbox")
+    if inbox:
+        items.append({
+            "href": inbox["href"],
+            "label": inbox["metric"],
+            "detail": "Inbox. Notifications stay in this app.",
+        })
+    alerts = by_app.get("alerts")
+    if alerts:
+        items.append({
+            "href": alerts["href"],
+            "label": alerts["metric"],
+            "detail": "Alerts write to the inbox. Nothing is sent outside the app.",
+        })
+    for item in cards:
+        if item["app"] in {"watchlists", "alerts", "inbox"}:
+            continue
+        if item.get("empty"):
+            items.append({
+                "href": item["href"],
+                "label": f"Set up {item['title']}",
+                "detail": item["detail"],
+            })
+        if len(items) >= 6:
+            break
+    return items
