@@ -574,6 +574,33 @@ def test_contact_info_allowed_after_the_reveal(client, brk):
     assert [m.body for m in _msgs(room)] == ["Call me at 415-555-0199"]
 
 
+def test_links_in_room_messages_stay_plain_text_until_the_reveal(client, brk):
+    seller, buyer = _people(brk)
+    room = brk.room(brk.listing(seller), buyer)
+    brk.message(room, buyer, "Our deck: https://buyer.example/deck?x=1&y=2 <b>hi</b>")
+    shown = "https://buyer.example/deck?x=1&amp;y=2"
+    anchor = f'<a href="{shown}" rel="noopener noreferrer" target="_blank">{shown}</a>'
+
+    def check(who, linked):
+        brk.login(client, who)
+        for html in (_html(client.get(_url(room))), _html(client.get(_url(room, "/messages")))):
+            assert shown in html and "&lt;b&gt;hi&lt;/b&gt;" in html and "<b>hi" not in html
+            assert (anchor in html) is linked
+            assert ('<a href="https://buyer.example' in html) is linked
+        brk.logout(client)
+
+    for who in (seller, buyer, brk.manager()):
+        check(who, False)
+    room.seller_reveal_at = utcnow()               # one side agreeing is not enough
+    db.session.commit()
+    check(seller, False)
+    room.buyer_reveal_at = utcnow()
+    room.stage = "revealed"
+    db.session.commit()
+    check(seller, True)
+    check(buyer, True)
+
+
 @pytest.mark.parametrize("stage", ["declined", "closed"])
 def test_closed_rooms_refuse_messages(client, brk, stage):
     seller, buyer = _people(brk)
