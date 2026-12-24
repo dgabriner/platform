@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}QR invite · Anonymous Brokerage{% endblock %}
+{% block title %}QR invite · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('brokerage.invites') }}">&larr; QR invites</a></p>
 {% set active = invite.state == 'active' %}
@@ -13,7 +13,7 @@
     <input id="invite-url" type="text" value="{{ url }}" readonly aria-label="Invite link">
     <button class="brk-btn small" type="button" data-copy="#invite-url">Copy</button>
   </div>
-  <button class="brk-btn ghost" type="button" hidden data-share-url="{{ url }}" data-share-title="Join Anonymous Brokerage">Share link</button>
+  <button class="brk-btn ghost" type="button" hidden data-share-url="{{ url }}" data-share-title="Join {{ cp_brand().name }}">Share link</button>
 </div>
 {% else %}
 <h1>{{ invite.label or 'QR invite' }}</h1>

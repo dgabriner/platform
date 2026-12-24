@@ -1,6 +1,6 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Deals · Anonymous Brokerage{% endblock %}
+{% block title %}Market Book · {{ cp_brand().name }}{% endblock %}
 
 {% macro pick(name, text, choices, any_text) -%}
 <label class="brk-field">
@@ -21,14 +21,38 @@
 {%- endmacro %}
 
 {% block content %}
-<h1>Deals</h1>
-<p><a class="brk-btn ghost small" href="{{ url_for('brokerage.market') }}">Market at a glance</a></p>
+{% set m = brk_member %}
+{% macro book_url() -%}
+{%- set a = {} -%}{%- for k in ('region', 'energy_type', 'qmin', 'qmax', 'start_from', 'start_to', 'term_max', 'price_type', 'q', 'sort') if request.args.get(k) -%}{%- set _ = a.update({k: request.args.get(k)[:40]}) -%}{%- endfor -%}
+{%- for k, v in kwargs.items() -%}{%- if v -%}{%- set _ = a.update({k: v}) -%}{%- else -%}{%- set _ = a.pop(k, None) -%}{%- endif -%}{%- endfor -%}
+{{ url_for('brokerage.deals', **a) }}
+{%- endmacro %}
+<header class="cp-page-head">
+  <div>
+    <span class="cp-eyebrow">Market</span>
+    <h1>Market Book</h1>
+    <p>Selling interest listed by members, as each seller states it. Listed prices are asks to discuss, not executable quotes.</p>
+  </div>
+  <div class="cp-page-actions">
+    <a class="brk-btn ghost small" href="{{ url_for('brokerage.market') }}">Market at a glance</a>
+    {% if m and (m.role in ('seller', 'broker') or m.is_manager) %}<a class="brk-btn small" href="{{ url_for('brokerage.listing_new') }}">New market interest</a>{% endif %}
+  </div>
+</header>
 
+<nav class="cp-seg" aria-label="Instrument">
+  <a href="{{ book_url(energy_type='') }}"{% if not values.energy_type %} aria-current="true"{% endif %}>All instruments</a>
+  {% for v, t in brk.ENERGY_TYPES %}<a href="{{ book_url(energy_type=v) }}"{% if values.energy_type == v %} aria-current="true"{% endif %}>{{ t }}</a>
+  {% endfor %}
+</nav>
+
+<div class="cp-filter-bar">
 <details class="brk-filters"{% if filtering %} open{% endif %}>
   <summary>Filter and sort{% if chips %} ({{ chips|length }}){% endif %}</summary>
   <form class="brk-form" method="get" action="{{ url_for('brokerage.deals') }}" role="search">
     {{ pick("region", "Region", brk.REGIONS, "Any region") }}
     {{ pick("energy_type", "Energy type", brk.ENERGY_TYPES, "Any type") }}
+    {{ pick("price_type", "Pricing", brk.PRICE_TYPES, "Any pricing") }}
+    {{ box("q", "Deal ID or delivery point", type="search", attrs='maxlength="40" autocomplete="off" placeholder="D-K7F2Q or SP15"') }}
     <div class="brk-grid2">
       {{ box("qmin", "Min size", attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="1,000"') }}
       {{ box("qmax", "Max size", attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="50,000"') }}
@@ -38,8 +62,6 @@
       {{ box("start_to", "Starts by", type="date") }}
     </div>
     {{ box("term_max", "Max term (months)", type="number", attrs='inputmode="numeric" min="1" max="' ~ brk.TERM_MONTHS_MAX ~ '" step="1"') }}
-    {{ pick("price_type", "Pricing", brk.PRICE_TYPES, "Any pricing") }}
-    {{ box("q", "Deal ID or delivery point", type="search", attrs='maxlength="40" autocomplete="off" placeholder="D-K7F2Q or SP15"') }}
     <label class="brk-field">
       <span class="brk-label">Sort</span>
       <select name="sort">
@@ -50,17 +72,35 @@
     <a class="brk-btn ghost" href="{{ url_for('brokerage.deals') }}">Clear</a>
   </form>
 </details>
+</div>
 
 {% for name, message in errors.items() %}<p class="brk-error"><small>{{ message }}</small></p>{% endfor %}
 
-{% if chips %}
-<div class="brk-deal-meta" aria-label="Active filters">
-  {% for c in chips %}{{ ui.pill(c) }}{% endfor %}
+<div class="cp-toolbar">
+  <p class="brk-muted" id="brk-count">{{ total }} {{ 'deal' if total == 1 else 'deals' }} · {{ sort_label }} first</p>
+  {% if chips %}
+  <div class="brk-deal-meta" aria-label="Active filters">
+    {% for c in chips %}{{ ui.pill(c) }}{% endfor %}
+  </div>
+  {% endif %}
 </div>
+
+{% if listings|selectattr('is_sample')|list %}
+<p class="cp-note"><b>Sample data</b><span>Rows marked Sample are fictional listings built from public market information so the book can be tried out. They are not offers and no member stands behind them.</span></p>
 {% endif %}
 
-<p class="brk-muted" id="brk-count">{{ total }} {{ 'deal' if total == 1 else 'deals' }} · {{ sort_label }} first</p>
-
+<div class="cp-book-split">
+<div class="cp-book" role="region" aria-label="Market Book listings">
+  <div class="cp-book-head">
+    <span>Side</span>
+    <span>Instrument</span>
+    <span>Region</span>
+    <a href="{{ book_url(sort='start') }}"{% if sort == 'start' %} aria-current="true"{% endif %}>Delivery</a>
+    <a class="r" href="{{ book_url(sort='big') }}"{% if sort == 'big' %} aria-current="true"{% endif %}>Volume</a>
+    <span class="r">Price</span>
+    <span class="r">Notional</span>
+    <span>Ref</span>
+  </div>
 {% for l in listings %}
   {{ ui.deal_card(l) }}
 {% else %}
@@ -70,12 +110,20 @@
     {{ ui.empty("No deals yet. Check back soon.") }}
   {% endif %}
 {% endfor %}
-
 {% if pages > 1 %}
-<nav class="brk-row" aria-label="Pages">
-  {% if prev_url %}<a class="brk-btn ghost small" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
+<nav class="cp-book-foot" aria-label="Pages">
   <span class="brk-muted">Page {{ page }} of {{ pages }}</span>
+  <span class="cp-pager">
+  {% if prev_url %}<a class="brk-btn ghost small" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
   {% if next_url %}<a class="brk-btn ghost small" href="{{ next_url }}" rel="next">Next</a>{% endif %}
+  </span>
 </nav>
 {% endif %}
+</div>
+<aside class="cp-book-panel" id="cp-book-panel" tabindex="-1" aria-label="Selected listing">
+  <div class="cp-panel-bar"><span>Selected listing</span><button class="brk-btn ghost small" type="button" data-panel-close>Close <kbd>Esc</kbd></button></div>
+  <div data-panel-body></div>
+</aside>
+</div>
+<p class="brk-muted cp-keys"><small>Keyboard: <kbd>j</kbd> and <kbd>k</kbd> move between rows, <kbd>Enter</kbd> opens one, <kbd>/</kbd> searches.</small></p>
 {% endblock %}

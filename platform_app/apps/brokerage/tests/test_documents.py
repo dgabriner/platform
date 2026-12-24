@@ -190,6 +190,16 @@ def test_uploads_switched_off(client, brk, deal, uploads_off):
     assert _docs() == []
 
 
+def test_upload_hint_names_everyone_who_can_open_a_file(client, brk, deal, upload_dir):
+    brk.login(client, deal.buyer)
+    html = _html(client.get(f"/brokerage/rooms/{deal.room.id}"))
+    assert "The buyer, the seller, the buyer's broker and desk managers can open it." in html
+    assert "Only the people in this room" not in html
+    no_broker = brk.room(brk.listing(deal.seller), deal.buyer, revealed=True)
+    html = _html(client.get(f"/brokerage/rooms/{no_broker.id}"))
+    assert "The buyer, the seller and desk managers can open it." in html
+
+
 def test_unwritable_upload_folder_is_a_clear_error(client, brk, deal, app, tmp_path):
     blocker = tmp_path / "not-a-folder"
     blocker.write_bytes(b"")
