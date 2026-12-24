@@ -255,7 +255,7 @@ textarea { min-height: 96px; height: auto; resize: vertical; }
 input:focus, textarea:focus, select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(29, 78, 69, .18);
+  box-shadow: 0 0 0 3px rgba(154, 74, 36, .18);
 }
 button, .btn {
   display: inline-flex;
