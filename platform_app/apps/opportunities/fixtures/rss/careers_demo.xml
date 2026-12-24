@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example careers feed (fake)</title>
+    <link>https://meta.example/sources/careers.xml</link>
+    <description>Offline fixture. meta.example. Never fetched.</description>
+    <item>
+      <title>Example technology consulting role (fake)</title>
+      <link>https://meta.example/jobs/consulting</link>
+      <guid>meta.example-job-consult-1</guid>
+      <category>employment</category>
+      <description>Fixture technology job. meta.example</description>
+    </item>
+    <item>
+      <title>Example software consulting contract (fake)</title>
+      <link>https://meta.example/contracts/software</link>
+      <guid>meta.example-contract-1</guid>
+      <category>consulting</category>
+      <description>Fixture consulting engagement. meta.example</description>
+    </item>
+  </channel>
+</rss>
