@@ -274,7 +274,7 @@ def test_desk_queues_for_managers(client, brk, deal):
     switch(client, brk, brk.manager())
     html = client.get("/brokerage/manager").data.decode()
     assert "Needs attention" in html and "Firm terms expiring within 24 hours" in html
-    assert f'href="/brokerage/rooms/{room.id}#p' in html and f'href="/brokerage/rooms/{quiet.id}"' in html
+    assert f'href="/brokerage/rooms/{room.id}#p' in html and f'href="/brokerage/rooms/{quiet.id}#messages"' in html
     assert "not matches or trades" in html
     switch(client, brk, deal["buyer"])
     assert client.get("/brokerage/manager").status_code == 403
@@ -294,3 +294,22 @@ def test_withdraw_refused_in_a_closed_room_and_panel_after_withdrawal(client, br
     client.post(f"/brokerage/rooms/{room.id}/proposals/{second.id}/withdraw")
     db.session.refresh(second)
     assert second.status == "open"
+
+
+def test_desk_queues_are_capped_sorted_and_quiet_means_no_activity(client, brk):
+    from platform_app.apps.brokerage.views.negotiate import QUEUE_SHOWN
+    seller = brk.member("seller")
+    for i in range(QUEUE_SHOWN + 2):
+        room = brk.room(brk.listing(seller), brk.member("buyer"))
+        db.session.add(Proposal(workspace_id=room.workspace_id, room_id=room.id, author_id=seller.id, seq=1, side="seller",
+                                quantity=10.0, quantity_unit="MWh", price=40.0 + i, price_type="fixed",
+                                start_date=dt.date(2027, 1, 1), term_months=12, shape="", firmness="indicative",
+                                expires_at=utcnow() + dt.timedelta(hours=10 + i), status="open"))
+    busy = brk.room(brk.listing(seller), brk.member("buyer"))
+    busy.created_at = utcnow() - dt.timedelta(days=3)
+    brk.message(busy, busy.buyer, "Still interested, any news?")
+    db.session.commit()
+    switch(client, brk, brk.manager())
+    html = client.get("/brokerage/manager").data.decode()
+    assert "And 2 more in" in html and f'<b class="cp-count">{QUEUE_SHOWN + 2}</b>' in html
+    assert f'href="/brokerage/rooms/{busy.id}#messages"' not in html  # recent activity is not quiet

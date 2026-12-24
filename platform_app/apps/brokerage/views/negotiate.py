@@ -251,26 +251,42 @@ def awaiting_me(member, limit=100) -> list:
     return [r for r in rooms if terms_state(r, latest.get(r.id), member)[0] == "Your response"]
 
 
-def desk_queues(viewer, now=None, limit=200) -> dict:
-    """Workspace-wide queues for The Desk (managers): explainable, never a match or a trade."""
-    import datetime as _dt
+QUEUE_SHOWN = 10  # rows per Desk queue; the rest are one click away in All rooms
+
+
+def desk_queues(viewer, now=None, limit=300) -> dict:
+    """Workspace-wide queues for The Desk (managers): explainable, never a match or a trade.
+    Each queue is sorted by urgency and cut to QUEUE_SHOWN rows; `totals` keeps the full counts.
+    Rows name people by market label (Buyer K7F2), not by name: the room itself shows names to
+    managers, and a work list on screen should not."""
+    from sqlalchemy.orm import selectinload
 
     from platform_app.apps.brokerage.models.room import Room
     now = now or utcnow()
     rooms = db.session.execute(
         access.scoped(Room).where(Room.stage.notin_(CLOSED_STAGES))
+        .options(selectinload(Room.listing), selectinload(Room.buyer), selectinload(Room.seller),
+                 selectinload(Room.broker))
         .order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc()).limit(limit)).scalars().all()
     latest = latest_by_room([r.id for r in rooms])
     awaiting, expiring, agreed, quiet = [], [], [], []
     for r in rooms:
         p = latest.get(r.id)
         if p is not None and p.is_live(now):
-            row = dict(room=r, p=p, who=queries.label_for(r, p.author, viewer))
+            row = dict(room=r, p=p, who=queries.label_for(r, p.author, None))
             awaiting.append(row)
-            if p.firmness == "firm" and p.expires_at is not None and p.expires_at <= now + _dt.timedelta(hours=24):
+            if p.firmness == "firm" and p.expires_at is not None and p.expires_at <= now + dt.timedelta(hours=24):
                 expiring.append(row)
         elif p is not None and p.status == "accepted" and not r.revealed:
-            agreed.append(dict(room=r, p=p, who=queries.label_for(r, r.buyer, viewer)))
-        elif p is None and r.stage == "inquiry" and r.created_at <= now - _dt.timedelta(hours=24):
-            quiet.append(dict(room=r, p=None, who=queries.label_for(r, r.buyer, viewer)))
-    return dict(awaiting=awaiting, expiring=expiring, agreed=agreed, quiet=quiet)
+            agreed.append(dict(room=r, p=p, who=queries.label_for(r, r.buyer, None)))
+        elif (p is None and r.stage == "inquiry"
+              and (r.last_message_at or r.created_at) <= now - dt.timedelta(hours=24)):  # no activity for a day
+            quiet.append(dict(room=r, p=None, who=queries.label_for(r, r.buyer, None)))
+    expiring.sort(key=lambda row: row["p"].expires_at)
+    awaiting.sort(key=lambda row: (row["p"].expires_at is None, row["p"].expires_at or now))
+    # most recently gone quiet first: those inquiries are still warm enough to follow up
+    quiet.sort(key=lambda row: row["room"].last_message_at or row["room"].created_at, reverse=True)
+    queues = dict(awaiting=awaiting, expiring=expiring, agreed=agreed, quiet=quiet)
+    out = {name: rows[:QUEUE_SHOWN] for name, rows in queues.items()}
+    out["totals"] = {name: len(rows) for name, rows in queues.items()}
+    return out

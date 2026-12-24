@@ -5,7 +5,7 @@
 {% if rows %}
 <ul class="brk-list cp-queue">
   {% for row in rows %}{% set r = row.room %}{% set p = row.p %}
-  <li><a href="{{ url_for('brokerage.room', room_id=r.id) }}{{ '#p' ~ p.id if p else '' }}">
+  <li><a href="{{ url_for('brokerage.room', room_id=r.id) }}#{{ ('p' ~ p.id) if p and p.status == 'open' else ('people' if p else 'messages') }}">
     <div class="brk-grow">
       <div class="brk-ellipsis"><strong>{{ r.listing.ref }}</strong> · {{ brk_label(brk.ENERGY_TYPES, r.listing.energy_type, None) }} · {{ r.listing.region }}</div>
       <small class="brk-muted">{{ note(row) }}</small>
@@ -16,6 +16,7 @@
 </ul>
 {% else %}<p class="brk-muted cp-small cp-queue-empty">{{ empty_text }}</p>{% endif %}
 {%- endmacro %}
+{% macro more(n) %}{% if n > rows_shown %}<p class="brk-muted cp-small cp-queue-empty">And {{ n - rows_shown }} more in <a href="{{ url_for('brokerage.inbox', all=1) }}">All rooms</a>.</p>{% endif %}{% endmacro %}
 {% macro note_awaiting(row) %}{{ 'Proposal' if row.p.seq == 1 else 'Counter' }} {{ row.p.seq }} from {{ row.who }}{% if row.p.firmness == 'firm' %} · firm until {{ row.p.expires_at|localtime('%b %d, %I:%M %p') }}{% elif row.p.expires_at %} · open until {{ row.p.expires_at|localtime('%b %d, %I:%M %p') }}{% endif %}{% endmacro %}
 {% macro note_agreed(row) %}Terms agreed {{ row.p.responded_at|localtime('%b %d') }}; names not shared yet{% endmacro %}
 {% macro note_quiet(row) %}Inquiry from {{ row.who }} since {{ row.room.created_at|localtime('%b %d') }}, no terms yet{% endmacro %}
@@ -33,14 +34,14 @@
   <section class="cp-panel" aria-labelledby="h-attn">
     <div class="cp-panel-head"><h2 id="h-attn">Needs attention</h2><a href="{{ url_for('brokerage.inbox', all=1) }}">All rooms</a></div>
     <div class="cp-panel-body">
-      <h3 class="cp-h3">Firm terms expiring within 24 hours <b class="cp-count">{{ queues.expiring|length }}</b></h3>
-      {{ queue(queues.expiring, "No firm terms are about to expire.", note_awaiting) }}
-      <h3 class="cp-h3">Terms awaiting a response <b class="cp-count">{{ queues.awaiting|length }}</b></h3>
-      {{ queue(queues.awaiting, "No open terms are waiting on anyone.", note_awaiting) }}
-      <h3 class="cp-h3">Agreed, names not shared <b class="cp-count">{{ queues.agreed|length }}</b></h3>
-      {{ queue(queues.agreed, "Nothing agreed is waiting on the reveal.", note_agreed) }}
-      <h3 class="cp-h3">Quiet inquiries, over a day old <b class="cp-count">{{ queues.quiet|length }}</b></h3>
-      {{ queue(queues.quiet, "No inquiry has gone quiet.", note_quiet) }}
+      <h3 class="cp-h3">Firm terms expiring within 24 hours <b class="cp-count">{{ queues.totals.expiring }}</b></h3>
+      {{ queue(queues.expiring, "No firm terms are about to expire.", note_awaiting) }}{{ more(queues.totals.expiring) }}
+      <h3 class="cp-h3">Terms awaiting a response <b class="cp-count">{{ queues.totals.awaiting }}</b></h3>
+      {{ queue(queues.awaiting, "No open terms are waiting on anyone.", note_awaiting) }}{{ more(queues.totals.awaiting) }}
+      <h3 class="cp-h3">Agreed, names not shared <b class="cp-count">{{ queues.totals.agreed }}</b></h3>
+      {{ queue(queues.agreed, "Nothing agreed is waiting on the reveal.", note_agreed) }}{{ more(queues.totals.agreed) }}
+      <h3 class="cp-h3">Quiet inquiries, over a day old <b class="cp-count">{{ queues.totals.quiet }}</b></h3>
+      {{ queue(queues.quiet, "No inquiry has gone quiet.", note_quiet) }}{{ more(queues.totals.quiet) }}
     </div>
   </section>
 
@@ -57,7 +58,7 @@
         </div>
       </a></li>
       {% else %}
-      <li>{{ ui.empty("No members yet. Make a QR invite above.") }}</li>
+      <li>{{ ui.empty("No members yet. Make a QR invite to start.") }}</li>
       {% endfor %}
     </ul>
   </section>

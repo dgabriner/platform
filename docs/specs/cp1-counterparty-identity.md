@@ -58,6 +58,13 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 - [x] Conditions refuse contact details before the reveal; the poll returns proposal cards and flags the change.
 - [x] Migration 0047 is additive, upgrades and downgrades, and `flask db check` is clean; clear-samples removes sample proposals.
 
+## Acceptance criteria (cp6)
+
+- [x] The Desk is manager only and lists, from recorded terms and dates, firm terms expiring within 24 hours (soonest first), terms awaiting a response, agreed terms whose names are not shared, and inquiries with no activity for a day; at most 10 rows each with a count and a link to all rooms.
+- [x] The Desk says its queues are prompts for judgment, not matches or trades; names follow what managers already see.
+- [x] The Overview names negotiations waiting on the member's own response, only to the side that must answer, with listing refs only.
+- [x] Market Intelligence labels listed asks and public sources and keeps every existing hook.
+
 ## Progress log
 
 - 2026-12-24: audit done (reports in the git-excluded `.proof/audit/`: tests, security, data, routes, domain). Baseline screenshots in `.proof/baseline/` (not committed). Prime Agent and the explore-apps lane confirmed no overlap: this lane owns `layout.html` and `home.html`; keep `data-explore-app` tiles and the brand link.
