@@ -35,12 +35,14 @@ def find_member_by_phone(phone_e164: str) -> Member | None:
 
 
 def create_member(*, phone, pin, name, role, company=None, is_manager=False, invite=None, invited_by=None,
-                  password=None, user=None) -> Member:
-    """A new member with its core user and a viewer membership in the brokerage workspace.
+                  password=None) -> Member:
+    """A new member with its own new core user and a viewer membership in the brokerage workspace.
 
     `password` is for tests only (sign in through core /login); real members get a random,
-    never shown password, so only phone plus PIN signs them in. `user` attaches the member to an
-    existing core user instead (the platform owner setting up Manager Mode from the browser)."""
+    never shown password, so only phone plus PIN signs them in. A member is never attached to an
+    existing core user: a PIN must not open an account that has rights elsewhere on the platform.
+    The core user's email is random (not derived from the phone), so core login answers and timing
+    say nothing about which phones are members."""
     phone_e164 = access.normalize_phone(phone)
     if phone_e164 is None:
         raise ValueError("Enter a valid mobile number, for example (415) 555-0123.")
@@ -56,21 +58,12 @@ def create_member(*, phone, pin, name, role, company=None, is_manager=False, inv
     ws = access.workspace(create=True)
     if find_member_by_phone(phone_e164) is not None:
         raise ValueError("That phone number already has an account. Sign in instead.")
-    if user is None:
-        email = f"p{phone_e164.lstrip('+')}@{SYNTHETIC_EMAIL_DOMAIN}"
-        if db.session.execute(db.select(User.id).filter_by(email=email)).first():
-            raise ValueError("That phone number already has an account. Sign in instead.")
-        user = User(email=email, name=name)
-        user.set_password(password or secrets.token_urlsafe(32))
-        db.session.add(user)
-        db.session.flush()
-        set_membership(user, ws, "viewer")
-    else:
-        if db.session.execute(db.select(Member.id).filter_by(workspace_id=ws.id, user_id=user.id)).first():
-            raise ValueError("This account is already a brokerage member.")
-        from platform_app.core.workspaces import membership
-        if membership(user, ws) is None:
-            set_membership(user, ws, "viewer")
+    email = f"p{secrets.token_hex(12)}@{SYNTHETIC_EMAIL_DOMAIN}"
+    user = User(email=email, name=name)
+    user.set_password(password or secrets.token_urlsafe(32))
+    db.session.add(user)
+    db.session.flush()
+    set_membership(user, ws, "viewer")
     from platform_app.apps.brokerage.access import random_code, unique_code
     member = Member(workspace_id=ws.id, user_id=user.id, phone_e164=phone_e164, pin_hash=access.hash_pin(pin),
                     display_name=name, company=company, role=role, is_manager=bool(is_manager),
@@ -109,12 +102,23 @@ def lock_state(member: Member, now=None) -> str | None:
 
 
 def record_pin_failure(member: Member, now=None) -> None:
+    """Count one wrong PIN in the database itself (UPDATE ... SET failed_pins = failed_pins + 1), so
+    parallel requests can never lose a count, then lock on the value the database holds."""
     now = now or utcnow()
-    member.failed_pins = int(member.failed_pins or 0) + 1
-    if member.failed_pins >= PIN_HARD_LOCK_AFTER:
-        member.hard_locked = True
-    elif member.failed_pins % PIN_SOFT_LOCK_AFTER == 0:
-        member.locked_until = now + dt.timedelta(minutes=PIN_SOFT_LOCK_MINUTES)
+    db.session.execute(db.update(Member).where(Member.id == member.id)
+                       .values(failed_pins=db.func.coalesce(Member.failed_pins, 0) + 1)
+                       .execution_options(synchronize_session=False))
+    count = db.session.execute(db.select(Member.failed_pins).where(Member.id == member.id)).scalar() or 0
+    values = {"failed_pins": count}
+    if count >= PIN_HARD_LOCK_AFTER:
+        values["hard_locked"] = True
+    elif count % PIN_SOFT_LOCK_AFTER == 0:
+        values["locked_until"] = now + dt.timedelta(minutes=PIN_SOFT_LOCK_MINUTES)
+    values.pop("failed_pins")
+    if values:
+        db.session.execute(db.update(Member).where(Member.id == member.id).values(**values)
+                           .execution_options(synchronize_session=False))
+    db.session.refresh(member, ["failed_pins", "hard_locked", "locked_until"])
 
 
 def record_login(member: Member) -> None:

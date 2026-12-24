@@ -80,7 +80,7 @@ def _dummy_member():
 
 def _can_sign_in(member) -> bool:
     return (member is not None and member.is_active_member and member.user is not None
-            and member.user.is_active)
+            and member.user.is_active and not access.has_core_rights(member.user))
 
 
 def _closed(message: str):
@@ -166,6 +166,11 @@ def join(token):
 
     form = {"name": "", "phone": "", "company": "", "role": invite.role or "", "agree": False}
     errors: dict = {}
+    limit_key = "brkjoin:" + invite.token_prefix
+    if request.method == "POST" and rate_limit.is_password_rate_limited(limit_key, request.remote_addr):
+        inviter = invite.created_by.display_name if invite.created_by is not None else None
+        return render_template("brokerage/auth/join.html", already=False, invite=invite, inviter=inviter, form=form,
+                               errors={"form": "Too many tries. Wait a few minutes and try again."}), 429
     if request.method == "POST":
         form = {k: (request.form.get(k) or "").strip() for k in ("name", "phone", "company", "role")}
         form["agree"] = bool(request.form.get("agree"))
@@ -181,6 +186,7 @@ def join(token):
             except ValueError as exc:
                 db.session.rollback()
                 errors["form"] = str(exc)
+                rate_limit.record_password_failure(limit_key, request.remote_addr)
             else:
                 if not services.use_invite(invite):
                     db.session.rollback()

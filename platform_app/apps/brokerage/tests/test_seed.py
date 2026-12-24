@@ -288,8 +288,8 @@ def test_clear_samples_removes_samples_and_keeps_real_rows(app, brk):
     assert _run(app, "seed-market", "--yes", "--broker-phone", broker.phone_e164).exit_code == 0
     assert _run(app, "sample-deals", "--yes").exit_code == 0  # the older sample seller and its deals
     sample_listing = db.session.execute(db.select(Listing).where(Listing.is_sample.is_(True))).scalars().first()
-    # A real buyer's room on a sample deal, a real share of one, and a share invite for one: all sample rows.
-    brk.message(brk.room(sample_listing, buyer), buyer, "Interested.")
+    # A real share of a sample deal and a share invite for one: both go with it. (A real member's
+    # deal room on a sample deal is kept: see the next test. test-change, security review finding 11.)
     db.session.add(Share(workspace_id=broker.workspace_id, listing_id=sample_listing.id, from_id=broker.id,
                          to_member_id=buyer.id))
     services.create_invite(created_by=broker, listing=sample_listing, label="share")
@@ -321,6 +321,23 @@ def test_clear_samples_removes_samples_and_keeps_real_rows(app, brk):
 
     again = _run(app, "clear-samples", "--yes")
     assert again.exit_code == 0 and "nothing removed" in again.output
+
+
+def test_clear_samples_keeps_a_real_members_room_on_a_sample_deal(app, brk):
+    brk.phone()
+    buyer = brk.member("buyer", name="Real Buyer")
+    assert _run(app, "seed-market", "--yes", input="\n").exit_code == 0
+    sample_listing = db.session.execute(db.select(Listing).where(Listing.is_sample.is_(True))).scalars().first()
+    room = brk.room(sample_listing, buyer)
+    brk.message(room, buyer, "Interested.")
+    result = _run(app, "clear-samples", "--yes")
+    assert result.exit_code == 0 and "Kept 1 listings" in result.output, result.output
+    db.session.expire_all()
+    kept = db.session.get(Listing, sample_listing.id)
+    assert kept is not None and kept.status == "withdrawn"
+    assert [m.body for m in db.session.get(Room, room.id).messages] == ["Interested."]
+    assert db.session.get(Member, kept.owner_id).status == "disabled"
+    assert _count(Listing, Listing.is_sample.is_(True)) == 1
 
 
 def test_sample_deals_seller_is_marked_sample(app):

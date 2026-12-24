@@ -257,17 +257,20 @@ def message_new():
     me = access.current_member()
     q = (request.args.get("q") or "").strip()[:80]
     ids = queries.known_member_ids(me)
+    details = queries.details_member_ids(me)
     people, more = [], False
     if ids:
         stmt = access.scoped(Member).where(Member.id.in_(ids), Member.status == "active")
-        if q:
+        if q:  # company only matches for people whose details this member may see
             stmt = stmt.where(or_(Member.display_name.icontains(q, autoescape=True),
-                                  Member.company.icontains(q, autoescape=True)))
+                                  db.and_(Member.id.in_(details or {-1}),
+                                          Member.company.icontains(q, autoescape=True))))
         people = db.session.execute(
             stmt.order_by(db.func.lower(Member.display_name), Member.id).limit(PICKER_MAX + 1)).scalars().all()
         more = len(people) > PICKER_MAX
         people = people[:PICKER_MAX]
-    return render_template("brokerage/messages/new.html", member=me, people=people, q=q, more=more)
+    return render_template("brokerage/messages/new.html", member=me, people=people, q=q, more=more,
+                           details=details)
 
 
 @bp.get("/messages/to/<int:member_id>")
@@ -385,6 +388,7 @@ def thread(thread_id):
         "brokerage/messages/thread.html", member=me, thread=t, other=other, bubbles=bubbles,
         receipt_at=mine[-1] + 1 if mine else 0, more=more, first_id=texts[0].id if texts else 0, last_id=texts[-1].id if texts else 0,
         receipt=_receipt(t, me), can_send=other.is_active_member, text_max=TEXT_MAX,
+        details=queries.may_see_details(me, other),
         page_token=access.new_token()[:32], sms_href=access.sms_href)
 
 

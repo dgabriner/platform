@@ -271,10 +271,11 @@ def test_rooms_make_people_known_only_after_reveal_or_through_the_broker(app, br
     room = brk.room(brk.listing(seller), buyer, broker=broker)
     assert seller.id not in queries.known_member_ids(buyer)    # still anonymous
     assert broker.id in queries.known_member_ids(buyer) and broker.id in queries.known_member_ids(seller)
-    assert {buyer.id, seller.id} <= queries.known_member_ids(broker)
+    # test-change (security review, finding 2): the broker learns the seller only after the reveal
+    assert seller.id not in queries.known_member_ids(broker)
     room.buyer_reveal_at = room.seller_reveal_at = utcnow()
     db.session.commit()
-    assert seller.id in queries.known_member_ids(buyer)
+    assert seller.id in queries.known_member_ids(buyer) and seller.id in queries.known_member_ids(broker)
 
 
 def test_disabled_members_cannot_be_texted(app, brk):

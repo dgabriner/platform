@@ -184,14 +184,18 @@ def test_manager_can_open_a_room(client, brk):
     assert room.buyer_id == mgr.id
 
 
-def test_broker_comes_from_the_newest_share(client, brk):
+def test_broker_comes_from_the_inviting_brokers_share(client, brk):
+    # test-change (security review, finding 3): a share attaches a broker only when that broker
+    # invited the buyer; any other broker's share (even a newer one) attaches nobody.
     seller, buyer = _people(brk)
     old_broker = brk.member("broker", name="Olive Oldbroker")
     new_broker = brk.member("broker", name="Nina Newbroker")
+    buyer.invited_by_id = new_broker.id
+    db.session.commit()
     listing, other_listing = brk.listing(seller), brk.listing(seller)
     now = utcnow()
-    _share(listing, old_broker, buyer, now - dt.timedelta(days=3))
-    _share(listing, new_broker, buyer, now - dt.timedelta(days=2))
+    _share(listing, new_broker, buyer, now - dt.timedelta(days=3))
+    _share(listing, old_broker, buyer, now - dt.timedelta(days=2))  # newer, but not the inviter
     _share(other_listing, old_broker, buyer, now)            # another deal
     _share(listing, old_broker, brk.member("buyer"), now)    # someone else
     brk.login(client, buyer)
@@ -200,6 +204,17 @@ def test_broker_comes_from_the_newest_share(client, brk):
     assert room.broker_id == new_broker.id
     assert len(_notes(new_broker)) == 1 and _notes(old_broker) == [] and len(_notes(seller)) == 1
     assert _notes(new_broker)[0].url == _url(room)
+
+
+def test_a_share_from_a_broker_who_did_not_invite_the_buyer_attaches_nobody(client, brk):
+    seller, buyer = _people(brk)
+    stranger = brk.member("broker", name="Pushy Prebroker")
+    listing = brk.listing(seller)
+    _share(listing, stranger, buyer)
+    brk.login(client, buyer)
+    _interest(client, listing)
+    [room] = _rooms()
+    assert room.broker_id is None and _notes(stranger) == []
 
 
 def test_broker_who_opens_is_the_buyer_side(client, brk):

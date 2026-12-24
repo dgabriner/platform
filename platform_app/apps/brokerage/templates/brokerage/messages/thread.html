@@ -21,13 +21,15 @@
       </summary>
       <div class="brk-who-card">
         <p class="brk-who-big">{{ other.display_name }}</p>
-        {% if other.company %}<p class="brk-muted">{{ other.company }}</p>{% endif %}
+        {% if details and other.company %}<p class="brk-muted">{{ other.company }}</p>{% endif %}
         <p class="brk-muted"><small>{{ other.role_label }}{% if other.is_manager %} · Manager{% endif %}</small></p>
+        {% if details %}
         <p><a href="tel:{{ other.phone_e164 }}">{{ brk_phone(other.phone_e164) }}</a></p>
         <div class="brk-who-actions">
           <a class="brk-btn small" href="tel:{{ other.phone_e164 }}">Call</a>
           <a class="brk-btn small ghost" href="{{ sms_href(other.phone_e164, '') }}">Text from my phone</a>
         </div>
+        {% endif %}
       </div>
     </details>
     <span class="brk-head-end" aria-hidden="true"></span>

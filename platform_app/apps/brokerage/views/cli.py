@@ -134,6 +134,9 @@ def clear_samples_cmd(yes):
     if not yes:
         raise click.ClickException("Refusing without --yes (deletes every sample row).")
     counts = seed.clear_samples()
+    kept = counts.pop("kept", {}) or {}
     db.session.commit()
     removed = ", ".join(f"{n} {name}" for name, n in counts.items() if n)
     click.echo(f"Removed {removed}." if removed else "No sample rows found; nothing removed.")
+    if any(kept.values()):
+        click.echo("Kept " + ", ".join(f"{n} {name}" for name, n in kept.items() if n) + ".")

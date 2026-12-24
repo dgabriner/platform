@@ -610,11 +610,31 @@ def clear_samples() -> dict:
         n = db.session.execute(stmt.execution_options(synchronize_session="fetch")).rowcount or 0
         counts[name] = counts.get(name, 0) + n
 
-    people = sample_member_ids(ws_id)
-    user_ids = list(db.session.execute(db.select(Member.user_id).where(Member.id.in_(people))).scalars())
-    listing_ids = list(db.session.execute(
+    kept = {}
+    counts["kept"] = kept
+    people = set(sample_member_ids(ws_id))
+    all_sample_listings = set(db.session.execute(
         db.select(Listing.id).where(Listing.workspace_id == ws_id,
                                     or_(Listing.is_sample.is_(True), Listing.owner_id.in_(people)))).scalars())
+    # A room with any real member in it is real conversation: keep it, its listing (withdrawn) and
+    # the sample members it needs (disabled). Everything else sample goes.
+    kept_rooms = db.session.execute(db.select(Room).where(
+        Room.workspace_id == ws_id, Room.listing_id.in_(all_sample_listings),
+        or_(Room.buyer_id.not_in(people), Room.seller_id.not_in(people)))).scalars().all()
+    kept_listing_ids = {r.listing_id for r in kept_rooms}
+    keep_people = {i for r in kept_rooms for i in r.party_ids() if i in people}
+    keep_people |= set(db.session.execute(
+        db.select(Listing.owner_id).where(Listing.id.in_(kept_listing_ids))).scalars())
+    if kept_listing_ids:
+        db.session.execute(db.update(Listing).where(Listing.id.in_(kept_listing_ids))
+                           .values(status="withdrawn").execution_options(synchronize_session=False))
+        db.session.execute(db.update(Member).where(Member.id.in_(keep_people))
+                           .values(status="disabled").execution_options(synchronize_session=False))
+        kept["listings with a real member's deal room (withdrawn)"] = len(kept_listing_ids)
+        kept["sample members in those rooms (paused)"] = len(keep_people)
+    people = list(people - keep_people)
+    user_ids = list(db.session.execute(db.select(Member.user_id).where(Member.id.in_(people))).scalars())
+    listing_ids = list(all_sample_listings - kept_listing_ids)
     contact_ids = list(db.session.execute(
         db.select(Contact.id).where(Contact.workspace_id == ws_id,
                                     or_(Contact.is_sample.is_(True), Contact.owner_id.in_(people)))).scalars())

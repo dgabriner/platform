@@ -133,14 +133,16 @@ def _find_room(listing_id, buyer_id):
 
 
 def _broker_for(listing, member):
-    """The broker who brought `member` to `listing`: the sender of the newest share of it to
-    them. A broker who opens interest is the buyer side, so has no broker."""
-    if member.role == "broker":
+    """The broker who brought `member` to `listing`: the broker who invited this member onto the
+    platform, when that broker shared this listing with them. A share from anyone else attaches
+    nobody, so a broker cannot put themselves into a stranger's deal rooms by sharing ahead of
+    time. A broker who opens interest is the buyer side, so has no broker."""
+    if member.role == "broker" or not member.invited_by_id or member.invited_by_id == listing.owner_id:
         return None
     share = db.session.execute(
         access.scoped(Share)
         .where(Share.listing_id == listing.id, Share.to_member_id == member.id,
-               Share.from_id != listing.owner_id, Share.from_id != member.id)
+               Share.from_id == member.invited_by_id)
         .order_by(Share.created_at.desc(), Share.id.desc()).limit(1)).scalar()
     return share.from_id if share is not None else None
 
@@ -356,6 +358,13 @@ def room_post(room_id):
         return _compose_refused(room, member, f"Keep messages under {constants.MESSAGE_MAX:,} characters.")
     if not room.revealed and access.contact_info_in(body):
         return _compose_refused(room, member, access.CONTACT_INFO_ERROR)
+    import datetime as _dt
+    recent = db.session.execute(
+        db.select(db.func.count()).select_from(Message)
+        .where(Message.room_id == room.id, Message.sender_id == member.id,
+               Message.created_at > utcnow() - _dt.timedelta(minutes=1))).scalar()
+    if recent >= constants.ROOM_MESSAGES_PER_MINUTE:
+        return _compose_refused(room, member, "That is a lot of messages at once. Wait a minute and try again.")
     previous_at = room.last_message_at
     others = [p for p in _parties(room) if p.id != member.id]
     to_tell = [p for p in others if _caught_up(room, p, previous_at)]
@@ -459,6 +468,11 @@ def doc_upload(room_id):
         return redirect(_room_url(room, "docs"))
     if (request.content_length or 0) > constants.UPLOAD_MAX_BYTES + UPLOAD_SLACK_BYTES:
         abort(413)
+    count = db.session.execute(
+        db.select(db.func.count()).select_from(Document).where(Document.room_id == room.id)).scalar()
+    if count >= constants.ROOM_DOCS_MAX:
+        flash(f"This deal room already has {constants.ROOM_DOCS_MAX} documents, the most it can hold.", "error")
+        return redirect(_room_url(room, "docs"))
     try:
         doc = uploads.save(room, member, request.files.get("file"))
     except ValueError as exc:

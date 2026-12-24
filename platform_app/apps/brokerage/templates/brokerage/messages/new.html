@@ -17,11 +17,12 @@
 {% if people %}
 <ul class="brk-convs brk-people" id="brk-people" aria-label="People you can text">
   {% for p in people %}
-  <li data-filter-text="{{ (p.display_name ~ ' ' ~ (p.company or ''))|lower }}"><a class="brk-conv" href="{{ url_for('brokerage.message_to', member_id=p.id) }}" data-person="{{ p.id }}">
+  {% set show = p.id in details %}
+  <li data-filter-text="{{ (p.display_name ~ ' ' ~ ((p.company or '') if show else ''))|lower }}"><a class="brk-conv" href="{{ url_for('brokerage.message_to', member_id=p.id) }}" data-person="{{ p.id }}">
     <span class="brk-av" aria-hidden="true">{{ p.display_name|brk_initials }}</span>
     <span class="brk-conv-main">
       <span class="brk-conv-top"><span class="brk-conv-name">{{ p.display_name }}</span></span>
-      <span class="brk-conv-sub">{{ p.role_label }}{% if p.is_manager %} · Manager{% endif %}{% if p.company %} · {{ p.company }}{% endif %}</span>
+      <span class="brk-conv-sub">{{ p.role_label }}{% if p.is_manager %} · Manager{% endif %}{% if show and p.company %} · {{ p.company }}{% endif %}</span>
     </span>
   </a></li>
   {% endfor %}
