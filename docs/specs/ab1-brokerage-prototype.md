@@ -23,6 +23,20 @@ platform.sourflour.org opens on the Anonymous Brokerage, a phone-first site wher
 11. **QR codes** are inline SVG made by `segno` (pure Python, no dependencies, BSD license). Reason for the new dependency: a QR code is the one thing the page cannot do with the vendored scripts, and the page security policy forbids inline scripts.
 12. **Manager bootstrap:** `flask brokerage make-manager` prompts for phone, name and PIN (the PIN hidden), so no number or PIN is ever in git, the shell history or a log.
 
+## Decisions after the security review (round two)
+
+13. **Manager setup makes a separate account.** `/brokerage/setup` (platform owner only) creates a new phone-only manager; it never attaches a phone or PIN to the owner's platform account. PIN sign-in and every Manager Mode action refuse any account that has rights outside the brokerage workspace, so a PIN can never open /admin.
+14. **Wrong PINs are counted in the database in one statement**, so parallel guesses cannot slip past the lockout.
+15. **Core users of members get a random email** (not derived from the phone), so core /login and the token endpoint say nothing about which phones are members.
+16. **Only the inviting broker is attached to a buyer's deal rooms**, and only for a deal that broker shared with them. A room's broker learns the seller only after the reveal.
+17. **Texting shows company and phone only to people who already know them** (in my contacts or I am in theirs, an invite between us, a revealed deal room, or a manager looking); otherwise a name only. Empty threads make nobody known.
+18. **Share results never single out the listing owner or a paused account** (they read "Sent in the app"), and share links carry no contact name. Managers never see brokers' share links.
+19. **Deal rooms:** at most 30 messages a minute per member and 30 documents per room.
+20. **Sample data:** `seed-market` and `clear-samples` use the app's own Sample label instead of the core example convention and `make demo`, as a deliberate choice for this test site; every sample row is labeled and removable, and clear-samples keeps any room a real member joined (its listing is withdrawn, its sample members paused).
+21. **No in-app notifications for direct texts.** The brokerage screens never show the core inbox; the live Messages badge covers it.
+
+Known limits, accepted for the prototype: phones are not verified by SMS (someone could register another person's number); someone who knows a member's phone can trigger the PIN lockout; the remember-me cookie lasts until the PIN changes; knowing a member's phone and adding it to Contacts shows that the number is a member (as a messaging app does).
+
 ## Data model (migration 0039, additive, every table workspace scoped and prefixed `brk_`)
 
 - `brk_members`: user_id (unique FK users, cascade), phone_e164 (unique per workspace), pin_hash, display_name, company, handle (unique per workspace, 4 chars from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`), role, is_manager, status (`active`, `disabled`), failed_pins, locked_until, hard_locked, invite_id, invited_by_id, last_login_at, created_at.
@@ -57,6 +71,9 @@ Numbers from forms go through `parse_finite`; columns are Float, Integer and Dat
 | Deal room, messages, poll | `/brokerage/rooms/<id>`, POST `/rooms/<id>/messages`, GET `/rooms/<id>/messages` | `brokerage.room`, `brokerage.room_post`, `brokerage.room_messages` |
 | Reveal, stage | POST `/rooms/<id>/reveal`, POST `/rooms/<id>/stage` | `brokerage.room_reveal`, `brokerage.room_stage` |
 | Documents | POST `/rooms/<id>/documents`, GET `/documents/<id>` | `brokerage.doc_upload`, `brokerage.doc_download` |
+| Messages (texts and deal rooms), new message, chat, poll, send, unread badge | `/brokerage/messages`, `/messages/new`, `/messages/to/<member_id>`, `/t/<id>`, `/t/<id>/poll`, POST `/t/<id>/send`, `/unread` | `brokerage.messages`, `brokerage.message_new`, `brokerage.message_to`, `brokerage.thread`, `brokerage.thread_poll`, `brokerage.thread_send`, `brokerage.unread` |
+| Market at a glance | `/brokerage/market` (and the home page strip) | `brokerage.market` |
+| Owner sets up Manager Mode | `/brokerage/setup` | `brokerage.setup` |
 | Manager Mode | `/brokerage/manager`, `/manager/invites`, `/manager/invites/<id>`, POST `/manager/invites/<id>/revoke`, `/manager/members`, `/manager/members/<id>`, POST `/manager/members/<id>/<action>` | `brokerage.manager`, `brokerage.invites`, `brokerage.invite_show`, `brokerage.invite_revoke`, `brokerage.members`, `brokerage.member_show`, `brokerage.member_action` |
 
 ## Acceptance criteria
@@ -81,4 +98,5 @@ SMS one-time codes, company or identity verification, e-signature, NDA click-thr
 
 - Migration 0039 runs in `update.sh` after the automatic backup.
 - New env setting `BROKERAGE_UPLOAD_DIR` (for example `$HOME/platform-data/brokerage-uploads`) in `platform.env` to turn on document uploads. Uploaded files are not in the SQLite backup; copy that folder too.
-- After deploy, Danny runs `flask brokerage make-manager` once on the server.
+- After deploy, Danny turns on Manager Mode at `/brokerage/setup` (signed in with the core email login), or runs `flask brokerage make-manager` where a shell is available.
+- Optional demo data: `flask brokerage seed-market --yes` (public reference figures with sources, fictional sample members and deals, all labeled Sample); `flask brokerage clear-samples --yes` removes them.

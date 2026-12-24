@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk.css') }}">
 {% block head_extra %}{% endblock %}
 </head>
-<body class="brk{% if brk_member %} brk-signed-in{% endif %}">
+<body class="brk{% if brk_member %} brk-signed-in{% endif %}{% block body_class %}{% endblock %}">
 <header class="brk-top">
   <a class="brand" href="{{ url_for('brokerage.home') }}" data-app="brokerage"><span class="brk-logo" aria-hidden="true">&#9670;</span> Anonymous Brokerage</a>
   {% if brk_member %}<a class="brk-me" href="{{ url_for('brokerage.me') }}" aria-label="Me">{{ brk_member.handle }}</a>{% endif %}

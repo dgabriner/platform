@@ -11,6 +11,7 @@
          placeholder="Search name, company or number" aria-label="Search contacts">
 </form>
 {% if contacts %}
+{% set textable = brk_textable_phones() %}
 <ul class="brk-list" aria-label="Your contacts">
   {% for c in contacts %}
   {% set edit = url_for('brokerage.contact_edit', contact_id=c.id) %}
@@ -21,7 +22,11 @@
       <div class="brk-ellipsis brk-muted"><small>{{ brk_phone(c.phone_e164) }}{% if c.company %} · {{ c.company }}{% endif %}</small></div>
     </a>
     <a class="brk-btn ghost small" href="tel:{{ c.phone_e164 }}" aria-label="Call {{ c.name }}">Call</a>
+    {% if c.phone_e164 in textable %}
+    <a class="brk-btn small" href="{{ url_for('brokerage.message_to', member_id=textable[c.phone_e164]) }}" aria-label="Message {{ c.name }} in the app" data-message-to="{{ textable[c.phone_e164] }}">Message</a>
+    {% else %}
     <a class="brk-btn ghost small" href="{{ sms_href(c.phone_e164, '') }}" aria-label="Text {{ c.name }}">Text</a>
+    {% endif %}
   </div></li>
   {% endfor %}
 </ul>

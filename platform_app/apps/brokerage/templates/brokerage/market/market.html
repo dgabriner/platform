@@ -1,0 +1,120 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% import "brokerage/market/_parts.html" as mk %}
+{% block title %}Market · Anonymous Brokerage{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-market.css') }}">{% endblock %}
+{% block content %}
+<h1>Market</h1>
+<nav class="mk-jump" aria-label="Sections">
+  <a href="#overview">Overview</a><a href="#board">Board</a><a href="#prices">Prices</a><a href="#volume">Volume</a>
+  <a href="#pipeline">Pipeline</a><a href="#activity">Activity</a><a href="#refs">References</a>
+</nav>
+
+<section id="overview" aria-labelledby="h-overview">
+  <h2 id="h-overview">Overview</h2>
+  {{ mk.kpis(kpi) }}
+  <p class="brk-muted" data-samples="{{ kpi.samples }}"><small>{{ kpi.samples }} of the {{ kpi.active }} active {{ 'deal is a sample' if kpi.active == 1 else 'deals are samples' }}, labeled Sample. They count in every figure on this page.</small></p>
+  {{ mk.energy_bars(energy) }}
+</section>
+
+<section id="board" aria-labelledby="h-board">
+  <h2 id="h-board">Deal board</h2>
+  <p class="brk-muted"><small>Active deals by region and energy type. Tap a number to see those deals.</small></p>
+  {% if board.rows %}
+  <div class="mk-scroll" role="region" aria-label="Deal board (scrolls sideways)" tabindex="0">
+    <table class="mk-board">
+      <thead><tr><th scope="col">Region</th>{% for v, t in board.types %}<th scope="col">{{ t }}</th>{% endfor %}<th scope="col">All</th></tr></thead>
+      <tbody>
+        {% for row in board.rows %}
+        <tr>
+          <th scope="row"><a href="{{ url_for('brokerage.deals', region=row.value) }}" title="{{ row.label }}">{{ row.value }}</a></th>
+          {% for c in row.cells %}<td>{% if c.n %}<a href="{{ url_for('brokerage.deals', region=c.region, energy_type=c.energy) }}" title="{{ c.title }}">{{ c.n }}</a>{% else %}<span class="mk-zero">0</span>{% endif %}</td>{% endfor %}
+          <td class="mk-total">{{ row.total }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row">All</th>{% for n in board.totals %}<td>{{ n }}</td>{% endfor %}<td class="mk-total">{{ board.total }}</td></tr></tfoot>
+    </table>
+  </div>
+  {% else %}
+  {{ ui.empty("No active deals yet.") }}
+  {% endif %}
+</section>
+
+<section id="prices" aria-labelledby="h-prices">
+  <h2 id="h-prices">Price bands</h2>
+  <p class="brk-muted"><small>Asking prices of active deals that show a price, by energy type and deal unit, as listed (capacity in $ per MW-month). n/a when fewer than 2 deals have a price.</small></p>
+  {% if bands %}
+  <div class="mk-scroll">
+    <table class="mk-table">
+      <thead><tr><th scope="col">Type</th><th scope="col">Deals</th><th scope="col">Low</th><th scope="col">Median</th><th scope="col">High</th></tr></thead>
+      <tbody>
+        {% for b in bands %}
+        <tr data-band="{{ b.energy }}|{{ b.unit }}">
+          <th scope="row">{{ b.energy }} <small>{{ b.unit }}</small></th>
+          <td>{{ b.n }}</td>
+          <td>{{ b.low|brk_price if b.low is not none else 'n/a' }}</td>
+          <td>{{ b.median|brk_price if b.median is not none else 'n/a' }}</td>
+          <td>{{ b.high|brk_price if b.high is not none else 'n/a' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ ui.empty("No priced deals yet.") }}
+  {% endif %}
+</section>
+
+<section id="volume" aria-labelledby="h-volume">
+  <h2 id="h-volume">Volume by start quarter</h2>
+  <p class="brk-muted"><small>Active deals starting in this quarter and the next seven.</small></p>
+  <ul class="mk-bars" aria-label="Active deals by start quarter">
+    {% for q in quarters %}
+    <li><div data-quarter="{{ q.label }}">{{ mk.bar(q.label, q.n ~ (' deal' if q.n == 1 else ' deals'), q.width) }}{% if q.amounts %}<small class="mk-bar-note">{{ q.amounts|join(' · ') }}</small>{% endif %}</div></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section id="pipeline" aria-labelledby="h-pipeline">
+  <h2 id="h-pipeline">Pipeline</h2>
+  <p class="brk-muted"><small>Deal rooms across the brokerage by stage.</small></p>
+  <ul class="mk-bars" aria-label="Deal rooms by stage">
+    {% for s in stages %}
+    <li><div data-stage="{{ s.value }}">{{ mk.bar(s.label, s.n, s.width) }}</div></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section id="activity" aria-labelledby="h-activity">
+  <h2 id="h-activity">Recent activity</h2>
+  {% if events %}
+  <ul class="brk-list mk-activity">
+    {% for e in events %}
+    <li><div><span class="brk-grow">{% if e.ref %}<a href="{{ url_for('brokerage.deal', ref=e.ref) }}">{{ e.text }}</a>{% else %}{{ e.text }}{% endif %}</span><time class="brk-muted" datetime="{{ e.at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ e.local.strftime('%b') }} {{ e.local.day }}</time></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty("Nothing has happened yet.") }}
+  {% endif %}
+</section>
+
+<section id="refs" aria-labelledby="h-refs">
+  <h2 id="h-refs">Reference prices</h2>
+  <p class="mk-disclaimer">Public reference figures with their sources. Not quotes from this brokerage.</p>
+  {% for g in ref_groups %}
+  <h3>{{ g.label }}</h3>
+  {% for r in g.refs %}
+  <article class="brk-card mk-refcard">
+    <div class="mk-refcard-top"><span class="mk-ref-name">{{ r.ref.name }}</span>{{ ui.pill(r.ref.confidence|capitalize ~ ' confidence', r.pill) }}</div>
+    <div class="mk-ref-value">{{ mk.value(r) }}</div>
+    <div class="brk-muted"><small>As of {{ r.ref.as_of }}{% if r.ref.region and r.ref.region != 'OTHER' %} · {{ r.ref.region }}{% endif %}</small></div>
+    <div class="mk-ref-source"><small>Source: {% if r.url %}<a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.ref.source }}</a>{% else %}{{ r.ref.source }}{% endif %}</small></div>
+    {% if r.ref.note %}<p class="brk-muted mk-note"><small>{{ r.ref.note }}</small></p>{% endif %}
+  </article>
+  {% endfor %}
+  {% else %}
+  {{ ui.empty("No reference figures loaded yet.") }}
+  {% endfor %}
+</section>
+{% endblock %}
