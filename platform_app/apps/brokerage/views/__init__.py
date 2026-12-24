@@ -61,7 +61,7 @@ def _template_globals(state):
     from platform_app.apps.brokerage import access, brand, constants, present
     state.app.jinja_env.globals.update(brk=constants, brk_label=constants.label, brk_phone=access.format_phone,
                                        cp_brand=brand.brand, cp_price_unit=present.price_unit,
-                                       cp_unit_price=present.unit_price, cp_tenor=present.tenor)
+                                       cp_unit_price=present.unit_price, cp_tenor=present.tenor, cp_notional=present.notional)
 
 
 @bp.app_context_processor
