@@ -20,6 +20,7 @@ from sqlalchemy.orm import joinedload
 
 from platform_app.apps.brokerage import access, constants, links, queries, services
 from platform_app.apps.brokerage.access import member_required, role_required
+from platform_app.apps.brokerage.brand import brand
 from platform_app.apps.brokerage.models.contact import Contact
 from platform_app.apps.brokerage.models.listing import Share
 from platform_app.apps.brokerage.models.member import Member
@@ -343,7 +344,7 @@ def _share_with(member, listing, contacts, note):
             db.session.add(Share(workspace_id=listing.workspace_id, listing_id=listing.id, from_id=member.id,
                                  contact_id=contact.id, invite_id=invite.id, note=note))
             url = links.external_url("brokerage.join", token=token)
-            text = f"{first} shared an energy deal with you on Anonymous Brokerage: {url}"
+            text = f"{first} shared an energy deal with you on {brand().name}: {url}"
             if note:
                 text += "\n" + note
             row.update(outcome="invite", url=url, sms=access.sms_href(contact.phone_e164, text))

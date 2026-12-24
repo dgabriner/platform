@@ -223,7 +223,8 @@ def test_share_with_a_non_member_makes_a_single_use_invite(client, brk):
     assert inv.token_hash == access.token_hash(token) and token not in (inv.token_hash, inv.token_prefix)
     sms = re.search(r'href="(sms:\+14155550142\?&amp;body=[^"]+)"', html).group(1)
     body = unquote(sms.split("body=", 1)[1])
-    assert body == f"Bea shared an energy deal with you on Anonymous Brokerage: {url}\nWorth a look"
+    # test-change (cp4, approved T2): outbound texts use the brand name, by default Counterparty
+    assert body == f"Bea shared an energy deal with you on Counterparty: {url}\nWorth a look"
     assert 'data-copy="#share-link-1"' in html and 'id="share-link-1"' in html
     assert f'data-share-url="{url}"' in html
     assert_owner_hidden(html, seller)
@@ -247,9 +248,22 @@ def test_sms_text_without_note(client, brk):
     html = html_of(client.post(share_url(listing), data={"contact_ids": [c.id]}))
     url, _ = _token_from(html)
     sms = re.search(r'href="sms:\+14155550142\?&amp;body=([^"]+)"', html).group(1)
-    assert unquote(sms) == f"Bea shared an energy deal with you on Anonymous Brokerage: {url}"
+    # test-change (cp4, approved T2): outbound texts use the brand name, by default Counterparty
+    assert unquote(sms) == f"Bea shared an energy deal with you on Counterparty: {url}"
     s = db.session.execute(db.select(Share)).scalar()
     assert s.note is None
+
+
+def test_sms_text_uses_the_configured_brand_name(app, client, brk):
+    app.config["BROKERAGE_BRAND_NAME"] = "Basis"
+    _, listing, broker = setup_deal(brk)
+    c = add(broker, "+14155550142", name="Brand Check")
+    brk.login(client, broker)
+    html = html_of(client.post(share_url(listing), data={"contact_ids": [c.id]}))
+    url, _ = _token_from(html)
+    sms = re.search(r'href="sms:\+14155550142\?&amp;body=([^"]+)"', html).group(1)
+    assert unquote(sms) == f"Bea shared an energy deal with you on Basis: {url}"
+    assert "Counterparty" not in unquote(sms) and "Anonymous Brokerage" not in html
 
 
 # --- skips ---------------------------------------------------------------------------------------
