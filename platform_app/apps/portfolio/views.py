@@ -1,10 +1,12 @@
 """Macro Portfolio Planner pages: holdings CRUD with HTMX; allocation pie and rebalance;
 transactions with CSV import (C5)."""
 import json
+from datetime import date
 
 from flask import Blueprint, redirect, render_template, request, url_for
 
-from platform_app.apps.portfolio.allocation import holding_allocation
+from platform_app.apps.portfolio.allocation import convert_allocation_usd, holding_allocation
+from platform_app.apps.portfolio.fx import load_fx_book
 from platform_app.apps.portfolio.models.holding import (
     ASSET_CLASSES, Holding, check_asset_class, check_label, check_target_weight,
 )
@@ -71,9 +73,17 @@ def home():
     holdings = db.session.execute(Holding.scoped().order_by(Holding.account, Holding.symbol)
                                   .limit(500)).scalars().all()
     scenarios = db.session.execute(Scenario.scoped().order_by(Scenario.id).limit(100)).scalars().all()
-    total_cost = sum(h.quantity * h.cost_basis for h in holdings if h.cost_basis is not None)
+    fx = load_fx_book(current_workspace_id())
+    total_cost = 0.0
+    for holding in holdings:
+        if holding.cost_basis is None:
+            continue
+        local = holding.quantity * holding.cost_basis
+        usd, _source = fx.to_usd(local, holding.currency or "USD", date.today())
+        total_cost += local if usd is None else usd
     chart_row = next((h for h in holdings if h.series_id), None)
-    allocation = holding_allocation(holdings)
+    allocation = convert_allocation_usd(
+        holding_allocation(holdings), load_fx_book(current_workspace_id()), date.today())
     transactions = db.session.execute(
         Transaction.scoped().order_by(Transaction.date.desc(), Transaction.id.desc()).limit(200)).scalars().all()
     return render_template("portfolio/home.html", holdings=holdings, scenarios=scenarios,

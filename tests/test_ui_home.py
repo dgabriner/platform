@@ -26,7 +26,7 @@ def test_home_anonymous_asks_to_sign_in(client):
     assert 'id="nav-toggle"' in html
     portfolio = _card(html, "portfolio")
     assert portfolio.count("Sign in")
-    assert "Plan a stock portfolio against macro scenarios" in portfolio
+    assert "Analysis-only portfolio accounting, research, and risk lab." in portfolio  # test-change: portfolio research terminal description
     assert 'data-meta="example"' not in _card(html, "inbox")
     assert "data-home-brief" not in html
 

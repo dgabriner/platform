@@ -2,14 +2,17 @@
 
 from sqlalchemy.orm import validates
 
+from platform_app.apps.portfolio.models.book import check_currency
 from platform_app.core.extensions import db
 from platform_app.core.numbers import NotFiniteError, parse_finite
 from platform_app.core.models.workspace import WorkspaceScoped
 from platform_app.core.utils import utcnow
 
 TARGET_WEIGHT_MIN, TARGET_WEIGHT_MAX = 0.0, 100.0
-ASSET_CLASSES = ("equity", "bond", "commodity", "cash", "other")
+ASSET_CLASSES = ("equity", "etf", "bond", "cash", "crypto", "commodity", "alternative", "other")
 LABEL_MAX = 80
+QUANTITY_SOURCES = ("snapshot", "ledger")
+LIQUIDITY_BUCKETS = ("daily", "weekly", "monthly", "locked", "unknown")
 
 
 def check_label(value, name, max_len=LABEL_MAX):
@@ -34,6 +37,23 @@ def check_asset_class(value):
     if value not in ASSET_CLASSES:
         raise ValueError(f"asset class must be one of {', '.join(ASSET_CLASSES)}")
     return value
+
+
+def check_choice(value, allowed, name):
+    """None, or one of allowed."""
+    if value is None:
+        return None
+    value = str(value).strip().lower()
+    if not value:
+        return None
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {', '.join(allowed)}")
+    return value
+
+
+def check_currency_code(value):
+    """None, or a 3-letter currency code."""
+    return check_currency(value)
 
 
 def check_target_weight(value):
@@ -62,8 +82,17 @@ class Holding(WorkspaceScoped, db.Model):
     series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="SET NULL"),
                          nullable=True, index=True)
     target_weight = db.Column(db.Float, nullable=True)  # target percent of portfolio (0-100)
-    asset_class = db.Column(db.String(LABEL_MAX), nullable=True)  # equity, bond, commodity, cash, other
+    asset_class = db.Column(db.String(LABEL_MAX), nullable=True)  # equity, etf, bond, cash, crypto, ...
     thesis_label = db.Column(db.String(LABEL_MAX), nullable=True)  # text key, e.g. oil or rates
+    portfolio_id = db.Column(db.Integer, db.ForeignKey("pf_portfolios.id", ondelete="SET NULL"),
+                             nullable=True, index=True)
+    book_account_id = db.Column(db.Integer, db.ForeignKey("pf_accounts.id", ondelete="SET NULL"),
+                                nullable=True, index=True)
+    currency = db.Column(db.String(3), nullable=True)
+    sector = db.Column(db.String(LABEL_MAX), nullable=True)
+    geography = db.Column(db.String(LABEL_MAX), nullable=True)
+    liquidity = db.Column(db.String(20), nullable=True)
+    quantity_source = db.Column(db.String(20), nullable=True)  # snapshot (default) or ledger
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
@@ -79,6 +108,26 @@ class Holding(WorkspaceScoped, db.Model):
     @validates("thesis_label")
     def _validate_thesis_label(self, key, value):
         return check_label(value, "thesis label")
+
+    @validates("currency")
+    def _validate_currency(self, key, value):
+        return check_currency_code(value)
+
+    @validates("sector")
+    def _validate_sector(self, key, value):
+        return check_label(value, "sector")
+
+    @validates("geography")
+    def _validate_geography(self, key, value):
+        return check_label(value, "geography")
+
+    @validates("liquidity")
+    def _validate_liquidity(self, key, value):
+        return check_choice(value, LIQUIDITY_BUCKETS, "liquidity")
+
+    @validates("quantity_source")
+    def _validate_quantity_source(self, key, value):
+        return check_choice(value, QUANTITY_SOURCES, "quantity source")
 
     def __str__(self):
         return self.symbol

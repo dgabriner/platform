@@ -1,0 +1,5 @@
+Date,Action,Symbol,Quantity,Price,Amount,Account
+2025-01-02,Buy,AAA,10,100,,Taxable
+2025-01-02,Buy,AAA,10,100,,Taxable
+2025-02-01,Dividend,AAA,,,12.50,Taxable
+2025-03-01,Sell,AAA,2,110,,Taxable

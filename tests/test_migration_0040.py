@@ -23,7 +23,8 @@ def test_0040_is_the_single_head_on_0039():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        assert script.get_heads() == [HEAD]
+        # test-change: 0041 is the single head after the portfolio research terminal.
+        assert script.get_heads() == ["0041_pf_research_terminal"]
         assert script.get_revision(HEAD).down_revision == PREV
 
 
