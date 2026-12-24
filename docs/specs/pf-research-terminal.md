@@ -18,8 +18,8 @@ The current app stores holdings, four transaction kinds, C5 returns, and a simpl
 
 ## Allowed paths
 - `platform_app/apps/portfolio/`
-- `migrations/versions/0039_pf_research_terminal.py`
-- `tests/test_migration_0024.py`, `tests/test_migration_0038.py`, `tests/test_migration_0039.py`
+- `migrations/versions/0040_pf_research_terminal.py`
+- `tests/test_migration_0024.py`, `tests/test_migration_0038.py`, `tests/test_migration_0040.py`
 - `docs/specs/pf-research-terminal.md`, `docs/migrations-reserved.md`
 - `platform_app/apps/portfolio/README.md`
 
@@ -58,7 +58,7 @@ The current app stores holdings, four transaction kinds, C5 returns, and a simpl
 
 ## Rollout
 - Feature flag: none; additive schema
-- Migration plan: expand only (`0039_pf_research_terminal`)
+- Migration plan: expand only (`0040_pf_research_terminal`)
 
 ## Open questions
 - None. Snapshot quantity stays on the holding. Cash stays off `pf_transactions`.

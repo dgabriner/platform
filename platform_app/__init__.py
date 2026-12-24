@@ -88,9 +88,15 @@ def create_app(env: str | None = None, overrides: dict | None = None) -> Flask:
         app.register_blueprint(bp)
     for bp in registry.collect("ui", "bp", enabled):  # generated page CRUD (flask new-feature)
         app.register_blueprint(bp)
+    from platform_app.core.web import homebase_bp
+    app.register_blueprint(homebase_bp)  # the core landing page, always at /homebase
     if not any(rule.rule == "/" for rule in app.url_map.iter_rules()):
-        from platform_app.core.web import bp as core_web_bp  # landing page when no app owns "/"
-        app.register_blueprint(core_web_bp)
+        root = registry.site_root_endpoint(app)
+        if root and root in app.view_functions:  # an app claims the site root: "/" shows its home
+            app.add_url_rule("/", endpoint="site_root", view_func=app.view_functions[root])
+        else:
+            from platform_app.core.web import bp as core_web_bp  # landing page when no app owns "/"
+            app.register_blueprint(core_web_bp)
 
     # templates: core/templates first, then each app's templates/ folder
     from jinja2 import ChoiceLoader, FileSystemLoader

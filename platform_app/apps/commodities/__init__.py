@@ -52,10 +52,11 @@ EXAMPLES = [
 ]
 
 
-def starter_data():
-    """Called by `flask starter-data`: real content only, safe in production. See starter.py."""
+def starter_data(workspace=None):
+    """Called by `flask starter-data`: real content only, safe in production. See starter.py.
+    `workspace`: where the rows go (default: the default workspace)."""
     from platform_app.apps.commodities.starter import load
-    return load()
+    return load(workspace)
 
 
 def seed():

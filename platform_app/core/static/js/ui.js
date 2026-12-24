@@ -183,7 +183,26 @@
     });
   }
 
+  function bindNavToggle() {
+    var box = document.getElementById("nav-toggle");
+    var btn = document.getElementById("nav-toggle-btn");
+    if (!box || !btn || btn._navToggle) return;
+    btn._navToggle = true;
+    document.documentElement.classList.add("js");
+    btn.hidden = false;
+    function sync() {
+      btn.setAttribute("aria-expanded", box.checked ? "true" : "false");
+    }
+    btn.addEventListener("click", function () {
+      box.checked = !box.checked;
+      sync();
+    });
+    box.addEventListener("change", sync);
+    sync();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    bindNavToggle();
     bindPrint();
     bindAutoSubmit();
     loadCharts();
@@ -193,6 +212,7 @@
     loadMaps();
   });
   document.body.addEventListener("htmx:afterSettle", function () {
+    bindNavToggle();
     bindPrint();
     bindAutoSubmit();
     loadCharts();

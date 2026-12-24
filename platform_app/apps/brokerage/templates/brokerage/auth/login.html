@@ -1,0 +1,19 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Sign in · Anonymous Brokerage{% endblock %}
+{% block content %}
+<section class="brk-hero">
+  <h1>Sign in</h1>
+  <p class="brk-muted">Use your mobile number and PIN.</p>
+</section>
+{% if error %}<div class="flash error" role="alert" id="login-error">{{ error }}</div>{% endif %}
+<form class="brk-form" method="post" action="{{ url_for('brokerage.login', next=next) if next else url_for('brokerage.login') }}">
+  {{ ui.csrf() }}
+  {{ ui.phone_input(value=phone) }}
+  {{ ui.pin_input() }}
+  <label class="brk-check"><input type="checkbox" name="remember" value="1"{% if remember %} checked{% endif %}> Keep me signed in on this phone</label>
+  <button class="brk-btn" type="submit">Sign in</button>
+</form>
+<p class="brk-muted">New here? Open the invite link or scan the QR code from your broker or manager.</p>
+<p class="brk-muted">Forgot your PIN? Ask a manager for a reset link.</p>
+{% endblock %}

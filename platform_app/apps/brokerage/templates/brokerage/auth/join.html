@@ -1,0 +1,51 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Join · Anonymous Brokerage{% endblock %}
+{% block content %}
+{% if already %}
+<section class="brk-hero">
+  <h1>You're already a member</h1>
+  <p class="brk-muted">You are signed in as <strong>{{ brk_member.public_label }}</strong>.</p>
+</section>
+<div class="brk-actions">
+  <a class="brk-btn" href="{{ url_for('brokerage.home') }}">Go home</a>
+</div>
+{% else %}
+{% set role_hints = {"seller": "I have energy to sell", "buyer": "I want to buy energy", "broker": "I bring buyers and sellers together"} %}
+<section class="brk-hero">
+  <h1>Join the Anonymous Brokerage</h1>
+  {% if inviter %}<p>Invited by <strong>{{ inviter }}</strong></p>{% endif %}
+  {% if invite.label %}<p>{{ ui.pill(invite.label) }}</p>{% endif %}
+  <p class="brk-muted">Others see only your role and a short code. Names and phones are shared only when both sides of a deal agree.</p>
+</section>
+{% if errors %}<div class="flash error" role="alert">{{ errors.get("form") or "Please fix the items marked below." }}</div>{% endif %}
+<form class="brk-form" method="post">
+  {{ ui.csrf() }}
+  {{ ui.field("name", "Your name", form.name, required=True, error=errors.get("name"),
+              attrs='autocomplete="name" maxlength="120"') }}
+  {{ ui.phone_input(value=form.phone, error=errors.get("phone")) }}
+  {{ ui.pin_input("pin", "Create a PIN", new=True, error=errors.get("pin")) }}
+  {{ ui.field("confirm", "PIN again", "", type="password", required=True,
+              attrs='inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="new-password"') }}
+  {{ ui.field("company", "Company", form.company, error=errors.get("company"),
+              attrs='autocomplete="organization" maxlength="160"') }}
+  {% if invite.role %}
+  <p>You join as a <strong>{{ brk_label(brk.ROLES, invite.role, None) }}</strong>.</p>
+  {% else %}
+  <fieldset class="brk-field{% if errors.get('role') %} has-error{% endif %}">
+    <legend class="brk-label">I am a</legend>
+    {% for v, text in brk.ROLES %}
+    <label class="brk-check"><input type="radio" name="role" value="{{ v }}" required{% if form.role == v %} checked{% endif %}> <span><strong>{{ text }}</strong> <small class="brk-muted">{{ role_hints[v] }}</small></span></label>
+    {% endfor %}
+    {% if errors.get("role") %}<small class="brk-error">{{ errors.get("role") }}</small>{% endif %}
+  </fieldset>
+  {% endif %}
+  <div class="brk-field{% if errors.get('agree') %} has-error{% endif %}">
+    <label class="brk-check"><input type="checkbox" name="agree" value="1" required{% if form.agree %} checked{% endif %}> I will keep deal information I see here confidential</label>
+    {% if errors.get("agree") %}<small class="brk-error">{{ errors.get("agree") }}</small>{% endif %}
+  </div>
+  <button class="brk-btn" type="submit">Join</button>
+</form>
+<p class="brk-muted">Already a member? <a href="{{ url_for('brokerage.login') }}">Sign in</a></p>
+{% endif %}
+{% endblock %}

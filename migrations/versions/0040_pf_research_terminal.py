@@ -1,7 +1,7 @@
 """portfolio research terminal: books, cash, FX, snapshots, NAV, journal
 
-Revision ID: 0039_pf_research_terminal
-Revises: 0038_wd_feed_demo
+Revision ID: 0040_pf_research_terminal
+Revises: 0039_brk_brokerage
 Create Date: 2026-12-23 20:00:00.000000
 
 Additive only. New tables plus nullable columns on pf_holdings and pf_transactions.
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0039_pf_research_terminal"
-down_revision = "0038_wd_feed_demo"
+revision = "0040_pf_research_terminal"
+down_revision = "0039_brk_brokerage"
 branch_labels = None
 depends_on = None
 

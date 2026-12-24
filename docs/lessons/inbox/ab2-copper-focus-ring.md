@@ -1,0 +1,5 @@
+- **Date:** 2026-12-23
+- **Source:** ab2-copper-focus-ring / contrast check of the form focus ring
+- **Observation:** The shared focus ring is a 3px shadow at 18 percent alpha. Copper rgba(154, 74, 36, .18) blends to about 1.3:1 on white, while the solid accent border is about 6.2:1.
+- **Proposed lesson:** When a focus style uses a low-alpha ring, check the solid border contrast separately and do not treat the ring as the only focus indicator.
+- **Seen before:** first time

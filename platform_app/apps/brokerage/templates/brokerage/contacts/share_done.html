@@ -1,0 +1,37 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Shared {{ listing.ref }} · Anonymous Brokerage{% endblock %}
+{% block content %}
+<h1>Shared {{ listing.ref }}</h1>
+{% set invites = results|selectattr('outcome', 'equalto', 'invite')|list %}
+{% if invites %}
+<p class="brk-muted">Tap <strong>Text</strong> to send each link from your phone. Each link works once, for {{ brk.SHARE_INVITE_DAYS }} days. This page is the only place these links are shown.</p>
+{% endif %}
+<ul class="brk-list" aria-label="Who got the deal">
+  {% for r in results %}
+  {% set label, kind = outcomes[r.outcome] %}
+  <li><div>
+    <span class="brk-avatar" aria-hidden="true">{{ (r.contact.name[:1] or '?')|upper }}</span>
+    <div class="brk-grow">
+      <div class="brk-ellipsis"><strong>{{ r.contact.name }}</strong> {{ ui.pill(label, kind) }}</div>
+      <small class="brk-muted">{{ brk_phone(r.contact.phone_e164) }}</small>
+      {% if r.outcome == 'invite' %}
+      <div class="brk-actions">
+        <a class="brk-btn" href="{{ r.sms }}">Text {{ r.contact.name.split(' ')[0] }} the link</a>
+        <div class="brk-copy">
+          <input id="share-link-{{ loop.index }}" type="text" value="{{ r.url }}" readonly
+                 aria-label="Join link for {{ r.contact.name }}">
+          <button type="button" class="brk-btn ghost small" data-copy="#share-link-{{ loop.index }}">Copy</button>
+        </div>
+        <button type="button" class="brk-btn ghost" data-share-url="{{ r.url }}" data-share-title="An energy deal for you" hidden>Share another way</button>
+      </div>
+      {% endif %}
+    </div>
+  </div></li>
+  {% endfor %}
+</ul>
+<div class="brk-actions">
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.deal', ref=listing.ref) }}">Back to the deal</a>
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.contacts') }}">Contacts</a>
+</div>
+{% endblock %}

@@ -165,7 +165,7 @@ chmod 644 ~/platform.sourflour.org/.htaccess
 curl -sS https://platform.sourflour.org/health/live
 ```
 
-After the first deploy, run starter-data once: `ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi starter-data` (from `~/platform-base`). It loads the four World Data theses and the commodity watchlist with real series ids and no prices (definitions only; live fetch stays off), labels every row "starter: research note Oct 2026", and a second run adds nothing as long as the starter rows are unchanged. Run it once: matching is by thesis title and commodity name, so after you rename or delete a starter thesis or commodity a rerun adds the original again. Apps run in registry order (commodities, then worlddata), and the app that fails may already have committed some rows (a failure at the 10th new series left 9 series and 8 commodities, and World Data had not started); running the same command again finishes it with no duplicates. Never run `flask seed` on the server: it writes fake and example rows.
+After the first deploy, run starter-data once: `ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi starter-data` (from `~/platform-base`). It loads the four World Data theses and the commodity watchlist with real series ids and no prices (definitions only; live fetch stays off), labels every row "starter: research note Oct 2026", and a second run adds nothing as long as the starter rows are unchanged. Run it once: matching is by thesis title and commodity name, so after you rename or delete a starter thesis or commodity a rerun adds the original again. Apps run in registry order (commodities, then worlddata), and the app that fails may already have committed some rows (a failure at the 10th new series left 9 series and 8 commodities, and World Data had not started); running the same command again finishes it with no duplicates. Never run `flask seed` on the server: it writes fake and example rows. To show the same real content to brokerage members (the Explore tiles on the brokerage home), run it once more with `--workspace brokerage` after the brokerage workspace exists (it does once the first manager is made); the rows are copies in that workspace, the series stay shared, so the live pull below fills both.
 
 ## Turning on keyless live data (Danny, on the server)
 
@@ -208,6 +208,22 @@ touch ~/platform.sourflour.org/dispatch.fcgi
 
   To turn it back on, add the env line again and run `schedule-catalog --resume`. A schedule
   whose next run is already past is moved to one interval from then.
+
+## Anonymous Brokerage (Danny, on the server, after the deploy that adds it)
+
+The brokerage (`docs/specs/ab1-brokerage-prototype.md`) is the site's front page: `/` shows it and the older landing page lives at `/homebase`. Migration 0039 adds its tables during the normal `update.sh` run (after the automatic backup). Then, once:
+
+1. Make yourself a manager. The command prompts for the mobile number, a name and a PIN (the PIN is hidden and asked twice), so none of them reach the shell history or a log:
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi brokerage make-manager
+```
+2. Optional, for demos: six listings labeled Sample, owned by a sample seller that cannot sign in:
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi brokerage sample-deals --yes
+```
+3. Optional: turn on document sharing in deal rooms. Add `BROKERAGE_UPLOAD_DIR=$HOME/platform-data/brokerage-uploads` (write the full path) and `BROKERAGE_PUBLIC_URL=https://platform.sourflour.org` to `~/platform-data/platform.env`, then `mkdir -m 700 ~/platform-data/brokerage-uploads`. Uploaded files are not inside the SQLite backup: copy that folder whenever you copy the database.
+
+Sign in at `https://platform.sourflour.org/brokerage/login` with that phone and PIN, open Manage, and make a QR invite. Five wrong PINs in a row pause an account for 15 minutes; ten lock it until a manager unlocks it (Manage, Members). Run `make-manager` again with the same number to unlock yourself or set a new PIN.
 
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
