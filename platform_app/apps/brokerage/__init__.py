@@ -1,4 +1,4 @@
-"""Anonymous Brokerage (brokerage app).
+"""Counterparty (brokerage app, provisional brand; see brand.py).
 
 Sellers list energy deals, buyers browse them anonymously, brokers share them with their
 contacts, and interested parties talk in deal rooms that stay anonymous until both sides agree
@@ -8,8 +8,8 @@ from platform_app.core.manifest import AppManifest, NavItem
 
 APP = AppManifest(
     name="brokerage",
-    title="Anonymous Brokerage",
-    description="Sellers, buyers and brokers trade listings anonymously",
+    title="Counterparty",
+    description="Private markets and brokerage for energy and environmental commodities",
     nav=[NavItem("Brokerage", "brokerage.home", login_required=True)],
     home_endpoint="brokerage.home",
     order=200,

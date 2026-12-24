@@ -1,6 +1,7 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}{{ other.display_name }} · Messages · Anonymous Brokerage{% endblock %}
+{#- No name in the title: titles end up in browser history. -#}
+{% block title %}Messages · {{ cp_brand().name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
 {% block body_class %} brk-chat-page{% endblock %}
 {% block content %}
@@ -46,6 +47,9 @@
 
   <p class="brk-chat-error" data-chat-error role="alert" hidden></p>
   {% if can_send %}
+  {#- The other person's chat page always shows my name; phone and company only when they may see
+      my details (queries.may_see_details). -#}
+  <p class="brk-muted" data-name-note style="margin:6px 12px;text-align:center"><small>{{ other.display_name }} sees your name in this chat{% if they_see_details %}, and your phone and company{% endif %}.</small></p>
   <form id="compose" class="brk-composer" method="post" action="{{ url_for('brokerage.thread_send', thread_id=thread.id) }}" data-chat-compose>
     {{ ui.csrf() }}
     <input type="hidden" name="client_token" value="{{ page_token }}">

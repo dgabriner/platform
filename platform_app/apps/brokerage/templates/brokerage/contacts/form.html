@@ -1,7 +1,7 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
 {% set title = "Edit contact" if contact else "Add contact" %}
-{% block title %}{{ title }} · Anonymous Brokerage{% endblock %}
+{% block title %}{{ title }} · {{ cp_brand().name }}{% endblock %}
 {% block content %}
 <p><a href="{{ next or url_for('brokerage.contacts') }}">&larr; Back</a></p>
 <h1>{{ title }}{% if is_member %} {{ ui.pill('Member', 'ok') }}{% endif %}</h1>
