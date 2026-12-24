@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Evidence review &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-evidence-review>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a></p>
+  <h1>Evidence review</h1>
+  <p>Pending items are reported claims until a person accepts or rejects them. News is never treated as an observed fact on attach.</p>
+</section>
+<section class="card" style="margin-top:28px" data-review-list>
+  <h2>Pending <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <ul class="list">
+  {% for e in rows %}
+    <li data-row="review-evidence" data-id="{{ e.id }}" data-review="{{ e.review_status }}">
+      <span class="role">{{ e.epistemic_kind }}</span>
+      <span class="role" data-stance-badge="{{ e.stance }}">{{ e.stance }}</span>
+      <strong>{{ e.title }}</strong>
+      {% if e.claim %}<span class="small">{{ e.claim.kind }}: {{ e.claim.text[:80] }}</span>{% endif %}
+      <span class="small">{{ e.source_type }}{% if e.source_name %} &middot; {{ e.source_name }}{% endif %}
+        {% if e.published_at %} &middot; published {{ e.published_at.strftime('%Y-%m-%d') }}{% endif %}
+        {% if e.observed_at %} &middot; observed {{ e.observed_at.strftime('%Y-%m-%d') }}{% endif %}
+        &middot; credibility {{ e.credibility }}
+        {% if e.thesis %} &middot; <a href="{{ url_for('worlddata.thesis_detail', item_id=e.thesis_id) }}">{{ e.thesis.title }}</a>{% endif %}
+      </span>
+      {% if e.body %}<p class="small">{{ e.body }}</p>{% endif %}
+      {% if e.url and e.url.startswith(("https://", "http://")) %}<p class="small"><a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a></p>{% endif %}
+      {% if can_write %}
+      <form method="post" action="{{ url_for('worlddata_review.review_evidence', item_id=e.id) }}" class="inline-form"
+            hx-post="{{ url_for('worlddata_review.review_evidence', item_id=e.id) }}" hx-swap="none">
+        {{ csrf_field() }}
+        {{ field('review_status', 'Decision', type='select', choices=[('accepted','accepted'),('rejected','rejected')]) }}
+        {{ field('credibility', 'Credibility', type='select', choices=[('unknown','unknown'),('low','low'),('medium','medium'),('high','high')]) }}
+        {{ field('review_note', 'Review note', type='textarea') }}
+        {{ actions('Save review') }}
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p class="small">No pending evidence.</p>
+  {% endif %}
+  {% if not can_write %}{{ write_only() }}{% endif %}
+</section>
+{% endblock %}

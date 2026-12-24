@@ -13,9 +13,16 @@
     {{ field('body', 'Body', type='textarea', value=item.body or '') }}
     {{ field('stance', 'Stance', type='select', choices=stance_choices, value=item.stance) }}
     {{ field('source_type', 'Source type', value=item.source_type) }}
+    {{ field('epistemic_kind', 'Epistemic kind', type='select', choices=epistemic_choices, value=item.epistemic_kind) }}
+    {{ field('credibility', 'Credibility', type='select', choices=credibility_choices, value=item.credibility) }}
+    {{ field('review_status', 'Review status', type='select', choices=review_choices, value=item.review_status) }}
+    {{ field('source_name', 'Source name', value=item.source_name or '') }}
     {{ field('url', 'URL', value=item.url or '') }}
+    {{ field('published_at', 'Published on', type='date',
+         value=item.published_at.strftime('%Y-%m-%d') if item.published_at else '') }}
     {{ field('observed_at', 'Observed on', type='date',
          value=item.observed_at.strftime('%Y-%m-%d') if item.observed_at else '') }}
+    {{ field('review_note', 'Review note', type='textarea', value=item.review_note or '') }}
     {{ field('claim_id', 'Claim (optional)', type='select', choices=claim_choices,
          value=(item.claim_id|string if item.claim_id else '')) }}
     {{ actions('Save') }}
