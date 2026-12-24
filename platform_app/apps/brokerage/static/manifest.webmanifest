@@ -1,10 +1,11 @@
 {
-  "name": "Anonymous Brokerage",
-  "short_name": "Brokerage",
+  "name": "Counterparty",
+  "short_name": "Counterparty",
+  "description": "Private markets and brokerage",
   "start_url": "/brokerage/",
   "scope": "/brokerage/",
   "display": "standalone",
-  "background_color": "#f6f7f5",
-  "theme_color": "#0f3d3e",
+  "background_color": "#101C24",
+  "theme_color": "#101C24",
   "icons": [{"src": "/brokerage/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
 }

@@ -170,7 +170,9 @@ def parse(form) -> tuple[dict, dict]:
             else:
                 values[name] = number
 
-    if values["total_value"] is None and isinstance(values["price"], float) and isinstance(values["quantity"], float):
+    # MW is a rate (capacity), so MW x price is not a contract value: leave the total to the seller.
+    if (values["total_value"] is None and isinstance(values["price"], float) and isinstance(values["quantity"], float)
+            and values.get("quantity_unit") != "MW"):
         total = round(values["quantity"] * values["price"], 2)
         if total > TOTAL_VALUE_MAX:
             errors["total_value"] = "Quantity times price is too big. Check them."
