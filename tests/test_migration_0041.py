@@ -5,7 +5,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV, HEAD = "0039_brk_brokerage", "0041_pf_research_terminal"
+PREV, HEAD = "0040_cmd_procurement", "0041_pf_research_terminal"
 
 
 def test_0041_upgrade_downgrade_keeps_a_transaction(tmp_path):
@@ -36,7 +36,7 @@ def test_0041_upgrade_downgrade_keeps_a_transaction(tmp_path):
         db.session.remove()
 
 
-def test_0041_is_the_single_head_on_0039():
+def test_0041_is_the_single_head_on_0040():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory

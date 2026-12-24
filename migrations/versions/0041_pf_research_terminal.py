@@ -1,7 +1,7 @@
 """portfolio research terminal: books, cash, FX, snapshots, NAV, journal
 
 Revision ID: 0041_pf_research_terminal
-Revises: 0039_brk_brokerage
+Revises: 0040_cmd_procurement
 Create Date: 2026-12-23 20:00:00.000000
 
 Additive only. New tables plus nullable columns on pf_holdings and pf_transactions.
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision = "0041_pf_research_terminal"
-down_revision = "0039_brk_brokerage"
+down_revision = "0040_cmd_procurement"
 branch_labels = None
 depends_on = None
 

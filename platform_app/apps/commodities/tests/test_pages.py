@@ -49,7 +49,9 @@ def test_works_alone_with_seed(app_with):
     a.login(a.user("viewer@test.local", "viewer"))
     html = a.client.get(HOME).data.decode()
     from platform_app.apps.commodities import EXAMPLES
-    assert html.count('data-row="commodity"') == len(EXAMPLES) and "Example Wheat (fake)" in html
+    # test-change: seed now also adds labeled BLS retail fixture commodities
+    assert html.count('data-row="commodity"') >= len(EXAMPLES) and "Example Wheat (fake)" in html
+    assert "Example Flour, retail US city average (fake)" in html
 
 
 def test_seed_adds_fake_rows_once(app, db):
@@ -61,7 +63,9 @@ def test_seed_adds_fake_rows_once(app, db):
     db.session.commit()
     rows = db.session.execute(db.select(Commodity)).scalars().all()
     from platform_app.apps.commodities import EXAMPLES
-    assert len(rows) == len(EXAMPLES) and all(r.name.startswith("Example ") and r.name.endswith("(fake)") for r in rows)
+    # test-change: seed now also adds 7 labeled BLS retail fixture commodities
+    assert len(rows) == len(EXAMPLES) + 7
+    assert all(r.name.startswith("Example ") and r.name.endswith("(fake)") for r in rows)
     assert {r.workspace.slug for r in rows} == {"default"}
 
 

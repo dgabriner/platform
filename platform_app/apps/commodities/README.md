@@ -70,7 +70,7 @@ flask data series --source pinksheet          # shows "(paused)" next to paused 
 for s in $(flask data series --source pinksheet | awk '{print $2}'); do flask data schedule "$s" --resume; done
 ```
 
-**Placeholder mappings.** Flour, butter, milk, eggs, diesel, lumber, yeast and salt have no Pink Sheet series, so they point at a stand-in (for example Lumber -> IRON_ORE, Butter -> PALM_OIL, Eggs -> SOYBEANS) only to exercise refresh and alerts. They are listed in `PLACEHOLDER_PROXIES` in `sources.py` and the detail page says so. Replace them with USDA, BLS or EIA series when those are wired up.
+**Placeholder mappings.** Flour, butter, milk, eggs, diesel, lumber, yeast and salt have no Pink Sheet series, so the C4 catalog still points at a stand-in only to exercise refresh and alerts. They are listed in `PLACEHOLDER_PROXIES` in `sources.py` and the pages say so. Demo and starter data now also carry recorded BLS retail series for flour, butter, milk, eggs, sugar, coffee, and electricity. Those retail averages are not wholesale invoices. See `docs/commodities-sources.md`.
 
 `flask data refresh pinksheet:COCOA` runs one refresh by hand. Live calls need
 `CONNECTOR_ALLOW_NETWORK=true`. The default is false. Units and thresholds in the catalog
@@ -91,8 +91,18 @@ percent uses only lines that have both a current price and a prior price, and th
 how many lines were left out. Seed weights are Flour 10, Butter 4, Sugar 2, Eggs 2. Fixture
 series are badged: "Fixture data is for test and demo only".
 
+## Intelligence, suppliers, and procurement
+
+`/commodities/` opens with a 30-second board: named watchlists, 1d/1w/1m/1q/1y changes from the latest observation, percentile, volatility, freshness, reliability, and a rebased comparison chart.
+
+`/commodities/suppliers` stores suppliers and quotes. Landed cost is package price plus freight, then converted with the factors in `units.py`.
+
+`/commodities/procurement` lists inflation, savings, investigation items, coverage, recipe sensitivity, and mill versus commercial flour. Each row shows the formula and assumptions.
+
+Migration `0040_cmd_procurement` adds the new tables and lineage columns. Demo seed writes example suppliers and a mill profile. Live fetch stays off by default.
+
 ## Next steps
 
-1. Live connectors (FRED, EIA, USDA NASS, World Bank Pink Sheet) for real series.
-2. Unit normalization on the detail page.
-3. Optional cost-share / weighted basket index (needs weights + migration). The bakery basket page today is only a category filter of the watchlist.
+1. Record an EIA diesel fixture and wire `PET.EMD_EPD2D_PTE_NUS_DPG.W` when a key exists.
+2. Recalibrate parked Pink Sheet thresholds when live refresh is turned on.
+3. Yeast, salt, and cash lumber still need verified public series or supplier quotes only.

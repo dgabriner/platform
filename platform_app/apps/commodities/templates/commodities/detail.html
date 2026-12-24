@@ -14,6 +14,17 @@
   {% if c.notes %}<p class="small">{{ c.notes }}</p>{% endif %}
   {% if d.placeholder_source %}<p class="small" data-placeholder-source><b>Placeholder source:</b>
     {{ c.series_source }} {{ c.series_key }} is a stand-in, {{ d.placeholder_source }}. Not this input's price.</p>{% endif %}
+  {% if d.lineage %}
+  <p class="small" data-lineage>Basis: {{ d.lineage.basis_label }}.
+     Source {{ d.lineage.source_key or "none" }}. Frequency {{ d.lineage.frequency }}.
+     Currency {{ d.lineage.currency }}. Reliability {{ d.lineage.reliability }}: {{ d.lineage.reliability_note }}.
+     {{ d.lineage.lineage_note }} {{ d.lineage.interchange_warning }}</p>
+  {% endif %}
+  {% if d.intel %}
+  <p class="small" data-detail-intel>Percentile {{ d.intel.percentile if d.intel.percentile is not none else "n/a" }}.
+     Volatility {{ d.intel.volatility_pct if d.intel.volatility_pct is not none else "n/a" }}%.
+     1q {{ d.intel.changes.get("1q") if d.intel.changes.get("1q") is not none else "n/a" }}%.</p>
+  {% endif %}
 </section>
 
 {% if not d.series %}
