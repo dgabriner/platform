@@ -537,6 +537,13 @@ def test_member_show_identity_and_activity(client, brk, signed_in):
     assert f"/{target.id}/unlock" not in html  # nothing to unlock
 
 
+def test_member_show_title_has_no_name(client, brk, signed_in):
+    target = brk.member("seller", name="Tilda Titleless")
+    html = _html(client.get(f"{M}/members/{target.id}"))
+    assert re.search(r"<title>(.*?)</title>", html, re.S).group(1) == "Member · Counterparty"
+    assert "Tilda Titleless" in html  # still named on the page itself
+
+
 def test_member_show_buttons_follow_state(client, brk, signed_in):
     off = brk.member("buyer", status="disabled")
     off.hard_locked = True
