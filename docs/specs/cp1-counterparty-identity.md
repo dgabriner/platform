@@ -24,7 +24,7 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 
 | Slice | Content | State |
 |---|---|---|
-| cp1 | brand config, mark and favicon, tokens and primitives, shell and nav, sign-in, Market Book, Overview restyle | in progress |
+| cp1 | brand config, mark and favicon, tokens and primitives, shell and nav, sign-in, Market Book, Overview restyle | done locally, not pushed |
 | cp2 | deal detail as instrument page and desktop split view, market interest form regrouped by instrument | planned |
 | cp3 | negotiations: three-panel room layout, terms panel beside the conversation, stage timeline | planned |
 | cp4 | security fixes from the audit (D1 to D4 High: share results single out the seller, reveal copy omits the broker, links before reveal, join and PIN tokens in logs). D4 touches `core/observability.py`: coordinate with the Prime Agent | planned |
@@ -33,20 +33,23 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 
 ## Acceptance criteria (cp1)
 
-- [ ] Every brokerage page shows the Counterparty wordmark and mark; the tab title ends with the brand name; favicon and home-screen manifest use the new mark.
-- [ ] Changing `BROKERAGE_BRAND_NAME` changes the visible name everywhere in the brokerage UI.
-- [ ] Desktop (1024px and wider) shows a persistent rail with grouped navigation and the private-session status; phones show a bottom tab bar of at most five items; nothing scrolls sideways at 360px.
-- [ ] Dark and light themes both pass WCAG AA contrast for body text; focus is always visible; motion respects `prefers-reduced-motion`.
-- [ ] Sign-in keeps every field name, the generic error, CSRF and the byte-identical failure page, and states privacy accurately.
-- [ ] The Market Book shows one aligned row per listing on desktop (side, instrument, region, delivery, volume, unit price, notional, reference) and a compact record on phones, with tabular figures and no invented data.
-- [ ] The full brokerage test suite passes with no edited expectations (the separate `test-change` commit aside), plus ruff, `check_finite` and the dash check.
+- [x] Every brokerage page shows the Counterparty wordmark and mark; the tab title ends with the brand name; favicon and home-screen manifest use the new mark.
+- [x] Changing `BROKERAGE_BRAND_NAME` changes the visible name everywhere in the brokerage UI.
+- [x] Desktop (1024px and wider) shows a persistent rail with grouped navigation and the private-session status; phones show a bottom tab bar of at most five items; nothing scrolls sideways at 360px.
+- [x] Dark and light themes both pass WCAG AA contrast for body text; focus is always visible; motion respects `prefers-reduced-motion`.
+- [x] Sign-in keeps every field name, the generic error, CSRF and the byte-identical failure page, and states privacy accurately.
+- [x] The Market Book shows one aligned row per listing on desktop (side, instrument, region, delivery, volume, unit price, notional, reference) and a compact record on phones, with tabular figures and no invented data.
+- [x] The full brokerage test suite passes with no edited expectations (the separate `test-change` commit aside), plus ruff, `check_finite` and the dash check.
 
 ## Progress log
 
 - 2026-12-24: audit done (reports in the git-excluded `.proof/audit/`: tests, security, data, routes, domain). Baseline screenshots in `.proof/baseline/` (not committed). Prime Agent and the explore-apps lane confirmed no overlap: this lane owns `layout.html` and `home.html`; keep `data-explore-app` tiles and the brand link.
 - 2026-12-24: wordmark explorations rendered (serif title case, spaced uppercase, lowercase) in header, sign-in, phone and favicon contexts; serif title case chosen. Commit `28c4979`: brand.py, present.py, mark and favicon, brk.css design system, shell with rail, tab bar and search dialog, sign-in, Market Book, Overview; titles and copy read the brand.
 - 2026-12-24: QA rounds r1 to r4 (`.proof/r*`, 1920, 1440, 1280, 1024, 390 and 360 px, light and dark): fixed the signed-out grid squeezing sign-in, the rail background, clipped book columns at 1024 (full table now from 1280 px, compact three-column record below), gas precision and MW unit on the deal page (`$45.00 per MWh` for a MW PPA, not "per MW"). No page scrolls sideways at any width.
-- New tests: `tests/test_brand.py` (29): brand defaults and overrides, theme cookie allow-list, role-aware rail with at most five phone tabs, unit price and unit, tenor, book rows without owner identity, no invented prices, sample note, instrument tabs keep filters.
+- Independent review (two agents: privacy and security, accessibility and correctness), every finding checked against the code and fixed: sign-in identity copy now names who can see a member's name; book links keep only allow-listed filters (a crafted `?endpoint=` gave a 500); lockout copy names the hard lock; dark chat links, back arrow and focus moved off 2.2:1 colours; header no longer overflows at 720 to 1099 px; focus rings visible on the dark header and in the search list; plain light fallbacks for browsers without `light-dark()` (iOS 16); 44 px touch targets on touch screens; Ctrl+K only where the dialog exists and never while typing; Ref column no longer claims to sort; Messages marks the current tab on phones in deal rooms.
+- Book rows lay out by their own width (container queries), so the Overview panel never clips columns.
+- Tests: 885 pass (brokerage suite, `test_enabled_apps`, `test_hardening`, `test_ui_home`, 31 new in `tests/test_brand.py`), ruff clean, `check_finite` ok, no dashes in changed files. `make check`, STRICT and Postgres were not run (no make or Postgres on this Windows box); CI covers them once pushed.
+- New tests: `tests/test_brand.py` (31): brand defaults and overrides, theme cookie allow-list, role-aware rail with at most five phone tabs, unit price and unit, tenor, book rows without owner identity, no invented prices, sample note, instrument tabs keep filters.
 
 ## How to resume
 

@@ -4,11 +4,17 @@
    Loaded after brk.css by the messages pages and the deal room. */
 :root {
   /* Counterparty tokens (brk.css): petroleum for your own messages, a quiet surface for theirs */
-  --im-blue: light-dark(#28504F, #2E5A58); --im-gray: light-dark(#ECE8DF, #1B2E38); --im-gray-ink: var(--cp-ink);
-  --im-muted: var(--cp-ink-3); --im-bar: light-dark(rgba(251, 250, 246, .94), rgba(17, 31, 39, .94));
+  --im-blue: var(--cp-accent); --im-mine: #28504F; --im-gray: #ECE8DF; --im-gray-ink: var(--cp-ink);
+  --im-muted: var(--cp-ink-3); --im-bar: rgba(251, 250, 246, .94);
   --im-bar-line: var(--cp-line); --im-field: var(--cp-surface); --im-field-line: var(--cp-line-strong);
   --im-off: var(--cp-line-strong); --im-search: var(--cp-surface-2);
   --chat-bg: var(--cp-bg);
+}
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --im-gray: light-dark(#ECE8DF, #1B2E38); --im-bar: light-dark(rgba(251, 250, 246, .94), rgba(17, 31, 39, .94));
+    --im-mine: light-dark(#28504F, #2E5A58);
+  }
 }
 .brk-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -32,7 +38,7 @@
 .brk-conv::after { content: ""; position: absolute; left: 78px; right: 0; bottom: 0; border-bottom: 1px solid var(--line); }
 .brk-conv:active { background: var(--im-search); }
 .brk-dot { position: absolute; left: 2px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
-  background: var(--im-blue); }
+  background: var(--cp-brass); }
 .brk-av { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
   color: #fff; font-weight: 600; font-size: 18px; letter-spacing: .02em;
   background: var(--cp-surface-3); color: var(--cp-ink); }
@@ -74,7 +80,7 @@
   position: relative; max-width: 78%; margin: 0; padding: 7px 12px 8px; border: 0; border-radius: 18px;
   background: var(--im-gray); color: var(--im-gray-ink); font-size: 17px; line-height: 1.3;
   white-space: pre-wrap; overflow-wrap: anywhere; }
-.brk-m.mine > .brk-b, .brk-bubbles .brk-m.mine > .brk-msg { background: var(--im-blue); color: #fff; align-self: auto; }
+.brk-m.mine > .brk-b, .brk-bubbles .brk-m.mine > .brk-msg { background: var(--im-mine); color: #fff; align-self: auto; }
 .brk-b a, .brk-bubbles .brk-msg a { color: inherit; text-decoration: underline; }
 /* The tail: a same-colored hook at the bottom corner, carved by a patch of the page color. */
 .brk-m.mine > .brk-b::before, .brk-m.theirs > .brk-b::before,
@@ -83,7 +89,7 @@
 .brk-bubbles .brk-m.mine > .brk-msg::after, .brk-bubbles .brk-m.theirs > .brk-msg::after {
   content: ""; position: absolute; bottom: 0; height: 20px; }
 .brk-m.mine > .brk-b::before, .brk-bubbles .brk-m.mine > .brk-msg::before {
-  right: -7px; width: 19px; background: var(--im-blue); border-bottom-left-radius: 15px; }
+  right: -7px; width: 19px; background: var(--im-mine); border-bottom-left-radius: 15px; }
 .brk-m.mine > .brk-b::after, .brk-bubbles .brk-m.mine > .brk-msg::after {
   right: -10px; width: 10px; background: var(--chat-bg); border-bottom-left-radius: 10px; }
 .brk-m.theirs > .brk-b::before, .brk-bubbles .brk-m.theirs > .brk-msg::before {
@@ -123,7 +129,7 @@
 .brk-send { flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; background: transparent;
   display: grid; place-items: center; cursor: pointer; }
 .brk-send-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--im-blue); color: #fff; }
+  background: var(--im-mine); color: #fff; }
 .brk-send[disabled] { cursor: default; }
 .brk-send[disabled] .brk-send-dot { background: var(--im-off); }
 
@@ -141,7 +147,7 @@ body.brk-chat-page .flash { margin: 8px 12px; }
   border-bottom: 1px solid var(--im-bar-line); }
 .brk-back { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0 6px 0 8px;
   color: var(--im-blue); text-decoration: none; }
-.brk-back-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--im-blue);
+.brk-back-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--im-mine);
   color: #fff; font-size: 13px; font-weight: 600; line-height: 22px; text-align: center; }
 .brk-who { justify-self: center; min-width: 0; max-width: 100%; text-align: center; }
 .brk-who > summary { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 2px;

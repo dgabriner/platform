@@ -98,7 +98,7 @@
     <a class="r" href="{{ book_url(sort='big') }}"{% if sort == 'big' %} aria-current="true"{% endif %}>Volume</a>
     <span class="r">Price</span>
     <span class="r">Notional</span>
-    <a href="{{ book_url(sort='') }}"{% if sort == 'new' %} aria-current="true"{% endif %}>Ref</a>
+    <span>Ref</span>
   </div>
 {% for l in listings %}
   {{ ui.deal_card(l) }}

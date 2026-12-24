@@ -2,6 +2,7 @@
    in brk.css. Figures are tabular; every figure keeps its unit, source and date beside it. */
 .mk-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--cp-3); }
 .mk-head a { font-size: var(--cp-fs-sm); font-weight: 550; display: inline-flex; align-items: center; min-height: 28px; }
+@media (pointer: coarse), (max-width: 1023px) { .mk-head a { min-height: 44px; } }
 .cp-sub { margin: var(--cp-4) 0 var(--cp-1); font-size: 10.5px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--cp-ink-3); }
 
 /* Overview grid: DOM order stays glance, desk, latest, refs (tests read that order); the grid places them */

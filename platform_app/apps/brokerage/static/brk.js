@@ -77,9 +77,11 @@
   document.addEventListener("keydown", function (e) {
     if (e.defaultPrevented || e.altKey) { return; }
     var k = e.key;
-    if ((k === "k" || k === "K") && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openCmd(); return; }
+    var mac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+    if (!cmd || cmd.open) { return; }
+    if ((k === "k" || k === "K") && (mac ? e.metaKey : e.ctrlKey) && !typing(document.activeElement)) { e.preventDefault(); openCmd(); return; }
     if (e.ctrlKey || e.metaKey || typing(document.activeElement)) { return; }
-    if (k === "/") { if (cmd) { e.preventDefault(); openCmd(); } return; }
+    if (k === "/") { e.preventDefault(); openCmd(); return; }
     var book = document.querySelector(".cp-book");
     if (!book || (k !== "j" && k !== "k")) { return; }
     var rows = Array.prototype.slice.call(book.querySelectorAll("a.brk-deal"));

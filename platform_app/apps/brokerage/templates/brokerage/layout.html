@@ -37,8 +37,8 @@
 {% set _cp_post = _cp_m.role in ('seller', 'broker') or _cp_m.is_manager %}
 {% set _cp_net = _cp_m.role == 'broker' or _cp_m.is_manager %}
 {% set _cp_prim = ['overview', 'book', 'messages', 'intel', 'desk' if _cp_m.is_manager else ('network' if _cp_m.role == 'broker' else ('interests' if _cp_m.role == 'seller' else 'nego'))] %}
-{% macro tab(href, key, icon, long, short, here, _cp_prim, extra='') -%}
-<a href="{{ href }}" class="{{ 'cp-m' if key in _cp_prim }}{{ ' on' if here }}"{% if here %} aria-current="page"{% endif %}><i class="cp-i cp-i-{{ icon }}" aria-hidden="true"></i><span class="cp-nav-label"><span class="cp-nav-long">{{ long }}</span><span class="cp-nav-short">{{ short }}</span></span>{{ extra }}</a>
+{% macro tab(href, key, icon, long, short, here, _cp_prim, extra='', alt=False) -%}
+<a href="{{ href }}" class="{{ 'cp-m' if key in _cp_prim }}{{ ' on' if here }}{{ ' cp-alt-on' if alt }}"{% if here %} aria-current="page"{% endif %}><i class="cp-i cp-i-{{ icon }}" aria-hidden="true"></i><span class="cp-nav-label"><span class="cp-nav-long">{{ long }}</span><span class="cp-nav-short">{{ short }}</span></span>{{ extra }}</a>
 {%- endmacro %}
 <nav class="brk-tabs" aria-label="Main">
   <span class="cp-nav-group" aria-hidden="true">Market</span>
@@ -48,7 +48,7 @@
   <span class="cp-nav-group" aria-hidden="true">Commercial</span>
   {{ tab(url_for('brokerage.inbox'), 'nego', 'nego', 'Negotiations', 'Deals', ep in ('brokerage.inbox', 'brokerage.room'), _cp_prim) }}
   {% set _cp_badge %}<b class="brk-badge" data-unread-badge{% if not brk_unread %} hidden{% endif %} aria-label="{{ brk_unread }} unread">{{ brk_unread }}</b>{% endset %}
-  {{ tab(url_for('brokerage.messages'), 'messages', 'msg', 'Messages', 'Messages', ep.startswith('brokerage.message') or ep.startswith('brokerage.thread'), _cp_prim, _cp_badge) }}
+  {{ tab(url_for('brokerage.messages'), 'messages', 'msg', 'Messages', 'Messages', ep.startswith('brokerage.message') or ep.startswith('brokerage.thread'), _cp_prim, _cp_badge, 'nego' not in _cp_prim and ep in ('brokerage.inbox', 'brokerage.room')) }}
   {% if _cp_post %}{{ tab(url_for('brokerage.my_listings'), 'interests', 'interest', 'My interests', 'Mine', ep.startswith('brokerage.listing') or ep == 'brokerage.my_listings', _cp_prim) }}{% endif %}
   {% if _cp_net %}
   <span class="cp-nav-group" aria-hidden="true">Relationships</span>
