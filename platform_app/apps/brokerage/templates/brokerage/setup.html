@@ -1,0 +1,20 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Set up Manager Mode · Anonymous Brokerage{% endblock %}
+{% block content %}
+<section class="brk-hero">
+  <h1>Set up Manager Mode</h1>
+  <p class="brk-muted">You are the platform owner. Add a mobile number and a PIN to this account to run the brokerage. After this you can also sign in at the brokerage with that phone and PIN.</p>
+</section>
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="brk-form" autocomplete="off">
+  {{ ui.csrf() }}
+  {{ ui.field("name", "Your name", values.name, required=True, attrs='maxlength="120" autocomplete="name"') }}
+  {{ ui.phone_input(value=values.phone) }}
+  {{ ui.field("company", "Company", values.company, attrs='maxlength="160"') }}
+  {{ ui.select("role", "Your role", brk.ROLES, values.role, required=True) }}
+  {{ ui.pin_input(new=True) }}
+  {{ ui.pin_input(name="confirm", label="PIN again", new=True) }}
+  <button class="brk-btn" type="submit">Turn on Manager Mode</button>
+</form>
+{% endblock %}

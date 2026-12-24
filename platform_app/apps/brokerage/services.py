@@ -35,11 +35,12 @@ def find_member_by_phone(phone_e164: str) -> Member | None:
 
 
 def create_member(*, phone, pin, name, role, company=None, is_manager=False, invite=None, invited_by=None,
-                  password=None) -> Member:
+                  password=None, user=None) -> Member:
     """A new member with its core user and a viewer membership in the brokerage workspace.
 
     `password` is for tests only (sign in through core /login); real members get a random,
-    never shown password, so only phone plus PIN signs them in."""
+    never shown password, so only phone plus PIN signs them in. `user` attaches the member to an
+    existing core user instead (the platform owner setting up Manager Mode from the browser)."""
     phone_e164 = access.normalize_phone(phone)
     if phone_e164 is None:
         raise ValueError("Enter a valid mobile number, for example (415) 555-0123.")
@@ -55,14 +56,21 @@ def create_member(*, phone, pin, name, role, company=None, is_manager=False, inv
     ws = access.workspace(create=True)
     if find_member_by_phone(phone_e164) is not None:
         raise ValueError("That phone number already has an account. Sign in instead.")
-    email = f"p{phone_e164.lstrip('+')}@{SYNTHETIC_EMAIL_DOMAIN}"
-    if db.session.execute(db.select(User.id).filter_by(email=email)).first():
-        raise ValueError("That phone number already has an account. Sign in instead.")
-    user = User(email=email, name=name)
-    user.set_password(password or secrets.token_urlsafe(32))
-    db.session.add(user)
-    db.session.flush()
-    set_membership(user, ws, "viewer")
+    if user is None:
+        email = f"p{phone_e164.lstrip('+')}@{SYNTHETIC_EMAIL_DOMAIN}"
+        if db.session.execute(db.select(User.id).filter_by(email=email)).first():
+            raise ValueError("That phone number already has an account. Sign in instead.")
+        user = User(email=email, name=name)
+        user.set_password(password or secrets.token_urlsafe(32))
+        db.session.add(user)
+        db.session.flush()
+        set_membership(user, ws, "viewer")
+    else:
+        if db.session.execute(db.select(Member.id).filter_by(workspace_id=ws.id, user_id=user.id)).first():
+            raise ValueError("This account is already a brokerage member.")
+        from platform_app.core.workspaces import membership
+        if membership(user, ws) is None:
+            set_membership(user, ws, "viewer")
     from platform_app.apps.brokerage.access import random_code, unique_code
     member = Member(workspace_id=ws.id, user_id=user.id, phone_e164=phone_e164, pin_hash=access.hash_pin(pin),
                     display_name=name, company=company, role=role, is_manager=bool(is_manager),
