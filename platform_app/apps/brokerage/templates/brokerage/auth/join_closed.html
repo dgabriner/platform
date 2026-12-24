@@ -1,0 +1,11 @@
+{% extends "brokerage/layout.html" %}
+{% block title %}Link not working · Anonymous Brokerage{% endblock %}
+{% block content %}
+<section class="brk-hero">
+  <h1>Link not working</h1>
+  <p>{{ message }}</p>
+</section>
+<div class="brk-actions">
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.login') }}">Sign in</a>
+</div>
+{% endblock %}
