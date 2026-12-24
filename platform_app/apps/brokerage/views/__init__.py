@@ -57,4 +57,4 @@ def _brokerage_globals():
     from platform_app.apps.brokerage import access, queries
     member = access.current_member()
     return {"brk_member": member,
-            "brk_unread": queries.unread_room_count(member) if member is not None else 0}
+            "brk_unread": queries.unread_total(member) if member is not None else 0}

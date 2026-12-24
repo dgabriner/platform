@@ -244,3 +244,56 @@ def test_signed_in_non_member_sees_members_only(client, login, viewer):
     login(viewer)
     r = client.get("/brokerage/deals")
     assert r.status_code == 403 and "Members only" in r.data.decode()
+
+
+# --- direct texts: who may text whom ------------------------------------------------------------
+def _contact(owner, other):
+    from platform_app.apps.brokerage.models.contact import Contact
+    db.session.add(Contact(workspace_id=owner.workspace_id, owner_id=owner.id, name=other.display_name,
+                           phone_e164=other.phone_e164))
+    db.session.commit()
+
+
+def test_known_members_come_from_real_relationships(app, brk):
+    broker, client_, stranger = brk.member("broker"), brk.member("buyer"), brk.member("buyer")
+    mgr = brk.manager()
+    assert queries.known_member_ids(client_) == {mgr.id}        # everyone may text a manager
+    assert client_.id in queries.known_member_ids(mgr)          # a manager may text everyone
+    _contact(broker, client_)
+    assert client_.id in queries.known_member_ids(broker)       # in my contacts
+    assert broker.id in queries.known_member_ids(client_)       # I am in theirs
+    assert not queries.can_text(client_, stranger) and not queries.can_text(stranger, client_)
+    assert queries.can_text(broker, client_) and not queries.can_text(broker, broker)
+
+
+def test_rooms_make_people_known_only_after_reveal_or_through_the_broker(app, brk):
+    seller, buyer, broker = brk.member("seller"), brk.member("buyer"), brk.member("broker")
+    room = brk.room(brk.listing(seller), buyer, broker=broker)
+    assert seller.id not in queries.known_member_ids(buyer)    # still anonymous
+    assert broker.id in queries.known_member_ids(buyer) and broker.id in queries.known_member_ids(seller)
+    assert {buyer.id, seller.id} <= queries.known_member_ids(broker)
+    room.buyer_reveal_at = room.seller_reveal_at = utcnow()
+    db.session.commit()
+    assert seller.id in queries.known_member_ids(buyer)
+
+
+def test_disabled_members_cannot_be_texted(app, brk):
+    broker, gone = brk.member("broker"), brk.member("buyer", status="disabled")
+    _contact(broker, gone)
+    assert not queries.can_text(broker, gone)
+
+
+def test_thread_pair_is_unique_and_unread_counts(app, brk):
+    from platform_app.apps.brokerage.models.thread import ThreadMessage
+    a, b = brk.member("broker"), brk.member("buyer")
+    t1 = queries.thread_between(b, a, create=True)
+    db.session.commit()
+    assert queries.thread_between(a, b) is t1 and t1.member_a_id < t1.member_b_id
+    assert queries.unread_thread_ids(a) == set()
+    db.session.add(ThreadMessage(workspace_id=t1.workspace_id, thread_id=t1.id, sender_id=b.id, body="hi"))
+    db.session.commit()
+    assert queries.unread_thread_ids(a) == {t1.id} and queries.unread_thread_ids(b) == set()
+    assert queries.unread_total(a) == 1
+    t1.mark_read(a)
+    db.session.commit()
+    assert queries.unread_thread_ids(a) == set()

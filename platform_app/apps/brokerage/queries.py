@@ -101,3 +101,110 @@ def label_for(room, member, viewer) -> str:
         return member.display_name
     role = {"buyer": "Buyer", "seller": "Seller", "broker": "Broker"}.get(side, member.role_label)
     return f"{role} {member.handle}"
+
+
+# --- direct texts --------------------------------------------------------------------------
+def known_member_ids(member) -> set[int]:
+    """Active members `member` may text: people who already know each other.
+
+    In my contacts (by phone) or I am in theirs; one invited the other; one shared a deal with the
+    other; we are parties of the same deal room where names are shown (revealed, or one of us is the
+    room's broker, who is named from the start); we already have a thread; managers (everyone may
+    text a manager and a manager may text everyone)."""
+    from platform_app.apps.brokerage.models.contact import Contact
+    from platform_app.apps.brokerage.models.listing import Share
+    from platform_app.apps.brokerage.models.member import Member
+    from platform_app.apps.brokerage.models.thread import Thread
+    if member is None:
+        return set()
+    ws = member.workspace_id
+    q = []
+    my_phones = db.select(Contact.phone_e164).where(Contact.workspace_id == ws, Contact.owner_id == member.id)
+    q.append(db.select(Member.id).where(Member.workspace_id == ws, Member.phone_e164.in_(my_phones)))
+    q.append(db.select(Contact.owner_id).where(Contact.workspace_id == ws, Contact.phone_e164 == member.phone_e164))
+    q.append(db.select(Member.id).where(Member.workspace_id == ws, Member.invited_by_id == member.id))
+    q.append(db.select(Share.from_id).where(Share.workspace_id == ws, Share.to_member_id == member.id))
+    q.append(db.select(Share.to_member_id).where(Share.workspace_id == ws, Share.from_id == member.id,
+                                                 Share.to_member_id.is_not(None)))
+    q.append(db.select(Thread.member_a_id).where(Thread.workspace_id == ws, Thread.member_b_id == member.id))
+    q.append(db.select(Thread.member_b_id).where(Thread.workspace_id == ws, Thread.member_a_id == member.id))
+    q.append(db.select(Member.id).where(Member.workspace_id == ws, Member.is_manager.is_(True)))
+    if member.is_manager:
+        q.append(db.select(Member.id).where(Member.workspace_id == ws))
+    ids: set[int] = set()
+    for stmt in q:
+        ids.update(i for i in db.session.execute(stmt).scalars().all() if i is not None)
+    if member.invited_by_id:
+        ids.add(member.invited_by_id)
+    mine = db.session.execute(
+        db.select(Room).where(Room.workspace_id == ws, or_(
+            Room.buyer_id == member.id, Room.seller_id == member.id, Room.broker_id == member.id))).scalars().all()
+    for room in mine:
+        if room.revealed:
+            ids.update(room.party_ids())
+        elif room.broker_id is not None:  # the broker is named to both sides from the start
+            ids.update(room.party_ids() if member.id == room.broker_id else {room.broker_id})
+    ids.discard(member.id)
+    if not ids:
+        return set()
+    active = db.session.execute(
+        db.select(Member.id).where(Member.workspace_id == ws, Member.id.in_(ids), Member.status == "active")
+    ).scalars().all()
+    return set(active)
+
+
+def can_text(member, other) -> bool:
+    return (member is not None and other is not None and member.id != other.id and member.is_active_member
+            and other.workspace_id == member.workspace_id and other.id in known_member_ids(member))
+
+
+def thread_between(member, other, create: bool = False):
+    """The pair's thread, or None; with create=True, a new one (caller checks can_text and commits)."""
+    from platform_app.apps.brokerage.models.thread import Thread
+    a, b = Thread.ordered(member.id, other.id)
+    thread = db.session.execute(
+        db.select(Thread).filter_by(workspace_id=member.workspace_id, member_a_id=a, member_b_id=b)).scalar()
+    if thread is None and create:
+        thread = Thread(workspace_id=member.workspace_id, member_a_id=a, member_b_id=b, created_by_id=member.id)
+        db.session.add(thread)
+        db.session.flush()
+    return thread
+
+
+def thread_or_404(thread_id, member):
+    from flask import abort
+
+    from platform_app.apps.brokerage.models.thread import Thread
+    thread = db.session.get(Thread, thread_id)
+    if thread is None or thread.workspace_id != access.workspace_id() or not thread.has(member):
+        abort(404)
+    return thread
+
+
+def threads_for(member):
+    from platform_app.apps.brokerage.models.thread import Thread
+    return (access.scoped(Thread)
+            .where(or_(Thread.member_a_id == member.id, Thread.member_b_id == member.id))
+            .order_by(db.func.coalesce(Thread.last_message_at, Thread.created_at).desc(), Thread.id.desc()))
+
+
+def unread_thread_ids(member) -> set[int]:
+    from sqlalchemy import and_, case
+
+    from platform_app.apps.brokerage.models.thread import Thread, ThreadMessage
+    if member is None:
+        return set()
+    my_read = case((Thread.member_a_id == member.id, Thread.a_read_at), else_=Thread.b_read_at)
+    newer = (db.select(ThreadMessage.id)
+             .where(ThreadMessage.thread_id == Thread.id, ThreadMessage.sender_id != member.id,
+                    or_(my_read.is_(None), ThreadMessage.created_at > my_read))
+             .correlate(Thread).exists())
+    stmt = (db.select(Thread.id)
+            .where(Thread.workspace_id == member.workspace_id,
+                   or_(Thread.member_a_id == member.id, Thread.member_b_id == member.id), and_(newer)))
+    return set(db.session.execute(stmt).scalars().all())
+
+
+def unread_total(member) -> int:
+    """Badge on the Messages tab: deal rooms plus direct threads with something new."""
+    return unread_room_count(member) + len(unread_thread_ids(member))
