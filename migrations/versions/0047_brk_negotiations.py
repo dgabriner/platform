@@ -1,7 +1,7 @@
 """brokerage: structured negotiations (brk_proposals) and firm or indicative interest
 
 Revision ID: 0047_brk_negotiations
-Revises: 0040_cmd_procurement
+Revises: 0041_pf_research_terminal
 Create Date: 2026-12-24 10:00:00.000000
 
 Additive only (docs/specs/cp1-counterparty-identity.md, slice cp3; Danny approved 0047 on
@@ -10,7 +10,7 @@ puts forward in a deal room; two new columns on brk_listings (firmness with a se
 firm_until nullable); one nullable column on brk_messages (proposal_id). Nothing is dropped or
 renamed, so the previous release keeps working on an upgraded database.
 
-down_revision is the main head it lands on (commodities 0040, which revises 0039); later lanes re-point at 0047.
+down_revision is the main head it lands on (portfolio 0041); later lanes re-point at 0047.
 """
 from alembic import op
 import sqlalchemy as sa
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = '0047_brk_negotiations'
-down_revision = '0040_cmd_procurement'
+down_revision = '0041_pf_research_terminal'
 branch_labels = None
 depends_on = None
 

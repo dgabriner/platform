@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Portfolio research terminal (pf-research-terminal). Books, cash, FX, snapshots, NAV, and a journal sit on commodities migration `0040_cmd_procurement` as `0041_pf_research_terminal`. Analysis only. Live fetch stays off.
+
 - Commodities intelligence: lineage labels, unit conversion, recorded BLS retail fixtures, named watchlists, supplier quotes with landed cost, and a procurement workbench with mill versus flour math. Migration `0040_cmd_procurement` revises brokerage `0039_brk_brokerage`. Placeholder Pink Sheet maps stay labeled and are not treated as the input price. `flask starter-data --workspace` stays available.
 
 - Hide brokerage link tokens in logs (ab3-redact-brokerage-tokens). The access log, `redact_text`, the 500 log and alert titles now hide the token segment of `/brokerage/join/<token>` and `/brokerage/pin/<token>` as they already did for `/invite/` and `/reset/` (one helper, `observability.redacted_path`). A logged PIN-reset link would let a log reader take over that account for 24 hours.

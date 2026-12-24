@@ -50,6 +50,8 @@ class Transaction(WorkspaceScoped, db.Model):
     quantity = db.Column(db.Float, nullable=True)   # shares, buy and sell only
     price = db.Column(db.Float, nullable=True)      # per share, buy and sell only
     amount = db.Column(db.Float, nullable=True)     # cash, dividend and fee only
+    currency = db.Column(db.String(3), nullable=True)
+    fx_rate = db.Column(db.Float, nullable=True)  # USD per 1 unit of currency, optional override
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
