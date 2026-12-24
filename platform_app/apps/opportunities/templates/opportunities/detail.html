@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
 {% block title %}{{ item.name }} &middot; Opportunities{% endblock %}
 {% block content %}
 <section class="card" style="margin-top:28px" data-opportunity="{{ item.id }}">
@@ -8,13 +9,185 @@
     <tbody>
       <tr><th>Type</th><td>{{ kind_labels[item.kind] }}</td></tr>
       <tr><th>Status</th><td>{{ status_labels[item.status] }}</td></tr>
+      <tr><th>Eligibility</th><td data-eligibility="{{ item.eligibility }}">{{ eligibility_labels[item.eligibility] }}</td></tr>
       <tr><th>Owner area</th><td data-owner-area="{{ item.owner_area }}">{{ owner_labels[item.owner_area] }}</td></tr>
+      <tr><th>Organization</th><td>{{ item.organization or "-" }}</td></tr>
+      <tr><th>Categories</th><td>{{ item.categories or item.kind }}</td></tr>
+      <tr><th>Geography</th><td>{{ item.geography or "-" }}</td></tr>
+      <tr><th>Business areas</th><td>{{ item.business_areas or "-" }}</td></tr>
+      <tr><th>Cycle</th><td>{{ item.cycle or "-" }}</td></tr>
       <tr><th>Amount</th><td>{% if item.amount_min is not none %}{{ item.amount_min }}{% else %}-{% endif %}
         to {% if item.amount_max is not none %}{{ item.amount_max }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Repayable</th><td>{{ "yes" if item.repayable else "no" }}</td></tr>
+      <tr><th>Matching funds</th><td>{{ item.matching_funds if item.matching_funds is not none else "-" }}</td></tr>
       <tr><th>Deadline</th><td>{% if item.deadline %}{{ item.deadline.isoformat() }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Follow-up</th><td>{% if item.follow_up_on %}{{ item.follow_up_on.isoformat() }}{% else %}-{% endif %}</td></tr>
       <tr><th>Source</th><td>{% set href = item.source_url|safe_http_url %}{% if href %}<a href="{{ href }}" rel="noopener noreferrer">{{ href }}</a>{% elif item.source_url %}{{ item.source_url }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Provenance</th><td>{{ item.provenance or item.source_name or "-" }}</td></tr>
       <tr><th>Notes</th><td>{{ item.notes or "" }}</td></tr>
     </tbody>
   </table>
 </section>
+
+<section class="card" style="margin-top:28px" data-qualification="{{ item.id }}">
+  <h2>Qualification</h2>
+  <p data-score="{% if scored.total is not none %}{{ scored.total }}{% endif %}">
+    Score: {% if scored.total is not none %}{{ scored.total }}{% else %}unknown{% endif %}.
+    Probability is used only when entered by a person.</p>
+  <ul class="list">
+    {% for name, text in scored.explanations %}
+    <li data-score-part="{{ name }}">{{ name }}: {{ scored.components[name] if scored.components[name] is not none else "unknown" }}. {{ text }}</li>
+    {% endfor %}
+  </ul>
+  {% if scored.questions %}
+  <h3>Questions to resolve</h3>
+  <ul class="list">{% for q in scored.questions %}<li data-qualify-question>{{ q }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-workbench="{{ item.id }}">
+  <h2>Application workbench</h2>
+  <p class="small">Lifecycle: discovered, screening, researching, qualified, preparing, submitted, awaiting decision, awarded, declined, closed. Nothing here submits an application.</p>
+  {% if work_items %}
+  <table class="data">
+    <thead><tr><th>Kind</th><th>Title</th><th>Status</th><th>Due</th><th></th></tr></thead>
+    <tbody>
+    {% for work in work_items %}
+      <tr data-work-item="{{ work.id }}">
+        <td>{{ work.kind }}</td><td>{{ work.title }}</td><td>{{ work.status }}</td>
+        <td>{% if work.due_on %}{{ work.due_on.isoformat() }}{% else %}-{% endif %}</td>
+        <td>{% if can_write and work.status != "done" %}
+          <form method="post" action="{{ url_for('opportunities_engine.complete_work_item', item_id=item.id, work_id=work.id) }}">
+            {{ csrf_field() }}<button type="submit">Done</button>
+          </form>{% endif %}</td>
+      </tr>
+      {% if work.body %}<tr><td colspan="5">{{ work.body }}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="small">No requirements, checklist items, documents, budgets or drafts yet.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-communications="{{ item.id }}">
+  <h2>Communications history</h2>
+  <p class="small">Local notes only. Nothing is sent.</p>
+  <ul class="list">{% for note in communications %}
+    <li data-communication="{{ note.id }}">{{ note.happened_on }} {{ note.summary }}</li>
+  {% else %}<li class="small">No communications logged.</li>{% endfor %}</ul>
+</section>
+
+<section class="card" style="margin-top:28px" data-findings="{{ item.id }}">
+  <h2>Research findings</h2>
+  <p class="small">Findings need human review before they can change this record.</p>
+  <ul class="list">{% for finding in findings %}
+    <li data-finding="{{ finding.id }}" data-review="{{ finding.review_status }}">
+      {{ finding.title }} ({{ finding.confidence }}, {{ finding.review_status }})
+      {% if finding.citation %}{% set href = finding.citation|safe_http_url %}{% if href %}<a href="{{ href }}" rel="noopener noreferrer">citation</a>{% endif %}{% endif %}
+      {% if can_write %}
+      <form method="post" action="{{ url_for('opportunities_engine.review', finding_id=finding.id) }}" class="inline-form">
+        {{ csrf_field() }}
+        <button name="decision" value="accepted" type="submit">Accept</button>
+        <button name="decision" value="rejected" type="submit">Reject</button>
+      </form>
+      {% if finding.review_status == "accepted" and finding.proposed_field %}
+      <form method="post" action="{{ url_for('opportunities_engine.apply', finding_id=finding.id) }}">
+        {{ csrf_field() }}<button type="submit">Apply accepted field</button>
+      </form>
+      {% endif %}
+      {% endif %}
+    </li>
+  {% else %}<li class="small">No findings yet.</li>{% endfor %}</ul>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px">
+  <h2>Update lifecycle</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.update_status', item_id=item.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('status', 'Status', type='select', choices=status_choices, value=item.status) }}
+    {{ field('eligibility', 'Eligibility', type='select', choices=eligibility_choices, value=item.eligibility) }}
+    {{ actions('Save') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Qualification inputs</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.save_qualify', item_id=item.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    <input type="hidden" name="name" value="{{ item.name }}">
+    <input type="hidden" name="kind" value="{{ item.kind }}">
+    <input type="hidden" name="status" value="{{ item.status }}">
+    <input type="hidden" name="owner_area" value="{{ item.owner_area }}">
+    <input type="hidden" name="source_url" value="{{ item.source_url or '' }}">
+    <input type="hidden" name="notes" value="{{ item.notes or '' }}">
+    <input type="hidden" name="deadline" value="{{ item.deadline.isoformat() if item.deadline else '' }}">
+    <input type="hidden" name="amount_min" value="{{ item.amount_min if item.amount_min is not none else '' }}">
+    <input type="hidden" name="amount_max" value="{{ item.amount_max if item.amount_max is not none else '' }}">
+    {{ field('organization', 'Organization', value=item.organization or '') }}
+    {{ field('geography', 'Geography', value=item.geography or '') }}
+    {{ field('business_areas', 'Business areas', value=item.business_areas or '') }}
+    {{ field('cycle', 'Cycle', value=item.cycle or '') }}
+    {{ field('matching_funds', 'Matching funds', type='number', step='0.01', value=item.matching_funds if item.matching_funds is not none else '') }}
+    {{ field('probability', 'Probability of success (your estimate)', type='number', step='0.01', value=item.probability if item.probability is not none else '') }}
+    {{ field('strategic_relevance', 'Strategic relevance', type='number', step='0.01', value=item.strategic_relevance if item.strategic_relevance is not none else '') }}
+    {{ field('complexity', 'Application complexity', type='number', step='0.01', value=item.complexity if item.complexity is not none else '') }}
+    {{ field('economic_benefit', 'Economic benefit', type='number', step='0.01', value=item.economic_benefit if item.economic_benefit is not none else '') }}
+    {{ field('time_to_benefit_days', 'Days to benefit', type='number', value=item.time_to_benefit_days if item.time_to_benefit_days is not none else '') }}
+    {{ field('ongoing_obligations', 'Ongoing obligations', type='textarea', value=item.ongoing_obligations or '') }}
+    {{ field('capacity_required', 'Capacity required', type='textarea', value=item.capacity_required or '') }}
+    {{ field('follow_up_on', 'Follow-up date', type='date', value=item.follow_up_on.isoformat() if item.follow_up_on else '') }}
+    {{ actions('Save inputs') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Add work item</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.add_work_item', item_id=item.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('kind', 'Kind', type='select', choices=work_kinds|map('list')|list if false else [('requirement','requirement'),('checklist','checklist'),('document','document'),('budget','budget'),('draft','draft')]) }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('body', 'Body', type='textarea') }}
+    {{ field('due_on', 'Due', type='date') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Copy approved material into a draft</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.copy_material', item_id=item.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="material_id">Approved material</label>
+    <select id="material_id" name="material_id">
+      {% for material in materials %}
+      <option value="{{ material.id }}">{{ material.title }}</option>
+      {% endfor %}
+    </select>
+    {{ actions('Copy into draft') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Log a communication</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.add_communication', item_id=item.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('happened_on', 'Date', type='date') }}
+    {{ field('summary', 'Summary', type='textarea', required=true) }}
+    {{ actions('Log note') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Schedule follow-up</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.add_followup', item_id=item.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('due_on', 'Due', type='date', required=true) }}
+    {{ field('note', 'Note') }}
+    {{ actions('Schedule') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Run research</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.run_research', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ actions('Create pending findings') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
 {% endblock %}
