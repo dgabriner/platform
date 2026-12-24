@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from platform_app.apps.opportunities.models.followup import FollowUp
 from platform_app.apps.opportunities.models.opportunity import Opportunity
 from platform_app.apps.opportunities.models.saved_search import SavedSearch
-from platform_app.apps.opportunities.qualify import score_opportunity
+from platform_app.apps.opportunities.qualify import load_weights, score_opportunity
 from platform_app.apps.opportunities.rules import (
     AWARDED,
     CLOSED,
@@ -46,10 +46,14 @@ def home_summary(workspace_id, today=None, view=None, saved=None):
     overdue = [row for row in rows if row.deadline is not None and row.deadline < today
                and row.status not in CLOSED]
     by_type = {kind: sum(1 for row in rows if row.kind == kind) for kind in KINDS}
+    weights = load_weights(workspace_id)
     scored = []
+    live_scores = {}
     for row in rows:
-        result = score_opportunity(row, today=today)
-        scored.append((result["total"] if result["total"] is not None else -1, row, result))
+        result = score_opportunity(row, weights=weights, today=today)
+        total = result["total"] if result["total"] is not None else -1
+        scored.append((total, row, result))
+        live_scores[row.id] = result["total"]
     scored.sort(key=lambda item: (-item[0], item[1].id))
     actionable = [
         row for _score, row, result in scored
@@ -60,8 +64,7 @@ def home_summary(workspace_id, today=None, view=None, saved=None):
         row for row in rows
         if row.status in DISCOVERED
     ][:8]
-    grants = [row for row in rows if (row.kind in GRANT_KINDS or not row.repayable)
-              and row.kind not in LOAN_KINDS and not row.repayable]
+    grants = [row for row in rows if row.kind in GRANT_KINDS and not row.repayable]
     loans = [row for row in rows if row.repayable or row.kind in LOAN_KINDS]
     grant_funding = sum((row.amount_max or row.amount_min or 0) for row in grants)
     in_progress = [row for row in rows if row.status in IN_PROGRESS]
@@ -112,4 +115,6 @@ def home_summary(workspace_id, today=None, view=None, saved=None):
         "saved_searches": saved_searches,
         "view": view,
         "scored": scored[:8],
+        "live_scores": live_scores,
+        "weights": weights,
     }

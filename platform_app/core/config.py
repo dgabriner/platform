@@ -181,6 +181,8 @@ class BaseConfig:
     PINKSHEET_WORKBOOK_URL = os.environ.get("PINKSHEET_WORKBOOK_URL") or None
     # False until the environment opts in, so a process stays offline by default.
     CONNECTOR_ALLOW_NETWORK = _bool("CONNECTOR_ALLOW_NETWORK", False)
+    # Optional opportunities research. Default false: findings stay a local extract.
+    OPPORTUNITIES_AI_ENABLED = _bool("OPPORTUNITIES_AI_ENABLED", False)
     CONNECTOR_HTTP_TIMEOUT = env_float("CONNECTOR_HTTP_TIMEOUT", 30, min=0.1, max=300)
     CONNECTOR_MAX_RETRIES = env_int("CONNECTOR_MAX_RETRIES", 3, min=0, max=10)
     # Per-connector daily request budgets, shared by every process through the database
@@ -279,6 +281,7 @@ class TestingConfig(BaseConfig):
     TIINGO_API_KEY = None
     BLS_API_KEY = None
     CONNECTOR_ALLOW_NETWORK = False
+    OPPORTUNITIES_AI_ENABLED = False
     CONNECTOR_DAILY_BUDGETS = {}   # vendor defaults; tests override per app
     CONNECTOR_RAW_ARCHIVE = False  # tests turn it on with a tmp_path dir
     CONNECTOR_RAW_ARCHIVE_DIR = None

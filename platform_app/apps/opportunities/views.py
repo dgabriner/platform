@@ -13,7 +13,9 @@ from platform_app.apps.opportunities.models.followup import FollowUp
 from platform_app.apps.opportunities.models.material import Material
 from platform_app.apps.opportunities.models.saved_search import SavedSearch
 from platform_app.apps.opportunities.models.work_item import WorkItem
-from platform_app.apps.opportunities.qualify import score_opportunity
+from platform_app.apps.opportunities.models.category import Category
+from platform_app.apps.opportunities.models.score_weight import WEIGHT_FIELDS
+from platform_app.apps.opportunities.qualify import DEFAULT_WEIGHTS, load_weights, score_opportunity
 from platform_app.apps.opportunities.rules import (
     ELIGIBILITY,
     ELIGIBILITY_LABELS,
@@ -116,8 +118,13 @@ def _page_context():
     saved_id = request.args.get("saved")
     if saved_id:
         saved = SavedSearch.get_scoped_or_404(int(saved_id), "Saved search not found")
-    summary = home_summary(current_workspace_id(), view=view, saved=saved)
+    workspace_id = current_workspace_id()
+    summary = home_summary(workspace_id, view=view, saved=saved)
     groups = {kind: [row for row in summary["rows"] if row.kind == kind] for kind in KINDS}
+    saved_weights = load_weights(workspace_id) or dict(DEFAULT_WEIGHTS)
+    categories = db.session.execute(
+        Category.scoped().order_by(Category.code).limit(50)
+    ).scalars().all()
     return dict(
         summary=summary, groups=groups, kinds=KINDS, kind_labels=KIND_LABELS,
         status_labels=STATUS_LABELS, owner_labels=OWNER_AREA_LABELS,
@@ -130,6 +137,9 @@ def _page_context():
         import_max_kib=MAX_UPLOAD_BYTES // 1024,
         import_max_rows=MAX_IMPORT_ROWS,
         view=view,
+        weight_fields=WEIGHT_FIELDS,
+        saved_weights=saved_weights,
+        categories=categories,
     )
 
 
@@ -193,7 +203,7 @@ def import_csv():
 @requires_role("viewer")
 def detail(item_id):
     obj = Opportunity.get_scoped_or_404(item_id, f"Opportunity {item_id} not found")
-    scored = score_opportunity(obj)
+    scored = score_opportunity(obj, weights=load_weights(obj.workspace_id))
     work_items = db.session.execute(
         WorkItem.scoped().where(WorkItem.opportunity_id == obj.id).order_by(WorkItem.id)
     ).scalars().all()

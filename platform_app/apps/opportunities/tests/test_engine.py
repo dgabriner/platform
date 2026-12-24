@@ -74,6 +74,8 @@ def test_dashboard_sections_and_saved_views(client, login, viewer):
     assert 'data-saved-view="career"' in html
     assert 'data-saved-view="equipment"' in html
     assert "Example ag cost-share (fake)" in html
+    assert 'data-grant-funding="20000.0"' in html or 'data-grant-funding="20000"' in html
+    assert "Example operating loan (fake)" in html
     filtered = client.get(HOME + "?view=ag_funding").data.decode()
     assert "Example ag cost-share (fake)" in filtered
     assert grant.id
@@ -238,6 +240,60 @@ def test_api_accepts_richer_fields(client, member, token_for):
     assert r.json["kind"] == "ag_grant"
     assert r.json["eligibility"] == "potentially_eligible"
     assert r.json["organization"] == "Example NRCS-style office"
+
+
+def test_grant_funding_excludes_jobs_and_loans(client, login, viewer):
+    today = date.today()
+    _add(name="Example soil grant (fake)", kind="ag_grant", amount_max=12000,
+         deadline=today + timedelta(days=6))
+    _add(name="Example platform job (fake)", kind="employment", amount_max=110000,
+         deadline=today + timedelta(days=6), owner_area="personal")
+    _add(name="Example equipment loan (fake)", kind="loan", repayable=True, amount_max=8000,
+         deadline=today + timedelta(days=6))
+    login(viewer)
+    html = client.get(HOME).data.decode()
+    assert 'data-grant-funding="12000.0"' in html or 'data-grant-funding="12000"' in html
+    assert "Example equipment loan (fake)" in html
+
+
+def test_saved_weights_change_the_detail_score(client, login, member):
+    row = _add(name="Example weighted grant (fake)", kind="grant", amount_max=40000,
+               eligibility="confirmed", probability=50, strategic_relevance=80,
+               complexity=20, matching_funds=0, time_to_benefit_days=40,
+               ongoing_obligations="Annual report", capacity_required="Farm records",
+               deadline=date.today() + timedelta(days=10))
+    login(member)
+    before = client.get(f"/opportunities/{row.id}").data.decode()
+    client.post("/opportunities/weights", data={
+        "economic_benefit": "0", "eligibility": "5", "strategic_relevance": "0",
+        "complexity": "0", "deadline_urgency": "0", "matching_funds": "0",
+        "probability": "0", "time_to_benefit": "0", "ongoing_obligations": "0",
+        "capacity": "0",
+    }, follow_redirects=True)
+    after = client.get(f"/opportunities/{row.id}").data.decode()
+    assert 'data-score="' in before and 'data-score="' in after
+    assert before.split('data-score="', 1)[1].split('"', 1)[0] != after.split('data-score="', 1)[1].split('"', 1)[0]
+    html = client.get(HOME).data.decode()
+    assert "Ranking weights" in html
+    assert "Workspace categories" in html
+
+
+def test_ingest_keeps_research_funding_kind(app, db):
+    ws = ensure_default_workspace()
+    source = Source(workspace_id=ws.id, name="Example research fixture (fake)", kind="rss",
+                    url="https://meta.example/sources/research.xml", is_demo=False, enabled=True)
+    db.session.add(source)
+    db.session.commit()
+    xml = (
+        "<rss><channel><item><title>Example fellowship (fake)</title>"
+        "<link>https://meta.example/research/fellowship</link><guid>research-1</guid>"
+        "<category>research_funding</category>"
+        "<description>Fixture. meta.example</description></item></channel></rss>"
+    )
+    out = ingest_source(source, body=xml, commit=True, force=True)
+    assert out["added"] == 1
+    row = db.session.execute(db.select(Opportunity)).scalar_one()
+    assert row.kind == "research_funding"
 
 
 def test_other_workspace_profile_is_404(client, login, viewer, make_workspace):

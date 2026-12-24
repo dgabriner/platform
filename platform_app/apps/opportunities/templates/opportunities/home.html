@@ -33,7 +33,7 @@
   <ul class="list">
     {% for row in summary.actionable %}
     <li data-actionable="{{ row.id }}"><a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a>
-      <span class="small">{{ kind_labels[row.kind] }}{% if row.score is not none %} &middot; score {{ row.score }}{% endif %}</span></li>
+      <span class="small">{{ kind_labels[row.kind] }}{% if summary.live_scores.get(row.id) is not none %} &middot; score {{ summary.live_scores.get(row.id) }}{% endif %}</span></li>
     {% endfor %}
   </ul>
   {% else %}<p class="small">No actionable opportunities yet.</p>{% endif %}
@@ -74,7 +74,7 @@
 
 <section class="card" style="margin-top:28px" data-dashboard="grants" data-grant-funding="{{ summary.grant_funding }}">
   <h2>Potential grant funding</h2>
-  <p>{{ summary.grant_funding }} across {{ summary.grants|length }} non-repayable rows.</p>
+  <p>{{ summary.grant_funding }} across {{ summary.grants|length }} grant, cost-share, incentive, tax and research rows.</p>
 </section>
 
 <section class="card" style="margin-top:28px" data-dashboard="loans">
@@ -164,6 +164,31 @@
     {{ field('eligibility', 'Eligibility', type='select', choices=eligibility_choices, value='unknown') }}
     {{ field('notes', 'Notes', type='textarea') }}
     {{ actions('Add') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px" data-category-form>
+  <h2>Workspace categories</h2>
+  {% if categories %}
+  <ul class="list">{% for category in categories %}
+    <li data-category="{{ category.code }}">{{ category.label }} <span class="small">{{ category.code }}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">Catalog types stay available. Save a workspace label for a type you use often.</p>{% endif %}
+  <form method="post" action="{{ url_for('opportunities_engine.add_category') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('code', 'Type', type='select', choices=kind_choices, value='ag_grant') }}
+    {{ field('label', 'Label') }}
+    {{ actions('Save category') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px" data-weight-form>
+  <h2>Ranking weights</h2>
+  <p class="small">Each weight is from 0 to 5. Missing criteria stay out of the total. Probability is used only when you enter it.</p>
+  <form method="post" action="{{ url_for('opportunities_engine.save_weights') }}" class="inline-form">
+    {{ csrf_field() }}
+    {% for name in weight_fields %}
+    {{ field(name, name.replace('_', ' '), type='number', step='0.1', value=saved_weights[name]) }}
+    {% endfor %}
+    {{ actions('Save weights') }}
   </form>
 </section>
 <section class="card" style="margin-top:28px">
