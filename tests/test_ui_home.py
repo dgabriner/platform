@@ -112,6 +112,13 @@ def test_shared_css_uses_copper_header_palette(app, client):
     assert b"/static/css/app.css?v=copper-header" in home.data
 
 
+def test_form_focus_ring_uses_copper_accent(app):
+    css = Path(app.static_folder, "css", "app.css").read_text()
+    assert "box-shadow: 0 0 0 3px rgba(154, 74, 36, .18);" in css
+    assert "rgba(29, 78, 69, .18)" not in css
+    assert "--accent: #9a4a24" in css
+
+
 def _fixture_series(db, ext="FAKE-WHEAT-TEST"):
     from platform_app.core.models import Series
     s = Series(source="fake", external_id=ext, title="Wheat fixture", meta={"example": True})
