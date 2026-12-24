@@ -139,7 +139,7 @@ These are the first things an institutional product must close (section 8).
   - Every PR description carries the risk tier (T0 to T4), evidence and a 3-line retro.
   - No commits to `main`.
   - Never change an existing test's expected values without stopping, explaining, and labeling the commit `test-change` (T2). The owner approved such changes when the behavior changed on purpose.
-  - Additive migrations, with numbers reserved in `docs/migrations-reserved.md` (next free is 0040).
+  - Additive migrations, with numbers reserved in `docs/migrations-reserved.md` (0040 to 0046 belong to other lanes, 0047 is `brk_negotiations`, next free is 0048).
   - Adding a dependency is T2 and needs a stated reason; `segno` was added for QR codes.
   - Deploy is T3. Spending money, deleting real data or backups, rotating credentials and force-pushing are T4.
 - **[history] Merging in practice.** The original flow (Reviewer pass file, `scripts/merge_reviewed.sh`) belongs to an older multi-agent Linux setup. The owner merged through GitHub PRs and said: "use your best judgement and keep moving". In practice: open a PR, wait for green CI (about 30 minutes, SQLite plus Postgres on GitHub Actions), then merge with a merge commit. Because merging means deploying, never merge red. Auto-fix on PRs wakes the session on CI failures and conflicts.

@@ -38,6 +38,7 @@
     <div class="brk-deal-meta">
       {{ ui.pill(brk_label(brk.LISTING_STATUSES, listing.status, None), 'ok' if listing.status == 'active' else 'muted') }}
       {% if listing.is_sample %}{{ ui.pill('Sample', 'warn') }}{% endif %}
+      {% if listing.is_firm() %}<span class="cp-tag firm">Firm until {{ listing.firm_until|localtime('%b %d, %I:%M %p') }}</span>{% else %}<span class="cp-tag">Indicative</span>{% endif %}
     </div>
   </div>
   <div class="cp-inst-px" aria-label="Asking price">
@@ -137,7 +138,7 @@
   {% endif %}
   {% endif %}
   </div>
-  <p class="cp-scope"><b>What this is</b> A seller's stated interest. The price and terms are a starting point for discussion, not a firm or executable quote. {{ cp_brand().name }} records the conversation; any binding agreement is made between the parties under their own contracts.</p>
+  <p class="cp-scope"><b>What this is</b> {% if listing.is_sample %}A fictional sample listing built from public market information so the book can be tried out. It is not an offer and no member stands behind it.{% else %}A seller's stated interest. {% if listing.is_firm() %}The seller says these terms are firm until {{ listing.firm_until|localtime('%b %d, %I:%M %p') }}; that is their statement, not an executable quote.{% else %}The price and terms are a starting point for discussion, not a firm or executable quote.{% endif %}{% endif %} {{ cp_brand().name }} records the conversation; any binding agreement is made between the parties under their own contracts.</p>
   <a class="cp-panel-only brk-btn ghost small" href="{{ url_for('brokerage.deal', ref=listing.ref) }}">Open full page</a>
 </aside>
 </div>

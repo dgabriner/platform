@@ -53,7 +53,7 @@
   <span class="cp-d-region" title="{{ brk_label(brk.REGIONS, l.region, l.region) }}">{{ l.region }}{% if l.state %} <small>{{ l.state }}</small>{% endif %}</span>
   <span class="cp-d-dlv">{{ l.start_date.strftime('%b %Y') }} <small>{{ cp_tenor(l.term_months) }}{% if l.shape %} {{ brk_label(brk.SHAPES, l.shape, None) }}{% endif %}</small></span>
   <span class="cp-d-qty">{{ l.quantity|brk_qty }} <small>{{ l.quantity_unit }}</small></span>
-  <span class="cp-d-px">{% if l.price is not none %}{{ cp_unit_price(l) }}<small>/{{ cp_price_unit(l) }}</small>{% if l.price_type != 'fixed' %}<span class="cp-d-basis">{{ 'Index' if l.price_type == 'index' else 'Negotiable' }}</span>{% endif %}{% else %}<small>{{ brk_label(brk.PRICE_TYPES, l.price_type, None) }}</small>{% endif %}</span>
+  <span class="cp-d-px">{% if l.price is not none %}{{ cp_unit_price(l) }}<small>/{{ cp_price_unit(l) }}</small>{% if l.price_type != 'fixed' %}<span class="cp-d-basis">{{ 'Index' if l.price_type == 'index' else 'Negotiable' }}</span>{% endif %}{% if l.is_firm() %}<span class="cp-d-firm">Firm</span>{% endif %}{% else %}<small>{{ brk_label(brk.PRICE_TYPES, l.price_type, None) }}</small>{% endif %}</span>
   <span class="cp-d-val">{% set _n = cp_notional(l) %}{% if _n %}{{ _n|brk_money }} <small class="cp-d-lbl">notional</small>{% endif %}</span>
   <span class="cp-d-ref"><span class="cp-side">Offer</span><span class="brk-deal-ref">{{ l.ref }}</span>{% if l.status != 'active' %}{{ pill(brk_label(brk.LISTING_STATUSES, l.status, None), 'muted') }}{% endif %}{% if l.is_sample %}{{ pill('Sample', 'warn') }}{% endif %}</span>
 </a>

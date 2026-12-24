@@ -30,6 +30,10 @@ class Listing(WorkspaceScoped, db.Model):
     total_value = db.Column(db.Float, nullable=True)
     details = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    # The poster's own statement of commitment: "indicative" (a level to discuss) or "firm" (they
+    # say they will deal on these terms until firm_until). After firm_until it reads as indicative.
+    firmness = db.Column(db.String(12), nullable=False, default="indicative", server_default="indicative")
+    firm_until = db.Column(db.DateTime, nullable=True)
     is_sample = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
@@ -42,6 +46,11 @@ class Listing(WorkspaceScoped, db.Model):
         y, m = divmod(self.start_date.month - 1 + int(self.term_months or 0), 12)
         first_after = dt.date(self.start_date.year + y, m + 1, 1)
         return first_after - dt.timedelta(days=1)
+
+    def is_firm(self, now=None) -> bool:
+        """Firm right now: marked firm and its time limit has not passed."""
+        return (self.firmness == "firm" and self.firm_until is not None
+                and self.firm_until > (now or utcnow()))
 
     def __repr__(self):
         return f"<Listing {self.ref} {self.energy_type} {self.region} {self.status}>"
