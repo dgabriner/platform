@@ -1,4 +1,4 @@
-"""Migration 0040_meal_kitchen: additive kitchen tables and columns."""
+"""Migration 0044_meal_kitchen: additive kitchen tables and columns."""
 import flask_migrate
 import pytest
 from sqlalchemy import inspect, text
@@ -7,7 +7,7 @@ from platform_app import create_app
 from platform_app.core.extensions import db
 
 PREV = "0039_brk_brokerage"
-HEAD = "0040_meal_kitchen"
+HEAD = "0044_meal_kitchen"
 NEW_TABLES = {
     "meal_ingredient_groups", "meal_recipe_steps", "meal_recipe_versions", "meal_recipe_notes",
     "meal_substitutions", "meal_nutrition_targets", "meal_day_kinds", "meal_leftovers",
