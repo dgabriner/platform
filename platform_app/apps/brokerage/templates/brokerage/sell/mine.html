@@ -1,0 +1,28 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}My listings · Anonymous Brokerage{% endblock %}
+{% block content %}
+<h1>My listings</h1>
+<div class="brk-actions">
+  <a class="brk-btn" href="{{ url_for('brokerage.listing_new') }}">Post a deal</a>
+</div>
+{% if listings %}
+<ul class="brk-list">
+  {% for l in listings %}
+  {% set n = counts.get(l.id, 0) %}
+  <li><a href="{{ url_for('brokerage.deal', ref=l.ref) }}">
+    <span class="brk-grow">
+      <strong>{{ l.quantity|brk_qty }} {{ l.quantity_unit }}</strong> {{ brk_label(brk.ENERGY_TYPES, l.energy_type, None) }}<br>
+      <small class="brk-muted"><span class="brk-deal-ref">{{ l.ref }}</span> · {{ l.region }} · {{ l.start_date.strftime('%b %Y') }}</small>
+    </span>
+    <span>
+      {{ ui.pill(brk_label(brk.LISTING_STATUSES, l.status, None), 'ok' if l.status == 'active' else 'muted') }}<br>
+      <small class="brk-muted">{{ n }} interested</small>
+    </span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("You have not posted a deal yet.") }}
+{% endif %}
+{% endblock %}

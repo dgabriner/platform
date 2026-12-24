@@ -199,6 +199,14 @@ def nav_items(user=None, app=None) -> list[dict]:
     return items
 
 
+def site_root_endpoint(app) -> str | None:
+    """home_endpoint of the first enabled manifest (by order) that sets site_root=True, or None."""
+    for m in manifests(enabled_names(app)):
+        if m.site_root and m.home_endpoint:
+            return m.home_endpoint
+    return None
+
+
 def home_endpoint(app) -> str | None:
     """HOME_ENDPOINT config if set, else the first enabled app manifest's home_endpoint."""
     explicit = app.config.get("HOME_ENDPOINT")

@@ -35,8 +35,8 @@ C8 delivered FDC foods, grams, a calorie plan helper and a shopping list. The li
 ## Allowed paths
 
 - `platform_app/apps/meals/**`
-- `migrations/versions/0039_meal_kitchen.py`
-- `tests/test_migration_0039.py`
+- `migrations/versions/0040_meal_kitchen.py`
+- `tests/test_migration_0040.py`
 - `tests/test_migration_0024.py` (head id only, `test-change`)
 - `docs/specs/meals-kitchen.md`
 - `docs/migrations-reserved.md`
@@ -69,7 +69,7 @@ C8 delivered FDC foods, grams, a calorie plan helper and a shopping list. The li
 9. Given a successful experiment, when it is promoted, then a recipe version is written and the experiment stays linked.
 10. Given `flask seed` on an empty workspace, when the meals home and kitchen pages load, then everyday, sourdough, endurance and holiday demonstration rows are present and labeled fake/example.
 11. Viewers can read kitchen pages. Members can write. Another workspace's recipe, experiment or event is 404.
-12. Migration `0039_meal_kitchen` is additive, has a downgrade, and `flask db check` stays clean.
+12. Migration `0040_meal_kitchen` is additive, has a downgrade, and `flask db check` stays clean.
 
 ## Test plan
 

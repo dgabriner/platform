@@ -1,7 +1,7 @@
 """meals kitchen: recipe structure, versions, nutrition targets, leftovers, prices, experiments, events
 
-Revision ID: 0039_meal_kitchen
-Revises: 0038_wd_feed_demo
+Revision ID: 0040_meal_kitchen
+Revises: 0039_brk_brokerage
 Create Date: 2026-12-23 20:00:00
 
 Additive only. New meal_ tables and nullable or defaulted columns on existing recipe, ingredient,
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0039_meal_kitchen"
-down_revision = "0038_wd_feed_demo"
+revision = "0040_meal_kitchen"
+down_revision = "0039_brk_brokerage"
 branch_labels = None
 depends_on = None
 

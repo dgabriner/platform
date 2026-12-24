@@ -284,3 +284,79 @@ def test_default_order_failure_part_way_keeps_committed_rows_and_a_rerun_finishe
     res = _run(app)
     assert res.exit_code == 0, res.output
     assert _counts(db) == after
+
+
+# --- --workspace: load into another workspace (ab1-showcase-real-data) -------------------
+def _brokerage_ws(db):
+    from platform_app.core.models.workspace import Workspace
+    ws = Workspace(slug="brokerage", name="Anonymous Brokerage")
+    db.session.add(ws)
+    db.session.commit()
+    return ws
+
+
+def _in_ws(db, model, ws_id):
+    return db.session.execute(
+        db.select(db.func.count()).select_from(model).where(model.workspace_id == ws_id)).scalar()
+
+
+def test_workspace_option_loads_into_that_workspace_only(app, db):
+    from platform_app.core.workspaces import ensure_default_workspace
+    default_id = ensure_default_workspace().id
+    db.session.commit()
+    ws = _brokerage_ws(db)
+    res = _run(app, "--workspace", "brokerage")
+    assert res.exit_code == 0, res.output
+    assert "(workspace brokerage)" in res.output
+    assert _in_ws(db, Commodity, ws.id) == len(WATCHLIST)
+    assert sorted(db.session.execute(db.select(Thesis.title).filter_by(workspace_id=ws.id)).scalars()) == sorted(TITLES)
+    assert _in_ws(db, RelatedThesis, ws.id) == len(RELATED_EDGES)
+    for model in (Commodity, Thesis, Claim, RelatedThesis, SeriesLink):
+        assert _in_ws(db, model, default_id) == 0, model.__name__
+    for text in _all_text(db):
+        assert text and not FORBIDDEN_WORDS.search(text), text
+    counts = _counts(db)
+    assert counts["Evidence"] == counts["Feed"] == counts["NewsItem"] == counts["Observation"] == 0
+
+
+def test_workspace_option_second_run_adds_nothing(app, db):
+    _brokerage_ws(db)
+    assert _run(app, "--workspace", "brokerage").exit_code == 0
+    first = _counts(db)
+    res = _run(app, "--workspace", "brokerage")
+    assert res.exit_code == 0, res.output
+    assert _counts(db) == first
+
+
+def test_default_and_workspace_runs_share_series_and_keep_rows_apart(app, db):
+    ws = _brokerage_ws(db)
+    assert _run(app).exit_code == 0
+    series_after_default = _counts(db)["Series"]
+    assert _run(app, "--workspace", "brokerage").exit_code == 0
+    assert _counts(db)["Series"] == series_after_default  # series are shared, not copied
+    assert _in_ws(db, Commodity, ws.id) == len(WATCHLIST)
+    assert _counts(db)["Commodity"] == 2 * len(WATCHLIST)
+
+
+def test_unknown_workspace_is_refused_before_any_write(app, db):
+    from platform_app.core.models.workspace import Workspace
+    before = _counts(db)
+    workspaces = db.session.execute(db.select(db.func.count()).select_from(Workspace)).scalar()
+    res = _run(app, "--workspace", "brokerge")
+    assert res.exit_code != 0 and "Unknown workspace 'brokerge'" in res.output
+    assert _counts(db) == before
+    assert db.session.execute(db.select(db.func.count()).select_from(Workspace)).scalar() == workspaces
+
+
+def test_brokerage_member_sees_the_real_rows_view_only(app, db, client):
+    """A phone-and-PIN member opens Commodities and World Data from the brokerage home and sees
+    the starter rows of the brokerage workspace."""
+    from platform_app.apps.brokerage import services
+    member = services.create_member(phone="+14155550177", pin="2468", name="Buyer Person", role="buyer")
+    db.session.commit()
+    assert _run(app, "--workspace", "brokerage").exit_code == 0
+    assert client.post("/brokerage/login", data={"phone": member.phone_e164, "pin": "2468"}).status_code == 302
+    html = client.get("/commodities/").get_data(as_text=True)
+    assert "Crude oil, Brent" in html and "Cocoa" in html
+    html = client.get("/worlddata/").get_data(as_text=True)
+    assert TITLES[0] in html
