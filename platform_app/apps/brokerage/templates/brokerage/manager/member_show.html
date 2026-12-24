@@ -1,0 +1,94 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}{{ target.display_name }} · Anonymous Brokerage{% endblock %}
+{% macro act(action, text, kind="", confirm="") -%}
+<form method="post" action="{{ url_for('brokerage.member_action', member_id=target.id, action=action) }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>
+  {{ ui.csrf() }}
+  <button class="brk-btn {{ kind }}" type="submit">{{ text }}</button>
+</form>
+{%- endmacro %}
+{% block content %}
+{% set is_self = me and me.id == target.id %}
+<p><a href="{{ url_for('brokerage.members') }}">&larr; Members</a></p>
+<section class="brk-hero">
+  <p class="brk-muted">Other members see <strong>{{ target.public_label }}</strong></p>
+  <h1>{{ target.display_name }}{% if is_self %} <small class="brk-muted">(you)</small>{% endif %}</h1>
+  <div class="brk-deal-meta">
+    {{ ui.pill(target.role_label) }}
+    {% if target.is_manager %}{{ ui.pill('Manager', 'ok') }}{% endif %}
+    {% if target.status == 'active' %}{{ ui.pill('Active', 'muted') }}{% else %}{{ ui.pill('Disabled', 'warn') }}{% endif %}
+    {% if lock %}{{ ui.pill('Locked', 'warn') }}{% endif %}
+  </div>
+</section>
+
+<div class="brk-actions">
+  <a class="brk-btn" href="tel:{{ target.phone_e164 }}">Call {{ brk_phone(target.phone_e164) }}</a>
+</div>
+
+<section class="brk-card">
+  <dl class="brk-terms">
+    <dt>Phone</dt><dd><a href="tel:{{ target.phone_e164 }}">{{ brk_phone(target.phone_e164) }}</a></dd>
+    <dt>Company</dt><dd>{{ target.company or 'Not given' }}</dd>
+    <dt>Handle</dt><dd>{{ target.handle }}</dd>
+    <dt>Role</dt><dd>{{ target.role_label }}</dd>
+    <dt>Manager</dt><dd>{{ 'Yes' if target.is_manager else 'No' }}</dd>
+    <dt>Status</dt><dd>{{ 'Active' if target.status == 'active' else 'Disabled' }}</dd>
+    <dt>PIN</dt><dd>{% if lock == 'hard' %}Locked until a manager unlocks{% elif lock == 'soft' %}Locked for a few minutes{% elif target.failed_pins %}{{ target.failed_pins }} wrong in a row{% else %}OK{% endif %}</dd>
+    <dt>Joined</dt><dd>{{ target.created_at|localtime }}</dd>
+    <dt>Last sign-in</dt><dd>{{ target.last_login_at|localtime if target.last_login_at else 'Never' }}</dd>
+    <dt>Invited by</dt><dd>{% if target.invited_by %}<a href="{{ url_for('brokerage.member_show', member_id=target.invited_by.id) }}">{{ target.invited_by.display_name }}</a>{% else %}Not recorded{% endif %}</dd>
+  </dl>
+</section>
+
+<div class="brk-stats">
+  <a href="#listings" data-count="listings"><b>{{ listing_count }}</b><span>{{ 'listing' if listing_count == 1 else 'listings' }}</span></a>
+  <a href="#rooms" data-count="rooms"><b>{{ room_count }}</b><span>deal {{ 'room' if room_count == 1 else 'rooms' }}</span></a>
+  <a href="#actions"><b>&#9881;</b><span>actions</span></a>
+</div>
+
+<h2 id="listings">Listings</h2>
+{% for l in listings %}{{ ui.deal_card(l) }}{% else %}{{ ui.empty("No listings.") }}{% endfor %}
+{% if listing_count > shown %}<p class="brk-muted">Showing the newest {{ shown }} of {{ listing_count }}.</p>{% endif %}
+
+<h2 id="rooms">Deal rooms</h2>
+<ul class="brk-list">
+  {% for r in rooms %}
+  <li><a href="{{ url_for('brokerage.room', room_id=r.id) }}" data-room="{{ r.id }}">
+    <div class="brk-grow">
+      <div class="brk-ellipsis"><strong>{{ r.listing.ref }}</strong> as {{ r.side_of(target) or 'party' }}</div>
+      <small class="brk-muted">{{ brk_label(brk.ROOM_STAGES, r.stage, None) }} · {{ (r.last_message_at or r.created_at)|localtime }}</small>
+    </div>
+  </a></li>
+  {% else %}
+  <li>{{ ui.empty("No deal rooms.") }}</li>
+  {% endfor %}
+</ul>
+{% if room_count > shown %}<p class="brk-muted">Showing the latest {{ shown }} of {{ room_count }}.</p>{% endif %}
+
+<h2 id="actions">Actions</h2>
+<section class="brk-card">
+  <form class="brk-form" method="post" action="{{ url_for('brokerage.member_action', member_id=target.id, action='role') }}">
+    {{ ui.csrf() }}
+    {{ ui.select("role", "Role", brk.ROLES, value=target.role, required=True) }}
+    <button class="brk-btn ghost" type="submit">Change role</button>
+  </form>
+</section>
+<div class="brk-actions">
+  {% if target.status == 'active' %}
+  {{ act('pin_reset', 'Make a PIN reset link') }}
+  {% endif %}
+  {% if lock or target.failed_pins %}
+  {{ act('unlock', 'Unlock PIN') }}
+  {% endif %}
+  {% if not target.is_manager %}
+  {{ act('make_manager', 'Make manager', 'ghost', 'Make ' ~ target.display_name ~ ' a manager? Managers see every name and phone.') }}
+  {% elif not is_self %}
+  {{ act('remove_manager', 'Remove manager', 'ghost', 'Remove manager access for ' ~ target.display_name ~ '?') }}
+  {% endif %}
+  {% if target.status == 'active' %}
+  {% if not is_self %}{{ act('disable', 'Disable', 'bad', 'Disable ' ~ target.display_name ~ '? They are signed out right away.') }}{% endif %}
+  {% else %}
+  {{ act('enable', 'Enable') }}
+  {% endif %}
+</div>
+{% endblock %}

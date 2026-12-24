@@ -127,6 +127,9 @@ class BaseConfig:
     # "invite" (default, every environment): accounts come only from `flask create-user` or an
     # owner's invite (/invite/<token>); /signup answers 404. "open": anyone may sign up.
     SIGNUP_MODE = os.environ.get("SIGNUP_MODE", "invite").strip().lower() or "invite"
+    # Largest request body accepted (413 above it), checked before any form or upload is parsed.
+    # The biggest upload in any app is a 10 MiB brokerage document.
+    MAX_CONTENT_LENGTH = env_int("MAX_CONTENT_LENGTH", 16 * 1024 * 1024, min=1024 * 1024, max=200 * 1024 * 1024)
 
     # REST API / OpenAPI (flask-smorest). Swagger UI assets are served locally (no CDN).
     API_TITLE = "Hello, DB API"
