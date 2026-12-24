@@ -1,7 +1,7 @@
 """worlddata research OS: evidence review, thesis history, questions, forecasts, jobs
 
 Revision ID: 0046_wd_research_os
-Revises: 0039_brk_brokerage
+Revises: 0040_cmd_procurement
 Create Date: 2026-12-23
 
 Additive columns and tables only. Existing evidence rows default to accepted
@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0046_wd_research_os"
-down_revision = "0039_brk_brokerage"
+down_revision = "0040_cmd_procurement"
 branch_labels = None
 depends_on = None
 

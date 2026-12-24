@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV, HEAD = "0039_brk_brokerage", "0046_wd_research_os"
+PREV, HEAD = "0040_cmd_procurement", "0046_wd_research_os"
 
 
 @pytest.fixture()
@@ -18,7 +18,7 @@ def app_at_prev(tmp_path):
         db.session.remove()
 
 
-def test_0046_is_the_single_head_on_0039():
+def test_0046_is_the_single_head_on_0040():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory

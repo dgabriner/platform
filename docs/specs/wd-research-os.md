@@ -82,7 +82,7 @@ The app already stores theses, claims, falsifiers, series links, evidence, relat
 ## Rollout
 
 - Feature flag: none for pages (read paths). `WORLDDATA_AI_ENABLED` default unset/false. Research jobs never call a provider in this slice.
-- Migration plan: additive 0046 on `0039_brk_brokerage`. New columns nullable or with defaults. No drops.
+- Migration plan: additive 0046 on `0040_cmd_procurement`. New columns nullable or with defaults. No drops.
 
 ## Open questions
 
