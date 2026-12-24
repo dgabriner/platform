@@ -13,7 +13,8 @@ Prime puts the reserved number in each lane's prompt. A lane uses only its numbe
 | 0036 | user_settings (PR #13 hardening-settings-selfhost, bc-f94ece93, was 0031) | pr13 | 0035 | review |
 | 0037 | opp_opportunities (PR #14 Opportunity Watch, bc-ce8e7ee9) | pr14 | 0036 on pr13 (0035 on pr12, 0034 on main) | on main |
 | 0038 | wd_feed_demo | connect-keyless | 0037 | review |
-| 0039 | re_acquisition_workbench | cursor/re-acquisition-workbench-37dd | 0038 | in progress |
-| 0040 | next free | (unassigned) | 0039 | free |
+| 0039 | brk_brokerage (Anonymous Brokerage prototype) | ab1-brokerage-prototype | 0038 | on main |
+| 0040 | re_acquisition_workbench | cursor/re-acquisition-workbench-37dd | 0039 | in progress |
+| 0041 | next free | (unassigned) | 0040 | free |
 
 Lanes without a migration (finite-parse, ui-pro, real-data, L3, script branches) reserve nothing.

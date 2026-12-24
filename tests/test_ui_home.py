@@ -112,6 +112,56 @@ def test_shared_css_uses_copper_header_palette(app, client):
     assert b"/static/css/app.css?v=copper-header" in home.data
 
 
+def test_form_focus_ring_uses_copper_accent(app):
+    css = Path(app.static_folder, "css", "app.css").read_text()
+    assert "box-shadow: 0 0 0 3px rgba(154, 74, 36, .18);" in css
+    assert "rgba(29, 78, 69, .18)" not in css
+    assert "--accent: #9a4a24" in css
+
+
+def _current_nav_links(html):
+    nav = html.split('id="site-nav"', 1)[1].split("</nav>", 1)[0]
+    return re.findall(r"<a\b[^>]*aria-current=\"page\"[^>]*>", nav)
+
+
+def test_nav_marks_aria_current_on_the_open_page_only(client, login, owner):
+    login(owner)
+    home = client.get("/home").data.decode()
+    commodities = client.get("/commodities/").data.decode()
+    home_current = _current_nav_links(home)
+    commodities_current = _current_nav_links(commodities)
+    assert len(home_current) == 1
+    assert 'data-core-nav="home"' in home_current[0]
+    assert len(commodities_current) == 1
+    assert 'data-app="commodities"' in commodities_current[0]
+    assert 'data-core-nav="home"' not in commodities_current[0]
+
+
+def test_mobile_menu_keeps_checkbox_fallback_and_exposes_a_button(app, client):
+    html = client.get("/home").data.decode()
+    assert 'id="nav-toggle"' in html
+    assert 'class="nav-toggle"' in html
+    assert "data-nav-fallback" in html
+    assert 'id="nav-toggle-btn"' in html
+    assert 'aria-expanded="false"' in html
+    assert 'aria-controls="site-nav"' in html
+    assert 'aria-label="Open or close menu"' in html
+    js = Path(app.static_folder, "js", "ui.js").read_text()
+    assert "aria-expanded" in js
+    assert "nav-toggle-btn" in js
+
+
+def test_home_hero_has_space_before_dashboard_cards(app, client):
+    html = client.get("/home").data.decode()
+    hero_at = html.find('class="hero"')
+    spacer_at = html.find('class="home-after-hero"')
+    cards_at = html.find("data-home-dashboard")
+    assert 0 <= hero_at < spacer_at < cards_at
+    css = Path(app.static_folder, "css", "app.css").read_text()
+    assert ".home-after-hero { margin-top: 20px; }" in css
+    assert 'style="' not in html.split('class="home-after-hero"', 1)[1].split(">", 1)[0]
+
+
 def _fixture_series(db, ext="FAKE-WHEAT-TEST"):
     from platform_app.core.models import Series
     s = Series(source="fake", external_id=ext, title="Wheat fixture", meta={"example": True})

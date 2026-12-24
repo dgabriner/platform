@@ -1,0 +1,59 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}{{ other.display_name }} · Messages · Anonymous Brokerage{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
+{% block body_class %} brk-chat-page{% endblock %}
+{% block content %}
+{#- iPhone-style chat. brk-live.js polls data-chat-poll-url every 2 seconds, sends through
+    data-chat-send-url and keeps the receipt line under my last bubble. Without JavaScript the
+    form posts and the page reloads at #compose. -#}
+<div class="brk-convo" data-chat-poll-url="{{ url_for('brokerage.thread_poll', thread_id=thread.id) }}"
+     data-chat-send-url="{{ url_for('brokerage.thread_send', thread_id=thread.id) }}" data-last-id="{{ last_id }}">
+  <header class="brk-convo-head">
+    <a class="brk-back" href="{{ url_for('brokerage.messages') }}" aria-label="Back to Messages">
+      <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b class="brk-back-count" data-unread-badge{% if not brk_unread %} hidden{% endif %}>{{ brk_unread }}</b>
+    </a>
+    <details class="brk-who">
+      <summary aria-label="{{ other.display_name }}, contact details">
+        <span class="brk-av" aria-hidden="true">{{ other.display_name|brk_initials }}</span>
+        <span class="brk-who-name">{{ other.display_name }} <span aria-hidden="true">&#8250;</span></span>
+      </summary>
+      <div class="brk-who-card">
+        <p class="brk-who-big">{{ other.display_name }}</p>
+        {% if details and other.company %}<p class="brk-muted">{{ other.company }}</p>{% endif %}
+        <p class="brk-muted"><small>{{ other.role_label }}{% if other.is_manager %} · Manager{% endif %}</small></p>
+        {% if details %}
+        <p><a href="tel:{{ other.phone_e164 }}">{{ brk_phone(other.phone_e164) }}</a></p>
+        <div class="brk-who-actions">
+          <a class="brk-btn small" href="tel:{{ other.phone_e164 }}">Call</a>
+          <a class="brk-btn small ghost" href="{{ sms_href(other.phone_e164, '') }}">Text from my phone</a>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    <span class="brk-head-end" aria-hidden="true"></span>
+  </header>
+
+  <div class="brk-convo-list brk-bubbles" data-chat-list aria-live="polite" aria-label="Messages with {{ other.display_name }}">
+    {% if more %}<p class="brk-earlier"><a href="{{ url_for('brokerage.thread', thread_id=thread.id, before=first_id, _anchor='m' ~ first_id) }}">Load earlier messages</a></p>{% endif %}
+    {% if not bubbles %}<p class="brk-convo-empty" data-chat-empty>No messages yet. Say hello to {{ other.display_name }}.</p>{% endif %}
+    {#- the receipt line sits under my last bubble; brk-live.js moves it when that changes -#}
+    {% with bubbles = bubbles[:receipt_at] %}{% include "brokerage/messages/_bubbles.html" %}{% endwith %}
+    <p class="brk-receipt" data-receipt{% if not receipt %} hidden{% endif %}>{{ receipt }}</p>
+    {% with bubbles = bubbles[receipt_at:] %}{% include "brokerage/messages/_bubbles.html" %}{% endwith %}
+  </div>
+
+  <p class="brk-chat-error" data-chat-error role="alert" hidden></p>
+  {% if can_send %}
+  <form id="compose" class="brk-composer" method="post" action="{{ url_for('brokerage.thread_send', thread_id=thread.id) }}" data-chat-compose>
+    {{ ui.csrf() }}
+    <input type="hidden" name="client_token" value="{{ page_token }}">
+    <textarea name="body" rows="1" maxlength="{{ text_max }}" required aria-label="Text Message" placeholder="Text Message" enterkeyhint="send" autocomplete="off"></textarea>
+    <button class="brk-send" type="submit" aria-label="Send"><span class="brk-send-dot"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13.5V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+  </form>
+  {% else %}
+  <p id="compose" class="brk-paused">This account is paused. You can read your texts, but new ones cannot be sent.</p>
+  {% endif %}
+</div>
+{% endblock %}

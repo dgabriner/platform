@@ -1,0 +1,19 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}PIN reset link · Anonymous Brokerage{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('brokerage.member_show', member_id=target.id) }}">&larr; {{ target.display_name }}</a></p>
+<h1>New PIN link for {{ target.display_name }}</h1>
+<p>It works once and expires in {{ hours }} hours. Their old PIN keeps working until they set a new one. Any older PIN link for them stops working now.</p>
+<p class="brk-muted">Only give it to {{ target.display_name }}. Anyone with this link can set their PIN.</p>
+
+<div class="brk-qr">{{ qr }}</div>
+<div class="brk-actions">
+  <a class="brk-btn" href="{{ sms }}">Text it to {{ brk_phone(target.phone_e164) }}</a>
+  <div class="brk-copy">
+    <input id="pin-url" type="text" value="{{ url }}" readonly aria-label="PIN reset link">
+    <button class="brk-btn small" type="button" data-copy="#pin-url">Copy</button>
+  </div>
+  <a class="brk-btn ghost" href="{{ url_for('brokerage.member_show', member_id=target.id) }}">Done</a>
+</div>
+{% endblock %}

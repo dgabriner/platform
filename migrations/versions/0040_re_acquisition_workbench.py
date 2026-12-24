@@ -1,7 +1,7 @@
 """realestate: acquisition workbench tables
 
-Revision ID: 0039_re_acquisition_workbench
-Revises: 0038_wd_feed_demo
+Revision ID: 0040_re_acquisition_workbench
+Revises: 0039_brk_brokerage
 Create Date: 2026-12-23 20:00:00
 
 Additive only: desk, dossier facts, saved searches, comparison sets, underwriting
@@ -12,8 +12,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0039_re_acquisition_workbench"
-down_revision = "0038_wd_feed_demo"
+revision = "0040_re_acquisition_workbench"
+down_revision = "0039_brk_brokerage"
 branch_labels = None
 depends_on = None
 

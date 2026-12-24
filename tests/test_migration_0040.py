@@ -1,4 +1,4 @@
-"""Migration 0039_re_acquisition_workbench: additive desk, dossier, compare and scenario tables."""
+"""Migration 0040_re_acquisition_workbench: additive desk, dossier, compare and scenario tables."""
 import flask_migrate
 import pytest
 from sqlalchemy import inspect, text
@@ -6,8 +6,8 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0038_wd_feed_demo"
-HEAD = "0039_re_acquisition_workbench"
+PREV = "0039_brk_brokerage"
+HEAD = "0040_re_acquisition_workbench"
 NEW_TABLES = {
     "re_desks", "re_dossier_facts", "re_saved_searches", "re_compare_sets",
     "re_compare_members", "re_scenarios", "re_activities",
@@ -15,15 +15,15 @@ NEW_TABLES = {
 
 
 @pytest.fixture()
-def app_at_0038(tmp_path):
-    app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 're39.db'}"})
+def app_at_0039(tmp_path):
+    app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 're40.db'}"})
     with app.app_context():
         flask_migrate.upgrade(revision=PREV)
         yield app
         db.session.remove()
 
 
-def test_0039_up_down_up_keeps_properties(app_at_0038):
+def test_0040_up_down_up_keeps_properties(app_at_0039):
     assert not NEW_TABLES & set(inspect(db.engine).get_table_names())
     ws = db.session.execute(text("SELECT id FROM workspaces ORDER BY id LIMIT 1")).scalar()
     db.session.execute(text(
@@ -55,7 +55,7 @@ def test_0039_up_down_up_keeps_properties(app_at_0038):
     assert db.session.execute(text("SELECT property_id FROM re_changes")).scalar() == pid
 
 
-def test_0039_is_the_single_head_on_0038():
+def test_0040_is_the_single_head_on_0039():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory

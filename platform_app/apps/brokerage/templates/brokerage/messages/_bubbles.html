@@ -1,0 +1,12 @@
+{#- Chat bubbles of a direct thread. Rendered inside the list by thread.html, and alone as the
+    answer to thread_poll and to a brk-live send (brk-live.js inserts each [data-msg] row once, in
+    id order). One row per text: "cont" joins it to the run above (tighter, no tail on the one
+    above), "brk-when" is the centered time line after a pause. The body is escaped, then
+    http(s) links are made safe anchors (brk_linkify). data-token is only on my own rows, so a
+    pending bubble can find the stored copy of itself. -#}
+{%- for b in bubbles %}
+<div class="brk-m {{ 'mine' if b.mine else 'theirs' }}{{ ' cont' if b.cont }}" id="m{{ b.id }}" data-msg="{{ b.id }}" data-ts="{{ b.ts }}"{% if b.token %} data-token="{{ b.token }}"{% endif %}>
+{%- if b.divider %}<p class="brk-when">{{ b.divider }}</p>{% endif -%}
+<div class="brk-b"><span class="brk-sr">{{ 'You' if b.mine else other.display_name }}: </span>{{ b.html }}<time class="brk-sr" datetime="{{ b.iso }}">, {{ b.title }}</time></div>
+</div>
+{%- endfor %}
