@@ -14,13 +14,13 @@ Prime puts the reserved number in each lane's prompt. A lane uses only its numbe
 | 0037 | opp_opportunities (PR #14 Opportunity Watch, bc-ce8e7ee9) | pr14 | 0036 on pr13 (0035 on pr12, 0034 on main) | on main |
 | 0038 | wd_feed_demo | connect-keyless | 0037 | review |
 | 0039 | brk_brokerage (Anonymous Brokerage prototype) | ab1-brokerage-prototype | 0038 | on main |
-| 0040 | pb_goals | cursor/projects-os-b873 | 0039 | in progress |
-| 0041 | pb_milestones | cursor/projects-os-b873 | 0040 | in progress |
-| 0042 | pb_checklist_items | cursor/projects-os-b873 | 0041 | in progress |
-| 0043 | pb_cost_items | cursor/projects-os-b873 | 0042 | in progress |
-| 0044 | pb_notes | cursor/projects-os-b873 | 0043 | in progress |
-| 0045 | pb_assignments | cursor/projects-os-b873 | 0044 | in progress |
-| 0046 | pb_os_links | cursor/projects-os-b873 | 0045 | in progress |
-| 0047 | next free | (unassigned) | 0046 | free |
+| 0040 | cmd_procurement | commodities intelligence lane | 0039 while parallel | reserved |
+| 0041 | pf_research_terminal | portfolio research lane | 0039 while parallel | reserved |
+| 0042 | re_acquisition_workbench | real estate acquisition lane | 0039 while parallel | reserved |
+| 0043 | opp_engine | opportunities engine lane | 0039 while parallel | reserved |
+| 0044 | meal_kitchen | meals kitchen lane | 0039 while parallel | reserved |
+| 0045 | pb_os_links | cursor/projects-rebase-3721 | 0039 | in progress |
+| 0046 | wd_research_os | World Data research lane | 0039 while parallel | reserved |
+| 0047 | next free | (unassigned) | 0046 after the chain lands | free |
 
 Lanes without a migration (finite-parse, ui-pro, real-data, L3, script branches) reserve nothing.

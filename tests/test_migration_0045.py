@@ -1,4 +1,4 @@
-"""Migration 0046 adds project and task columns with batch mode.
+"""Migration 0045 adds project OS tables and columns with batch mode.
 
 On SQLite, batch mode rebuilds the table. Seed a parent project and child task,
 run down and up through env.py, and check the child keeps its link.
@@ -10,12 +10,21 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0045_pb_assignments"
-HEAD = "0046_pb_os_links"
+PREV = "0039_brk_brokerage"
+HEAD = "0045_pb_os_links"
+NEW_TABLES = (
+    "pb_goals",
+    "pb_milestones",
+    "pb_checklist_items",
+    "pb_cost_items",
+    "pb_notes",
+    "pb_assignments",
+    "pb_task_deps",
+)
 
 
 @pytest.fixture()
-def app_at_0045(tmp_path):
+def app_at_prev(tmp_path):
     app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'os.db'}"})
     with app.app_context():
         flask_migrate.upgrade(revision=PREV)
@@ -32,7 +41,7 @@ def _fk_ok():
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_0046_keeps_tasks_and_adds_os_columns(app_at_0045):
+def test_0045_keeps_tasks_and_adds_os_columns(app_at_prev):
     ws = _ws()
     db.session.execute(text(
         "INSERT INTO pb_projects (workspace_id, name, status, created_at) "
@@ -46,6 +55,8 @@ def test_0046_keeps_tasks_and_adds_os_columns(app_at_0045):
     db.session.remove()
 
     flask_migrate.upgrade(revision=HEAD)
+    tables = set(inspect(db.engine).get_table_names())
+    assert set(NEW_TABLES) <= tables
     cols = {c["name"] for c in inspect(db.engine).get_columns("pb_projects")}
     task_cols = {c["name"] for c in inspect(db.engine).get_columns("pb_tasks")}
     assert "kind" in cols and "goal_id" in cols
@@ -57,6 +68,8 @@ def test_0046_keeps_tasks_and_adds_os_columns(app_at_0045):
     db.session.remove()
 
     flask_migrate.downgrade(revision=PREV)
+    tables = set(inspect(db.engine).get_table_names())
+    assert set(NEW_TABLES).isdisjoint(tables)
     assert "kind" not in {c["name"] for c in inspect(db.engine).get_columns("pb_projects")}
     assert db.session.execute(text("SELECT project_id, title FROM pb_tasks")).one() == (
         pid, "MIG task (fake)")

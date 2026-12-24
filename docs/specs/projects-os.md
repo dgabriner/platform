@@ -26,10 +26,10 @@ No separate Area or Program tables.
 
 ## Allowed paths
 - `platform_app/apps/projects/`
-- `migrations/versions/0040` through `0046` project-app revisions that this change lands
+- `migrations/versions/0045_pb_os_links.py` (reserved slot 0045, revises 0039)
 - `docs/specs/projects-os.md`, `docs/specs/projects-cross-app-tasks.md`, `platform_app/apps/projects/README.md`
 - `scripts/demo.sh` (load the four demonstration projects)
-- `docs/migrations-reserved.md` (record 0040 through 0046)
+- `docs/migrations-reserved.md` (record 0045_pb_os_links)
 - `platform_app/core/static/css/app.css` (command-center layout only)
 
 ## Forbidden
