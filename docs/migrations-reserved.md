@@ -13,13 +13,14 @@ Prime puts the reserved number in each lane's prompt. A lane uses only its numbe
 | 0036 | user_settings (PR #13 hardening-settings-selfhost, bc-f94ece93, was 0031) | pr13 | 0035 | review |
 | 0037 | opp_opportunities (PR #14 Opportunity Watch, bc-ce8e7ee9) | pr14 | 0036 on pr13 (0035 on pr12, 0034 on main) | on main |
 | 0038 | wd_feed_demo | connect-keyless | 0037 | review |
-| 0039 | pb_goals | cursor/projects-os-b873 | 0038 | in progress |
-| 0040 | pb_milestones | cursor/projects-os-b873 | 0039 | in progress |
-| 0041 | pb_checklist_items | cursor/projects-os-b873 | 0040 | in progress |
-| 0042 | pb_cost_items | cursor/projects-os-b873 | 0041 | in progress |
-| 0043 | pb_notes | cursor/projects-os-b873 | 0042 | in progress |
-| 0044 | pb_assignments | cursor/projects-os-b873 | 0043 | in progress |
-| 0045 | pb_os_links | cursor/projects-os-b873 | 0044 | in progress |
-| 0046 | next free | (unassigned) | 0045 | free |
+| 0039 | brk_brokerage (Anonymous Brokerage prototype) | ab1-brokerage-prototype | 0038 | on main |
+| 0040 | pb_goals | cursor/projects-os-b873 | 0039 | in progress |
+| 0041 | pb_milestones | cursor/projects-os-b873 | 0040 | in progress |
+| 0042 | pb_checklist_items | cursor/projects-os-b873 | 0041 | in progress |
+| 0043 | pb_cost_items | cursor/projects-os-b873 | 0042 | in progress |
+| 0044 | pb_notes | cursor/projects-os-b873 | 0043 | in progress |
+| 0045 | pb_assignments | cursor/projects-os-b873 | 0044 | in progress |
+| 0046 | pb_os_links | cursor/projects-os-b873 | 0045 | in progress |
+| 0047 | next free | (unassigned) | 0046 | free |
 
 Lanes without a migration (finite-parse, ui-pro, real-data, L3, script branches) reserve nothing.

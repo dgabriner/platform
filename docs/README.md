@@ -23,5 +23,6 @@
 | `lessons/INBOX.md` | How the lessons inbox works. Entries are one file each in `lessons/inbox/<task-id>.md`; `make lessons` prints the index |
 | `lessons/LESSONS.md` | Curated lessons, each with where it is enforced |
 | `specs/` | Accepted task specs; `agents/status.md` says which of them have landed |
+| `handoffs/` | Handoffs between development sessions; `handoffs/counterparty.md` is the Anonymous Brokerage to Counterparty handoff |
 
 Promotion ladder for a lesson: inbox, then rule (`.cursor/rules/`), then check (`make check` or a test), then generator. A lesson with no enforcement point after 60 days gets reviewed for removal.

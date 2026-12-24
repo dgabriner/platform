@@ -1,6 +1,6 @@
 <div class="nav-group nav-primary">
-  <a href="{{ url_for('platform_home.home') }}" data-core-nav="home">Home</a>
-  {% for item in app_nav() %}<a href="{{ item.url }}" data-app="{{ item.app }}">{{ item.label }}</a>{% endfor %}
+  <a href="{{ url_for('platform_home.home') }}" data-core-nav="home"{% if request.endpoint == 'platform_home.home' %} aria-current="page"{% endif %}>Home</a>
+  {% for item in app_nav() %}<a href="{{ item.url }}" data-app="{{ item.app }}"{% if request.endpoint == item.endpoint %} aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
 </div>
 <div class="nav-group nav-account">
 {% if current_user.is_authenticated %}
@@ -20,23 +20,23 @@
     <input type="search" name="q" aria-label="Search this workspace" placeholder="Search" minlength="2" maxlength="100"
            value="{{ request.args.get('q', '') if request.endpoint == 'search.results' else '' }}">
   </form>
-  <a href="{{ url_for('alerts.watchlists') }}" data-core-nav="watchlists">Watchlists</a>
-  <a href="{{ url_for('alerts.rules') }}" data-core-nav="alerts">Alerts</a>
+  <a href="{{ url_for('alerts.watchlists') }}" data-core-nav="watchlists"{% if request.endpoint == 'alerts.watchlists' %} aria-current="page"{% endif %}>Watchlists</a>
+  <a href="{{ url_for('alerts.rules') }}" data-core-nav="alerts"{% if request.endpoint == 'alerts.rules' %} aria-current="page"{% endif %}>Alerts</a>
   {% set unread = nav_unread_count() %}
-  <a href="{{ url_for('notify.inbox') }}" data-core-nav="inbox">Inbox{% if unread %} <span class="role" id="nav-unread" data-unread="{{ unread }}">{{ unread }}</span>{% endif %}</a>
+  <a href="{{ url_for('notify.inbox') }}" data-core-nav="inbox"{% if request.endpoint == 'notify.inbox' %} aria-current="page"{% endif %}>Inbox{% if unread %} <span class="role" id="nav-unread" data-unread="{{ unread }}">{{ unread }}</span>{% endif %}</a>
   {% endif %}
-  <a href="{{ url_for('auth.dashboard') }}">{{ current_user.name or current_user.email }} <span class="role">{{ current_role() or "no workspace" }}</span></a>
-  <a href="{{ url_for('settings.settings') }}">Settings</a>
-  {% if role_at_least('member') %}<a href="{{ url_for('auth.team') }}">Team</a>{% endif %}
-  {% if current_user.is_platform_owner %}<a href="/admin/">Admin</a>{% endif %}
-  <a href="/docs">API docs</a>
+  <a href="{{ url_for('auth.dashboard') }}"{% if request.endpoint == 'auth.dashboard' %} aria-current="page"{% endif %}>{{ current_user.name or current_user.email }} <span class="role">{{ current_role() or "no workspace" }}</span></a>
+  <a href="{{ url_for('settings.settings') }}"{% if request.endpoint == 'settings.settings' %} aria-current="page"{% endif %}>Settings</a>
+  {% if role_at_least('member') %}<a href="{{ url_for('auth.team') }}"{% if request.endpoint == 'auth.team' %} aria-current="page"{% endif %}>Team</a>{% endif %}
+  {% if current_user.is_platform_owner %}<a href="/admin/"{% if request.path.startswith('/admin') %} aria-current="page"{% endif %}>Admin</a>{% endif %}
+  <a href="/docs"{% if request.path == '/docs' or request.path.startswith('/docs/') %} aria-current="page"{% endif %}>API docs</a>
   <form method="post" action="{{ url_for('auth.logout') }}" class="nav-signout">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="btn btn-ghost">Sign out</button>
   </form>
 {% else %}
-  <a href="/docs">API docs</a>
-  <a href="{{ url_for('auth.login') }}">Sign in</a>
-  {% if signup_open() %}<a href="{{ url_for('auth.signup') }}">Sign up</a>{% endif %}
+  <a href="/docs"{% if request.path == '/docs' or request.path.startswith('/docs/') %} aria-current="page"{% endif %}>API docs</a>
+  <a href="{{ url_for('auth.login') }}"{% if request.endpoint == 'auth.login' %} aria-current="page"{% endif %}>Sign in</a>
+  {% if signup_open() %}<a href="{{ url_for('auth.signup') }}"{% if request.endpoint == 'auth.signup' %} aria-current="page"{% endif %}>Sign up</a>{% endif %}
 {% endif %}
 </div>

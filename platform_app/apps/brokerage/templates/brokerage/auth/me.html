@@ -1,0 +1,55 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Me · Anonymous Brokerage{% endblock %}
+{% block content %}
+<section class="brk-hero">
+  <p class="brk-muted">Everyone else sees you as</p>
+  <h1>{{ member.public_label }}</h1>
+  {% if member.is_manager %}<p>{{ ui.pill("Manager", "ok") }}</p>{% endif %}
+</section>
+{% if errors.get("form") %}<div class="flash error" role="alert">{{ errors.get("form") }}</div>{% endif %}
+<div class="brk-card">
+  <dl class="brk-terms">
+    <dt>Code</dt><dd>{{ member.handle }}</dd>
+    <dt>Role</dt><dd>{{ member.role_label }}</dd>
+    <dt>Name</dt><dd>{{ member.display_name }}</dd>
+    <dt>Phone</dt><dd>{{ brk_phone(member.phone_e164) }}</dd>
+    <dt>Company</dt><dd>{{ member.company or "Not set" }}</dd>
+  </dl>
+  <p class="brk-muted"><small>Only you and managers see your name, phone and company, plus the other side of a deal after you both agree to share.</small></p>
+</div>
+
+<details class="brk-filters"{% if open_form == "profile" %} open{% endif %}>
+  <summary>Edit name and company</summary>
+  <form class="brk-form" method="post" action="{{ url_for('brokerage.me') }}">
+    {{ ui.csrf() }}
+    <input type="hidden" name="action" value="profile">
+    {{ ui.field("name", "Your name", form.name, required=True, error=errors.get("name"),
+                attrs='autocomplete="name" maxlength="120"') }}
+    {{ ui.field("company", "Company", form.company, error=errors.get("company"),
+                attrs='autocomplete="organization" maxlength="160"') }}
+    <button class="brk-btn" type="submit">Save</button>
+  </form>
+</details>
+
+<details class="brk-filters"{% if open_form == "pin" %} open{% endif %}>
+  <summary>Change PIN</summary>
+  <form class="brk-form" method="post" action="{{ url_for('brokerage.me') }}">
+    {{ ui.csrf() }}
+    <input type="hidden" name="action" value="pin">
+    {{ ui.pin_input("current", "Current PIN", error=errors.get("current")) }}
+    {{ ui.pin_input("pin", "New PIN", new=True, error=errors.get("pin")) }}
+    {{ ui.field("confirm", "New PIN again", "", type="password", required=True,
+                attrs='inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="new-password"') }}
+    <button class="brk-btn" type="submit">Change PIN</button>
+  </form>
+</details>
+
+<div class="brk-actions">
+  {% if member.is_manager %}<a class="brk-btn ghost" href="/homebase">Platform home (homebase)</a>{% endif %}
+  <form method="post" action="{{ url_for('brokerage.logout') }}">
+    {{ ui.csrf() }}
+    <button class="brk-btn bad" type="submit">Sign out</button>
+  </form>
+</div>
+{% endblock %}

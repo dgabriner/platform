@@ -1,0 +1,49 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}{{ 'Edit ' ~ listing.ref if listing else 'Post a deal' }} · Anonymous Brokerage{% endblock %}
+{% block content %}
+{% if listing %}
+<p><a href="{{ url_for('brokerage.deal', ref=listing.ref) }}">&larr; Back to {{ listing.ref }}</a></p>
+<h1>Edit {{ listing.ref }}</h1>
+{% else %}
+<p><a href="{{ url_for('brokerage.my_listings') }}">&larr; My listings</a></p>
+<h1>Post a deal</h1>
+{% endif %}
+
+<form class="brk-form" method="post"
+      action="{{ url_for('brokerage.listing_edit', ref=listing.ref) if listing else url_for('brokerage.listing_new') }}">
+  {{ ui.csrf() }}
+  {{ ui.select("energy_type", "Energy type", brk.ENERGY_TYPES, values.energy_type, required=True, blank="Pick one", error=errors.energy_type) }}
+  {{ ui.select("region", "Region", brk.REGIONS, values.region, required=True, blank="Pick one", error=errors.region) }}
+  <div class="brk-grid2">
+    {{ ui.field("state", "State", values.state, error=errors.state,
+                attrs='maxlength="2" autocapitalize="characters" autocomplete="off" placeholder="TX"') }}
+    {{ ui.field("delivery_point", "Delivery point", values.delivery_point, error=errors.delivery_point,
+                attrs='maxlength="80" autocomplete="off" placeholder="SP15"') }}
+  </div>
+  <div class="brk-grid2">
+    {{ ui.field("quantity", "Quantity", values.quantity, required=True, error=errors.quantity,
+                attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="50,000"') }}
+    {{ ui.select("quantity_unit", "Unit", brk.UNITS, values.quantity_unit, required=True, error=errors.quantity_unit) }}
+  </div>
+  {{ ui.select("shape", "Shape", brk.SHAPES, values.shape, error=errors.shape) }}
+  <div class="brk-grid2">
+    {{ ui.field("start_date", "Start date", values.start_date, type="date", required=True, error=errors.start_date,
+                attrs='min="2000-01-01" max="2100-12-31"') }}
+    {{ ui.field("term_months", "Term (months)", values.term_months, type="number", required=True, error=errors.term_months,
+                attrs='inputmode="numeric" min="1" max="' ~ brk.TERM_MONTHS_MAX ~ '" step="1" placeholder="12"') }}
+  </div>
+  <div class="brk-grid2">
+    {{ ui.field("price", "Price per unit", values.price, error=errors.price,
+                attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="42.50"') }}
+    {{ ui.select("price_type", "Pricing", brk.PRICE_TYPES, values.price_type, required=True, error=errors.price_type) }}
+  </div>
+  {{ ui.field("total_value", "Total contract value ($)", values.total_value, error=errors.total_value,
+              hint="Leave blank to use quantity times price.",
+              attrs='inputmode="decimal" autocomplete="off" maxlength="24" placeholder="2,100,000"') }}
+  <p class="brk-muted"><small>Do not put names, phone numbers or emails here. Buyers see your deal as {{ owner_label }}.</small></p>
+  {{ ui.textarea("details", "Other details", values.details, rows=5, maxlength=brk.DETAILS_MAX, error=errors.details,
+                 hint="Credit terms, delivery notes, what you are looking for.") }}
+  <button class="brk-btn" type="submit">{{ 'Save changes' if listing else 'Post deal' }}</button>
+</form>
+{% endblock %}
