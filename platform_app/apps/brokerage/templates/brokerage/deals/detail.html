@@ -1,9 +1,9 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Deal {{ listing.ref }} · Anonymous Brokerage{% endblock %}
+{% block title %}Deal {{ listing.ref }} · {{ cp_brand().name }}{% endblock %}
 
 {% macro status_form() -%}
-<form class="brk-form" method="post" action="{{ url_for('brokerage.listing_status', ref=listing.ref) }}">
+<form class="brk-form cp-status-form" method="post" action="{{ url_for('brokerage.listing_status', ref=listing.ref) }}">
   {{ ui.csrf() }}
   {{ ui.select("status", "Status", brk.LISTING_STATUSES, listing.status, required=True) }}
   <button class="brk-btn ghost" type="submit">Update status</button>
@@ -11,76 +11,135 @@
 {%- endmacro %}
 
 {% block content %}
-<p><a href="{{ url_for('brokerage.deals') }}">&larr; All deals</a></p>
+{% set type_label = brk_label(brk.ENERGY_TYPES, listing.energy_type, None) %}
+{% set region_label = brk_label(brk.REGIONS, listing.region, None) %}
+<nav class="cp-crumbs" aria-label="Breadcrumb">
+  <a href="{{ url_for('brokerage.deals') }}">Market Book</a>
+  <span aria-hidden="true">/</span>
+  <a href="{{ url_for('brokerage.deals', energy_type=listing.energy_type) }}">{{ type_label }}</a>
+  <span aria-hidden="true">/</span>
+  <span class="cp-mono" aria-current="page">{{ listing.ref }}</span>
+</nav>
 
-<div class="brk-deal-top">
-  <span class="brk-deal-type">{{ brk_label(brk.ENERGY_TYPES, listing.energy_type, None) }}</span>
-  <span class="brk-deal-ref">{{ listing.ref }}</span>
-</div>
-<h1>{{ listing.quantity|brk_qty }} {{ listing.quantity_unit }}</h1>
-<div class="brk-deal-meta">
-  {{ ui.pill(brk_label(brk.LISTING_STATUSES, listing.status, None), 'ok' if listing.status == 'active' else 'muted') }}
-  {% if listing.is_sample %}{{ ui.pill('Sample', 'warn') }}{% endif %}
-</div>
+<article class="cp-inst" data-instrument="{{ listing.ref }}">
+<header class="cp-inst-head">
+  <div class="cp-inst-id">
+    <div class="brk-deal-top">
+      <span class="cp-side">Offer</span>
+      <span class="brk-deal-type">{{ type_label }}</span>
+      <span class="brk-deal-ref">{{ listing.ref }}</span>
+    </div>
+    <h1>{{ listing.quantity|brk_qty }} {{ listing.quantity_unit }} <span class="cp-inst-where">{{ listing.region }}{% if listing.delivery_point %} · {{ listing.delivery_point }}{% endif %}</span></h1>
+    <p class="cp-inst-sub">
+      {{ listing.start_date.strftime('%b %Y') }} to {{ listing.end_date.strftime('%b %Y') }}
+      <span class="cp-dot" aria-hidden="true"></span>{{ cp_tenor(listing.term_months) }}
+      {% if listing.shape %}<span class="cp-dot" aria-hidden="true"></span>{{ brk_label(brk.SHAPES, listing.shape, None) }}{% endif %}
+    </p>
+    <div class="brk-deal-meta">
+      {{ ui.pill(brk_label(brk.LISTING_STATUSES, listing.status, None), 'ok' if listing.status == 'active' else 'muted') }}
+      {% if listing.is_sample %}{{ ui.pill('Sample', 'warn') }}{% endif %}
+    </div>
+  </div>
+  <div class="cp-inst-px" aria-label="Asking price">
+    {% if listing.price is not none %}
+    <span class="cp-eyebrow">Asking</span>
+    <b class="cp-num">{{ cp_unit_price(listing) }}</b>
+    <span class="cp-inst-unit">per {{ cp_price_unit(listing) }} · {{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</span>
+    {% else %}
+    <span class="cp-eyebrow">Asking</span>
+    <b class="cp-inst-noprice">{{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</b>
+    <span class="cp-inst-unit">No price listed</span>
+    {% endif %}
+    {% set _notional = cp_notional(listing) %}{% if _notional %}<span class="cp-inst-val">{{ _notional|brk_money }} notional</span>{% endif %}
+  </div>
+</header>
 
-<p class="brk-muted">
+<p class="brk-muted cp-inst-by">
   {% if is_owner %}Posted by you. Others see <strong>{{ listing.owner.public_label }}</strong>.
   {% else %}Posted by <strong>{{ listing.owner.public_label }}</strong>{% endif %}
 </p>
 
-<div class="brk-card">
-<dl class="brk-terms">
-  <dt>Type</dt><dd>{{ brk_label(brk.ENERGY_TYPES, listing.energy_type, None) }}</dd>
-  <dt>Region</dt><dd>{{ brk_label(brk.REGIONS, listing.region, None) }}{% if listing.state %}, {{ listing.state }}{% endif %}</dd>
-  {% if listing.delivery_point %}<dt>Delivery point</dt><dd>{{ listing.delivery_point }}</dd>{% endif %}
-  <dt>Quantity</dt><dd>{{ listing.quantity|brk_qty }} {{ listing.quantity_unit }}</dd>
-  {% if listing.shape %}<dt>Shape</dt><dd>{{ brk_label(brk.SHAPES, listing.shape, None) }}</dd>{% endif %}
-  <dt>Starts</dt><dd>{{ listing.start_date.strftime('%b %Y') }}</dd>
-  <dt>Term</dt><dd>{{ listing.term_months }} {{ 'month' if listing.term_months == 1 else 'months' }}, ends {{ listing.end_date.strftime('%b %Y') }}</dd>
-  {% if listing.price is not none %}<dt>Price</dt><dd>{{ '${:,.2f}'.format(listing.price) }} per {{ listing.quantity_unit }}</dd>{% endif %}
-  <dt>Pricing</dt><dd>{{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</dd>
-  {% if listing.total_value is not none %}<dt>Total value</dt><dd>{{ listing.total_value|brk_money }}</dd>{% endif %}
-  <dt>Posted</dt><dd>{{ posted.strftime('%b') }} {{ posted.day }}, {{ posted.year }}</dd>
-</dl>
-</div>
+<div class="cp-inst-grid">
+<div class="cp-inst-main">
+  <section aria-labelledby="terms-h">
+    <h2 id="terms-h" class="cp-h2">Commercial terms</h2>
+    <div class="brk-card cp-sheet">
+    <dl class="brk-terms">
+      <dt>Type</dt><dd>{{ type_label }}</dd>
+      <dt>Region</dt><dd>{{ region_label }}{% if listing.state %}, {{ listing.state }}{% endif %}</dd>
+      {% if listing.delivery_point %}<dt>Delivery point</dt><dd>{{ listing.delivery_point }}</dd>{% endif %}
+      <dt>Quantity</dt><dd>{{ listing.quantity|brk_qty }} {{ listing.quantity_unit }}</dd>
+      {% if listing.shape %}<dt>Shape</dt><dd>{{ brk_label(brk.SHAPES, listing.shape, None) }}</dd>{% endif %}
+      <dt>Starts</dt><dd>{{ listing.start_date.strftime('%b %Y') }}</dd>
+      <dt>Term</dt><dd>{{ listing.term_months }} {{ 'month' if listing.term_months == 1 else 'months' }}, ends {{ listing.end_date.strftime('%b %Y') }}</dd>
+      {% if listing.price is not none %}<dt>Price</dt><dd>{{ cp_unit_price(listing) }} per {{ cp_price_unit(listing) }}</dd>{% endif %}
+      <dt>Pricing</dt><dd>{{ brk_label(brk.PRICE_TYPES, listing.price_type, None) }}</dd>
+      {% if listing.total_value is not none %}<dt>Total value</dt><dd>{{ listing.total_value|brk_money }}</dd>{% endif %}
+      <dt>Posted</dt><dd>{{ posted.strftime('%b') }} {{ posted.day }}, {{ posted.year }}</dd>
+    </dl>
+    </div>
+  </section>
 
-{% if listing.details %}
-<h2>Details</h2>
-<div class="brk-card"><p>{% for line in listing.details.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></div>
-{% endif %}
-
-{% if is_owner %}
-<div class="brk-actions">
-  <a class="brk-btn" href="{{ url_for('brokerage.listing_edit', ref=listing.ref) }}">Edit deal</a>
-  <a class="brk-btn ghost" href="{{ url_for('brokerage.inbox') }}">{{ interested }} interested</a>
-  {% if can_share %}<a class="brk-btn ghost" href="{{ url_for('brokerage.share', ref=listing.ref) }}">Share with contacts</a>{% endif %}
-</div>
-{{ status_form() }}
-{% else %}
-<div class="brk-actions">
-  {% if my_room %}
-  <a class="brk-btn" href="{{ url_for('brokerage.room', room_id=my_room.id) }}">Open deal room</a>
-  {% elif can_ask %}
-  <form method="post" action="{{ url_for('brokerage.room_open', ref=listing.ref) }}">
-    {{ ui.csrf() }}
-    <button class="brk-btn" type="submit">I'm interested</button>
-  </form>
-  <p class="brk-muted"><small>The seller sees you as {{ member.public_label }}. You choose when to share who you are.</small></p>
-  {% elif listing.status == 'active' and member.role == 'seller' %}
-  <p class="brk-muted"><small>Only buyers and brokers can ask about a deal.</small></p>
+  {% if listing.details %}
+  <section aria-labelledby="notes-h">
+    <h2 id="notes-h" class="cp-h2">Details</h2>
+    <div class="brk-card cp-prose"><p>{% for line in listing.details.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></div>
+  </section>
   {% endif %}
-  {% for r in broker_rooms %}
-  <a class="brk-btn ghost" href="{{ url_for('brokerage.room', room_id=r.id) }}">Open your client's deal room</a>
-  {% endfor %}
-  {% if can_share %}<a class="brk-btn ghost" href="{{ url_for('brokerage.share', ref=listing.ref) }}">Share with contacts</a>{% endif %}
+
+  {% if nearby %}
+  <section aria-labelledby="near-h" class="cp-near">
+    <h2 id="near-h" class="cp-h2">Also in the book <small>{{ type_label }}, {{ listing.region }}</small></h2>
+    <p class="brk-muted cp-small">For context only. Listings differ in delivery point, profile and term, so their prices are not directly comparable.</p>
+    <div class="cp-book cp-book-flat cp-book-mini">
+      {% for l in nearby %}{{ ui.deal_card(l) }}{% endfor %}
+    </div>
+    <p class="cp-small"><a href="{{ url_for('brokerage.deals', energy_type=listing.energy_type, region=listing.region) }}">All {{ type_label|lower }} interest in {{ listing.region }}</a></p>
+  </section>
+  {% endif %}
 </div>
-{% if can_edit %}
-<h2>Manage this deal</h2>
-<p class="brk-muted"><small>You can change this deal because you are a manager. {{ interested }} interested.</small></p>
-<div class="brk-actions">
-  <a class="brk-btn ghost" href="{{ url_for('brokerage.listing_edit', ref=listing.ref) }}">Edit deal</a>
+
+<aside class="cp-inst-side" aria-label="Next step">
+  <div class="cp-panel">
+  <h2 class="cp-h2">Next step</h2>
+  {% if is_owner %}
+  <div class="brk-actions">
+    <a class="brk-btn" href="{{ url_for('brokerage.listing_edit', ref=listing.ref) }}">Edit deal</a>
+    <a class="brk-btn ghost" href="{{ url_for('brokerage.inbox') }}">{{ interested }} interested</a>
+    {% if can_share %}<a class="brk-btn ghost" href="{{ url_for('brokerage.share', ref=listing.ref) }}">Share with contacts</a>{% endif %}
+  </div>
+  {{ status_form() }}
+  {% else %}
+  <div class="brk-actions">
+    {% if my_room %}
+    <a class="brk-btn" href="{{ url_for('brokerage.room', room_id=my_room.id) }}">Open deal room</a>
+    {% elif can_ask %}
+    <form method="post" action="{{ url_for('brokerage.room_open', ref=listing.ref) }}">
+      {{ ui.csrf() }}
+      <button class="brk-btn" type="submit">I'm interested</button>
+    </form>
+    <p class="brk-muted"><small>The seller sees you as {{ member.public_label }}. You choose when to share who you are.</small></p>
+    {% elif listing.status == 'active' and member.role == 'seller' %}
+    <p class="brk-muted"><small>Only buyers and brokers can ask about a deal.</small></p>
+    {% endif %}
+    {% for r in broker_rooms %}
+    <a class="brk-btn ghost" href="{{ url_for('brokerage.room', room_id=r.id) }}">Open your client's deal room</a>
+    {% endfor %}
+    {% if can_share %}<a class="brk-btn ghost" href="{{ url_for('brokerage.share', ref=listing.ref) }}">Share with contacts</a>{% endif %}
+  </div>
+  {% if can_edit %}
+  <h2 class="cp-h2">Manage this deal</h2>
+  <p class="brk-muted"><small>You can change this deal because you are a manager. {{ interested }} interested.</small></p>
+  <div class="brk-actions">
+    <a class="brk-btn ghost" href="{{ url_for('brokerage.listing_edit', ref=listing.ref) }}">Edit deal</a>
+  </div>
+  {{ status_form() }}
+  {% endif %}
+  {% endif %}
+  </div>
+  <p class="cp-scope"><b>What this is</b> A seller's stated interest. The price and terms are a starting point for discussion, not a firm or executable quote. {{ cp_brand().name }} records the conversation; any binding agreement is made between the parties under their own contracts.</p>
+  <a class="cp-panel-only brk-btn ghost small" href="{{ url_for('brokerage.deal', ref=listing.ref) }}">Open full page</a>
+</aside>
 </div>
-{{ status_form() }}
-{% endif %}
-{% endif %}
+</article>
 {% endblock %}
