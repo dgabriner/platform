@@ -634,3 +634,17 @@ dialog.cp-cmd::backdrop { background: rgba(8, 14, 18, .55); }
 /* error pages inside the brokerage */
 .cp-error { max-width: 560px; padding: var(--cp-6) 0; }
 .cp-error h1 { margin: var(--cp-2) 0 var(--cp-3); }
+/* tags: short state words with a border, never colour alone */
+.cp-tag { display: inline-block; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 16px;
+  padding: 0 6px; border: 1px solid var(--cp-line-strong); border-radius: 2px; color: var(--cp-ink-2); white-space: nowrap; }
+.cp-tag.ok { color: var(--cp-ok); border-color: currentColor; }
+.cp-tag.firm { color: var(--cp-brass-ink); border-color: var(--cp-brass); }
+.cp-tag.muted { color: var(--cp-ink-3); border-style: dashed; }
+.cp-h3 { font-size: var(--cp-fs-xs); font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--cp-ink-2); margin: var(--cp-5) 0 var(--cp-2); }
+.cp-d-firm { display: block; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--cp-brass-ink); }
+.cp-d-firm::before { content: "\25C6 "; font-size: 8px; vertical-align: 1px; }
+/* negotiations list: where the terms stand, on the right of each room */
+.cp-nego-list li > a { align-items: flex-start; }
+.cp-nego-terms { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: 0 0 auto; text-align: right; padding-left: var(--cp-3); }
+.cp-nego-terms .cp-num { font-weight: 650; }
+.cp-nego-terms small { color: var(--cp-ink-3); white-space: nowrap; }

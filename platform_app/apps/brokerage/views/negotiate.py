@@ -206,3 +206,32 @@ def negotiation_context(room, member) -> dict:
                 can_propose=can_propose(room, member, history), proposal_form=proposals.initial(room, latest),
                 firmness_choices=proposals.FIRMNESS, firm_hours=proposals.FIRM_HOURS,
                 listing_rows=proposals.term_rows(room.listing))
+
+
+def latest_by_room(room_ids) -> dict:
+    """{room id: its newest proposal} for the inbox, in one query."""
+    if not room_ids:
+        return {}
+    newest = (db.select(db.func.max(Proposal.id))
+              .where(Proposal.workspace_id == access.workspace_id(), Proposal.room_id.in_(room_ids))
+              .group_by(Proposal.room_id))
+    rows = db.session.execute(db.select(Proposal).where(Proposal.id.in_(newest))).scalars().all()
+    return {p.room_id: p for p in rows}
+
+
+def terms_state(room, proposal, viewer) -> tuple[str, str]:
+    """(words, tone) for where the terms stand, from `viewer`'s side of the room."""
+    if proposal is None:
+        return ("No terms yet", "muted")
+    if proposal.status == "accepted":
+        return ("Terms agreed", "ok")
+    if proposal.status == "withdrawn":
+        return ("Terms withdrawn", "muted")
+    if proposal.status != "open" or proposal.expired():
+        return ("Terms expired", "muted")
+    side = room.side_of(viewer)
+    if side == proposal.side:
+        return ("Awaiting their response", "")
+    if side in proposals.PRINCIPALS:
+        return ("Your response", "firm")
+    return ("Awaiting a response", "")

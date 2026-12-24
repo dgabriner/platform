@@ -175,3 +175,104 @@ body.brk-chat-page .flash { margin: 8px 12px; }
 
 /* the deal room keeps its page layout; only the list and the compose bar change */
 .brk-compose.brk-composer { align-items: flex-end; }
+
+/* --- the deal room as a negotiation workspace (rooms/room.html) ---------------------------------
+   Phones: header, a terms strip that jumps to the terms, the conversation, then terms and status.
+   Desktop: conversation beside a sticky terms panel; very wide screens add the negotiations list. */
+.cp-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cp-4); }
+.cp-room-main, .cp-room-side { min-width: 0; }
+.cp-room-back { margin: 0 0 var(--cp-2); font-size: var(--cp-fs-sm); }
+.cp-room-title h1 { margin: 2px 0 var(--cp-3); font-size: 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cp-room-head .brk-deal { border: 1px solid var(--cp-line); border-radius: var(--cp-r-lg); background: var(--cp-surface); }
+.cp-room-head .brk-stage { margin: var(--cp-3) 0 0; }
+.cp-terms-strip { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: var(--cp-3) 0 0; padding: 10px 14px;
+  border: 1px solid var(--cp-line); border-left: 2px solid var(--cp-brass); border-radius: var(--cp-r); background: var(--cp-surface);
+  color: var(--cp-ink); text-decoration: none; min-height: var(--tap); }
+.cp-terms-strip b { font-size: 10.5px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-brass-ink); }
+.cp-terms-strip span { font-weight: 550; font-variant-numeric: tabular-nums; }
+.cp-terms-strip i { margin-left: auto; font-style: normal; font-size: var(--cp-fs-sm); color: var(--cp-accent); }
+.cp-room-h { margin: var(--cp-5) 0 0; }
+.cp-compose-note { margin: 4px 0 0; }
+.cp-room-side > * { margin-bottom: var(--cp-3); }
+.cp-room-side h2 { margin-top: var(--cp-4); }
+.cp-terms .cp-panel-head { align-items: center; }
+.cp-terms-lede { margin: 0 0 var(--cp-2); font-size: var(--cp-fs-sm); color: var(--cp-ink-2); }
+.cp-terms-dl { margin-bottom: var(--cp-2); }
+.cp-propose { margin-top: var(--cp-3); border-top: 1px solid var(--cp-line); }
+.cp-propose > summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; font-weight: 600; color: var(--cp-accent); list-style: none; }
+.cp-propose > summary::-webkit-details-marker { display: none; }
+.cp-propose > summary::before { content: "+"; display: inline-block; width: 18px; font-weight: 500; }
+.cp-propose[open] > summary::before { content: "\2212"; }
+.cp-propose-form { padding-bottom: var(--cp-2); }
+.cp-propose-form .brk-btn { width: 100%; }
+.cp-firmness { border: 0; padding: 0; margin: 0 0 var(--cp-3); min-width: 0; }
+.cp-firmness .brk-check { display: inline-flex; margin: 4px 18px 4px 0; }
+.cp-firmness .brk-hint { display: block; }
+.cp-history { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--cp-line); }
+.cp-history a { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: 10px; align-items: baseline; padding: 8px 0;
+  border-bottom: 1px solid var(--cp-line); color: var(--cp-ink); text-decoration: none; font-size: var(--cp-fs-sm); }
+.cp-history a:hover { color: var(--cp-accent); }
+.cp-history .is-superseded a, .cp-history .is-withdrawn a, .cp-history .is-expired a { color: var(--cp-ink-3); }
+.cp-history .is-accepted a { font-weight: 600; }
+.cp-history-state { text-align: right; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--cp-ink-3); }
+.cp-room-side .cp-scope { margin: var(--cp-3) 0 0; }
+.cp-moves { margin: 0; }
+.cp-moves form, .cp-moves .brk-btn { width: 100%; }
+.cp-room-list[hidden] { display: none; }
+
+/* proposals inside the conversation: a structured card, not a bubble */
+.brk-bubbles .brk-m.prop > .brk-msg.cp-msg-prop { background: transparent; color: inherit; border: 0; padding: 0; max-width: min(100%, 440px);
+  width: 100%; white-space: normal; }
+.brk-bubbles .brk-m.prop > .brk-msg.cp-msg-prop::before, .brk-bubbles .brk-m.prop > .brk-msg.cp-msg-prop::after { content: none; }
+.brk-bubbles .brk-m.prop { margin-top: 14px; }
+.cp-msg-prop time { display: block; padding: 4px 2px 0; font-size: 11px; color: var(--cp-ink-3); }
+.brk-m.mine .cp-msg-prop time { text-align: right; }
+.cp-prop { background: var(--cp-surface); border: 1px solid var(--cp-line-strong); border-radius: var(--cp-r-lg); overflow: hidden; text-align: left;
+  scroll-margin-top: calc(var(--cp-head-h) + 16px); }
+.cp-prop:target { outline: 2px solid var(--cp-focus); outline-offset: 2px; }
+.cp-prop.is-firm { box-shadow: inset 3px 0 0 var(--cp-brass); }
+.cp-prop.is-accepted { border-color: var(--cp-ok); box-shadow: inset 3px 0 0 var(--cp-ok); }
+.cp-prop.is-superseded, .cp-prop.is-withdrawn, .cp-prop.is-expired { opacity: .78; }
+.cp-prop-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px; background: var(--cp-surface-2);
+  border-bottom: 1px solid var(--cp-line); }
+.cp-prop-kind { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-ink-2); }
+.cp-prop-kind b { font-family: var(--cp-mono); font-weight: 500; }
+.cp-prop-by { font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+.cp-prop-state { margin-left: auto; }
+.cp-prop-terms { margin: 0; padding: 2px 12px; }
+.cp-prop-terms > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--cp-line); }
+.cp-prop-terms > div:last-child { border-bottom: 0; }
+.cp-prop-terms dt { font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+.cp-prop-terms dd { margin: 0; font-weight: 550; font-variant-numeric: tabular-nums; color: var(--cp-ink); }
+.cp-prop-terms > .chg { box-shadow: inset 2px 0 0 var(--cp-brass); margin-left: -12px; padding-left: 10px; }
+.cp-prop-terms > .chg dt::after { content: " \2022"; color: var(--cp-brass-ink); }
+.cp-was { display: block; font-weight: 400; font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+.cp-prop-cond { margin: 0; padding: 8px 12px; border-top: 1px solid var(--cp-line); font-size: var(--cp-fs-sm); color: var(--cp-ink-2); }
+.cp-prop-cond b, .cp-terms .cp-prop-cond b { display: block; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-ink-3); }
+.cp-terms .cp-prop-cond { padding: 0; border: 0; margin: 0 0 var(--cp-2); }
+.cp-prop-foot { margin: 0; padding: 8px 12px; border-top: 1px solid var(--cp-line); font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
+.cp-prop-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--cp-line); }
+
+@media (min-width: 1100px) {
+  .cp-room { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--cp-5); }
+  .cp-room-side { position: sticky; top: calc(var(--cp-head-h) + var(--cp-3)); max-height: calc(100vh - var(--cp-head-h) - var(--cp-5));
+    overflow: auto; overscroll-behavior: contain; padding-right: 2px; }
+  .cp-terms-strip { display: none; }
+}
+@media (min-width: 1600px) {
+  .cp-room.has-list { grid-template-columns: 264px minmax(0, 1fr) 380px; }
+  .cp-room.has-list .cp-room-list { display: block; position: sticky; top: calc(var(--cp-head-h) + var(--cp-3));
+    max-height: calc(100vh - var(--cp-head-h) - var(--cp-5)); overflow: auto; border: 1px solid var(--cp-line); border-radius: var(--cp-r-lg);
+    background: var(--cp-surface); }
+  .cp-room-list h2 { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--cp-line); }
+  .cp-room-list .brk-list { margin: 0; border: 0; border-radius: 0; }
+  .cp-room-list .brk-list li a { padding: 10px 14px; }
+  .cp-room-list .brk-list li a[aria-current="page"] { background: var(--cp-accent-soft); box-shadow: inset 2px 0 0 var(--cp-accent); }
+}
+/* proposal cards read at the terms-sheet size, not the bubble size */
+.cp-prop { font-size: 14px; line-height: 1.4; }
+.cp-prop-terms dd { font-size: 14px; }
+.cp-prop-terms > div { grid-template-columns: 68px minmax(0, 1fr); padding: 5px 0; }
+.cp-prop .brk-btn.small { min-height: 34px; }
+@media (pointer: coarse), (max-width: 1023px) { .cp-prop .brk-btn.small { min-height: var(--tap); } }
+.cp-room-head .brk-stage { overflow-x: auto; scrollbar-width: none; }

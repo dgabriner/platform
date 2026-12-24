@@ -233,12 +233,15 @@ def inbox():
     rooms = db.session.execute(stmt).scalars().all()
     last = _last_messages([r.id for r in rooms])
     unread = queries.unread_room_ids(member)
+    from platform_app.apps.brokerage.views.negotiate import latest_by_room, terms_state
+    latest = latest_by_room([r.id for r in rooms])
     rows = []
     for r in rooms:
         msg = last.get(r.id)
         rows.append(dict(room=r, who=_inbox_who(r, member), unread=r.id in unread,
-                         snippet=_snippet(msg.body) if msg is not None else "",
-                         system=msg is not None and msg.kind == "system"))
+                         snippet=_snippet(msg.body) if msg is not None and msg.kind != "proposal" else "",
+                         system=msg is not None and msg.kind == "system",
+                         proposal=latest.get(r.id), terms=terms_state(r, latest.get(r.id), member)))
     return render_template("brokerage/rooms/inbox.html", member=member, rows=rows, show_all=show_all,
                            limit=INBOX_ROWS)
 
