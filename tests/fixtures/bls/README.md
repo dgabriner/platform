@@ -25,3 +25,12 @@ the saved body):
 then update the expected values in the tests. The demo seed has its own copy of
 `v1_CUUR0000SA0.json` in `platform_app/core/data/fixtures/bls/`; keep the two identical
 (`tests/test_bls.py` checks it).
+
+## Retail average prices for commodities
+
+`v1_APU0000701111.json`, `v1_APU0000FS1101.json`, `v1_APU0000709112.json`,
+`v1_APU0000708111.json`, `v1_APU0000715211.json`, `v1_APU0000717311.json`, and
+`v1_APU000072610.json` are public v1 recordings from 2026-12-23 for flour, butter, milk,
+eggs, sugar, coffee, and electricity. Tests replay them and never call BLS. The commodities
+demo keeps its own copies under `platform_app/apps/commodities/fixtures/bls/`. October 2025
+is `-` with the lapse-in-appropriations footnote; the connector skips that point.

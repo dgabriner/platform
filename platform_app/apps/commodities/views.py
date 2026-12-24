@@ -46,10 +46,16 @@ def home():
                               .limit(200)).scalars().all()
     chart_row = next((r for r in rows if r.series_id), None)
     summaries = watched_summaries(rows)
+    from platform_app.apps.commodities.intel import dashboard_payload, rebased_chart
+    from platform_app.core.ui.chartjson import chart_json
+    list_id = request.args.get("list", type=int)
+    desk = dashboard_payload(rows, list_id=list_id)
+    chart_rows = [r["commodity"] for r in desk["rows"][:6]]
     return render_template("commodities/home.html", commodities=rows,
                            watching=sum(1 for r in rows if r.watching),
                            can_write=require_write(), series_choices=_series_choices(),
-                           chart_row=chart_row, summaries=summaries)
+                           chart_row=chart_row, summaries=summaries, desk=desk,
+                           compare_json=chart_json(rebased_chart(chart_rows)))
 
 
 
