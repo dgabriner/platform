@@ -1,0 +1,17 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}New PIN · Anonymous Brokerage{% endblock %}
+{% block content %}
+<section class="brk-hero">
+  <h1>New PIN</h1>
+  <p>Set a new PIN for the account ending in <strong>{{ last4 }}</strong>.</p>
+</section>
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form class="brk-form" method="post">
+  {{ ui.csrf() }}
+  {{ ui.pin_input("pin", "New PIN", new=True) }}
+  {{ ui.field("confirm", "New PIN again", "", type="password", required=True,
+              attrs='inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="new-password"') }}
+  <button class="brk-btn" type="submit">Save PIN</button>
+</form>
+{% endblock %}

@@ -10,6 +10,7 @@
         home_endpoint="demo.home",         # candidate target for the site brand/home link
         order=100,                         # nav ordering across apps (lower first)
         table_prefix="",                   # e.g. "cmd_": `flask new-feature --app` prefixes tables
+        site_root=False,                   # True: "/" shows this app's home when no app serves "/"
     )
 
 An app without APP gets a default manifest (title from the name, no nav, no home endpoint).
@@ -42,6 +43,7 @@ class AppManifest:
     home_endpoint: str | None = None
     order: int = 100
     table_prefix: str = ""             # "" or lowercase ending in "_", e.g. "cmd_" (used by the generator)
+    site_root: bool = False            # "/" serves home_endpoint when no enabled app has its own "/" rule
 
     def __post_init__(self):
         object.__setattr__(self, "nav", tuple(self.nav))

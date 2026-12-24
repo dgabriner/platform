@@ -1,0 +1,34 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Contacts · Anonymous Brokerage{% endblock %}
+{% block content %}
+<h1>Contacts</h1>
+<div class="brk-actions">
+  <a class="brk-btn" href="{{ url_for('brokerage.contact_new') }}">Add contact</a>
+</div>
+<form class="brk-form" method="get" action="{{ url_for('brokerage.contacts') }}" role="search">
+  <input type="search" name="q" value="{{ q }}" maxlength="80" enterkeyhint="search" autocomplete="off"
+         placeholder="Search name, company or number" aria-label="Search contacts">
+</form>
+{% if contacts %}
+<ul class="brk-list" aria-label="Your contacts">
+  {% for c in contacts %}
+  {% set edit = url_for('brokerage.contact_edit', contact_id=c.id) %}
+  <li><div>
+    <a class="brk-avatar" href="{{ edit }}" aria-hidden="true" tabindex="-1">{{ (c.name[:1] or '?')|upper }}</a>
+    <a class="brk-grow" href="{{ edit }}" style="color:inherit;text-decoration:none">
+      <div class="brk-ellipsis"><strong>{{ c.name }}</strong>{% if c.phone_e164 in member_phones %} {{ ui.pill('Member', 'ok') }}{% endif %}</div>
+      <div class="brk-ellipsis brk-muted"><small>{{ brk_phone(c.phone_e164) }}{% if c.company %} · {{ c.company }}{% endif %}</small></div>
+    </a>
+    <a class="brk-btn ghost small" href="tel:{{ c.phone_e164 }}" aria-label="Call {{ c.name }}">Call</a>
+    <a class="brk-btn ghost small" href="{{ sms_href(c.phone_e164, '') }}" aria-label="Text {{ c.name }}">Text</a>
+  </div></li>
+  {% endfor %}
+</ul>
+{% if more %}<p class="brk-muted"><small>Showing the first {{ contacts|length }}. Search to find the rest.</small></p>{% endif %}
+{% elif q %}
+{{ ui.empty("No contacts match your search.", url_for('brokerage.contacts'), "Show all contacts") }}
+{% else %}
+{{ ui.empty("No contacts yet. Add the people you work with, then share deals with them in two taps.") }}
+{% endif %}
+{% endblock %}
