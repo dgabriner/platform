@@ -43,7 +43,7 @@ Unauthenticated `/home` cards use the metric "Sign in", so the app purpose is ea
 ## Acceptance criteria
 
 1. Given a signed-out visitor, when they open `/home`, then the portfolio card shows the portfolio description and still contains "Sign in".
-2. Given a signed-in user, when they open `/home`, then the page shows `data-home-brief` with links to the inbox and alerts.
+2. Given a signed-in user, when they open `/home`, then the page shows `data-home-brief` with links to the inbox and alerts, and no signed-in card tells the user to sign in.
 3. Given a signed-out visitor, when they open `/homebase`, then each listed app has a sign-in link that returns to that app after login.
 4. Existing home dashboard tests still pass, including example badges and the failing `home_summary` guard.
 

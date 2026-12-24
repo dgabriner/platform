@@ -40,13 +40,17 @@ def _endpoint_url(endpoint):
         return "/"
 
 
-def _directory_card(manifest):
+def _directory_card(manifest, signed_in=False):
+    if signed_in:
+        detail = "Open this app."
+    else:
+        detail = "Sign in to open this workspace."
     return card(
         manifest.name,
         manifest.title,
         _endpoint_url(manifest.home_endpoint),
         manifest.description or "Open this app after you sign in.",
-        "Sign in to open this workspace.",
+        detail,
         empty=True,
         directory=True,
     )
@@ -135,7 +139,7 @@ def home_cards(user):
             except Exception:  # one broken card must not take down /home
                 log.exception("home_summary failed for app %s", manifest.name)
                 built = None
-        cards.append(built if built else _directory_card(manifest))
+        cards.append(built if built else _directory_card(manifest, signed_in=signed_in))
     cards.extend(_core_cards(user, signed_in))
     return cards
 
@@ -163,7 +167,13 @@ def home_brief(cards, signed_in):
     for item in cards:
         if item["app"] in {"watchlists", "alerts", "inbox"}:
             continue
-        if item.get("empty"):
+        if item.get("directory"):
+            items.append({
+                "href": item["href"],
+                "label": f"Open {item['title']}",
+                "detail": item["detail"],
+            })
+        elif item.get("empty"):
             items.append({
                 "href": item["href"],
                 "label": f"Set up {item['title']}",
