@@ -6,7 +6,8 @@ from platform_app.apps.commodities.models.commodity import Commodity
 
 class CommodityAdmin(OwnerModelView):
     column_list = ("id", "name", "category", "unit", "series_source", "series_key", "series_id",
-                   "watching", "alert_above", "alert_below", "notes", "workspace", "created_at", "updated_at")
+                   "watching", "alert_above", "alert_below", "price_basis", "currency", "frequency",
+                   "notes", "workspace", "created_at", "updated_at")
     column_searchable_list = ("name", "category", "unit", "series_source", "series_key", "notes")
     column_filters = ("name", "category", "unit", "series_source", "series_key", "series_id",
                       "watching", "alert_above", "alert_below", "workspace_id", "created_at")

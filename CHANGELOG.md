@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Commodities intelligence: lineage labels, unit conversion, recorded BLS retail fixtures, named watchlists, supplier quotes with landed cost, and a procurement workbench with mill versus flour math. Migration `0039_cmd_procurement`. Placeholder Pink Sheet maps stay labeled and are not treated as the input price.
+
 - Follow main on the test site (ab0-follow-main). A `deploy-sha` pin of exactly `follow-main` makes `deploy/dreamhost/update.sh` deploy the tip of the fetched `main` on every run, so platform.sourflour.org tracks `main` within one cron period while it is a test site. Read only from the pin file (an argument of `follow-main` is refused, and `--rollback` refuses the pin); the on-main check, the backup before pip and migrations, and the failed-run latch all still apply. A full SHA in the pin freezes the site as before. `docs/deploy-dreamhost.md` has the one-time switch to `dgabriner/platform`. New tests pin each case; no existing test changed.
 
 - Shared UI color: the site accent is copper (`#9a4a24`) with a matching header bar, so a deploy is easy to see on the live pages. The stylesheet link uses `?v=copper-header` so browsers do not keep a 30 day cached copy of the old CSS.

@@ -120,7 +120,7 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0038_wd_feed_demo"]  # wd_feeds.is_demo on top of opportunities
+    assert script.get_heads() == ["0039_cmd_procurement"]  # test-change: 0039 adds commodities procurement tables
     assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD
     assert script.get_revision("0026_wd_worlddata").down_revision == "0025_p31_managed_rules_armed"
     assert script.get_revision("0027_wd_feeds_news").down_revision == "0026_wd_worlddata"

@@ -13,6 +13,8 @@ APP = AppManifest(
     nav=[
         NavItem("Commodities", "commodities.home", login_required=True),
         NavItem("Bakery basket", "commodities.basket", login_required=True),
+        NavItem("Suppliers", "commodities_desk.suppliers", login_required=True),
+        NavItem("Procurement", "commodities_desk.procurement", login_required=True),
         NavItem("Weekly movers", "commodities.weekly", login_required=True),
     ],
     home_endpoint="commodities.home",
@@ -87,6 +89,8 @@ def seed():
     ensure_catalog_series(with_schedules=True, enabled=False, commit=False)   # paused: no live fetch
     link_commodity_source_keys(commit=False)
     _seed_sourflour(ws)
+    from platform_app.apps.commodities.demo_procurement import seed_procurement
+    seed_procurement(ws)
 
 
 def home_summary(user):

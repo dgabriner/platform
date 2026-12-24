@@ -1,8 +1,9 @@
 """Commodities starter watchlist for production: real names and real public series ids.
 
 Every (source, external_id) below already appears in this repo's connectors or fixtures (see
-docs/specs/p0-starter-data.md). Inputs with no verifiable id here (flour, butter, milk, eggs,
-diesel, electricity, yeast, salt) are left out rather than guessed. Series are definitions
+docs/specs/p0-starter-data.md). Diesel stays out until an EIA fixture is recorded. Yeast and salt have no verified
+public series id here, so they stay out rather than guessed. BLS retail ids come from
+the published average-price catalog and the recorded fixtures in tests/fixtures/bls. Series are definitions
 only (no fetch, no observations, no schedule); thresholds are left for Danny to set.
 """
 from platform_app.core.extensions import db
@@ -30,6 +31,23 @@ WATCHLIST = (
     ("Crude oil, WTI", "energy", "bbl", "pinksheet", "CRUDE_WTI", "World Bank Pink Sheet, monthly"),
     ("Crude oil, WTI daily", "energy", "bbl", "fred", "DCOILWTICO", "FRED, daily"),
     ("Gasoline, US regular retail", "energy", "gal", "eia", "PET.EMM_EPM0_PTE_NUS_DPG.W", "EIA, weekly"),
+    ("Flour, retail US city average", "grains", "lb", "bls", "APU0000701111",
+     "BLS retail flour, not bakery wholesale"),
+    ("Butter, retail US city average", "dairy", "lb", "bls", "APU0000FS1101",
+     "BLS retail butter, not foodservice wholesale"),
+    ("Milk, retail US city average", "dairy", "gal", "bls", "APU0000709112",
+     "BLS retail whole milk per gallon"),
+    ("Eggs, retail US city average", "proteins", "dozen", "bls", "APU0000708111",
+     "BLS retail large eggs per dozen"),
+    ("Sugar, retail US city average", "sweeteners", "lb", "bls", "APU0000715211",
+     "BLS retail sugar, not ICE futures"),
+    ("Coffee, retail US city average", "softs", "lb", "bls", "APU0000717311",
+     "BLS retail ground coffee, not green coffee"),
+    ("Electricity, retail US city average", "energy", "kwh", "bls", "APU000072610",
+     "BLS retail electricity per kWh"),
+    ("DAP fertilizer", "fertilizer", "mt", "pinksheet", "DAP", "World Bank Pink Sheet, monthly"),
+    ("Urea, E. Europe bulk", "fertilizer", "mt", "pinksheet", "UREA_EE_BULK",
+     "World Bank Pink Sheet, monthly"),
 )
 
 
