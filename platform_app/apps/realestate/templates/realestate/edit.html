@@ -8,7 +8,7 @@
   <form method="post" action="{{ url_for('realestate.edit', item_id=item.id) }}">
     {{ csrf_field() }}
     {{ field('name', 'Name', value=item.name, required=true) }}
-    {{ field('status', 'Shortlist status', type='select', choices=status_choices, value=item.status) }}
+    {{ field('status', 'Acquisition stage', type='select', choices=status_choices, value=item.status) }}
     {{ field('kind', 'Type', type='select', choices=kind_choices, value=item.kind) }}
     {{ field('listing_status', 'Listing status', type='select', choices=listing_status_choices, value=item.listing_status or '') }}
     {{ field('apn', 'APN (parcel number)', value=item.apn or '') }}

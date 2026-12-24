@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "macros/maps.html" import property_map %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% from "realestate/_macros.html" import num %}
 {% block title %}{{ d.property.name }} &middot; Real Estate{% endblock %}
 {% block head_extra %}
 {% if map_style_url and map_points %}
@@ -114,4 +116,6 @@
   <h2>Notes</h2>
   {% if p.notes %}<p>{{ p.notes }}</p>{% else %}<p class="small">No notes yet.</p>{% endif %}
 </section>
+
+{% include "realestate/_workbench_detail.html" %}
 {% endblock %}

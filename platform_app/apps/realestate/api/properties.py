@@ -19,7 +19,10 @@ class PropertySchema(Schema):
     id = fields.Integer(dump_only=True)
     workspace_id = fields.Integer(dump_only=True)
     name = fields.String(required=True, validate=validate.Length(min=1, max=200))
-    status = fields.String(load_default="new", validate=validate.OneOf(["new", "watching", "visited", "passed"]))
+    status = fields.String(load_default="new", validate=validate.OneOf(
+        ["discovered", "new", "researching", "watching", "shortlisted", "contacted",
+         "visit_scheduled", "visited", "offer_submitted", "counteroffer", "under_contract",
+         "due_diligence", "closed", "passed"]))
     address = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
     county = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
     state = fields.String(allow_none=True, validate=validate.Length(min=1, max=200))
