@@ -17,6 +17,12 @@
 # or others. The commit must be a full 40 character SHA that is on the fetched main branch.
 # Only refs/heads/main is fetched, never another branch.
 #
+# Follow mode (test site only, Danny's choice Dec 23, 2026): a pin file whose first line is
+# exactly "follow-main" deploys the tip of the fetched main on every run, so the site tracks
+# main within one cron period. It is read only from the pin file (never an argument) and never
+# for --rollback. Every other check still applies to the resolved SHA (on main, backup before
+# migrate, the failed-run latch). To freeze the site, write a full SHA into the pin again.
+#
 # The releases repo URL has no default: PLATFORM_REPO_URL must be set in platform.env.
 # platform.env must be the real file, ours, exactly mode 600, checked before any value is read.
 # Values are read with python-dotenv from the venv, exactly as the app reads them; once a release
@@ -124,7 +130,13 @@ else
     printf 'no pin, nothing deployed\n' >&2
     exit 1
 fi
-[[ "$WANT" =~ ^[0-9a-f]{40}$ ]] || die "SHA from $SOURCE must be a full 40 character lowercase SHA"
+FOLLOW=0
+if [ "$#" -eq 0 ] && [ "$PIN" = "follow-main" ]; then
+    [ "$ROLLBACK" = "0" ] || die "rollback needs a full SHA in $PIN_FILE, not follow-main"
+    FOLLOW=1; WANT=""; SOURCE="$PIN_FILE, following main"
+else
+    [[ "$WANT" =~ ^[0-9a-f]{40}$ ]] || die "SHA from $SOURCE must be a full 40 character lowercase SHA"
+fi
 if [ "$ROLLBACK" = "1" ] && [ "$PIN" != "$WANT" ]; then
     die "rollback to $WANT needs that SHA in $PIN_FILE first, so cron stays on it"
 fi
@@ -642,6 +654,10 @@ if [ "$rc" -ne 0 ]; then
 fi
 rm -f "$FETCH_ERR"
 MAIN_SHA="$(git -C "$CACHE" rev-parse --verify refs/remotes/deploy/main)"
+if [ "$FOLLOW" = "1" ]; then
+    WANT="$MAIN_SHA"; TARGET="$RELEASES/$WANT"
+    [[ "$WANT" =~ ^[0-9a-f]{40}$ ]] || die "fetched main $WANT is not a full 40 character SHA"
+fi
 
 GOT="$(git -C "$CACHE" rev-parse --verify -q "$WANT^{commit}" 2>/dev/null || true)"
 [ "$GOT" = "$WANT" ] || die "commit $WANT (from $SOURCE) was not found in the fetched main"

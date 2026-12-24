@@ -1333,7 +1333,13 @@ def test_script_is_executable_and_has_no_long_dashes():
     assert "set -eu" in text and "umask 077" in text
     assert "mv -T" in text  # atomic symlink swap, never ln -sfn on the live link
     assert "set -o pipefail" in text
-    assert "remote main" not in text and 'WANT="$MAIN_SHA"' not in text  # no fallback to main
+    assert "remote main" not in text  # no fallback to main
+    # test-change (ab0-follow-main, Danny's decision Dec 23, 2026): the tip of main is deployed only
+    # inside the follow-main branch, which only the exact pin "follow-main" turns on.
+    assert text.count('WANT="$MAIN_SHA"') == 1 and text.count("FOLLOW=1") == 1
+    follow = text[text.index('if [ "$FOLLOW" = "1" ]; then'):]
+    assert follow.index('WANT="$MAIN_SHA"') < follow.index("\nfi\n")
+    assert 'if [ "$#" -eq 0 ] && [ "$PIN" = "follow-main" ]; then' in text
     assert 'TOKEN_FILE="${PLATFORM_TOKEN_FILE:-$DATA_DIR/github-token}"' in text
     assert "PLATFORM_REPO_URL:-" not in text  # no default releases repo
     assert "github.com/" not in text
@@ -2153,3 +2159,79 @@ def test_a_record_from_another_boot_is_stale_and_nothing_is_signalled(origin, se
     finally:
         if _group_alive(other):
             os.killpg(other, 9)  # the sleep this test started
+
+
+# Follow mode (ab0-follow-main): a pin of exactly "follow-main" tracks the tip of main.
+
+def test_follow_main_pin_deploys_the_tip_of_main(origin, server_home):
+    _pin(server_home, "follow-main")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.second)
+    assert not (server_home / "releases" / origin.side).exists()
+    assert "following main" in _msgs(proc, server_home)
+
+
+def test_follow_main_picks_up_a_new_main_commit_and_backs_up_first(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home)
+    _pin(server_home, "follow-main")
+    assert _run(server_home, origin.url).returncode == 0
+    third = origin.push_main("app.txt", "v3\n")
+    proc = _run(server_home, origin.url)  # the next cron run, no new pin written
+    assert proc.returncode == 0, _out(proc)
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / third)
+    assert (server_home / "platform-base" / "app.txt").read_text() == "v3\n"
+    assert any(third[:12] in b.name for b in _backups(server_home))
+    again = _run(server_home, origin.url)
+    assert again.returncode == 0 and "already at " + third in _msgs(again, server_home)
+
+
+def test_follow_main_failed_run_latches_like_a_pinned_sha(origin, server_home):
+    _live_site(origin, server_home)
+    _fake_venv(server_home, fail="flask")
+    _pin(server_home, "follow-main")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 1
+    assert (server_home / "platform-data" / "update.failed").exists()
+    assert os.readlink(server_home / "platform-base") == str(server_home / "releases" / origin.first)
+    origin.push_main("app.txt", "v3\n")
+    later = _run(server_home, origin.url)
+    assert later.returncode == 1 and "an earlier run failed" in _msgs(later, server_home)
+
+
+def test_follow_main_freezes_again_when_a_sha_is_pinned(origin, server_home):
+    _pin(server_home, "follow-main")
+    assert _run(server_home, origin.url).returncode == 0
+    _settings_file(server_home)
+    _make_db(server_home)
+    _fake_venv(server_home)
+    _pin(server_home, origin.second)  # Danny freezes the site on this SHA
+    third = origin.push_main("app.txt", "v3\n")
+    proc = _run(server_home, origin.url)
+    assert proc.returncode == 0 and "already at " + origin.second in _msgs(proc, server_home)
+    assert not (server_home / "releases" / third).exists()
+
+
+@pytest.mark.parametrize("content", ["follow-main ", "Follow-Main", "follow-main-x", "follow"])
+def test_only_the_exact_follow_main_pin_follows(origin, server_home, content):
+    _pin(server_home, content)
+    proc = _run(server_home, origin.url)
+    if content == "follow-main ":
+        assert proc.returncode == 0, _out(proc)  # surrounding spaces are stripped like a SHA pin
+    else:
+        assert proc.returncode == 1 and "full 40 character" in _msgs(proc, server_home)
+        _nothing_changed(server_home, origin)
+
+
+def test_follow_main_is_never_taken_from_an_argument(origin, server_home):
+    proc = _run(server_home, origin.url, "follow-main")
+    assert proc.returncode == 1 and "full 40 character" in _msgs(proc, server_home)
+    _nothing_changed(server_home, origin)
+
+
+def test_rollback_refuses_a_follow_main_pin(origin, server_home):
+    _pin(server_home, "follow-main")
+    proc = _run(server_home, origin.url, "--rollback")
+    assert proc.returncode == 1 and "not follow-main" in _msgs(proc, server_home)
+    _nothing_changed(server_home, origin)
