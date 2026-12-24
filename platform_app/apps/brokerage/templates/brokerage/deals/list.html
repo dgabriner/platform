@@ -22,6 +22,7 @@
 
 {% block content %}
 <h1>Deals</h1>
+<p><a class="brk-btn ghost small" href="{{ url_for('brokerage.market') }}">Market at a glance</a></p>
 
 <details class="brk-filters"{% if filtering %} open{% endif %}>
   <summary>Filter and sort{% if chips %} ({{ chips|length }}){% endif %}</summary>
