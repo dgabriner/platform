@@ -44,6 +44,15 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 ## Progress log
 
 - 2026-12-24: audit done (reports in the git-excluded `.proof/audit/`: tests, security, data, routes, domain). Baseline screenshots in `.proof/baseline/` (not committed). Prime Agent and the explore-apps lane confirmed no overlap: this lane owns `layout.html` and `home.html`; keep `data-explore-app` tiles and the brand link.
+- 2026-12-24: wordmark explorations rendered (serif title case, spaced uppercase, lowercase) in header, sign-in, phone and favicon contexts; serif title case chosen. Commit `28c4979`: brand.py, present.py, mark and favicon, brk.css design system, shell with rail, tab bar and search dialog, sign-in, Market Book, Overview; titles and copy read the brand.
+- 2026-12-24: QA rounds r1 to r4 (`.proof/r*`, 1920, 1440, 1280, 1024, 390 and 360 px, light and dark): fixed the signed-out grid squeezing sign-in, the rail background, clipped book columns at 1024 (full table now from 1280 px, compact three-column record below), gas precision and MW unit on the deal page (`$45.00 per MWh` for a MW PPA, not "per MW"). No page scrolls sideways at any width.
+- New tests: `tests/test_brand.py` (29): brand defaults and overrides, theme cookie allow-list, role-aware rail with at most five phone tabs, unit price and unit, tenor, book rows without owner identity, no invented prices, sample note, instrument tabs keep filters.
+
+## How to resume
+
+1. Worktree `C:/Users/918825809/platform/.claude/worktrees/cp1-counterparty`, branch `cp1-counterparty-identity`.
+2. Local server: `.proof/tools/devenv.sh` (copies of the scratchpad tools; paths inside point at the session scratchpad) (SQLite `cp-dev.db`, demo manager phone (415) 555-0142, test PIN in `mkmember.py`), `flask run --port 5077`. Screens: `python .proof/tools/shots.py <label> [widths] [light|dark] [pages]` writes `.proof/<label>/`.
+3. Tests: `.proof/tools/runtests.sh <label>` runs the brokerage suite in four shards (about 4 minutes) and prints failures from the junit files.
 
 ## Open questions for Danny
 
