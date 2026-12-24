@@ -49,8 +49,8 @@ Real Estate Watch already stores listings, watch areas and a simple deal calcula
 
 ## Rollout
 
-- Migration `0042_re_acquisition_workbench` revises `0039_brk_brokerage`. Additive tables only.
-- Rollback: downgrade 0042. Existing properties stay.
+- Migration `0042_re_acquisition_workbench` revises `0047_brk_negotiations`. Additive tables only.
+- Rollback: downgrade 0042. Existing properties and brokerage tables stay.
 
 ## Open questions
 

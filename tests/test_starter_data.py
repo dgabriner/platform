@@ -74,7 +74,7 @@ def test_loads_the_four_theses_word_for_word_with_no_fake_rows(app, db):
     counts = _counts(db)
     assert counts["Evidence"] == counts["Feed"] == counts["NewsItem"] == counts["Observation"] == 0
     series = db.session.execute(db.select(Series)).scalars().all()
-    assert {s.source for s in series} <= {"fred", "derived", "pinksheet", "eia", "usda"}
+    assert {s.source for s in series} <= {"fred", "derived", "pinksheet", "eia", "usda", "bls"}  # test-change: BLS retail starter rows
     assert all(not (s.meta or {}).get("example") for s in series)
     assert all((s.meta or {}).get("source_label") == STARTER_LABEL for s in series)
     keys = {(s.source, s.external_id) for s in series}
@@ -119,7 +119,7 @@ def test_production_never_calls_dev_seed_paths(app, db, monkeypatch):
             monkeypatch.setattr(pkg, "seed", forbidden)
     res = _run(app)
     assert res.exit_code == 0, (res.output, res.exception)
-    assert "theses=4" in res.output and "commodities=18" in res.output
+    assert "theses=4" in res.output and "commodities=27" in res.output  # test-change: 9 verified retail and fertilizer rows
 
 
 def test_watchlist_ids_all_come_from_this_repo(app, db):
@@ -137,6 +137,8 @@ def test_watchlist_ids_all_come_from_this_repo(app, db):
             return ext in eia_src and ext.split(".")[1] in eia_fixture
         if source == "usda":
             return ext in usda_src
+        if source == "bls":
+            return (ROOT / "tests/fixtures/bls" / f"v1_{ext}.json").is_file()
         return False
 
     assert all(in_repo(row[3], row[4]) for row in WATCHLIST)

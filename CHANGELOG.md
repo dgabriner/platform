@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+- Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on negotiations migration `0047_brk_negotiations` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
+
+- Portfolio research terminal (pf-research-terminal). Books, cash, FX, snapshots, NAV, and a journal sit on commodities migration `0040_cmd_procurement` as `0041_pf_research_terminal`. Analysis only. Live fetch stays off.
+
+- Commodities intelligence: lineage labels, unit conversion, recorded BLS retail fixtures, named watchlists, supplier quotes with landed cost, and a procurement workbench with mill versus flour math. Migration `0040_cmd_procurement` revises brokerage `0039_brk_brokerage`. Placeholder Pink Sheet maps stay labeled and are not treated as the input price. `flask starter-data --workspace` stays available.
+
 - Hide brokerage link tokens in logs (ab3-redact-brokerage-tokens). The access log, `redact_text`, the 500 log and alert titles now hide the token segment of `/brokerage/join/<token>` and `/brokerage/pin/<token>` as they already did for `/invite/` and `/reset/` (one helper, `observability.redacted_path`). A logged PIN-reset link would let a log reader take over that account for 24 hours.
 - Platform design system spec (platform-design-system). Docs only. Keeps copper `#9a4a24`, records the current tokens on main `8e1f0b8`, and sets type, spacing, table, form, chart, state, focus, keyboard, mobile, and shell rules. Wave 1 is already on main. PR #13 is in review as the first home command center step. After this spec is reviewed, implementation proceeds one small branch at a time. No CSS, nav, or brokerage edits.
+
+- Home command center (home-command-center). Signed-out `/home` cards name what each app is for, and still ask the visitor to sign in. Signed-in `/home` starts with a short brief: inbox, alerts, and apps that still need a first record. Signed-out `/homebase` offers Sign in to open for each app, returning to that app after login. The stylesheet cache key is `home-brief`.
 
 - Explore the platform from the brokerage, with real data (ab1-explore-apps, ab1-showcase-real-data). The brokerage home ends with tiles for the other enabled apps that have a home page (Commodities, Portfolio, Real Estate, Opportunities, Meals, Projects, World Data), built from the core registry; members open them with their phone and PIN session as viewers of the brokerage workspace, so they look around but change nothing. `flask starter-data --workspace SLUG` loads the real starter content (the Commodities watchlist with real series ids and the four World Data theses) into that workspace instead of the default one; an unknown slug is refused before any write, and series stay shared, so charts fill from the same live pull. No made-up rows, no migration.
 

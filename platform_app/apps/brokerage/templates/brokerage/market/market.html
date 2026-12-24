@@ -1,15 +1,22 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
 {% import "brokerage/market/_parts.html" as mk %}
-{% block title %}Market · {{ cp_brand().name }}{% endblock %}
+{% block title %}Market Intelligence · {{ cp_brand().name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-market.css') }}">{% endblock %}
 {% block content %}
-<h1>Market</h1>
+<header class="cp-page-head">
+  <div>
+    <h1>Market Intelligence</h1>
+    <p>Activity inside this brokerage, beside public reference figures with their sources. Listed prices are asks to discuss, not trades or executable quotes.</p>
+  </div>
+</header>
 <nav class="mk-jump" aria-label="Sections">
   <a href="#overview">Overview</a><a href="#board">Board</a><a href="#prices">Prices</a><a href="#volume">Volume</a>
   <a href="#pipeline">Pipeline</a><a href="#activity">Activity</a><a href="#refs">References</a>
 </nav>
 
+<div class="mk-intel">
+<div class="mk-intel-main">
 <section id="overview" aria-labelledby="h-overview">
   <h2 id="h-overview">Overview</h2>
   {{ mk.kpis(kpi) }}
@@ -42,7 +49,7 @@
 </section>
 
 <section id="prices" aria-labelledby="h-prices">
-  <h2 id="h-prices">Price bands</h2>
+  <h2 id="h-prices">Price bands <span class="mk-kind">Listed asks</span></h2>
   <p class="brk-muted"><small>Asking prices of active deals that show a price, by energy type and deal unit, as listed (capacity in $ per MW-month). n/a when fewer than 2 deals have a price.</small></p>
   {% if bands %}
   <div class="mk-scroll">
@@ -99,8 +106,10 @@
   {% endif %}
 </section>
 
+</div>
+<aside class="mk-intel-side">
 <section id="refs" aria-labelledby="h-refs">
-  <h2 id="h-refs">Reference prices</h2>
+  <h2 id="h-refs">Reference prices <span class="mk-kind">Public sources</span></h2>
   <p class="mk-disclaimer">Public reference figures with their sources. Not quotes from this brokerage.</p>
   {% for g in ref_groups %}
   <h3>{{ g.label }}</h3>
@@ -117,4 +126,6 @@
   {{ ui.empty("No reference figures loaded yet.") }}
   {% endfor %}
 </section>
+</aside>
+</div>
 {% endblock %}

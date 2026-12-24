@@ -4,6 +4,11 @@ Contacts are private: every lookup filters on the brokerage workspace and on own
 other member (managers included) gets 404. Sharing with a member adds a Share row and an in-app
 notification. Sharing with someone who is not a member makes a single-use join invite and an
 sms: link the broker sends from their own phone; the site itself never sends anything.
+
+The listing owner and a paused account get the same Share row as any other member, but no
+notification, and the owner never sees a share of their own deal under "Shared with me". So the
+result ("Sent in the app", then "Already has this deal") and the "Sent before" mark on the share
+page read exactly as for any other member, and never tell a broker which contact is the seller.
 """
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ from sqlalchemy.orm import joinedload
 
 from platform_app.apps.brokerage import access, constants, links, queries, services
 from platform_app.apps.brokerage.access import member_required, role_required
+from platform_app.apps.brokerage.brand import brand
 from platform_app.apps.brokerage.models.contact import Contact
 from platform_app.apps.brokerage.models.listing import Share
 from platform_app.apps.brokerage.models.member import Member
@@ -31,14 +37,14 @@ LIST_MAX = 500          # contacts shown on one page (search narrows the rest)
 SHARED_MAX = 200        # newest "Shared with me" rows read
 ID_MAX = 2**31 - 1      # Postgres INTEGER; larger ids from a URL or form would make the driver raise
 
-# Share outcomes: (label, pill kind). "already" also covers the listing owner on purpose:
-# saying "they posted it" would tell the broker who the anonymous seller is.
+# Share outcomes: (label, pill kind). There is no outcome for the listing owner or a paused account:
+# they read "sent" the first time and "already" after that, exactly like any other member, because
+# "they posted it" or "paused" would tell the broker who the anonymous seller is.
 OUTCOMES = {
     "sent": ("Sent in the app", "ok"),
     "invite": ("Not a member yet", "warn"),
     "already": ("Already has this deal", "muted"),
     "self": ("That's you", "muted"),
-    "paused": ("Account paused", "muted"),
 }
 
 
@@ -319,17 +325,16 @@ def _share_with(member, listing, contacts, note):
         target = services.find_member_by_phone(contact.phone_e164)
         if target is not None and target.id == member.id:
             row["outcome"] = "self"
-        elif target is not None and (target.id == listing.owner_id or not target.is_active_member):
-            # Reads exactly like a delivered share (nothing is stored or sent), so a share result never
-            # tells a broker which contact posted the deal or which account is paused.
-            row["outcome"] = "sent"
         elif target is not None:
             if target.id in have_it:
                 row["outcome"] = "already"
             else:
+                # The owner and a paused account get the same row (so "Sent before" and a later
+                # "Already has this deal" match any member) but no notification.
                 db.session.add(Share(workspace_id=listing.workspace_id, listing_id=listing.id, from_id=member.id,
                                      contact_id=contact.id, to_member_id=target.id, note=note))
-                access.notify(target, f"{member.display_name} shared a deal with you", summary, deal_url)
+                if target.id != listing.owner_id and target.is_active_member:
+                    access.notify(target, f"{member.display_name} shared a deal with you", summary, deal_url)
                 have_it.add(target.id)
                 row["outcome"] = "sent"
         else:
@@ -339,7 +344,7 @@ def _share_with(member, listing, contacts, note):
             db.session.add(Share(workspace_id=listing.workspace_id, listing_id=listing.id, from_id=member.id,
                                  contact_id=contact.id, invite_id=invite.id, note=note))
             url = links.external_url("brokerage.join", token=token)
-            text = f"{first} shared an energy deal with you on Anonymous Brokerage: {url}"
+            text = f"{first} shared an energy deal with you on {brand().name}: {url}"
             if note:
                 text += "\n" + note
             row.update(outcome="invite", url=url, sms=access.sms_href(contact.phone_e164, text))
@@ -395,7 +400,8 @@ def shared():
         access.scoped(Share).where(Share.to_member_id == member.id)
         .options(joinedload(Share.listing), joinedload(Share.sender))
         .order_by(Share.created_at.desc(), Share.id.desc()).limit(SHARED_MAX)).scalars().all()
-    # Seen marks are set by the deal page, not here, so "New" stays until the deal is opened.
+    # Seen marks are set by the deal page, not here, so "New" stays until the deal is opened. A share
+    # of the member's own deal is never delivered (see _share_with), so it never shows here.
     shares = [s for s in rows if s.listing is not None and s.listing.workspace_id == member.workspace_id
-              and queries.can_view_listing(member, s.listing)]
+              and s.listing.owner_id != member.id and queries.can_view_listing(member, s.listing)]
     return render_template("brokerage/contacts/shared.html", shares=shares)

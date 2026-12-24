@@ -1,0 +1,18 @@
+{% if brief %}
+<section class="home-brief" data-home-brief>
+  <h2>Start here</h2>
+  <ol class="home-brief-list">
+    {% for item in brief %}
+    <li>
+      <a href="{{ item.href }}">{{ item.label }}</a>
+      <span class="small">{{ item.detail }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% elif signed_in %}
+<section class="home-brief" data-home-brief>
+  <h2>Start here</h2>
+  <p class="small">Nothing is waiting. Open a card to continue.</p>
+</section>
+{% endif %}

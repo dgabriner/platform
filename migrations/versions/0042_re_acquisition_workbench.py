@@ -1,19 +1,19 @@
 """realestate: acquisition workbench tables
 
 Revision ID: 0042_re_acquisition_workbench
-Revises: 0039_brk_brokerage
+Revises: 0047_brk_negotiations
 Create Date: 2026-12-23 20:00:00
 
 Additive only: desk, dossier facts, saved searches, comparison sets, underwriting
 scenarios and acquisition activity. Existing re_properties rows are not changed.
-Legacy status values stay valid.
+Legacy status values stay valid. Reserved number 0042; revises negotiations 0047.
 """
 from alembic import op
 import sqlalchemy as sa
 
 
 revision = "0042_re_acquisition_workbench"
-down_revision = "0039_brk_brokerage"
+down_revision = "0047_brk_negotiations"
 branch_labels = None
 depends_on = None
 

@@ -40,6 +40,8 @@ UPLOAD_SLACK_BYTES = 64 * 1024   # multipart headers and the CSRF field on top o
 CLOSED_STAGES = ("declined", "closed")
 BOTH_REVEALED = ("Both sides agreed. Names and phone numbers are now shown to you both. "
                  "You can share documents below.")
+BOTH_REVEALED_WITH_BROKER = ("Both sides agreed. Names, phone numbers and companies are now shown to the buyer, "
+                             "the seller and the buyer's broker. You can share documents below.")
 
 
 # --- small helpers ---------------------------------------------------------------------------
@@ -86,8 +88,13 @@ def _notify_others(room, actor, title, body) -> None:
 
 
 def _locked(room) -> Room:
-    """`room` read again under a row lock (FOR UPDATE on Postgres; SQLite has one writer at a
-    time anyway), so two taps at the same moment cannot both act on the old state."""
+    """`room` read again under a write lock, so two taps at the same moment cannot both act on the
+    old state. Postgres locks the row with FOR UPDATE. SQLite ignores FOR UPDATE and takes its write
+    lock only at a transaction's first write, so a no-op UPDATE of the row comes first: a second
+    request waits there until the first commits, and every read after it sees that commit."""
+    db.session.execute(
+        db.update(Room).where(Room.id == room.id, Room.workspace_id == room.workspace_id)
+        .values(updated_at=Room.updated_at).execution_options(synchronize_session=False))
     return db.session.execute(
         db.select(Room).where(Room.id == room.id, Room.workspace_id == room.workspace_id).with_for_update()
         .execution_options(populate_existing=True)).scalar_one()
@@ -96,6 +103,15 @@ def _locked(room) -> Room:
 def _mark_read(room, member) -> None:
     if _is_party(room, member):
         queries.mark_room_read(room, member)
+
+
+def _reveal_audience(room, side) -> str:
+    """Who sees the name, phone and company of `side` (buyer or seller) once both sides agree: the
+    other side, plus the room's broker when there is one. The broker is the buyer's, named by role."""
+    other = "the seller" if side == "buyer" else "the buyer"
+    if room.broker_id is None:
+        return other
+    return other + (" and your broker" if side == "buyer" else " and the buyer's broker")
 
 
 def _htmx() -> bool:
@@ -192,7 +208,11 @@ def room_open(ref):
         if existing is None:
             raise
         return redirect(_room_url(existing))
-    flash("You are in the deal room. Say hello. Names stay hidden until you both agree.", "success")
+    if room.broker_id is None:
+        flash("You are in the deal room. Say hello. Names stay hidden until you both agree.", "success")
+    else:
+        flash("You are in the deal room. Say hello. Names stay hidden until you and the seller both agree. "
+              f"Then {_reveal_audience(room, 'buyer')} see yours.", "success")
     return redirect(_room_url(room))
 
 
@@ -233,12 +253,15 @@ def inbox():
     rooms = db.session.execute(stmt).scalars().all()
     last = _last_messages([r.id for r in rooms])
     unread = queries.unread_room_ids(member)
+    from platform_app.apps.brokerage.views.negotiate import latest_by_room, terms_state
+    latest = latest_by_room([r.id for r in rooms])
     rows = []
     for r in rooms:
         msg = last.get(r.id)
         rows.append(dict(room=r, who=_inbox_who(r, member), unread=r.id in unread,
-                         snippet=_snippet(msg.body) if msg is not None else "",
-                         system=msg is not None and msg.kind == "system"))
+                         snippet=_snippet(msg.body) if msg is not None and msg.kind != "proposal" else "",
+                         system=msg is not None and msg.kind == "system",
+                         proposal=latest.get(r.id), terms=terms_state(r, latest.get(r.id), member)))
     return render_template("brokerage/rooms/inbox.html", member=member, rows=rows, show_all=show_all,
                            limit=INBOX_ROWS)
 
@@ -254,7 +277,9 @@ def _messages_context(room, viewer) -> dict:
     for msg in rows:
         if msg.sender_id is not None and msg.sender_id not in names:
             names[msg.sender_id] = _who(room, msg.sender, viewer)
-    return dict(messages=rows, names=names, last_id=rows[-1].id if rows else 0, more=more)
+    from platform_app.apps.brokerage.views.negotiate import cards
+    return dict(messages=rows, names=names, last_id=rows[-1].id if rows else 0, more=more,
+                proposal_cards=cards(room, viewer) if any(m.kind == "proposal" for m in rows) else {})
 
 
 def _room_context(room, member) -> dict:
@@ -276,9 +301,16 @@ def _room_context(room, member) -> dict:
         can_reveal=side in ("buyer", "seller") and not room.revealed and room.stage != "declined",
         i_agreed=(room.buyer_reveal_at if side == "buyer" else room.seller_reveal_at) is not None,
         other_agreed=(room.seller_reveal_at if side == "buyer" else room.buyer_reveal_at) is not None,
-        other_side=other_side, moves=_moves(room, member),
+        other_side=other_side, reveal_to=_reveal_audience(room, side) if other_side else "",
+        moves=_moves(room, member),
         can_upload=room.revealed and (party or member.is_manager), upload_on=uploads.upload_dir() is not None,
-        upload_limit=uploads.limit_text(), documents=documents, **_messages_context(room, member))
+        upload_limit=uploads.limit_text(), documents=documents, **_messages_context(room, member),
+        **_negotiation(room, member))
+
+
+def _negotiation(room, member) -> dict:
+    from platform_app.apps.brokerage.views.negotiate import negotiation_context
+    return negotiation_context(room, member)
 
 
 @bp.get("/rooms/<int:room_id>")
@@ -315,7 +347,8 @@ def room_messages(room_id):
                                           Message.id > after)).scalars().all()
         if not newer:
             return "", 204
-        stale = "system" in newer  # a reveal, stage change or document: the rest of the page changed
+        # a reveal, stage change, document or new terms: the rest of the page changed
+        stale = "system" in newer or "proposal" in newer
     if _is_party(room, member):
         queries.mark_room_read(room, member)
         db.session.commit()
@@ -410,14 +443,23 @@ def room_reveal(room_id):
     if room.revealed:
         if room.stage in ("inquiry", "negotiating"):
             room.stage = "revealed"
-        _system(room, BOTH_REVEALED, now)
+        _system(room, BOTH_REVEALED if room.broker_id is None else BOTH_REVEALED_WITH_BROKER, now)
         _notify_others(room, member, f"Names are shared on {room.listing.ref}",
                        "Both sides agreed. Open the deal room to see names, phone numbers and documents.")
-        flash("Both sides agreed. Names and phone numbers are shown below.", "success")
+        if room.broker_id is None:
+            flash("Both sides agreed. Names and phone numbers are shown below.", "success")
+        else:
+            flash(f"Both sides agreed. You, {_reveal_audience(room, side)} now see each other's names, "
+                  "phone numbers and companies.", "success")
     else:
         _notify_others(room, member, f"{name} wants to share names on {room.listing.ref}",
                        f"{name} agreed to share who they are. Agree in the deal room to see each other's names.")
-        flash("Thanks. Names show as soon as the other side agrees too.", "success")
+        if room.broker_id is None:
+            flash("Thanks. Names show as soon as the other side agrees too.", "success")
+        else:
+            other = "seller" if side == "buyer" else "buyer"
+            flash(f"Thanks. Your name, phone and company go to {_reveal_audience(room, side)} as soon as the "
+                  f"{other} agrees too.", "success")
     _mark_read(room, member)
     db.session.commit()
     return redirect(_room_url(room))

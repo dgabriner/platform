@@ -21,6 +21,18 @@ _ALIASES = {
     "rate": "rates",
     "bond": "rates",
     "bonds": "rates",
+    "inflation": "inflation",
+    "cpi": "inflation",
+    "recession": "equity",
+    "equity": "equity",
+    "stocks": "equity",
+    "crypto": "crypto",
+    "bitcoin": "crypto",
+    "fx": "fx",
+    "usd": "fx",
+    "currency": "fx",
+    "gold": "gold",
+    "correlation": "correlation",
 }
 
 
@@ -59,7 +71,17 @@ def shock_for_holding(holding, shocks):
         matched = False
         if holding_key and (holding_key == factor_key or (label_key and holding_key == label_key)):
             matched = True
+        asset = (getattr(holding, "asset_class", None) or "").lower()
         if factor_key == "rates" and bond:
+            matched = True
+        if factor_key == "crypto" and asset == "crypto":
+            matched = True
+        if factor_key == "equity" and asset in ("equity", "etf"):
+            matched = True
+        if factor_key == "gold" and ("gold" in (holding.symbol or "").lower()
+                                     or (holding.thesis_label or "").lower() == "gold"):
+            matched = True
+        if factor_key == "fx" and (holding.currency or "USD") != "USD":
             matched = True
         if not matched:
             continue

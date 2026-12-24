@@ -2,118 +2,216 @@
 {% import "brokerage/_macros.html" as ui %}
 {% block title %}{{ listing.ref }} deal room · {{ cp_brand().name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
+{% block body_class %} cp-room-page{% endblock %}
 {% block content %}
 {% set move_text = {'declined': 'Decline this inquiry', 'contract': 'Move to contract', 'closed': 'Mark deal closed'} %}
 {% set move_confirm = {'declined': 'Decline this inquiry? The room closes for new messages.',
                        'contract': 'Move this deal to contract? The listing will show as under contract.',
                        'closed': 'Mark this deal closed? The listing will show as closed.'} %}
-<p><a href="{{ url_for('brokerage.inbox', all=1) if manager_view else url_for('brokerage.messages') }}">&larr; {{ 'All rooms' if manager_view else 'Messages' }}</a></p>
-<h1>Deal room {% if manager_view %}{{ ui.pill('Manager view', 'warn') }}{% endif %}</h1>
+{% set on_table = latest_proposal if latest_proposal and latest_proposal.status in ('open', 'accepted') else none %}
+<div class="cp-room">
+{#- Desktop: brk.js fills this with the negotiations list (from the inbox page) beside the room. -#}
+<nav class="cp-room-list" data-room-list="{{ url_for('brokerage.inbox') }}" data-room-current="{{ room.id }}" aria-label="Your negotiations" hidden></nav>
 
-{{ ui.deal_card(listing) }}
+<section class="cp-room-main" aria-label="Conversation">
+  <header class="cp-room-head">
+    <p class="cp-room-back"><a href="{{ url_for('brokerage.inbox', all=1) if manager_view else url_for('brokerage.messages') }}">&larr; {{ 'All rooms' if manager_view else 'Messages' }}</a></p>
+    <div class="cp-room-title">
+      <span class="cp-eyebrow">Negotiation <span class="cp-mono">{{ listing.ref }}</span></span>
+      <h1>Deal room {% if manager_view %}{{ ui.pill('Manager view', 'warn') }}{% endif %}</h1>
+    </div>
+    {{ ui.deal_card(listing) }}
+    <div class="brk-stage" aria-label="Deal stage">
+      {% for v, text in brk.ROOM_STAGES %}{% if v != 'declined' or room.stage == 'declined' %}
+      <span{% if v == room.stage %} class="on" aria-current="step"{% endif %}>{{ text }}</span>
+      {% endif %}{% endfor %}
+    </div>
+    <a class="cp-terms-strip" href="#terms">
+      {% if agreed_proposal %}<b>Terms agreed</b><span>{{ cp_unit_price(agreed_proposal) or brk_label(brk.PRICE_TYPES, agreed_proposal.price_type, None) }} · {{ agreed_proposal.quantity|brk_qty }} {{ agreed_proposal.quantity_unit }} · {{ agreed_proposal.start_date.strftime('%b %Y') }}, {{ cp_tenor(agreed_proposal.term_months) }}</span>
+      {% elif on_table %}<b>On the table</b><span>Proposal {{ on_table.seq }}: {{ cp_unit_price(on_table) or brk_label(brk.PRICE_TYPES, on_table.price_type, None) }} · {{ on_table.quantity|brk_qty }} {{ on_table.quantity_unit }}{% if on_table.firmness == 'firm' and on_table.is_live() %} · Firm{% endif %}</span>
+      {% elif proposals_list %}<b>No open terms</b><span>Earlier proposals are in the history</span>
+      {% else %}<b>Listed terms</b><span>No proposal yet</span>{% endif %}
+      <i>Review terms</i>
+    </a>
+  </header>
 
-<div class="brk-stage" aria-label="Deal stage">
-  {% for v, text in brk.ROOM_STAGES %}{% if v != 'declined' or room.stage == 'declined' %}
-  <span{% if v == room.stage %} class="on" aria-current="step"{% endif %}>{{ text }}</span>
-  {% endif %}{% endfor %}
-</div>
-
-<section class="brk-card" id="people" aria-label="People in this room">
-  <dl class="brk-terms">
-    {% for role_text, p, name in parties %}
-    <dt>{{ role_text }}</dt>
-    <dd>{% if show_ids and p.id == member.id %}{{ p.display_name }} (you){% else %}{{ name }}{% endif %}{% if show_ids %}{% if p.company %}<br><small>{{ p.company }}</small>{% endif %}<br><a href="tel:{{ p.phone_e164 }}">{{ brk_phone(p.phone_e164) }}</a>{% endif %}</dd>
-    {% endfor %}
-  </dl>
-</section>
-
-{% if can_reveal %}
-<section class="brk-card" id="reveal">
-  <h2>Share who you are?</h2>
-  <p class="brk-muted">Names, phones and companies stay hidden until both sides agree.</p>
-  <p>{% if other_agreed %}{{ ui.pill('The ' ~ other_side ~ ' agreed', 'ok') }}{% else %}{{ ui.pill('The ' ~ other_side ~ ' has not agreed yet', 'muted') }}{% endif %}</p>
-  {% if i_agreed %}
-  <p>You agreed. Names show as soon as the {{ other_side }} agrees too.</p>
-  {% else %}
-  <form method="post" action="{{ url_for('brokerage.room_reveal', room_id=room.id) }}" data-confirm="Share your name, phone and company with the {{ other_side }} once they agree too?">
+  <h2 id="messages" class="cp-room-h">Conversation</h2>
+  {#- brk-live.js polls data-chat-poll-url every 2 seconds (?after=<#brk-after>, 204 when nothing is
+      new) and replaces the list; it cancels the htmx poll below, which stays as the fallback. -#}
+  <div id="brk-chat" class="brk-chat brk-bubbles" aria-live="polite" data-scroll-bottom
+       data-chat-poll-url="{{ url_for('brokerage.room_messages', room_id=room.id) }}" data-chat-mode="replace"
+       hx-get="{{ url_for('brokerage.room_messages', room_id=room.id) }}" hx-trigger="every 10s" hx-swap="innerHTML" hx-include="#brk-after">
+  {% include "brokerage/rooms/_messages.html" %}
+  </div>
+  <div id="brk-room-notice"></div>
+  {% if can_post %}
+  <div id="brk-compose-error"></div>
+  <form id="compose" class="brk-compose brk-composer" method="post" action="{{ url_for('brokerage.room_post', room_id=room.id) }}" data-chat-compose
+        hx-post="{{ url_for('brokerage.room_post', room_id=room.id) }}" hx-target="#brk-chat" hx-swap="innerHTML" hx-disabled-elt="find button">
     {{ ui.csrf() }}
-    <button class="brk-btn" type="submit">Agree to share who I am</button>
+    <textarea id="brk-body" name="body" rows="1" maxlength="{{ brk.MESSAGE_MAX }}" required aria-label="Message" placeholder="Message" enterkeyhint="send"></textarea>
+    <button class="brk-send" type="submit" aria-label="Send"><span class="brk-send-dot"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13.5V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   </form>
+  {% if not room.revealed %}<p class="brk-muted cp-compose-note"><small>Keep phone numbers and emails out until {% if room.broker_id %}the buyer and the seller both agree to share who they are{% else %}you both agree to share who you are{% endif %}.</small></p>{% endif %}
+  {% elif party %}
+  <p class="brk-muted" id="compose">This room is closed for new messages.</p>
+  {% elif manager_view %}
+  <p class="brk-muted" id="compose">Manager view is read only.</p>
   {% endif %}
 </section>
-{% elif party and not room.revealed and room.stage != 'declined' %}
-<p class="brk-muted">Names show here once the buyer and the seller both agree.</p>
-{% endif %}
 
-{% if moves %}
-<div class="brk-actions">
-  {% for mv in moves %}
-  <form method="post" action="{{ url_for('brokerage.room_stage', room_id=room.id) }}" data-confirm="{{ move_confirm[mv] }}">
-    {{ ui.csrf() }}
-    <input type="hidden" name="stage" value="{{ mv }}">
-    <button class="brk-btn{{ ' bad' if mv == 'declined' else (' ghost' if mv == 'closed' else '') }}" type="submit">{{ move_text[mv] }}</button>
-  </form>
-  {% endfor %}
-</div>
-{% endif %}
+<aside class="cp-room-side" aria-label="Commercial terms and deal status">
+  <section id="terms" class="cp-panel cp-terms" aria-labelledby="terms-h">
+    <div class="cp-panel-head"><h2 id="terms-h">Commercial terms</h2>
+      {% if agreed_proposal %}<span class="cp-tag ok">Terms agreed</span>
+      {% elif on_table and on_table.is_live() %}<span class="cp-tag{{ ' firm' if on_table.firmness == 'firm' }}">{{ 'Firm' if on_table.firmness == 'firm' else 'Indicative' }}</span>
+      {% elif on_table %}<span class="cp-tag muted">Expired</span>{% endif %}
+    </div>
+    <div class="cp-panel-body">
+      {% if agreed_proposal %}
+      <p class="cp-terms-lede">Proposal {{ agreed_proposal.seq }} was accepted {{ agreed_proposal.responded_at|localtime('%b %d, %I:%M %p') }}. These are the terms recorded in this room.</p>
+      {% set shown = agreed_proposal %}
+      {% elif on_table %}
+      <p class="cp-terms-lede">Proposal {{ on_table.seq }} is on the table{% if on_table.expires_at %}{% if on_table.is_live() %}, open until {{ on_table.expires_at|localtime('%b %d, %I:%M %p') }}{% else %}; it expired {{ on_table.expires_at|localtime('%b %d, %I:%M %p') }}{% endif %}{% endif %}.</p>
+      {% set shown = on_table %}
+      {% else %}
+      <p class="cp-terms-lede">{% if proposals_list %}No terms are open right now; earlier proposals are in the history below. These are the seller's listed terms.{% else %}The seller's listed terms. Nobody has put a proposal forward yet.{% endif %}</p>
+      {% set shown = listing %}
+      {% endif %}
+      <dl class="brk-terms cp-terms-dl">
+        {% for name, text in (listing_rows if shown is sameas listing else []) %}<dt>{{ name }}</dt><dd>{{ text }}</dd>{% endfor %}
+        {% if shown is not sameas listing %}
+        <dt>Volume</dt><dd>{{ shown.quantity|brk_qty }} {{ shown.quantity_unit }}</dd>
+        <dt>Price</dt><dd>{% if shown.price is not none %}{{ cp_unit_price(shown) }} per {{ cp_price_unit(shown) }}{% else %}{{ brk_label(brk.PRICE_TYPES, shown.price_type, None) }}{% endif %}</dd>
+        <dt>Pricing</dt><dd>{{ brk_label(brk.PRICE_TYPES, shown.price_type, None) }}</dd>
+        <dt>Delivery</dt><dd>{{ shown.start_date.strftime('%b %Y') }}, {{ cp_tenor(shown.term_months) }}</dd>
+        {% if shown.shape %}<dt>Profile</dt><dd>{{ brk_label(brk.SHAPES, shown.shape, None) }}</dd>{% endif %}
+        {% endif %}
+      </dl>
+      {% if shown is not sameas listing and shown.conditions %}<p class="cp-prop-cond"><b>Conditions</b> {{ shown.conditions }}</p>{% endif %}
 
-{% if room.revealed %}
-<section id="docs">
-  <h2>Documents</h2>
-  {% if can_upload %}
-    {% if upload_on %}
-    <form class="brk-form" method="post" action="{{ url_for('brokerage.doc_upload', room_id=room.id) }}" enctype="multipart/form-data">
-      {{ ui.csrf() }}
-      <label class="brk-field">
-        <span class="brk-label">Add a file</span>
-        <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.docx" required>
-        <small class="brk-hint">PDF, PNG, JPEG or Word (.docx), up to {{ upload_limit }}. Only the people in this room can open it.</small>
-      </label>
-      <button class="brk-btn" type="submit">Share file</button>
-    </form>
+      {% if can_propose %}
+      <details class="cp-propose" id="propose"{% if not proposals_list %} open{% endif %}>
+        <summary>{{ 'Put terms forward' if not proposals_list else 'Submit counterproposal' }}</summary>
+        <form class="brk-form cp-propose-form" method="post" action="{{ url_for('brokerage.proposal_new', room_id=room.id) }}">
+          {{ ui.csrf() }}
+          <div class="brk-grid2">
+            {{ ui.field("quantity", "Volume (" ~ listing.quantity_unit ~ ")", proposal_form.quantity, required=True, attrs='inputmode="decimal" autocomplete="off" maxlength="20"') }}
+            {{ ui.field("price", "Price per " ~ cp_price_unit(listing), proposal_form.price, attrs='inputmode="decimal" autocomplete="off" maxlength="20"') }}
+          </div>
+          <div class="brk-grid2">
+            {{ ui.select("price_type", "Pricing", price_types, proposal_form.price_type, required=True) }}
+            {{ ui.select("shape", "Profile", brk.SHAPES, proposal_form.shape, required=True) }}
+          </div>
+          <div class="brk-grid2">
+            {{ ui.field("start_date", "Delivery starts", proposal_form.start_date, type="date", required=True, attrs='min="2000-01-01" max="2100-12-31"') }}
+            {{ ui.field("term_months", "Term (months)", proposal_form.term_months, type="number", required=True, attrs='inputmode="numeric" min="1" max="' ~ brk.TERM_MONTHS_MAX ~ '" step="1"') }}
+          </div>
+          <fieldset class="cp-firmness">
+            <legend class="brk-label">Commitment</legend>
+            {% for v, text in firmness_choices %}<label class="brk-check"><input type="radio" name="firmness" value="{{ v }}"{% if v == proposal_form.firmness %} checked{% endif %}> {{ text }}</label>{% endfor %}
+            <small class="brk-hint">Indicative is a level to discuss. Firm says you will agree to these terms if they are accepted in time.</small>
+          </fieldset>
+          {{ ui.select("expires_in", "Terms stand for", firm_hours, proposal_form.expires_in, required=False, blank="No time limit (indicative only)") }}
+          {{ ui.textarea("conditions", "Conditions", proposal_form.conditions, rows=3, maxlength=1000, hint="Credit, documentation or delivery conditions. No names, phone numbers or emails before you both share who you are.") }}
+          <button class="brk-btn cp-cta" type="submit">{{ 'Send proposal' if not proposals_list else 'Send counterproposal' }}</button>
+        </form>
+      </details>
+      {% elif party and side == 'broker' %}
+      <p class="brk-muted cp-small">The buyer and the seller put terms forward and accept them. You can follow and talk in the room.</p>
+      {% endif %}
+
+      {% if proposals_list %}
+      <h3 class="cp-h3">Negotiation history</h3>
+      <ol class="cp-history">
+        {% for p in proposals_list|reverse %}
+        <li class="is-{{ 'expired' if p.expired() else p.status }}"><a href="#p{{ p.id }}"><span>{{ 'Proposal' if p.seq == 1 else 'Counter' }} {{ p.seq }}</span>
+          <span class="cp-num">{{ cp_unit_price(p) or brk_label(brk.PRICE_TYPES, p.price_type, None) }} · {{ p.quantity|brk_qty }}</span>
+          <span class="cp-history-state">{{ 'Agreed' if p.status == 'accepted' else ('Expired' if p.expired() else p.status|capitalize) }}</span></a></li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+      <p class="cp-scope cp-small"><b>Records, not execution</b> Accepting terms records them in this room. {{ cp_brand().name }} does not execute, confirm or settle trades; the parties confirm under their own agreements.</p>
+    </div>
+  </section>
+
+  <section class="brk-card cp-people" id="people" aria-label="People in this room">
+    <dl class="brk-terms">
+      {% for role_text, p, name in parties %}
+      <dt>{{ role_text }}</dt>
+      <dd>{% if show_ids and p.id == member.id %}{{ p.display_name }} (you){% else %}{{ name }}{% endif %}{% if show_ids %}{% if p.company %}<br><small>{{ p.company }}</small>{% endif %}<br><a href="tel:{{ p.phone_e164 }}">{{ brk_phone(p.phone_e164) }}</a>{% endif %}</dd>
+      {% endfor %}
+    </dl>
+  </section>
+
+  {% if can_reveal %}
+  <section class="brk-card" id="reveal">
+    <h2>Share who you are?</h2>
+    {#- With a broker in the room, the broker gets the same details as the other side: say so. -#}
+    <p class="brk-muted">Names, phones and companies stay hidden until both sides agree.{% if room.broker_id %} Then {{ reveal_to }} see yours.{% endif %}</p>
+    <p>{% if other_agreed %}{{ ui.pill('The ' ~ other_side ~ ' agreed', 'ok') }}{% else %}{{ ui.pill('The ' ~ other_side ~ ' has not agreed yet', 'muted') }}{% endif %}</p>
+    {% if i_agreed %}
+    <p>You agreed. {% if room.broker_id %}Your name, phone and company go to {{ reveal_to }} as soon as the {{ other_side }} agrees too.{% else %}Names show as soon as the {{ other_side }} agrees too.{% endif %}</p>
     {% else %}
-    <p class="brk-muted">Document sharing is switched off on this server.</p>
+    {% set reveal_confirm = ("Share your name, phone and company with " ~ reveal_to ~ " once the " ~ other_side ~ " agrees too?")
+                            if room.broker_id else ("Share your name, phone and company with the " ~ other_side ~ " once they agree too?") %}
+    <form method="post" action="{{ url_for('brokerage.room_reveal', room_id=room.id) }}" data-confirm="{{ reveal_confirm }}">
+      {{ ui.csrf() }}
+      <button class="brk-btn" type="submit">Agree to share who I am</button>
+    </form>
     {% endif %}
+  </section>
+  {% elif party and not room.revealed and room.stage != 'declined' %}
+  <p class="brk-muted cp-small">Names show here once the buyer and the seller both agree.</p>
   {% endif %}
-  {% if documents %}
-  <ul class="brk-list" aria-label="Shared documents">
-    {% for d in documents %}
-    <li><a href="{{ url_for('brokerage.doc_download', doc_id=d.doc.id) }}">
-      <span class="brk-avatar" aria-hidden="true">&#128196;</span>
-      <div class="brk-grow">
-        <div class="brk-ellipsis">{{ d.doc.filename }}</div>
-        <small class="brk-muted">{{ d.size }} · {{ d.who }} · {{ d.doc.created_at|localtime('%b %d, %I:%M %p') }}</small>
-      </div>
-    </a></li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="brk-muted">No documents yet.</p>
-  {% endif %}
-</section>
-{% endif %}
 
-<h2 id="messages">Messages</h2>
-{#- brk-live.js polls data-chat-poll-url every 2 seconds (?after=<#brk-after>, 204 when nothing is
-    new) and replaces the list; it cancels the htmx poll below, which stays as the fallback. -#}
-<div id="brk-chat" class="brk-chat brk-bubbles" aria-live="polite" data-scroll-bottom
-     data-chat-poll-url="{{ url_for('brokerage.room_messages', room_id=room.id) }}" data-chat-mode="replace"
-     hx-get="{{ url_for('brokerage.room_messages', room_id=room.id) }}" hx-trigger="every 10s" hx-swap="innerHTML" hx-include="#brk-after">
-{% include "brokerage/rooms/_messages.html" %}
+  {% if moves %}
+  <div class="brk-actions cp-moves">
+    {% for mv in moves %}
+    <form method="post" action="{{ url_for('brokerage.room_stage', room_id=room.id) }}" data-confirm="{{ move_confirm[mv] }}">
+      {{ ui.csrf() }}
+      <input type="hidden" name="stage" value="{{ mv }}">
+      <button class="brk-btn{{ ' bad' if mv == 'declined' else (' ghost' if mv == 'closed' else '') }}" type="submit">{{ move_text[mv] }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if room.revealed %}
+  <section id="docs" class="cp-docs">
+    <h2>Documents</h2>
+    {% if can_upload %}
+      {% if upload_on %}
+      <form class="brk-form" method="post" action="{{ url_for('brokerage.doc_upload', room_id=room.id) }}" enctype="multipart/form-data">
+        {{ ui.csrf() }}
+        <label class="brk-field">
+          <span class="brk-label">Add a file</span>
+          <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.docx" required>
+          <small class="brk-hint">PDF, PNG, JPEG or Word (.docx), up to {{ upload_limit }}. The buyer, the seller{% if room.broker_id %}, the buyer's broker{% endif %} and desk managers can open it.</small>
+        </label>
+        <button class="brk-btn" type="submit">Share file</button>
+      </form>
+      {% else %}
+      <p class="brk-muted">Document sharing is switched off on this server.</p>
+      {% endif %}
+    {% endif %}
+    {% if documents %}
+    <ul class="brk-list" aria-label="Shared documents">
+      {% for d in documents %}
+      <li><a href="{{ url_for('brokerage.doc_download', doc_id=d.doc.id) }}">
+        <span class="brk-avatar" aria-hidden="true">&#128196;</span>
+        <div class="brk-grow">
+          <div class="brk-ellipsis">{{ d.doc.filename }}</div>
+          <small class="brk-muted">{{ d.size }} · {{ d.who }} · {{ d.doc.created_at|localtime('%b %d, %I:%M %p') }}</small>
+        </div>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="brk-muted">No documents yet.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</aside>
 </div>
-<div id="brk-room-notice"></div>
-{% if can_post %}
-<div id="brk-compose-error"></div>
-<form id="compose" class="brk-compose brk-composer" method="post" action="{{ url_for('brokerage.room_post', room_id=room.id) }}" data-chat-compose
-      hx-post="{{ url_for('brokerage.room_post', room_id=room.id) }}" hx-target="#brk-chat" hx-swap="innerHTML" hx-disabled-elt="find button">
-  {{ ui.csrf() }}
-  <textarea id="brk-body" name="body" rows="1" maxlength="{{ brk.MESSAGE_MAX }}" required aria-label="Message" placeholder="Message" enterkeyhint="send"></textarea>
-  <button class="brk-send" type="submit" aria-label="Send"><span class="brk-send-dot"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13.5V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-</form>
-{% if not room.revealed %}<p class="brk-muted"><small>Keep phone numbers and emails out until you both agree to share who you are.</small></p>{% endif %}
-{% elif party %}
-<p class="brk-muted" id="compose">This room is closed for new messages.</p>
-{% elif manager_view %}
-<p class="brk-muted" id="compose">Manager view is read only.</p>
-{% endif %}
 {% endblock %}

@@ -14,6 +14,7 @@ from sqlalchemy import or_
 
 from platform_app.apps.brokerage import access, links, queries, services
 from platform_app.apps.brokerage.access import manager_required
+from platform_app.apps.brokerage.brand import brand
 from platform_app.apps.brokerage.constants import (
     INVITE_DEFAULT_DAYS,
     INVITE_DEFAULT_USES,
@@ -80,8 +81,9 @@ def manager():
         .limit(5)).scalars().all()
     rooms = [{"room": r, "buyer": queries.label_for(r, r.buyer, me), "seller": queries.label_for(r, r.seller, me)}
              for r in recent_rooms]
+    from platform_app.apps.brokerage.views.negotiate import QUEUE_SHOWN, desk_queues
     return render_template("brokerage/manager/dashboard.html", counts=counts, newest=newest, rooms=rooms,
-                           form=_invite_form())
+                           form=_invite_form(), queues=desk_queues(me), rows_shown=QUEUE_SHOWN)
 
 
 # --- invites ---------------------------------------------------------------------------------
@@ -128,7 +130,7 @@ def invite_show(invite_id):
     url = qr = None
     if token is not None:
         url = links.external_url("brokerage.join", token=token)
-        qr = links.qr_svg(url, label="Join Anonymous Brokerage")
+        qr = links.qr_svg(url, label=f"Join {brand().name}")
     html = render_template("brokerage/manager/invite_show.html", invite=invite, url=url, qr=qr, qr_line=QR_LINE)
     return html, 200, SECRET_HEADERS
 
@@ -265,9 +267,9 @@ def member_action(member_id, action):
         db.session.commit()
         url = links.external_url("brokerage.pin_reset", token=token)
         sms = access.sms_href(target.phone_e164,
-                              f"Use this link to set a new Anonymous Brokerage PIN: {url}")
+                              f"Use this link to set a new {brand().name} PIN: {url}")
         html = render_template("brokerage/manager/pin_reset_link.html", target=target, invite=invite, url=url,
-                               sms=sms, qr=links.qr_svg(url, label="Set a new Anonymous Brokerage PIN"),
+                               sms=sms, qr=links.qr_svg(url, label=f"Set a new {brand().name} PIN"),
                                hours=PIN_RESET_HOURS)
         return html, 200, SECRET_HEADERS
     db.session.commit()

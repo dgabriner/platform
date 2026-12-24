@@ -231,3 +231,40 @@ def initial(listing=None) -> dict:
             and listing.total_value == round(listing.quantity * listing.price, 2)):
         values["total_value"] = None
     return as_text(values)
+
+
+# --- commitment: indicative, or firm for a stated time -------------------------------------------
+FIRMNESS = (("indicative", "Indicative"), ("firm", "Firm"))
+FIRM_FOR = (("1", "1 hour"), ("4", "4 hours"), ("24", "24 hours"), ("72", "3 days"), ("168", "7 days"))
+KEEP = "keep"
+
+
+def parse_commitment(form, now, listing=None) -> tuple[dict, dict]:
+    """({"firmness", "firm_until", "firm_for"}, errors). Firm needs a time limit; "keep" keeps a
+    listing's current limit while it is still running. The text is the poster's own statement."""
+    firmness = _text(form, "firmness") or "indicative"
+    firm_for = _text(form, "firm_for")
+    values = {"firmness": firmness, "firm_for": firm_for, "firm_until": None}
+    errors = {}
+    if firmness not in _values(FIRMNESS):
+        errors["firmness"] = "Pick indicative or firm."
+    elif firmness == "firm":
+        if firm_for == KEEP and listing is not None and listing.is_firm(now):
+            values["firm_until"] = listing.firm_until
+        elif firm_for in _values(FIRM_FOR):
+            values["firm_until"] = now + dt.timedelta(hours=int(firm_for))
+        else:
+            errors["firm_for"] = "Say how long the terms stay firm."
+    return values, errors
+
+
+def apply_commitment(listing, values: dict) -> None:
+    listing.firmness = values["firmness"] if values["firm_until"] is not None else "indicative"
+    listing.firm_until = values["firm_until"]
+
+
+def commitment_text(listing=None) -> dict:
+    """What the commitment inputs show: a running firm limit can be kept as it is."""
+    if listing is not None and listing.is_firm():
+        return {"firmness": "firm", "firm_for": KEEP}
+    return {"firmness": "indicative", "firm_for": ""}

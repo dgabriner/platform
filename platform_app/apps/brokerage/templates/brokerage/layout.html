@@ -5,7 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<meta name="theme-color" content="#0E1920">
+{% if cp_theme %}<meta name="theme-color" content="{{ '#0E191C' if cp_theme == 'dark' else '#FFFFFF' }}">{% else %}<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E191C" media="(prefers-color-scheme: dark)">{% endif %}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{{ _cpB.name }}">
 <meta name="robots" content="noindex">
@@ -22,9 +23,7 @@
 <a class="cp-skip" href="#content">Skip to content</a>
 {% set _cp_live = brk_member and brk_member.is_active_member %}
 <header class="brk-top">
-  <a class="brand" href="{{ url_for('brokerage.home') }}" data-app="brokerage"><img class="cp-mark" src="{{ url_for('brokerage.static', filename='cp-mark.svg') }}" alt="" width="22" height="22"><span class="cp-wordmark">{{ _cpB.name }}</span></a>
-  <span class="cp-head-sep" aria-hidden="true"></span>
-  <span class="cp-head-desc">{{ _cpB.descriptor }}</span>
+  <a class="brand" href="{{ url_for('brokerage.home') }}" data-app="brokerage"><img class="cp-mark" src="{{ url_for('brokerage.static', filename='cp-mark.svg') }}" alt="" width="24" height="24"><span class="cp-wordmark">{{ _cpB.name }}</span></a>
   <span class="cp-head-space"></span>
   {% if _cp_live %}
   <button class="cp-head-btn cp-search-btn" type="button" data-cmd-open aria-haspopup="dialog" aria-controls="cp-cmd"><i class="cp-i cp-i-search" aria-hidden="true"></i>Search the book<kbd aria-hidden="true">/</kbd></button>
@@ -43,24 +42,18 @@
 <a href="{{ href }}" class="{{ 'cp-m' if key in _cp_prim }}{{ ' on' if here }}{{ ' cp-alt-on' if alt }}"{% if here %} aria-current="page"{% endif %}><i class="cp-i cp-i-{{ icon }}" aria-hidden="true"></i><span class="cp-nav-label"><span class="cp-nav-long">{{ long }}</span><span class="cp-nav-short">{{ short }}</span></span>{{ extra }}</a>
 {%- endmacro %}
 <nav class="brk-tabs" aria-label="Main">
-  <span class="cp-nav-group" aria-hidden="true">Market</span>
+  {# daily work first, tools after a hairline, Account last; phones show at most five of these as tabs #}
   {{ _cp_tab(url_for('brokerage.home'), 'overview', 'overview', 'Overview', 'Overview', _cp_ep in ('brokerage.home', 'site_root'), _cp_prim) }}
   {{ _cp_tab(url_for('brokerage.deals'), 'book', 'book', 'Market Book', 'Book', _cp_ep in ('brokerage.deals', 'brokerage.deal'), _cp_prim) }}
-  {{ _cp_tab(url_for('brokerage.market'), 'intel', 'intel', 'Intelligence', 'Intel', _cp_ep == 'brokerage.market', _cp_prim) }}
-  <span class="cp-nav-group" aria-hidden="true">Commercial</span>
   {{ _cp_tab(url_for('brokerage.inbox'), 'nego', 'nego', 'Negotiations', 'Deals', _cp_ep in ('brokerage.inbox', 'brokerage.room'), _cp_prim) }}
   {% set _cp_badge %}<b class="brk-badge" data-unread-badge{% if not brk_unread %} hidden{% endif %} aria-label="{{ brk_unread }} unread">{{ brk_unread }}</b>{% endset %}
   {{ _cp_tab(url_for('brokerage.messages'), 'messages', 'msg', 'Messages', 'Messages', _cp_ep.startswith('brokerage.message') or _cp_ep.startswith('brokerage.thread'), _cp_prim, _cp_badge, 'nego' not in _cp_prim and _cp_ep in ('brokerage.inbox', 'brokerage.room')) }}
+  <span class="cp-nav-div" aria-hidden="true"></span>
+  {{ _cp_tab(url_for('brokerage.market'), 'intel', 'intel', 'Intelligence', 'Intel', _cp_ep == 'brokerage.market', _cp_prim) }}
   {% if _cp_post %}{{ _cp_tab(url_for('brokerage.my_listings'), 'interests', 'interest', 'My interests', 'Mine', _cp_ep.startswith('brokerage.listing') or _cp_ep == 'brokerage.my_listings', _cp_prim) }}{% endif %}
-  {% if _cp_net %}
-  <span class="cp-nav-group" aria-hidden="true">Relationships</span>
-  {{ _cp_tab(url_for('brokerage.contacts'), 'network', 'network', 'Network', 'Network', _cp_ep.startswith('brokerage.contact') or _cp_ep == 'brokerage.share', _cp_prim) }}
-  {% endif %}
-  {% if _cp_m.is_manager %}
-  <span class="cp-nav-group" aria-hidden="true">Operations</span>
-  {{ _cp_tab(url_for('brokerage.manager'), 'desk', 'desk', 'The Desk', 'Desk', _cp_ep in ('brokerage.manager', 'brokerage.invites', 'brokerage.invite_show', 'brokerage.members', 'brokerage.member_show'), _cp_prim) }}
-  {% endif %}
-  <span class="cp-nav-group" aria-hidden="true">You</span>
+  {% if _cp_net %}{{ _cp_tab(url_for('brokerage.contacts'), 'network', 'network', 'Network', 'Network', _cp_ep.startswith('brokerage.contact') or _cp_ep == 'brokerage.share', _cp_prim) }}{% endif %}
+  {% if _cp_m.is_manager %}{{ _cp_tab(url_for('brokerage.manager'), 'desk', 'desk', 'The Desk', 'Desk', _cp_ep in ('brokerage.manager', 'brokerage.invites', 'brokerage.invite_show', 'brokerage.members', 'brokerage.member_show'), _cp_prim) }}{% endif %}
+  <span class="cp-nav-div" aria-hidden="true"></span>
   {{ _cp_tab(url_for('brokerage.me'), 'account', 'account', 'Account', 'Account', _cp_ep == 'brokerage.me', _cp_prim) }}
   <div class="cp-nav-foot">
     <p>{{ _cpB.name }} records market interest and negotiations between members. It does not execute, clear or settle trades.</p>

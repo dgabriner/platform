@@ -7,7 +7,8 @@ database (services.lock_state / record_pin_failure); the in-process limiter of c
 per-IP brake on top of it.
 
 Join and PIN reset pages carry their secret token in the URL: they answer with
-Referrer-Policy: no-referrer and Cache-Control: no-store.
+Referrer-Policy: no-referrer and Cache-Control: no-store. Joining with a phone that is already a
+member answers JOIN_REFUSED (a 400, like any other join error), which never says it is a member.
 """
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ from platform_app.core.extensions import db
 LOGIN_ERROR = ("That phone and PIN do not match, or the account is paused after too many tries. "
                "Wait 15 minutes or ask a manager.")
 JOIN_CLOSED = "This invite link no longer works. Ask your broker or manager for a new one."
+# A join link can reach a stranger, so a phone that is already a member gets this, never a "has an account".
+JOIN_REFUSED = ("We could not set up an account with these details. Check your number and try again, "
+                "or ask the person who invited you.")
 PIN_LINK_CLOSED = "This PIN link no longer works. Ask a manager for a new one."
 TOO_MANY_PINS = "Too many wrong PINs. Wait 15 minutes or ask a manager."
 NAME_ERROR = "Enter your name (up to 120 characters)."
@@ -185,7 +189,7 @@ def join(token):
                                                 invited_by=invite.created_by)
             except ValueError as exc:
                 db.session.rollback()
-                errors["form"] = str(exc)
+                errors["form"] = JOIN_REFUSED if isinstance(exc, services.PhoneInUse) else str(exc)
                 rate_limit.record_password_failure(limit_key, request.remote_addr)
             else:
                 if not services.use_invite(invite):

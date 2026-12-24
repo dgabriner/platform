@@ -38,11 +38,13 @@ def platform_apps() -> list[dict]:
 
 def new_shared_count(member) -> int:
     """Shares to `member` not opened yet, counting only deals the member may still open (an active
-    listing, or one they own, are in a room of, or manage): the same rule as the Shared page."""
+    listing, or one they are in a room of, or manage) and never a share of their own deal: the same
+    rule as the Shared page."""
     rows = db.session.execute(
         access.scoped(Share).where(Share.to_member_id == member.id, Share.seen_at.is_(None))
         .options(joinedload(Share.listing))).scalars().all()
     return sum(1 for s in rows if s.listing is not None and s.listing.workspace_id == member.workspace_id
+               and s.listing.owner_id != member.id
                and (s.listing.status == "active" or queries.can_view_listing(member, s.listing)))
 
 
@@ -64,7 +66,9 @@ def home():
         db.select(db.func.count()).select_from(Listing)
         .where(Listing.workspace_id == ws_id, Listing.owner_id == member.id,
                Listing.status.in_(("active", "paused", "under_contract")))).scalar()
+    from platform_app.apps.brokerage.views.negotiate import awaiting_me
     return render_template("brokerage/home.html", member=member, recent=recent, my_count=mine,
+                           awaiting=awaiting_me(member),
                            shared_new=new_shared_count(member), unread=queries.unread_room_count(member),
                            kpi=mkt.overview(ws_id), energy=mkt.energy_bars(mkt.active_counts(ws_id)),
                            strip=mkt.reference_strip(mkt.references(ws_id)), apps=platform_apps())
