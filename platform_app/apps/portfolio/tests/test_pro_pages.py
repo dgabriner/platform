@@ -24,7 +24,8 @@ def test_home_shows_pro_panels_after_seed(client, login, viewer, db):
     assert "data-fixture-badge" in html
     assert "Fixture data is for test and demo only" in html
     assert "Gain is value minus remaining cost basis (unrealized)." in html
-    assert html.count('data-row="holding"') == 3
+    # test-change: demonstration book now has nine holdings.
+    assert html.count('data-row="holding"') == 9
 
 
 def test_snapshot_csv_stays_in_the_workspace(client, login, viewer, make_workspace, db):

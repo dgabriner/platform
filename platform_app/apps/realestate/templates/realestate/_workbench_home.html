@@ -1,0 +1,73 @@
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% from "realestate/_macros.html" import num %}
+<section class="card" style="margin-top:28px" data-workbench>
+  <h2>Acquisition workbench</h2>
+  <p class="small">Pipeline stages are your acquisition process. Listing status stays the public market status. Links are stored, never fetched. Nothing is emailed or offered from this page.</p>
+  <p class="pills" data-pipeline-counts>
+    {% for s, n in pipeline_counts.items() %}
+    {% if n or s not in ("new", "watching") %}
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('realestate.home', status=s) }}#property-table">{{ pipeline_labels[s] }} {{ n }}</a>
+    {% endif %}
+    {% endfor %}
+  </p>
+  <p>
+    <a href="{{ url_for('realestate.compare') }}">Compare properties</a>
+    &middot; <a href="{{ url_for('realestate.underwrite_lab') }}">Underwriting lab</a>
+  </p>
+  {% if overdue_follow_ups %}
+  <h3>Overdue follow-ups</h3>
+  <ul data-overdue-follow-ups>
+    {% for d in overdue_follow_ups %}
+    <li><a href="{{ url_for('realestate.detail', item_id=d.property_id) }}">Property {{ d.property_id }}</a>
+      <span class="small">due {{ d.follow_up_on }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if upcoming_deadlines %}
+  <h3>Deadlines in the next 14 days</h3>
+  <ul data-upcoming-deadlines>
+    {% for a in upcoming_deadlines %}
+    <li><a href="{{ url_for('realestate.detail', item_id=a.property_id) }}">{{ a.body }}</a>
+      <span class="small">{{ a.due_on }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if saved_searches %}
+  <h3>Saved searches</h3>
+  <ul data-saved-searches>
+    {% for s in saved_searches %}
+    <li><a href="{{ url_for('realestate.home') }}{% if s.query_string %}?{{ s.query_string }}{% endif %}#property-table">{{ s.name }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-fast-add>
+  <h2>Fast add</h2>
+  <form method="post" action="{{ url_for('realestate.fast_add') }}" class="inline-form"
+        hx-post="{{ url_for('realestate.fast_add') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('listing_url', 'Listing URL', placeholder='https://example.com/listing') }}
+    {{ field('name', 'Name (optional if URL is set)') }}
+    {{ field('status', 'Acquisition stage', type='select', choices=status_choices, value='discovered') }}
+    {{ field('county', 'County') }}
+    {{ num('price', 'Price') }}
+    {{ num('acreage', 'Acreage') }}
+    {{ field('apn', 'APN') }}
+    {{ actions('Add property') }}
+  </form>
+  <p class="small">Paste a listing URL or type the facts you already have. The URL is stored and never fetched.</p>
+  <form method="post" action="{{ url_for('realestate.load_examples') }}" style="margin-top:12px">
+    {{ csrf_field() }}
+    <button type="submit">Load synthetic California examples</button>
+  </form>
+  <p class="small">Adds fake rural home, vacant acreage, agricultural parcel and commercial examples if they are not already here.</p>
+  <form method="post" action="{{ url_for('realestate.save_search') }}" class="inline-form" style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('name', 'Saved search name') }}
+    {{ field('query_string', 'Query string', placeholder='status=shortlisted&max_price=350000') }}
+    {{ actions('Save search') }}
+  </form>
+</section>
+{% endif %}

@@ -42,6 +42,21 @@
   {{ ui.field("total_value", "Total contract value ($)", values.total_value, error=errors.total_value,
               hint="Leave blank to use quantity times price. Not worked out for MW, so type it if you want one shown.",
               attrs='inputmode="decimal" autocomplete="off" maxlength="24" placeholder="2,100,000"') }}
+  <fieldset class="cp-firmness{% if errors.firmness or errors.firm_for %} has-error{% endif %}">
+    <legend class="brk-label">Commitment</legend>
+    {% for v, text in firmness_choices %}<label class="brk-check"><input type="radio" name="firmness" value="{{ v }}"{% if v == commit.firmness %} checked{% endif %}> {{ text }}</label>{% endfor %}
+    <label class="brk-field">
+      <span class="brk-label">Firm for <small>(firm only)</small></span>
+      <select name="firm_for">
+        <option value="">Pick a time limit</option>
+        {% if listing and listing.is_firm() %}<option value="keep"{% if commit.firm_for == 'keep' %} selected{% endif %}>Keep: until {{ listing.firm_until|localtime('%b %d, %I:%M %p') }}</option>{% endif %}
+        {% for v, text in firm_for %}<option value="{{ v }}"{% if v == commit.firm_for %} selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select>
+    </label>
+    <small class="brk-hint">Indicative is a level to discuss. Firm is your statement that you will deal on these terms until the time limit; after it the listing reads as indicative.</small>
+    {% if errors.firmness %}<small class="brk-error">{{ errors.firmness }}</small>{% endif %}
+    {% if errors.firm_for %}<small class="brk-error">{{ errors.firm_for }}</small>{% endif %}
+  </fieldset>
   <p class="brk-muted"><small>Do not put names, phone numbers or emails here. Buyers see your deal as {{ owner_label }}.</small></p>
   {{ ui.textarea("details", "Other details", values.details, rows=5, maxlength=brk.DETAILS_MAX, error=errors.details,
                  hint="Credit terms, delivery notes, what you are looking for.") }}

@@ -67,7 +67,7 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 ## Rollout
 
 - Feature flag: `CONNECTOR_ALLOW_NETWORK` default false. `OPPORTUNITIES_AI_ENABLED` default false.
-- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0043_opp_engine`. Revises `0039_brk_brokerage`. No column drop or rename.
+- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0043_opp_engine`. Revises `0042_re_acquisition_workbench`. No column drop or rename.
 
 ## Open questions (must be empty or answered before build)
 

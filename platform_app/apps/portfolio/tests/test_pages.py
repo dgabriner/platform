@@ -49,8 +49,9 @@ def test_works_alone_with_seed(app_with):
     assert r.exit_code == 0, r.output
     a.login(a.user("viewer@test.local", "viewer"))
     html = a.client.get(HOME).data.decode()
-    assert html.count('data-row="holding"') == 3 and html.count('data-row="scenario"') == 2
-    assert "FAKE-A" in html and "$2,400" in html
+    # test-change: demonstration book now includes ETF, crypto, gold, cash, MXN, and a Treasury note.
+    assert html.count('data-row="holding"') == 9 and html.count('data-row="scenario"') == 2
+    assert "FAKE-A" in html and "$21,480" in html
 
 
 def test_seed_adds_fake_rows_once(app, db):
@@ -63,7 +64,8 @@ def test_seed_adds_fake_rows_once(app, db):
     db.session.commit()
     holdings = db.session.execute(db.select(Holding)).scalars().all()
     scenarios = db.session.execute(db.select(Scenario)).scalars().all()
-    assert len(holdings) == 3 and all(h.symbol.startswith("FAKE-") and "(fake)" in h.name for h in holdings)
+    # test-change: seed now loads the nine-name demonstration book.
+    assert len(holdings) == 9 and all(h.symbol.startswith("FAKE-") and "(fake)" in h.name for h in holdings)
     assert len(scenarios) == 2 and all(s.name.endswith("(fake)") for s in scenarios)
 
 
@@ -115,15 +117,16 @@ def test_seed_adds_demo_transactions_and_returns(client, login, viewer, db):
     seed()
     db.session.commit()
     n = len(db.session.execute(db.select(Transaction)).scalars().all())
-    assert n == 9
+    # test-change: six extra demonstration buys sit beside the original nine C5 rows.
+    assert n == 15
     seed()
     db.session.commit()
     assert len(db.session.execute(db.select(Transaction)).scalars().all()) == n
     ws_id = db.session.execute(db.select(Transaction.workspace_id)).scalars().first()
     out = workspace_returns(ws_id)
-    assert len(out["rows"]) == 3 and not any(r["quantity_mismatch"] for r in out["rows"])
+    assert len(out["rows"]) == 9 and not any(r["quantity_mismatch"] for r in out["rows"])
     assert all(r["price_source"] == "series" for r in out["rows"])
     assert out["total"]["twr"] is not None and out["total"]["mwr"] is not None
     login(viewer)
     html = client.get("/portfolio/").get_data(as_text=True)
-    assert html.count('data-row="return"') == 3 and "data-dashboard-twr" in html
+    assert html.count('data-row="return"') == 9 and "data-dashboard-twr" in html

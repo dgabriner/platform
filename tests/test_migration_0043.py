@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0039_brk_brokerage"
+PREV = "0042_re_acquisition_workbench"
 HEAD = "0043_opp_engine"
 NEW_TABLES = {
     "opp_sources", "opp_categories", "opp_profiles", "opp_profile_facts", "opp_materials",
@@ -61,11 +61,11 @@ def test_0043_up_down_up_keeps_existing_opportunity(app_at_prev):
     assert db.session.execute(text("SELECT count(*) FROM opp_opportunities")).scalar() == 1
 
 
-def test_0043_is_the_single_head_on_0039():
+def test_0043_is_the_single_head_on_0042():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         assert script.get_heads() == [HEAD]
         assert script.get_revision(HEAD).down_revision == PREV
-        assert script.get_revision(PREV).down_revision == "0038_wd_feed_demo"
+        assert script.get_revision(PREV).down_revision == "0047_brk_negotiations"

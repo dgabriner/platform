@@ -1,7 +1,7 @@
 """opportunities engine: richer records, workbench, sources, findings
 
 Revision ID: 0043_opp_engine
-Revises: 0039_brk_brokerage
+Revises: 0042_re_acquisition_workbench
 Create Date: 2026-12-23
 
 Additive only. Existing opp_opportunities rows keep their columns. New columns are
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision = "0043_opp_engine"
-down_revision = "0039_brk_brokerage"
+down_revision = "0042_re_acquisition_workbench"
 branch_labels = None
 depends_on = None
 
