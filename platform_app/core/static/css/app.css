@@ -367,6 +367,7 @@ tr.htmx-swapping { opacity: 0; }
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
 }
+.home-after-hero { margin-top: 20px; }
 .home-card {
   display: flex;
   flex-direction: column;
