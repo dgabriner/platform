@@ -32,6 +32,7 @@ class Member(WorkspaceScoped, db.Model):
     invite_id = db.Column(db.Integer, nullable=True)  # the invite used to join (no FK: invites point here)
     invited_by_id = db.Column(db.Integer, db.ForeignKey("brk_members.id"), nullable=True)
     last_login_at = db.Column(db.DateTime, nullable=True)
+    is_sample = db.Column(db.Boolean, nullable=False, default=False)  # made by `flask brokerage seed-market`
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     user = db.relationship("User")

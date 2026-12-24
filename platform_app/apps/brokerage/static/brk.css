@@ -10,6 +10,7 @@
           --brand: #1f8a70; --pill: #1d302d; --warn: #f0a640; --bad: #ff8a80; }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body.brk { margin: 0; background: var(--bg); color: var(--ink);
   font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -54,7 +55,7 @@ small { font-size: .85rem; }
   color: #fff; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; width: 100%; }
 .brk-btn.ghost { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
 .brk-btn.bad { background: var(--bad); }
-.brk-btn.small { min-height: 40px; width: auto; padding: 0 14px; font-size: .95rem; }
+.brk-btn.small { min-height: 44px; width: auto; padding: 0 14px; font-size: .95rem; }
 .brk-btn[disabled] { opacity: .5; cursor: default; }
 .brk-actions { display: grid; gap: 10px; margin: 12px 0 18px; }
 .brk-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -98,6 +99,8 @@ a.brk-card:active { transform: scale(.99); }
   font-weight: 700; color: var(--brand); }
 .brk-grow { flex: 1; min-width: 0; }
 .brk-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brk-plain { color: inherit; text-decoration: none; }
+.brk-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .brk-empty { text-align: center; padding: 28px 12px; color: var(--muted); }
 .brk-empty .brk-btn { margin-top: 10px; }
 .brk-hero { padding: 6px 0 4px; }

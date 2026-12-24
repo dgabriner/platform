@@ -44,6 +44,8 @@ def can_view_room(member, room) -> bool:
 def room_or_404(room_id, member) -> Room:
     """The room if `member` may read it, else 404 (no existence leak)."""
     from flask import abort
+    if not access.valid_id(room_id):
+        abort(404)
     room = db.session.get(Room, room_id)
     if room is None or room.workspace_id != access.workspace_id() or not can_view_room(member, room):
         abort(404)
@@ -175,6 +177,8 @@ def thread_or_404(thread_id, member):
     from flask import abort
 
     from platform_app.apps.brokerage.models.thread import Thread
+    if not access.valid_id(thread_id):
+        abort(404)
     thread = db.session.get(Thread, thread_id)
     if thread is None or thread.workspace_id != access.workspace_id() or not thread.has(member):
         abort(404)

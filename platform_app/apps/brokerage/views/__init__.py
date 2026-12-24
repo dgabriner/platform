@@ -35,6 +35,14 @@ def _money(value):
     return f"${value:,.0f}"
 
 
+@bp.app_template_filter("brk_price")
+def _price(value):
+    """$2.35, $38.52, $1,250.00: unit prices keep their cents."""
+    if value is None:
+        return ""
+    return f"${value:,.2f}"
+
+
 @bp.app_template_filter("brk_qty")
 def _qty(value):
     if value is None:

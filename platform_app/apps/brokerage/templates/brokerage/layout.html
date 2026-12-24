@@ -11,6 +11,7 @@
 <link rel="icon" href="{{ url_for('brokerage.static', filename='icon.svg') }}" type="image/svg+xml">
 <link rel="manifest" href="{{ url_for('brokerage.static', filename='manifest.webmanifest') }}">
 <link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk.css') }}">
+{% block head_extra %}{% endblock %}
 </head>
 <body class="brk{% if brk_member %} brk-signed-in{% endif %}">
 <header class="brk-top">
@@ -32,7 +33,7 @@
   {% if brk_member.role in ('seller', 'broker') or brk_member.is_manager %}
   <a href="{{ url_for('brokerage.my_listings') }}" class="{{ 'on' if ep.startswith('brokerage.listing') or ep == 'brokerage.my_listings' }}"><span aria-hidden="true">&#43;</span>Sell</a>
   {% endif %}
-  <a href="{{ url_for('brokerage.inbox') }}" class="{{ 'on' if ep in ('brokerage.inbox', 'brokerage.room') }}"><span aria-hidden="true">&#9993;</span>Inbox{% if brk_unread %}<b class="brk-badge" aria-label="{{ brk_unread }} unread">{{ brk_unread }}</b>{% endif %}</a>
+  <a href="{{ url_for('brokerage.messages') }}" class="{{ 'on' if ep.startswith('brokerage.message') or ep.startswith('brokerage.thread') or ep in ('brokerage.inbox', 'brokerage.room') }}"><span aria-hidden="true">&#9993;</span>Messages<b class="brk-badge" data-unread-badge{% if not brk_unread %} hidden{% endif %} aria-label="{{ brk_unread }} unread">{{ brk_unread }}</b></a>
   {% if brk_member.role == 'broker' or brk_member.is_manager %}
   <a href="{{ url_for('brokerage.contacts') }}" class="{{ 'on' if ep.startswith('brokerage.contact') or ep == 'brokerage.share' }}"><span aria-hidden="true">&#9742;</span>Contacts</a>
   {% endif %}
@@ -45,6 +46,7 @@
 {% endif %}
 <script src="{{ url_for('static', filename='vendor/htmx.min.js') }}"></script>
 <script src="{{ url_for('brokerage.static', filename='brk.js') }}"></script>
+{% if brk_member and brk_member.is_active_member %}<script src="{{ url_for('brokerage.static', filename='brk-live.js') }}" data-unread-url="{{ url_for('brokerage.unread') }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

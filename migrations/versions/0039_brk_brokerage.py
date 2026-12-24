@@ -2,7 +2,7 @@
 
 Revision ID: 0039_brk_brokerage
 Revises: 0038_wd_feed_demo
-Create Date: 2026-12-23 17:44:16.811192
+Create Date: 2026-12-23 18:07:54.116435
 
 Additive only: twelve new workspace-scoped brk_ tables for the Anonymous Brokerage
 (docs/specs/ab1-brokerage-prototype.md). No existing table changes. Reserved number 0039.
@@ -61,6 +61,7 @@ def upgrade():
     sa.Column('invite_id', sa.Integer(), nullable=True),
     sa.Column('invited_by_id', sa.Integer(), nullable=True),
     sa.Column('last_login_at', sa.DateTime(), nullable=True),
+    sa.Column('is_sample', sa.Boolean(), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('workspace_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['invited_by_id'], ['brk_members.id'], name=op.f('fk_brk_members_invited_by_id_brk_members')),
@@ -81,6 +82,7 @@ def upgrade():
     sa.Column('phone_e164', sa.String(length=20), nullable=False),
     sa.Column('company', sa.String(length=160), nullable=True),
     sa.Column('notes', sa.String(length=500), nullable=True),
+    sa.Column('is_sample', sa.Boolean(), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('updated_at', sa.DateTime(), nullable=True),
     sa.Column('workspace_id', sa.Integer(), nullable=False),

@@ -46,7 +46,16 @@ def scoped(model):
     return stmt.where(model.workspace_id == ws_id) if ws_id is not None else stmt.where(db.false())
 
 
+ID_MAX = 2**31 - 1  # largest INTEGER id on SQLite and Postgres; bigger route ids are simply not found
+
+
+def valid_id(item_id) -> bool:
+    return isinstance(item_id, int) and not isinstance(item_id, bool) and 1 <= item_id <= ID_MAX
+
+
 def get_or_404(model, item_id):
+    if not valid_id(item_id):
+        abort(404)
     obj = db.session.get(model, item_id)
     if obj is None or obj.workspace_id != workspace_id():
         abort(404)

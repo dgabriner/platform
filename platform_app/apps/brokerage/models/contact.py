@@ -14,6 +14,7 @@ class Contact(WorkspaceScoped, db.Model):
     phone_e164 = db.Column(db.String(20), nullable=False)
     company = db.Column(db.String(160), nullable=True)
     notes = db.Column(db.String(500), nullable=True)
+    is_sample = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 
