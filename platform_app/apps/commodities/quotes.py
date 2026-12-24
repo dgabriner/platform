@@ -19,22 +19,33 @@ def landed_cost(quote, *, target_unit: str = "lb", commodity_name: str | None = 
     per_package_unit = package_total / qty
     converted_qty = convert_quantity(qty, unit, target_unit, commodity=commodity_name)
     per_target = None
+    comparable_unit = canonical_unit(target_unit)
     formula = (
         f"({price:g} package + {freight:g} freight) / {qty:g} {unit} = {per_package_unit:.6g} {currency}/{unit}"
     )
     assumptions = [f"currency {currency}", "freight is added once to this package"]
     if converted_qty is not None:
         per_target = package_total / converted_qty["quantity"]
-        formula += f"; {package_total:g} / {converted_qty['quantity']:.6g} {target_unit} = {per_target:.6g} {currency}/{target_unit}"
+        formula += (
+            f"; {package_total:g} / {converted_qty['quantity']:.6g} {comparable_unit} = "
+            f"{per_target:.6g} {currency}/{comparable_unit}"
+        )
         assumptions.extend(converted_qty.get("assumptions") or [])
-    elif unit == canonical_unit(target_unit):
+    elif unit == comparable_unit:
         per_target = per_package_unit
+    else:
+        # Dozen, gallon, and kWh stay in the package unit unless a documented factor exists.
+        per_target = per_package_unit
+        comparable_unit = unit
+        assumptions.append(
+            f"kept {unit}; no documented conversion from {unit} to {canonical_unit(target_unit)}"
+        )
     return {
         "package_total": round(package_total, 4),
         "per_package_unit": per_package_unit,
         "package_unit": unit,
         "per_target": per_target,
-        "target_unit": canonical_unit(target_unit),
+        "target_unit": comparable_unit,
         "currency": currency,
         "formula": formula,
         "assumptions": assumptions,
@@ -68,7 +79,8 @@ def compare_quote(quote, commodity=None, *, target_unit: str = "lb") -> dict:
     commodity = commodity if commodity is not None else getattr(quote, "commodity", None)
     name = commodity.name if commodity is not None else None
     landed = landed_cost(quote, target_unit=target_unit, commodity_name=name)
-    bench = benchmark_price(commodity, target_unit=target_unit) if commodity is not None else None
+    compare_unit = landed["target_unit"] if landed and landed.get("target_unit") else target_unit
+    bench = benchmark_price(commodity, target_unit=compare_unit) if commodity is not None else None
     gap = None
     gap_pct = None
     note = "No comparison: quote or benchmark could not be normalized to the same unit and currency."
@@ -76,8 +88,8 @@ def compare_quote(quote, commodity=None, *, target_unit: str = "lb") -> dict:
         gap = landed["per_target"] - bench["per_target"]
         gap_pct = round(gap / bench["per_target"] * 100.0, 2)
         note = (
-            f"Landed {landed['per_target']:.4g} USD/{target_unit} versus benchmark "
-            f"{bench['per_target']:.4g} USD/{target_unit} ({bench['basis']}) on {bench['date']}."
+            f"Landed {landed['per_target']:.4g} USD/{compare_unit} versus benchmark "
+            f"{bench['per_target']:.4g} USD/{compare_unit} ({bench['basis']}) on {bench['date']}."
         )
     return {
         "quote": quote,

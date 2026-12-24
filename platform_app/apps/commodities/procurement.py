@@ -21,20 +21,32 @@ def mill_versus_flour(profile) -> dict | None:
     wheat_price = finite(profile.wheat_price_per_lb)
     flour_price = finite(profile.flour_price_per_lb)
     kwh_price = finite(profile.electricity_price_per_kwh)
-    if None in (flour_lb, extraction, wheat_price, flour_price, kwh_price):
+    transport_rate = finite(profile.transport_per_wheat_lb)
+    kwh_per_lb = finite(profile.kwh_per_flour_lb)
+    labor_hours = finite(profile.labor_hours_per_flour_lb)
+    labor_rate = finite(profile.labor_rate)
+    maintenance_rate = finite(profile.maintenance_per_flour_lb)
+    equipment_cost = finite(profile.equipment_cost)
+    equipment_life = finite(profile.equipment_life_lb)
+    throughput = finite(profile.throughput_lb_hour)
+    needed = (
+        flour_lb, extraction, wheat_price, flour_price, kwh_price, transport_rate, kwh_per_lb,
+        labor_hours, labor_rate, maintenance_rate, equipment_cost, equipment_life, throughput,
+    )
+    if None in needed:
         return None
-    if extraction <= 0 or flour_lb <= 0:
+    if extraction <= 0 or flour_lb <= 0 or equipment_life <= 0 or throughput <= 0:
         return None
     wheat_lb = flour_lb / extraction
     wheat_cost = wheat_lb * wheat_price
-    transport = wheat_lb * finite(profile.transport_per_wheat_lb)
-    electricity = flour_lb * finite(profile.kwh_per_flour_lb) * kwh_price
-    labor = flour_lb * finite(profile.labor_hours_per_flour_lb) * finite(profile.labor_rate)
-    maintenance = flour_lb * finite(profile.maintenance_per_flour_lb)
-    equipment = flour_lb * (finite(profile.equipment_cost) / finite(profile.equipment_life_lb))
+    transport = wheat_lb * transport_rate
+    electricity = flour_lb * kwh_per_lb * kwh_price
+    labor = flour_lb * labor_hours * labor_rate
+    maintenance = flour_lb * maintenance_rate
+    equipment = flour_lb * (equipment_cost / equipment_life)
     mill_total = wheat_cost + transport + electricity + labor + maintenance + equipment
     buy_total = flour_lb * flour_price
-    hours = flour_lb / finite(profile.throughput_lb_hour)
+    hours = flour_lb / throughput
     mill_per_lb = mill_total / flour_lb
     return {
         "flour_lb": flour_lb,

@@ -56,19 +56,20 @@
   {% with mill=board.mill, profile=board.profile %}
   {% include "commodities/_mill.html" %}
   {% endwith %}
-  {% if can_write and board.profile %}
+  {% if can_write %}
+  {% set p = board.profile %}
   <form method="post" action="{{ url_for('commodities_desk.save_mill') }}" class="inline-form">
     {{ csrf_field() }}
-    {{ field('flour_lb_month', 'Flour lb / month', type='number', step='any', value=board.profile.flour_lb_month) }}
-    {{ field('extraction_rate', 'Extraction rate', type='number', step='any', value=board.profile.extraction_rate) }}
-    {{ field('throughput_lb_hour', 'Throughput lb/hour', type='number', step='any', value=board.profile.throughput_lb_hour) }}
-    {{ field('wheat_price_per_lb', 'Wheat $/lb', type='number', step='any', value=board.profile.wheat_price_per_lb) }}
-    {{ field('flour_price_per_lb', 'Flour $/lb', type='number', step='any', value=board.profile.flour_price_per_lb) }}
-    {{ field('electricity_price_per_kwh', 'Power $/kWh', type='number', step='any', value=board.profile.electricity_price_per_kwh) }}
-    {{ field('labor_rate', 'Labor $/hour', type='number', step='any', value=board.profile.labor_rate) }}
+    {{ field('flour_lb_month', 'Flour lb / month', type='number', step='any', value=(p.flour_lb_month if p else 1000)) }}
+    {{ field('extraction_rate', 'Extraction rate', type='number', step='any', value=(p.extraction_rate if p else 0.75)) }}
+    {{ field('throughput_lb_hour', 'Throughput lb/hour', type='number', step='any', value=(p.throughput_lb_hour if p else 40)) }}
+    {{ field('wheat_price_per_lb', 'Wheat $/lb', type='number', step='any', value=(p.wheat_price_per_lb if p else '')) }}
+    {{ field('flour_price_per_lb', 'Flour $/lb', type='number', step='any', value=(p.flour_price_per_lb if p else '')) }}
+    {{ field('electricity_price_per_kwh', 'Power $/kWh', type='number', step='any', value=(p.electricity_price_per_kwh if p else '')) }}
+    {{ field('labor_rate', 'Labor $/hour', type='number', step='any', value=(p.labor_rate if p else 22)) }}
     {{ actions('Save mill assumptions') }}
   </form>
-  {% elif not can_write %}
+  {% else %}
   {{ write_only() }}
   {% endif %}
 </section>

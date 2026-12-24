@@ -87,9 +87,12 @@ def seed_procurement(ws) -> None:
                         lead_time_days=0, min_order_note="none", notes=NOTE)
         db.session.add_all([mill, dairy, cash])
         db.session.flush()
-        flour = commodities.get("Example Flour (fake)")
-        butter = commodities.get("Example Butter (fake)")
-        eggs = commodities.get("Example Eggs (fake)")
+        flour = commodities.get("Example Flour, retail US city average (fake)") or commodities.get(
+            "Example Flour (fake)")
+        butter = commodities.get("Example Butter, retail US city average (fake)") or commodities.get(
+            "Example Butter (fake)")
+        eggs = commodities.get("Example Eggs, retail US city average (fake)") or commodities.get(
+            "Example Eggs (fake)")
         wheat = commodities.get("Example Wheat (fake)")
         quoted = date(2026, 12, 1)
         quotes = []

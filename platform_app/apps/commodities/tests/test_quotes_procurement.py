@@ -3,6 +3,8 @@ import re
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
+
 from platform_app.apps.commodities.models.commodity import Commodity
 from platform_app.apps.commodities.models.supplier import Supplier, SupplierQuote
 from platform_app.apps.commodities.procurement import mill_versus_flour
@@ -15,6 +17,14 @@ def test_landed_cost_hand_sample():
     landed = landed_cost(quote)
     assert landed["per_target"] == 0.52
     assert "freight" in landed["formula"]
+
+
+def test_dozen_quote_keeps_dozen_when_pound_conversion_is_refused():
+    quote = SimpleNamespace(package_qty=15, package_unit="dozen", package_price=36.0, freight=3.0, currency="USD")
+    landed = landed_cost(quote)
+    assert landed["per_target"] == pytest.approx(2.6)
+    assert landed["target_unit"] == "dozen"
+    assert "no documented conversion" in " ".join(landed["assumptions"])
 
 
 def test_compare_quote_reports_saving_against_benchmark(app, db):
@@ -83,3 +93,13 @@ def test_procurement_page_after_seed(client, login, viewer, db):
     suppliers = client.get("/commodities/suppliers").get_data(as_text=True)
     assert "Example Mill Co" in suppliers
     assert "data-row=\"quote\"" in suppliers
+    assert "0.52" in suppliers
+    assert "0.525" in suppliers
+    assert "example" in suppliers
+
+
+def test_procurement_mill_form_shows_before_a_profile_exists(client, login, member):
+    login(member)
+    html = client.get("/commodities/procurement").get_data(as_text=True)
+    assert "Save mill assumptions" in html
+    assert "Mill wheat versus buy flour" in html
