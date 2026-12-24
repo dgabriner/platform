@@ -1,7 +1,7 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
 {% import "brokerage/market/_parts.html" as mk %}
-{% block title %}Market · Anonymous Brokerage{% endblock %}
+{% block title %}Market · {{ cp_brand().name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-market.css') }}">{% endblock %}
 {% block content %}
 <h1>Market</h1>

@@ -38,11 +38,13 @@ def platform_apps() -> list[dict]:
 
 def new_shared_count(member) -> int:
     """Shares to `member` not opened yet, counting only deals the member may still open (an active
-    listing, or one they own, are in a room of, or manage): the same rule as the Shared page."""
+    listing, or one they are in a room of, or manage) and never a share of their own deal: the same
+    rule as the Shared page."""
     rows = db.session.execute(
         access.scoped(Share).where(Share.to_member_id == member.id, Share.seen_at.is_(None))
         .options(joinedload(Share.listing))).scalars().all()
     return sum(1 for s in rows if s.listing is not None and s.listing.workspace_id == member.workspace_id
+               and s.listing.owner_id != member.id
                and (s.listing.status == "active" or queries.can_view_listing(member, s.listing)))
 
 
