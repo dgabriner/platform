@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field %}
+{% from "realestate/_macros.html" import num %}
+{% block title %}Underwriting &middot; Real Estate{% endblock %}
+{% block content %}
+<section class="hero" data-underwrite-page>
+  <p class="small"><a href="{{ url_for('realestate.home') }}">Real Estate</a> / Underwriting</p>
+  <h1>Deal underwriting laboratory</h1>
+  <p>Cash, conventional, seller and agricultural loan scenarios. Advisory only: no offer is submitted.</p>
+  <p class="small"><a href="{{ url_for('realestate.home') }}">Back to the workbench</a>
+    {% if prop %} &middot; <a href="{{ url_for('realestate.detail', item_id=prop.id) }}">{{ prop.name }}</a>{% endif %}</p>
+</section>
+
+{% if not prop %}
+<section class="card"><p>Open a property, then use Underwrite on its page.</p></section>
+{% else %}
+{% if can_write %}
+<section class="card" data-scenario-form>
+  <h2>Add scenario for {{ prop.name }}</h2>
+  <form method="post" action="{{ url_for('realestate.save_scenario', item_id=prop.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Scenario name', value='Base case') }}
+    <label for="financing_kind">Financing</label>
+    <select id="financing_kind" name="financing_kind">
+      {% for k in financing_kinds %}
+      <option value="{{ k }}">{{ financing_labels[k] }}</option>
+      {% endfor %}
+    </select>
+    {{ num('purchase_price', 'Purchase price', value=prop.price if prop.price is not none else '') }}
+    {{ num('down_payment_pct', 'Down payment %') }}
+    {{ num('loan_rate_pct', 'Loan rate %') }}
+    {{ num('loan_term_years', 'Loan term years') }}
+    {{ num('closing_cost', 'Closing cost') }}
+    {{ num('rehab_cost', 'Rehab / development cost') }}
+    {{ num('tax_annual', 'Property tax / year') }}
+    {{ num('insurance_annual', 'Insurance / year') }}
+    {{ num('utilities_monthly', 'Utilities / month') }}
+    {{ num('opex_monthly', 'Other operating / month') }}
+    {{ num('rent_monthly', 'Rent / month') }}
+    {{ num('vacancy_pct', 'Vacancy %') }}
+    {{ num('capex_annual', 'Capex / year') }}
+    {{ num('hold_years', 'Hold years') }}
+    {{ num('resale_price', 'Resale price') }}
+    {{ num('selling_cost_pct', 'Selling cost %') }}
+    {{ num('target_coc_pct', 'Target cash-on-cash %') }}
+    {{ num('target_dscr', 'Target DSCR') }}
+    {{ field('notes', 'Notes', type='textarea') }}
+    <div class="form-actions"><button type="submit">Save scenario</button></div>
+  </form>
+  <p class="small">Blank financing fields use the documented defaults. Formulas: docs/realestate-underwriting.md.</p>
+</section>
+{% endif %}
+
+{% if results %}
+<section class="card" style="margin-top:24px" data-scenario-results>
+  <h2>Scenarios</h2>
+  <div class="table-scroll">
+  <table class="data">
+    <thead><tr><th>Scenario</th><th>Financing</th><th>Cash in</th><th>Payment</th><th>NOI</th><th>Cash flow</th><th>CoC</th><th>DSCR</th><th>Max offer</th></tr></thead>
+    <tbody>
+    {% for s, r in paired %}
+      <tr data-scenario="{{ s.id }}">
+        <td>{{ s.name }}</td>
+        <td>{{ financing_labels.get(s.financing_kind, s.financing_kind) }}</td>
+        <td>{% if r.cash_invested is defined %}{{ "${:,.0f}".format(r.cash_invested) }}{% else %}-{% endif %}</td>
+        <td>{% if r.monthly_payment %}{{ "${:,.0f}".format(r.monthly_payment) }}{% else %}-{% endif %}</td>
+        <td>{% if r.noi is defined %}{{ "${:,.0f}".format(r.noi) }}{% else %}-{% endif %}</td>
+        <td>{% if r.annual_cash_flow is defined %}{{ "${:,.0f}".format(r.annual_cash_flow) }}{% else %}-{% endif %}</td>
+        <td>{% if r.cash_on_cash_pct is not none %}{{ r.cash_on_cash_pct }}%{% else %}-{% endif %}</td>
+        <td>{% if r.dscr is not none %}{{ r.dscr }}{% else %}-{% endif %}</td>
+        <td data-max-offer>{% if r.max_offer and r.max_offer.suggested_max_offer %}{{ "${:,.0f}".format(r.max_offer.suggested_max_offer) }}{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% for s, r in paired %}
+  <details style="margin-top:12px" data-scenario-detail="{{ s.id }}">
+    <summary>{{ s.name }} worksheet</summary>
+    {% if r.incomplete %}<p>Add a purchase price to run this scenario.</p>
+    {% else %}
+    <p>Break-even occupancy: {% if r.break_even_occupancy_pct is not none %}{{ r.break_even_occupancy_pct }}%{% else %}-{% endif %}.
+       Profit after sale: {{ "${:,.0f}".format(r.profit_after_sale) }}.</p>
+    <p class="small">{{ r.max_offer.note }} Target CoC {{ r.max_offer.target_coc_pct }}%, target DSCR {{ r.max_offer.target_dscr }}.</p>
+    <table class="data"><thead><tr><th>Price</th><th>CoC</th><th>DSCR</th><th>Cash flow</th></tr></thead><tbody>
+      {% for row in r.sensitivity %}
+      <tr><td>{{ row.price_pct }}% &middot; {{ "${:,.0f}".format(row.purchase_price) }}</td>
+          <td>{{ row.cash_on_cash_pct if row.cash_on_cash_pct is not none else "-" }}</td>
+          <td>{{ row.dscr if row.dscr is not none else "-" }}</td>
+          <td>{{ "${:,.0f}".format(row.annual_cash_flow) }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+    {% endif %}
+  </details>
+  {% endfor %}
+</section>
+{% else %}
+<section class="card" style="margin-top:24px"><p class="small">No saved scenarios yet.</p></section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Meals kitchen (meals-kitchen). Versioned recipes, cooking mode, nutrition targets, leftovers, prices, experiments, and event schedules sit on opportunities migration `0043_opp_engine` as `0044_meal_kitchen`. Live FDC lookup stays off unless `MEALS_FDC_LIVE=1`.
+
+- Opportunities engine: richer records, qualification scores, application workbench, profiles, approved material, saved views, fixture ingest and reviewable findings. Migration `0043_opp_engine` revises real estate `0042_re_acquisition_workbench`. Live fetch stays off unless `CONNECTOR_ALLOW_NETWORK` is true. Nothing is submitted or sent. `flask starter-data --workspace` stays available.
+- Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on negotiations migration `0047_brk_negotiations` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
+
+- Portfolio research terminal (pf-research-terminal). Books, cash, FX, snapshots, NAV, and a journal sit on commodities migration `0040_cmd_procurement` as `0041_pf_research_terminal`. Analysis only. Live fetch stays off.
+
 - Commodities intelligence: lineage labels, unit conversion, recorded BLS retail fixtures, named watchlists, supplier quotes with landed cost, and a procurement workbench with mill versus flour math. Migration `0040_cmd_procurement` revises brokerage `0039_brk_brokerage`. Placeholder Pink Sheet maps stay labeled and are not treated as the input price. `flask starter-data --workspace` stays available.
 
 - Hide brokerage link tokens in logs (ab3-redact-brokerage-tokens). The access log, `redact_text`, the 500 log and alert titles now hide the token segment of `/brokerage/join/<token>` and `/brokerage/pin/<token>` as they already did for `/invite/` and `/reset/` (one helper, `observability.redacted_path`). A logged PIN-reset link would let a log reader take over that account for 24 hours.

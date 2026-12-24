@@ -1,7 +1,7 @@
 """meals kitchen: recipe structure, versions, nutrition targets, leftovers, prices, experiments, events
 
 Revision ID: 0044_meal_kitchen
-Revises: 0040_cmd_procurement
+Revises: 0043_opp_engine
 Create Date: 2026-12-23 20:00:00
 
 Additive only. New meal_ tables and nullable or defaulted columns on existing recipe, ingredient,
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision = "0044_meal_kitchen"
-down_revision = "0040_cmd_procurement"
+down_revision = "0043_opp_engine"
 branch_labels = None
 depends_on = None
 

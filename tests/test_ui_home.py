@@ -26,7 +26,7 @@ def test_home_anonymous_asks_to_sign_in(client):
     assert 'id="nav-toggle"' in html
     portfolio = _card(html, "portfolio")
     assert portfolio.count("Sign in")
-    assert "Plan a stock portfolio against macro scenarios" in portfolio
+    assert "Analysis-only portfolio accounting, research, and risk lab." in portfolio  # test-change: portfolio research terminal description
     assert 'data-meta="example"' not in _card(html, "inbox")
     assert "data-home-brief" not in html
 
@@ -52,7 +52,11 @@ def test_home_signed_in_lists_every_app(client, login, owner):
     assert "No unread" in html
     opportunities = _card(html, "opportunities")
     assert "Sign in to open this workspace." not in opportunities
-    assert "Open this app." in opportunities
+    # test-change: opportunities now defines home_summary, so the signed-in card
+    # shows workspace counts or the empty setup line, not the directory fallback.
+    assert "Open this app." not in opportunities
+    assert "No opportunities yet" in opportunities
+    assert "Add a grant, loan, contract or job to start qualifying." in opportunities
     account = client.get("/dashboard").data.decode()
     assert 'data-home-dashboard' in account and "Your greetings" in account
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example equipment feed (fake)</title>
+    <link>https://meta.example/sources/equipment.xml</link>
+    <description>Offline fixture. meta.example. Never fetched.</description>
+    <item>
+      <title>Example used commercial oven (fake)</title>
+      <link>https://meta.example/equipment/oven</link>
+      <guid>meta.example-equip-oven-1</guid>
+      <category>equipment</category>
+      <description>Fixture used industrial equipment listing. meta.example</description>
+    </item>
+  </channel>
+</rss>

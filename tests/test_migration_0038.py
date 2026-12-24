@@ -113,14 +113,18 @@ def test_0038_is_the_single_head_on_0037():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change: 0044_meal_kitchen is the new single head; 0038 stays on 0037 and on that line.
+        # test-change: 0044 meals kitchen is the single head on opportunities 0043.
         heads = script.get_heads()
         assert heads == ["0044_meal_kitchen"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision("0039_brk_brokerage").down_revision == HEAD
         assert script.get_revision("0040_cmd_procurement").down_revision == "0039_brk_brokerage"
-        assert script.get_revision("0044_meal_kitchen").down_revision == "0040_cmd_procurement"
+        assert script.get_revision("0041_pf_research_terminal").down_revision == "0040_cmd_procurement"
+        assert script.get_revision("0047_brk_negotiations").down_revision == "0041_pf_research_terminal"
+        assert script.get_revision("0042_re_acquisition_workbench").down_revision == "0047_brk_negotiations"
+        assert script.get_revision("0043_opp_engine").down_revision == "0042_re_acquisition_workbench"
+        assert script.get_revision("0044_meal_kitchen").down_revision == "0043_opp_engine"
 
 
 def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):
