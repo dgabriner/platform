@@ -14,20 +14,20 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 
 ## Scope
 
-- In: richer `opp_opportunities` columns, configurable categories, qualification scoring, application workbench, organization profiles, approved reusable material, deadline dashboard, saved views, source registry, fixture and manual ingest, optional research findings that need human review, additive migration `0039`, tests, README.
+- In: richer `opp_opportunities` columns, configurable categories, qualification scoring, application workbench, organization profiles, approved reusable material, deadline dashboard, saved views, source registry, fixture and manual ingest, optional research findings that need human review, additive migration `0040`, tests, README.
 - Out (non-goals): live fetches unless `CONNECTOR_ALLOW_NETWORK` is true, submitting applications, sending email or SMS, paid AI calls, inventing probability of success, dropping or renaming existing columns, cross-app imports.
 
 ## Allowed paths
 
 - `platform_app/apps/opportunities/**`
-- `migrations/versions/0039_opp_engine.py`
+- `migrations/versions/0040_opp_engine.py`
 - `docs/specs/opportunities-engine.md`
 - `docs/migrations-reserved.md`
 - `platform_app/apps/opportunities/README.md`
 - `README.md` (app table row)
-- `tests/test_migration_0024.py` (single-head assertion moves to 0039)
-- `tests/test_migration_0038.py` (single-head assertion moves to 0039)
-- `tests/test_migration_0039.py`
+- `tests/test_migration_0024.py` (single-head assertion moves to 0040)
+- `tests/test_migration_0038.py` (keeps the single-head walk from main)
+- `tests/test_migration_0040.py`
 
 ## Forbidden
 
@@ -67,7 +67,7 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 ## Rollout
 
 - Feature flag: `CONNECTOR_ALLOW_NETWORK` default false. `OPPORTUNITIES_AI_ENABLED` default false.
-- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0039_opp_engine`. No column drop or rename.
+- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0040_opp_engine`. No column drop or rename.
 
 ## Open questions (must be empty or answered before build)
 

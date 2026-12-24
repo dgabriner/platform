@@ -1,0 +1,81 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Deals · Anonymous Brokerage{% endblock %}
+
+{% macro pick(name, text, choices, any_text) -%}
+<label class="brk-field">
+  <span class="brk-label">{{ text }}</span>
+  <select name="{{ name }}">
+    <option value="">{{ any_text }}</option>
+    {% for v, t in choices %}<option value="{{ v }}"{% if v == values[name] %} selected{% endif %}>{{ t }}</option>{% endfor %}
+  </select>
+</label>
+{%- endmacro %}
+
+{% macro box(name, text, type="text", attrs="") -%}
+<label class="brk-field{% if errors[name] %} has-error{% endif %}">
+  <span class="brk-label">{{ text }}</span>
+  <input type="{{ type }}" name="{{ name }}" value="{{ values[name] }}" {{ attrs|safe }}>
+  {% if errors[name] %}<small class="brk-error">{{ errors[name] }}</small>{% endif %}
+</label>
+{%- endmacro %}
+
+{% block content %}
+<h1>Deals</h1>
+<p><a class="brk-btn ghost small" href="{{ url_for('brokerage.market') }}">Market at a glance</a></p>
+
+<details class="brk-filters"{% if filtering %} open{% endif %}>
+  <summary>Filter and sort{% if chips %} ({{ chips|length }}){% endif %}</summary>
+  <form class="brk-form" method="get" action="{{ url_for('brokerage.deals') }}" role="search">
+    {{ pick("region", "Region", brk.REGIONS, "Any region") }}
+    {{ pick("energy_type", "Energy type", brk.ENERGY_TYPES, "Any type") }}
+    <div class="brk-grid2">
+      {{ box("qmin", "Min size", attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="1,000"') }}
+      {{ box("qmax", "Max size", attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="50,000"') }}
+    </div>
+    <div class="brk-grid2">
+      {{ box("start_from", "Starts from", type="date") }}
+      {{ box("start_to", "Starts by", type="date") }}
+    </div>
+    {{ box("term_max", "Max term (months)", type="number", attrs='inputmode="numeric" min="1" max="' ~ brk.TERM_MONTHS_MAX ~ '" step="1"') }}
+    {{ pick("price_type", "Pricing", brk.PRICE_TYPES, "Any pricing") }}
+    {{ box("q", "Deal ID or delivery point", type="search", attrs='maxlength="40" autocomplete="off" placeholder="D-K7F2Q or SP15"') }}
+    <label class="brk-field">
+      <span class="brk-label">Sort</span>
+      <select name="sort">
+        {% for v, t in brk.SORTS %}<option value="{{ v }}"{% if v == sort %} selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="brk-btn" type="submit">Show deals</button>
+    <a class="brk-btn ghost" href="{{ url_for('brokerage.deals') }}">Clear</a>
+  </form>
+</details>
+
+{% for name, message in errors.items() %}<p class="brk-error"><small>{{ message }}</small></p>{% endfor %}
+
+{% if chips %}
+<div class="brk-deal-meta" aria-label="Active filters">
+  {% for c in chips %}{{ ui.pill(c) }}{% endfor %}
+</div>
+{% endif %}
+
+<p class="brk-muted" id="brk-count">{{ total }} {{ 'deal' if total == 1 else 'deals' }} · {{ sort_label }} first</p>
+
+{% for l in listings %}
+  {{ ui.deal_card(l) }}
+{% else %}
+  {% if chips %}
+    {{ ui.empty("No deals match these filters.", url_for('brokerage.deals'), "Clear filters") }}
+  {% else %}
+    {{ ui.empty("No deals yet. Check back soon.") }}
+  {% endif %}
+{% endfor %}
+
+{% if pages > 1 %}
+<nav class="brk-row" aria-label="Pages">
+  {% if prev_url %}<a class="brk-btn ghost small" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
+  <span class="brk-muted">Page {{ page }} of {{ pages }}</span>
+  {% if next_url %}<a class="brk-btn ghost small" href="{{ next_url }}" rel="next">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

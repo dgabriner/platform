@@ -1,0 +1,67 @@
+{# Shared form and card pieces. Import: {% import "brokerage/_macros.html" as ui %} #}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro field(name, label, value="", type="text", required=False, hint="", error="", attrs="") -%}
+<label class="brk-field{% if error %} has-error{% endif %}">
+  <span class="brk-label">{{ label }}{% if not required %} <small>(optional)</small>{% endif %}</span>
+  <input type="{{ type }}" name="{{ name }}" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %} {{ attrs|safe }}>
+  {% if hint %}<small class="brk-hint">{{ hint }}</small>{% endif %}
+  {% if error %}<small class="brk-error">{{ error }}</small>{% endif %}
+</label>
+{%- endmacro %}
+
+{% macro select(name, label, choices, value="", required=False, blank=None, error="") -%}
+<label class="brk-field{% if error %} has-error{% endif %}">
+  <span class="brk-label">{{ label }}{% if not required %} <small>(optional)</small>{% endif %}</span>
+  <select name="{{ name }}"{% if required %} required{% endif %}>
+    {% if blank is not none %}<option value="">{{ blank }}</option>{% endif %}
+    {% for v, text in choices %}<option value="{{ v }}"{% if v == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+  {% if error %}<small class="brk-error">{{ error }}</small>{% endif %}
+</label>
+{%- endmacro %}
+
+{% macro textarea(name, label, value="", rows=4, maxlength=2000, hint="", error="") -%}
+<label class="brk-field{% if error %} has-error{% endif %}">
+  <span class="brk-label">{{ label }} <small>(optional)</small></span>
+  <textarea name="{{ name }}" rows="{{ rows }}" maxlength="{{ maxlength }}">{{ value or '' }}</textarea>
+  {% if hint %}<small class="brk-hint">{{ hint }}</small>{% endif %}
+  {% if error %}<small class="brk-error">{{ error }}</small>{% endif %}
+</label>
+{%- endmacro %}
+
+{% macro phone_input(name="phone", label="Mobile number", value="", error="") -%}
+{{ field(name, label, value, type="tel", required=True, error=error,
+         attrs='inputmode="tel" autocomplete="tel" placeholder="(415) 555-0123" maxlength="40"') }}
+{%- endmacro %}
+
+{% macro pin_input(name="pin", label="PIN", new=False, error="") -%}
+{{ field(name, label, "", type="password", required=True, error=error,
+         hint=("4 to 6 digits. Not 1234, not all the same digit." if new else ""),
+         attrs='inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="' ~ ("new-password" if new else "current-password") ~ '"') }}
+{%- endmacro %}
+
+{% macro pill(text, kind="") %}<span class="brk-pill {{ kind }}">{{ text }}</span>{% endmacro %}
+
+{# A deal card for lists. Never shows who posted it beyond the anonymous label. #}
+{% macro deal_card(l, href=None) -%}
+<a class="brk-card brk-deal" href="{{ href or url_for('brokerage.deal', ref=l.ref) }}">
+  <div class="brk-deal-top">
+    <span class="brk-deal-type">{{ brk_label(brk.ENERGY_TYPES, l.energy_type, None) }}</span>
+    <span class="brk-deal-ref">{{ l.ref }}</span>
+  </div>
+  <div class="brk-deal-qty">{{ l.quantity|brk_qty }} <small>{{ l.quantity_unit }}</small></div>
+  <div class="brk-deal-meta">
+    {{ pill(l.region) }}
+    {{ pill(l.start_date.strftime('%b %Y') ~ ' · ' ~ l.term_months ~ ' mo') }}
+    {% if l.total_value %}{{ pill(l.total_value|brk_money) }}{% endif %}
+    {% if l.status != 'active' %}{{ pill(brk_label(brk.LISTING_STATUSES, l.status, None), 'muted') }}{% endif %}
+    {% if l.is_sample %}{{ pill('Sample', 'warn') }}{% endif %}
+  </div>
+</a>
+{%- endmacro %}
+
+{% macro empty(text, action_href=None, action_text=None) -%}
+<div class="brk-empty"><p>{{ text }}</p>{% if action_href %}<a class="brk-btn" href="{{ action_href }}">{{ action_text }}</a>{% endif %}</div>
+{%- endmacro %}
