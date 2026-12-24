@@ -3,15 +3,16 @@
    tables scroll inside their card, tap targets at least 44px. */
 
 :root {
+  color-scheme: light;
   --bg: #f3f1ec;
   --surface: #fffcf8;
   --surface-2: #f7f4ee;
   --ink: #1c2430;
   --muted: #5c6770;
   --line: #e3ddd3;
-  --accent: #1d4e45;
-  --accent-dark: #14362f;
-  --accent-soft: #e6f2ef;
+  --accent: #9a4a24;
+  --accent-dark: #6f3418;
+  --accent-soft: #f6e6dc;
   --danger: #8d2f2f;
   --danger-dark: #6d2222;
   --ok: #1d4e45;
@@ -65,19 +66,23 @@ header.top {
   gap: 8px 12px;
   margin-bottom: 20px;
   min-width: 0;
+  padding: 8px 12px;
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--radius);
 }
 .brand {
   font-weight: 700;
   letter-spacing: .04em;
   font-size: 15px;
-  color: var(--ink);
+  color: #fff;
   text-decoration: none;
   margin-right: auto;
   min-height: var(--tap);
   display: inline-flex;
   align-items: center;
 }
-.brand:hover { color: var(--accent); }
+.brand:hover { color: #f6e6dc; }
 
 .nav-toggle-input {
   position: absolute;
@@ -97,10 +102,10 @@ header.top {
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 16px;
-  border: 1px solid var(--line);
+  border: 1px solid #f6e6dc;
   border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--accent-dark);
+  color: #fff;
   font: inherit;
   font-weight: 650;
   cursor: pointer;
@@ -128,14 +133,14 @@ nav.links {
 .nav-group.nav-account { margin-left: auto; }
 nav.links a {
   text-decoration: none;
-  color: var(--ink);
+  color: #fff;
   min-height: var(--tap);
   display: inline-flex;
   align-items: center;
   padding: 0 12px;
   border-radius: 999px;
 }
-nav.links a:hover, nav.links a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-dark); }
+nav.links a:hover, nav.links a[aria-current="page"] { background: var(--accent-dark); color: #fff; }
 
 .nav-search, .ws-switch, .nav-signout { display: flex; align-items: center; margin: 0; }
 .nav-search input, .ws-switch select {
@@ -144,6 +149,14 @@ nav.links a:hover, nav.links a[aria-current="page"] { background: var(--accent-s
   min-height: var(--tap);
 }
 .nav-signout button { margin: 0; }
+header.top .small { color: #f6e6dc; }
+header.top .btn-ghost {
+  background: transparent;
+  color: #fff;
+  border-color: #f6e6dc;
+}
+header.top .btn-ghost:hover { background: var(--accent-dark); color: #fff; }
+header.top .role { background: #f6e6dc; color: var(--accent-dark); }
 
 .badge {
   background: var(--surface);
@@ -182,6 +195,7 @@ nav.links a:hover, nav.links a[aria-current="page"] { background: var(--accent-s
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
+  border-top: 6px solid var(--accent);
   border-radius: var(--radius);
   padding: 28px 28px 24px;
   box-shadow: var(--shadow);
@@ -274,7 +288,7 @@ button:hover, .btn:hover { background: var(--accent-dark); color: #fff; }
   background: var(--surface);
 }
 .flash.error { border-color: #e7b3a6; background: #fdf3f1; color: var(--danger); }
-.flash.success { border-color: #b7d4cb; background: var(--accent-soft); color: var(--ok); }
+.flash.success { border-color: #b7d4cb; background: #e6f2ef; color: var(--ok); }
 .small { font-size: 13px; color: var(--muted); }
 ul.list { list-style: none; margin: 0; padding: 0; }
 ul.list li { padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -356,6 +370,7 @@ tr.htmx-swapping { opacity: 0; }
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-top: 6px solid var(--accent);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   text-decoration: none;

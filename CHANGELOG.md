@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shared UI color: the site accent is copper (`#9a4a24`) with a matching header bar, so a deploy is easy to see on the live pages. The stylesheet link uses `?v=copper-header` so browsers do not keep a 30 day cached copy of the old CSS.
+
 - Host-lock lows 7 (host-lock-lows-7). Review Lows deferred from host-lock-lows-6. A `refused-release-pending.lock` that is a symlink, FIFO or directory now names `see docs/deploy-dreamhost.md, Clearing an unusable host-lock state` in the same style as a bad `state.json`. A release that cannot record a pending undo (the pending lock is bad, or the pending write fails) prints only `reservation kept`, not also `recorded as pending, the next run undoes it`. Tests pin both; each fails when its fix is reverted.
 
 - Host-lock lows 6 (host-lock-lows-6). Review Infos 1 and 2 on host-lock-lows-5 and a test gap (the `abs()` guard). Docs (`Clearing an unusable host-lock state`): `corrupt_quiet_dropped` stores a cleaned copy of the values (a bad number is `0.0`, a usable one a float, `quiet_reason` cut to 120 characters), not the old ones; new steps for a `refused-release-pending.lock` that is a symlink, FIFO or directory (what a release and a reserve do in each, which branch clears by itself, and the `mv` aside that clears the rest), each claim probed once per state against the code and pinned by a test. New test pins the `abs()` in `_plausible_num` (a hugely negative finite float is corrupt; with the guard removed 6 new tests fail, and none of the old ones did). No code change.

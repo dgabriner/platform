@@ -101,6 +101,17 @@ def test_phone_nav_css_keeps_tap_targets(app):
     assert ".nav-toggle-input:checked ~ nav.links" in css
 
 
+def test_shared_css_uses_copper_header_palette(app, client):
+    css = Path(app.static_folder, "css", "app.css").read_text()
+    assert "--accent: #9a4a24" in css
+    assert "--accent-dark: #6f3418" in css
+    assert "header.top" in css
+    assert "background: var(--accent);" in css
+    home = client.get("/")
+    assert home.status_code == 200
+    assert b"/static/css/app.css?v=copper-header" in home.data
+
+
 def _fixture_series(db, ext="FAKE-WHEAT-TEST"):
     from platform_app.core.models import Series
     s = Series(source="fake", external_id=ext, title="Wheat fixture", meta={"example": True})
