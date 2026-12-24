@@ -14,8 +14,8 @@ The Dec 23 audit mixed work that can start on main with work that collides with 
 
 ## Corrections applied
 
-- C1 is done on Claude's local `ab1-brokerage-prototype` commit `5e72f70`. Do not redo it. PR #5 CI on `774217c` may still fail those head tests until that commit is pushed.
-- C8 (`docs/migrations-reserved.md`) belongs to Claude with the `0039` merge. On main, `0039` is still listed as next free.
+- C1 is done on `ab1-brokerage-prototype` commit `5e72f70`, now pushed. PR #5 tip is `db3932c`. Do not redo C1.
+- C8 is done on that same prototype tip. `docs/migrations-reserved.md` there lists `0039` as `brk_brokerage` in review and `0040` as next free. On main, `0039` is still listed as next free until PR #5 merges.
 - Explore tiles and `starter-data --workspace` ship with PR #5. Do not open a separate PR for `ab1-explore-apps`.
 - C6 stays in the plan only as a convention follow-up. Land already has `tests/test_land_view.py`. Other apps do keep tests under `platform_app/apps/<name>/tests/`, so a later colocated package is optional, not a missing test suite.
 - S5 is 107 occurrences of `margin-top: 28px` across 47 files. It stays out of wave 1.
@@ -42,7 +42,7 @@ The Dec 23 audit mixed work that can start on main with work that collides with 
 ### C3. Idempotent brokerage seed
 
 - Tier: T1 for an app seed with no schema change.
-- Files: `platform_app/apps/brokerage/seed.py` and brokerage seed tests.
+- Files: `platform_app/apps/brokerage/__init__.py` (`seed()` is docstring only) and brokerage seed tests. There is no `seed.py` on the prototype.
 - Depends on: freeze lifted.
 - Acceptance: calling the brokerage seed twice leaves one copy of each sample row. A test seeds twice and counts rows.
 
@@ -127,7 +127,7 @@ The Dec 23 audit mixed work that can start on main with work that collides with 
 
 ### F8. Projects milestones and dependencies
 
-- Tier: T1 for in-app records. T2 if a migration is required.
+- Tier: T2. Projects currently has only `pb_projects` and `pb_tasks`, so milestones or dependencies need a schema choice and likely a migration.
 - Files: projects app models, views, templates, and a migration if new tables are needed.
 - Depends on: none of the brokerage freeze. Not wave 1.
 - Acceptance: a project can store a milestone and a dependency. A test creates both and shows them on the project page.
@@ -183,9 +183,53 @@ Option B, move brokerage toward copper. The same phone layout stays, but the hea
 ### S9. Market and chat CSS files
 
 - Tier: T1.
-- Files: `brk-market.css`, `brk-chat.css`. Frozen now.
+- Files: new `brk-market.css` and `brk-chat.css`. Neither file exists on the prototype. Deal-room chat styles currently live in `brk.css`. Frozen now.
 - Depends on: freeze lifted, and F2 or F3 if those pages are still stubs.
 - Acceptance: Market and chat styles live in their own files and load only on those pages. A template test checks the stylesheet link.
+
+## Verified details (Dec 23, 2026, about 7:30 PM PT)
+
+Sources: `origin/main` `818fee2`, `origin/ab1-brokerage-prototype` `db3932c`, and live fetches of platform.sourflour.org. No live connector was called.
+
+### Live site
+
+- `/` and `/home` return 200. The home hero is followed immediately by `home-grid`. Wave 1 spacing is not on main yet.
+- `/brokerage/` redirects to `/login`. The live brokerage app is still the empty shell.
+- `/homebase` returns 404. `/land/` returns 404.
+- The signed-out home cards are commodities, portfolio, realestate, opportunities, meals, projects, worlddata, brokerage, watchlists, alerts, and inbox. Demo and land are absent from that page.
+
+### PR #5 tip `db3932c`
+
+Commits after `774217c`: `ceaedc4` Explore tiles, `8557dfc` `starter-data --workspace`, `5e72f70` migration head tests to `0039_brk_brokerage`, and merge `db3932c`. CI on this tip was still running when these notes were written.
+
+### Brokerage gaps on that tip
+
+- Messages tab links to `brokerage.messages`, which renders `brokerage/_todo.html` with "This page is being built." Deal rooms already work at `/brokerage/inbox` and `/brokerage/rooms/<id>`. The tab marks itself current for inbox and room endpoints, but the tab href still opens the stub.
+- `brk-live.js` is one comment line. It is loaded with `data-unread-url` pointing at `/brokerage/unread`, which already returns JSON.
+- `/brokerage/market` is the same stub. No template links to it. `brk_market_refs` exists. `seed_data.py` holds 27 indicators and 46 sample listings. Indicator `as_of` dates run from 2025-12-17 to 2026-12-24. Nothing loads those rows yet.
+- `flask brokerage` implements only `make-manager` and `sample-deals --yes`. `seed-market` and `clear-samples` are named in `models/market.py`, `models/member.py`, and `seed_data.py`, and are not commands.
+- `seed()` in `apps/brokerage/__init__.py` has a docstring and no body. `flask seed` therefore adds no brokerage rows.
+- Brokerage data uses workspace slug `brokerage` through `access.workspace()`, not the request workspace.
+- `site_root=True` on the brokerage manifest. `/` opens brokerage only when no other enabled app already owns `/`. Demo still owns `/` when demo is enabled. `/homebase` always serves the core landing on the prototype.
+- Phone sign-in is phone plus PIN. Five wrong PINs pause the account for 15 minutes. Ten lock it until a manager unlocks it. The prototype does not send SMS. Share and reset flows build an `sms:` link for the user's own phone.
+- Style: `--brand #0f3d3e`, `--accent #1f8a70`, `--tap 48px`, content max width 640px. Header brand is 40px tall. `.brk-me` is 36px tall. Form focus is `:focus` with `outline: 3px solid rgba(31,138,112,.35)`. There is no `:focus-visible` rule.
+- Large files: `views/rooms.py` 499 lines, `views/contacts.py` 401, `tests/test_manager.py` 771, `tests/test_rooms.py` 757, `tests/test_auth.py` 681.
+
+### Main app facts
+
+- Commodities catalog has 22 example rows, all `pinksheet`. Eight bakery or related inputs are placeholder proxies: flour to wheat, butter to palm oil, milk to soybean oil, eggs to soybeans, diesel to fixture-only `DIESEL_US`, lumber to iron ore, yeast to maize, salt to potassium chloride. The production starter watchlist has 18 real series and leaves flour, butter, milk, eggs, diesel, electricity, yeast, and salt out. Catalog schedules are created paused. Live fetch needs `CONNECTOR_ALLOW_NETWORK`, default false.
+- World Data registers 12 FRED macro definitions and the derived spread `DGS10_MINUS_DGS2`, with no observations until refresh. Browser fetch needs both `WORLDDATA_BROWSER_LIVE_FETCH` and `CONNECTOR_ALLOW_NETWORK`.
+- Real Estate listings enter by form, tracker CSV, or listings CSV. Sheet import caps are 256 KiB and 500 rows. Listing URLs are stored and never fetched.
+- Portfolio Tiingo free-tier guards are 1000 requests a day, 50 an hour, and 500 symbols a month. Fixtures live in `tests/fixtures/tiingo/`.
+- Projects has `pb_projects` and `pb_tasks` only. The README next step is still "Milestones, dependencies, materials lists." A milestone or dependency needs a new table or a new field, so F8 is T2 once that model is chosen.
+- Land tests: `tests/test_land_view.py` has 35 tests. `platform_app/apps/land/tests/` does not exist. Land route prefix is `/land`.
+- S5 recount on main: 107 occurrences of `margin-top: 28px` or `margin-top:28px` across 47 files. 102 are in 45 HTML templates. The other 5 are in `core/generator.py` (4) and `core/app_generator.py` (1).
+- Main modules over 400 lines: `core/generator.py` 1010, `worlddata/views.py` 589, `core/cli.py` 534, `core/alerts/views.py` 421.
+- Shared CSS still uses green only for `--ok` / `--sage` and the success flash. The form focus ring on main is still `rgba(29, 78, 69, .18)` until S1 merges. The stylesheet query is still `?v=copper-header`.
+
+### What can start next
+
+Wave 1 pull requests are open and waiting on CI. Brokerage implementation stays frozen until PR #5 merges and Danny lifts the freeze. F8 can be specified after Danny chooses the milestone and dependency model. Live fetch stays off.
 
 ## Out of scope for this branch
 

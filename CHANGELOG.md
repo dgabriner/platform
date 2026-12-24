@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Upgrade plan (ab2-upgrade-plan). `docs/specs/ab2-upgrade-plan.md` lists the later code, feature, and style items with tier, files, dependencies, and acceptance criteria. It marks live fetch, auth, outbound sends, ENABLED_APPS, and deploy settings as T3, and it leaves the brokerage teal or copper choice to Danny.
+- Upgrade plan (ab2-upgrade-plan). `docs/specs/ab2-upgrade-plan.md` lists the later code, feature, and style items with tier, files, dependencies, and acceptance criteria. It marks live fetch, auth, outbound sends, ENABLED_APPS, and deploy settings as T3, and it leaves the brokerage teal or copper choice to Danny. A later note adds verified counts, routes, and stub locations from main, the brokerage prototype tip, and the live site.
 
 - Follow main on the test site (ab0-follow-main). A `deploy-sha` pin of exactly `follow-main` makes `deploy/dreamhost/update.sh` deploy the tip of the fetched `main` on every run, so platform.sourflour.org tracks `main` within one cron period while it is a test site. Read only from the pin file (an argument of `follow-main` is refused, and `--rollback` refuses the pin); the on-main check, the backup before pip and migrations, and the failed-run latch all still apply. A full SHA in the pin freezes the site as before. `docs/deploy-dreamhost.md` has the one-time switch to `dgabriner/platform`. New tests pin each case; no existing test changed.
 
