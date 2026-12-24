@@ -1,13 +1,23 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
 {% block title %}{{ d.project.name }} &middot; Projects{% endblock %}
 {% block content %}
-{% set p = d.project %}{% set pr = d.progress %}
+{% set p = d.project %}{% set pr = d.progress %}{% set bud = d.budget %}
 <section class="hero" data-project-detail="{{ p.id }}">
-  <p class="small"><a href="{{ url_for('projects.home') }}">Projects</a> / {{ p.status }}</p>
+  <p class="small"><a href="{{ url_for('projects.home') }}">Projects</a> / {{ p.status }}
+    {% if p.kind and p.kind != "project" %} / {{ p.kind }}{% endif %}</p>
   <h1>{{ p.name }}</h1>
   <p><span class="role">{{ p.status }}</span>
-    {% if p.target_date %} &middot; target {{ p.target_date.isoformat() }}{% endif %}</p>
+    {% if p.health %} &middot; {{ p.health }}{% endif %}
+    {% if p.target_date %} &middot; target {{ p.target_date.isoformat() }}{% endif %}
+    {% if p.owner_name %} &middot; {{ p.owner_name }}{% endif %}</p>
   {% if p.description %}<p class="small">{{ p.description }}</p>{% endif %}
+  <p class="pills" data-project-views>
+    {% for name in ("list", "kanban", "calendar", "milestones", "timeline") %}
+    <a class="btn btn-sm {% if view != name %}btn-ghost{% endif %}"
+       href="{{ url_for('projects.detail', item_id=p.id, view=name) }}">{{ name }}</a>
+    {% endfor %}
+  </p>
 </section>
 
 <div class="grid" style="margin-top:28px">
@@ -16,10 +26,12 @@
     <p style="font-size:28px;margin:6px 0"><b>{{ pr.percent_done }}%</b>
       <span class="small">{{ pr.done_tasks }}/{{ pr.total_tasks }} tasks</span></p>
     <table class="data"><tbody>
-      <tr><td>Hours</td><td>{{ pr.hours_used }} used / {{ pr.hours_planned }} planned</td></tr>
+      <tr><td>Hours</td><td>{{ pr.hours_used }} used / {{ pr.hours_planned }} planned
+        {% if d.forecast_hours is not none %} &middot; {{ d.forecast_hours }} h remaining{% endif %}</td></tr>
       <tr><td>Budget</td><td>{% if pr.budget is not none %}{{ "${:,.0f}".format(pr.budget_spent or 0) }} spent / {{ "${:,.0f}".format(pr.budget) }}
         {% else %}-{% endif %}</td></tr>
       <tr><td>Overdue</td><td data-overdue-count="{{ pr.overdue_count }}">{{ pr.overdue_count }}</td></tr>
+      <tr><td>Blocked</td><td>{{ d.blocked_ids|length }}</td></tr>
     </tbody></table>
   </section>
   <section class="card" data-detail-fields>
@@ -28,6 +40,9 @@
       <tr><td>Name</td><td>{{ p.name }}</td></tr>
       <tr><td>Area</td><td>{{ p.area or "-" }}</td></tr>
       <tr><td>Status</td><td>{{ p.status }}</td></tr>
+      <tr><td>Kind</td><td>{{ p.kind or "project" }}</td></tr>
+      <tr><td>Goal</td><td>{{ p.goal.name if p.goal else "-" }}</td></tr>
+      <tr><td>Program</td><td>{% if p.parent %}<a href="{{ url_for('projects.detail', item_id=p.parent.id) }}">{{ p.parent.name }}</a>{% else %}-{% endif %}</td></tr>
       <tr><td>Target date</td><td>{{ p.target_date.isoformat() if p.target_date else "-" }}</td></tr>
       <tr><td>Budget</td><td>{% if p.budget is not none %}{{ "${:,.0f}".format(p.budget) }}{% else %}-{% endif %}</td></tr>
       <tr><td>Budget spent</td><td>{% if p.budget_spent is not none %}{{ "${:,.0f}".format(p.budget_spent) }}{% else %}-{% endif %}</td></tr>
@@ -35,6 +50,49 @@
   </section>
 </div>
 
+<section class="card" style="margin-top:24px" data-detail-budget>
+  <h2>Costs</h2>
+  <p class="small">{{ bud.assumptions }}</p>
+  <table class="data"><tbody>
+    <tr><td>Planned</td><td>{{ "${:,.0f}".format(bud.planned) }}</td></tr>
+    <tr><td>Committed</td><td>{{ "${:,.0f}".format(bud.committed) }}</td></tr>
+    <tr><td>Actual payments</td><td>{{ "${:,.0f}".format(bud.actual) }}</td></tr>
+    <tr><td>Variance vs budget</td><td>{% if bud.variance is not none %}{{ "${:,.0f}".format(bud.variance) }}{% else %}-{% endif %}</td></tr>
+    <tr><td>Remaining contingency</td><td>{{ "${:,.0f}".format(bud.remaining_contingency or 0) }}</td></tr>
+    <tr><td>Estimated completion cost</td><td>{{ "${:,.0f}".format(bud.estimate_at_complete) }}</td></tr>
+  </tbody></table>
+  {% if bud.upcoming %}
+  <h3>Upcoming purchases</h3>
+  <ul class="list">{% for item in bud.upcoming %}
+    <li data-cost="upcoming">{{ item.title }} &middot; {{ item.spend_kind }} &middot; {{ "${:,.0f}".format(item.amount) }}
+      {% if item.needed_by %}<span class="meta">needed {{ item.needed_by.isoformat() }}</span>{% endif %}</li>
+  {% endfor %}</ul>
+  {% endif %}
+  {% if d.costs %}
+  <table class="data" style="margin-top:12px">
+    <thead><tr><th>Item</th><th>Kind</th><th>Category</th><th>Amount</th><th>Vendor</th></tr></thead>
+    <tbody>{% for item in d.costs %}
+      <tr data-row="cost"><td>{{ item.title }}</td><td>{{ item.spend_kind }}</td><td>{{ item.category }}</td>
+        <td>{{ "${:,.0f}".format(item.amount) }}</td><td>{{ item.vendor or "" }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.add_cost', item_id=p.id) }}" class="inline-form" style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('title', 'Cost title', required=true) }}
+    {{ field('spend_kind', 'Spend kind', type='select', choices=[('planned','planned'),('committed','committed'),('actual','actual')], value='planned') }}
+    {{ field('category', 'Category', type='select', choices=[('expense','expense'),('purchase','purchase'),('material','material'),('labor','labor'),('vendor','vendor')], value='expense') }}
+    {{ field('amount', 'Amount', type='number', required=true) }}
+    {{ field('vendor', 'Vendor') }}
+    {{ field('needed_by', 'Needed by', type='date') }}
+    {{ field('paid_on', 'Paid on', type='date') }}
+    {{ actions('Add cost') }}
+  </form>
+  {% endif %}
+</section>
+
+{% if view == "kanban" %}
 <section class="card" style="margin-top:24px" data-detail-kanban>
   <h2>Tasks <span class="small">by status</span></h2>
   <div class="grid">
@@ -43,8 +101,10 @@
       <h3>{{ status }} <span class="small">{{ d.board[status]|length }}</span></h3>
       {% if d.board[status] %}
       <ul class="list">{% for t in d.board[status] %}
-        <li id="task-{{ t.id }}" data-row="task" data-id="{{ t.id }}" data-status="{{ t.status }}">{{ t.title }}
+        <li id="task-{{ t.id }}" data-row="task" data-id="{{ t.id }}" data-status="{{ t.status }}">
+          <a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a>
           <span class="role">{{ t.priority }}</span>
+          {% if t.id in d.blocked_ids %}<span class="role">blocked</span>{% endif %}
           <span class="small">{% if t.due_date %}due {{ t.due_date.isoformat() }}{% endif %}
             {% if t.estimate_hours is not none %} &middot; {{ t.estimate_hours }}h est{% endif %}
             {% if t.hours_spent is not none %} &middot; {{ t.hours_spent }}h spent{% endif %}</span>
@@ -55,5 +115,80 @@
     </div>
   {% endfor %}
   </div>
+</section>
+{% elif view == "list" %}
+<section class="card" style="margin-top:24px" data-detail-list>
+  <h2>Task list</h2>
+  <table class="data"><thead><tr><th>Task</th><th>Status</th><th>Due</th><th>Hours</th></tr></thead>
+  <tbody>{% for t in d.tasks %}
+    <tr data-row="task" data-id="{{ t.id }}"><td><a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a>
+      {% if t.parent_id %}<span class="meta">subtask</span>{% endif %}</td>
+      <td>{{ t.status }}</td><td>{{ t.due_date.isoformat() if t.due_date else "" }}</td>
+      <td>{{ t.hours_spent or 0 }} / {{ t.estimate_hours or 0 }}</td></tr>
+  {% endfor %}</tbody></table>
+</section>
+{% elif view == "calendar" %}
+<section class="card" style="margin-top:24px" data-detail-calendar>
+  <h2>Calendar</h2>
+  {% for day, items in d.calendar|dictsort %}
+  <h3>{{ day }}</h3>
+  <ul class="list">{% for kind, obj in items %}
+    <li data-calendar-item="{{ kind }}">{% if kind == "task" %}
+      <a href="{{ url_for('projects.task_page', item_id=obj.id) }}">{{ obj.title }}</a>
+      {% else %}{{ obj.name }} <span class="role">milestone</span>{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No dated tasks or milestones.</p>{% endfor %}
+</section>
+{% elif view == "milestones" %}
+<section class="card" style="margin-top:24px" data-detail-milestones>
+  <h2>Milestones</h2>
+  <ul class="list">{% for m in d.milestones %}
+    <li data-row="milestone" data-id="{{ m.id }}">{{ m.name }}
+      <span class="role">{{ m.status }}</span>
+      <span class="meta">{% if m.due_date %}{{ m.due_date.isoformat() }}{% endif %}</span></li>
+  {% else %}<li class="small">No milestones yet.</li>{% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.add_milestone', item_id=p.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Milestone', required=true) }}
+    {{ field('due_date', 'Due', type='date') }}
+    {{ actions('Add milestone') }}
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card" style="margin-top:24px" data-detail-timeline>
+  <h2>Timeline</h2>
+  <ol class="list">{% for row in d.timeline %}
+    <li data-timeline="{{ row.kind }}">{{ row.date.isoformat() if row.date else "unscheduled" }}
+      &middot; {{ row.name }} <span class="role">{{ row.status }}</span></li>
+  {% endfor %}</ol>
+</section>
+{% endif %}
+
+<section class="card" style="margin-top:24px" data-detail-notes>
+  <h2>Notes, decisions, and lessons</h2>
+  <ul class="list">{% for n in d.notes %}
+    <li data-row="note" data-id="{{ n.id }}"><b>{{ n.title }}</b>
+      <span class="role">{{ n.kind }}</span> <span class="role">{{ n.status }}</span>
+      {% if n.body %}<div class="meta">{{ n.body }}</div>{% endif %}
+      {% if can_write and n.kind in ("research", "activity") %}
+      <form method="post" action="{{ url_for('projects.note_to_task', item_id=n.id) }}" style="display:inline">
+        {{ csrf_field() }}
+        <button class="btn btn-sm" type="submit">Make task</button>
+      </form>
+      {% endif %}
+    </li>
+  {% else %}<li class="small">No notes yet.</li>{% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.add_note', item_id=p.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=[('research','research'),('decision','decision'),('meeting','meeting'),('retro','retro'),('lesson','lesson'),('activity','activity')], value='research') }}
+    {{ field('status', 'Status', type='select', choices=[('open','open'),('pending','pending'),('approved','approved'),('rejected','rejected'),('done','done')], value='open') }}
+    {{ field('body', 'Body', type='textarea') }}
+    {{ actions('Add note') }}
+  </form>
+  {% else %}{{ write_only() }}{% endif %}
 </section>
 {% endblock %}

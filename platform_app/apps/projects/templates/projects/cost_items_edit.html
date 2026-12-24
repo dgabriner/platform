@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit CostItem &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('cost_items_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('project_id', 'Project id', type='number', value=item.project_id if item.project_id is not none else '') }}
+    {{ field('title', 'Title', value=item.title or '') }}
+    {{ field('spend_kind', 'Spend Kind', type='select', choices=[('planned', 'planned'), ('committed', 'committed'), ('actual', 'actual')], value=item.spend_kind) }}
+    {{ field('category', 'Category', type='select', choices=[('expense', 'expense'), ('purchase', 'purchase'), ('material', 'material'), ('labor', 'labor'), ('vendor', 'vendor')], value=item.category) }}
+    {{ field('amount', 'Amount', type='number', value=item.amount if item.amount is not none else '') }}
+    {{ field('vendor', 'Vendor', value=item.vendor or '') }}
+    {{ field('needed_by', 'Needed By', type='date', value=item.needed_by.isoformat() if item.needed_by else '') }}
+    {{ field('paid_on', 'Paid On', type='date', value=item.paid_on.isoformat() if item.paid_on else '') }}
+    {{ field('notes', 'Notes', type='textarea', value=item.notes or '') }}
+    {{ actions('Save', cancel_url=url_for('cost_items_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

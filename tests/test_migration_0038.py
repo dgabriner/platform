@@ -113,8 +113,10 @@ def test_0038_is_the_single_head_on_0037():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        assert script.get_heads() == [HEAD]
+        # test-change: 0038 stays on 0037; later projects OS revisions are now the single head.
+        assert script.get_heads() == ["0045_pb_os_links"]
         assert script.get_revision(HEAD).down_revision == PREV
+        assert script.get_revision("0039_pb_goals").down_revision == HEAD
 
 
 def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Checklist Items &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-resource-list="checklist_items">
+  <h1>Checklist Items</h1>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="checklist_item">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('checklist_items_ui.create') }}" class="inline-form"
+        hx-post="{{ url_for('checklist_items_ui.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('task_id', 'Task id', type='number', required=true) }}
+    {{ field('title', 'Title', required=true) }}
+    <div>{{ field('done', 'Done', type='checkbox') }}</div>
+    {{ field('sort_order', 'Sort Order', type='number') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+<section class="card" style="margin-top:28px">
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data"><thead><tr><th>task</th><th>Title</th><th>Done</th><th>Sort Order</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-row="checklist_item" data-id="{{ row.id }}"><td>{{ row.task_id }}</td><td>{{ row.title }}</td><td>{{ row.done }}</td><td>{{ row.sort_order }}</td>
+      <td>{{ row_actions(edit_url=url_for('checklist_items_ui.edit_form', item_id=row.id),
+                         delete_url=url_for('checklist_items_ui.delete', item_id=row.id)) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty_state('checklist_items') }}{% endif %}
+</section>
+{% endblock %}
