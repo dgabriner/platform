@@ -319,10 +319,10 @@ def _share_with(member, listing, contacts, note):
         target = services.find_member_by_phone(contact.phone_e164)
         if target is not None and target.id == member.id:
             row["outcome"] = "self"
-        elif target is not None and target.id == listing.owner_id:
-            row["outcome"] = "already"  # never "they posted it": that would unmask the seller
-        elif target is not None and not target.is_active_member:
-            row["outcome"] = "paused"
+        elif target is not None and (target.id == listing.owner_id or not target.is_active_member):
+            # Reads exactly like a delivered share (nothing is stored or sent), so a share result never
+            # tells a broker which contact posted the deal or which account is paused.
+            row["outcome"] = "sent"
         elif target is not None:
             if target.id in have_it:
                 row["outcome"] = "already"
@@ -335,7 +335,7 @@ def _share_with(member, listing, contacts, note):
         else:
             invite, token = services.create_invite(
                 created_by=member, kind="join", role="buyer", max_uses=1, days=constants.SHARE_INVITE_DAYS,
-                listing=listing, label=f"Share {listing.ref} to {contact.name[:60]}")
+                listing=listing, label=f"Share {listing.ref}")
             db.session.add(Share(workspace_id=listing.workspace_id, listing_id=listing.id, from_id=member.id,
                                  contact_id=contact.id, invite_id=invite.id, note=note))
             url = links.external_url("brokerage.join", token=token)

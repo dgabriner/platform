@@ -128,8 +128,11 @@ def known_member_ids(member) -> set[int]:
     q.append(db.select(Share.from_id).where(Share.workspace_id == ws, Share.to_member_id == member.id))
     q.append(db.select(Share.to_member_id).where(Share.workspace_id == ws, Share.from_id == member.id,
                                                  Share.to_member_id.is_not(None)))
-    q.append(db.select(Thread.member_a_id).where(Thread.workspace_id == ws, Thread.member_b_id == member.id))
-    q.append(db.select(Thread.member_b_id).where(Thread.workspace_id == ws, Thread.member_a_id == member.id))
+    # Only threads with at least one text count: opening an empty chat (a GET) makes nobody known.
+    q.append(db.select(Thread.member_a_id).where(Thread.workspace_id == ws, Thread.member_b_id == member.id,
+                                                 Thread.last_message_at.is_not(None)))
+    q.append(db.select(Thread.member_b_id).where(Thread.workspace_id == ws, Thread.member_a_id == member.id,
+                                                 Thread.last_message_at.is_not(None)))
     q.append(db.select(Member.id).where(Member.workspace_id == ws, Member.is_manager.is_(True)))
     if member.is_manager:
         q.append(db.select(Member.id).where(Member.workspace_id == ws))
@@ -144,8 +147,9 @@ def known_member_ids(member) -> set[int]:
     for room in mine:
         if room.revealed:
             ids.update(room.party_ids())
-        elif room.broker_id is not None:  # the broker is named to both sides from the start
-            ids.update(room.party_ids() if member.id == room.broker_id else {room.broker_id})
+        elif room.broker_id is not None and member.id != room.broker_id:
+            ids.add(room.broker_id)  # the broker is named to both sides from the start; the broker
+            # does not learn the seller (or anyone else) before the reveal
     ids.discard(member.id)
     if not ids:
         return set()
@@ -153,6 +157,38 @@ def known_member_ids(member) -> set[int]:
         db.select(Member.id).where(Member.workspace_id == ws, Member.id.in_(ids), Member.status == "active")
     ).scalars().all()
     return set(active)
+
+
+def details_member_ids(member) -> set[int]:
+    """Members whose company and phone `member` may see in texting: people who are in my contacts or
+    have me in theirs, people one of us invited, and parties of a revealed deal room with me.
+    Managers see everyone's. Everyone else in Messages shows a name only."""
+    from platform_app.apps.brokerage.models.contact import Contact
+    from platform_app.apps.brokerage.models.member import Member
+    if member is None:
+        return set()
+    ws = member.workspace_id
+    if member.is_manager:
+        return set(db.session.execute(db.select(Member.id).where(Member.workspace_id == ws)).scalars())
+    ids: set[int] = set()
+    my_phones = db.select(Contact.phone_e164).where(Contact.workspace_id == ws, Contact.owner_id == member.id)
+    for stmt in (
+            db.select(Member.id).where(Member.workspace_id == ws, Member.phone_e164.in_(my_phones)),
+            db.select(Contact.owner_id).where(Contact.workspace_id == ws, Contact.phone_e164 == member.phone_e164),
+            db.select(Member.id).where(Member.workspace_id == ws, Member.invited_by_id == member.id)):
+        ids.update(db.session.execute(stmt).scalars().all())
+    if member.invited_by_id:
+        ids.add(member.invited_by_id)
+    for room in db.session.execute(db.select(Room).where(Room.workspace_id == ws, or_(
+            Room.buyer_id == member.id, Room.seller_id == member.id, Room.broker_id == member.id))).scalars():
+        if room.revealed:
+            ids.update(room.party_ids())
+    ids.discard(member.id)
+    return ids
+
+
+def may_see_details(member, other) -> bool:
+    return member is not None and other is not None and other.id in details_member_ids(member)
 
 
 def can_text(member, other) -> bool:

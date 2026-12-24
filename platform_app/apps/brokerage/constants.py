@@ -106,6 +106,8 @@ PIN_SOFT_LOCK_MINUTES = 15
 PIN_HARD_LOCK_AFTER = 10      # wrong PINs in a row before a manager has to unlock
 
 UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+ROOM_DOCS_MAX = 30            # documents per deal room
+ROOM_MESSAGES_PER_MINUTE = 30 # per member, per room
 UPLOAD_TYPES = {  # extension -> content type served on download
     "pdf": "application/pdf",
     "png": "image/png",

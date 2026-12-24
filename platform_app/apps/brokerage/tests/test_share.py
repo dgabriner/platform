@@ -210,7 +210,8 @@ def test_share_with_a_non_member_makes_a_single_use_invite(client, brk):
     [inv] = db.session.execute(db.select(BrkInvite)).scalars().all()
     assert (inv.kind, inv.role, inv.max_uses, inv.uses, inv.listing_id, inv.created_by_id) == (
         "join", "buyer", 1, 0, listing.id, broker.id)
-    assert inv.label == f"Share {listing.ref} to Nina Newcomer" and inv.revoked_at is None
+    # test-change (security review, finding 14): share links carry no contact name
+    assert inv.label == f"Share {listing.ref}" and "Nina" not in inv.label and inv.revoked_at is None
     assert abs((inv.expires_at - utcnow()) - dt.timedelta(days=14)) < dt.timedelta(minutes=5)
     [s] = db.session.execute(db.select(Share)).scalars().all()
     assert (s.contact_id, s.invite_id, s.to_member_id, s.note) == (c.id, inv.id, None, "Worth a look")
@@ -264,8 +265,10 @@ def test_skips_self_owner_and_paused_members(client, brk):
     def outcome(name):
         return html.split(name, 1)[1].split("</li>", 1)[0]
     assert "That&#39;s you" in outcome("Me Myself")
-    assert "Already has this deal" in outcome("Owner Alias")  # never "they posted it"
-    assert "Account paused" in outcome("Paused Pal")
+    # test-change (security review, finding 9): the owner and a paused account read exactly like a
+    # delivered share, so the result never tells which contact posted the deal or is paused
+    assert "Sent in the app" in outcome("Owner Alias") and "Sent in the app" in outcome("Paused Pal")
+    assert "Already has this deal" not in html and "Account paused" not in html
     assert "posted" not in html.lower()
     assert "Paused Person" not in html
     assert count(Share) == 0 and count(Notification) == 0 and count(BrkInvite) == 0

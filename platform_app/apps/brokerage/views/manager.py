@@ -104,7 +104,7 @@ def invites():
             db.session.commit()
             flash("Invite ready. Show this QR code or share the link.", "success")
             return redirect(url_for("brokerage.invite_show", invite_id=invite.id))
-    stmt = access.scoped(BrkInvite).where(BrkInvite.kind == "join")
+    stmt = access.scoped(BrkInvite).where(BrkInvite.kind == "join", BrkInvite.listing_id.is_(None))
     total = _count(stmt)
     rows = db.session.execute(
         stmt.order_by(BrkInvite.created_at.desc(), BrkInvite.id.desc()).limit(INVITES_SHOWN)).scalars().all()
@@ -115,8 +115,8 @@ def invites():
 
 def _join_invite_or_404(invite_id) -> BrkInvite:
     invite = access.get_or_404(BrkInvite, invite_id)
-    if invite.kind != "join":
-        abort(404)
+    if invite.kind != "join" or invite.listing_id is not None:
+        abort(404)  # a broker's share link belongs to that broker and their contact
     return invite
 
 
@@ -212,6 +212,8 @@ def member_action(member_id, action):
     if action not in ACTIONS:
         abort(404)
     target = access.get_or_404(Member, member_id)
+    if access.has_core_rights(target.user):
+        abort(404)  # an account with rights outside the brokerage is never managed from here
     me = access.current_member()
     back = redirect(url_for("brokerage.member_show", member_id=target.id))
     is_self = target.id == me.id

@@ -1,0 +1,42 @@
+{% extends "brokerage/layout.html" %}
+{% import "brokerage/_macros.html" as ui %}
+{% block title %}Messages · Anonymous Brokerage{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('brokerage.static', filename='brk-chat.css') }}">{% endblock %}
+{% block content %}
+{#- Direct texts and deal rooms in one list, newest activity first. Deal rooms show the other side
+    as queries.label_for gives it (an anonymous label until both sides agree to reveal). -#}
+<div class="brk-msgs-head">
+  <h1 class="brk-large-title">Messages</h1>
+  <a class="brk-icon-btn" href="{{ url_for('brokerage.message_new') }}" aria-label="New message">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+  </a>
+</div>
+<form class="brk-search" method="get" action="{{ url_for('brokerage.messages') }}" role="search">
+  <input type="search" name="q" value="{{ q }}" maxlength="80" enterkeyhint="search" autocomplete="off"
+         placeholder="Search names or deal refs" aria-label="Search messages" data-filter-input="#brk-convs">
+</form>
+{% if member.is_manager %}<p class="brk-msgs-note"><a href="{{ url_for('brokerage.inbox', all=1) }}">All deal rooms (Manager)</a></p>{% endif %}
+{% if rows %}
+<ul class="brk-convs" id="brk-convs" aria-label="Conversations">
+  {% for r in rows %}
+  <li data-filter-text="{{ (r.name ~ ' ' ~ (r.ref or ''))|lower }}"><a class="brk-conv{{ ' unread' if r.unread }}" href="{{ r.href }}" data-conv="{{ r.key }}">
+    <span class="brk-dot"{% if r.unread %} data-unread{% else %} hidden{% endif %}><span class="brk-sr">Unread. </span></span>
+    {% if r.kind == 'room' %}<span class="brk-av deal" aria-hidden="true">&#9670;</span>{% else %}<span class="brk-av" aria-hidden="true">{{ r.initials }}</span>{% endif %}
+    <span class="brk-conv-main">
+      <span class="brk-conv-top">
+        <span class="brk-conv-name">{{ r.name }}</span>
+        <time class="brk-conv-time" datetime="{{ r.when.isoformat() }}Z" title="{{ r.when|localtime }}">{{ r.when|brk_when }}</time>
+        <span class="brk-chev" aria-hidden="true">&#8250;</span>
+      </span>
+      <span class="brk-conv-sub">{% if r.ref %}<b class="brk-conv-ref">{{ r.ref }}</b> · {% endif %}{% if r.system %}<em>{{ r.preview or 'Deal room' }}</em>{% else %}{{ r.preview }}{% endif %}{% if r.paused %} · <em>Paused</em>{% endif %}</span>
+    </span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% if more %}<p class="brk-muted"><small>Showing the {{ limit }} most recent conversations. Search to find older ones.</small></p>{% endif %}
+{% elif q %}
+{{ ui.empty('Nothing matches "' ~ q ~ '".', url_for('brokerage.messages'), "Show all messages") }}
+{% else %}
+{{ ui.empty("No messages yet. Text someone you know, or open a deal and tap I'm interested to talk with the seller.", url_for('brokerage.message_new'), "New message") }}
+{% endif %}
+{% endblock %}

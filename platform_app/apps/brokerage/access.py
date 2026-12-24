@@ -230,6 +230,19 @@ def _gate(roles=(), manager=False):
     return decorator
 
 
+def has_core_rights(user) -> bool:
+    """True for a core user who belongs to any workspace besides the brokerage one (for example the
+    platform owner). Such accounts never sign in with a PIN and no brokerage manager may act on them:
+    a 4 to 6 digit PIN must never open /admin or another workspace."""
+    if user is None:
+        return False
+    from platform_app.core.models.workspace import Membership
+    ws_id = workspace_id()
+    return db.session.execute(
+        db.select(Membership.id).where(Membership.user_id == user.id, Membership.workspace_id != ws_id).limit(1)
+    ).first() is not None
+
+
 def member_required(fn):
     return _gate()(fn)
 

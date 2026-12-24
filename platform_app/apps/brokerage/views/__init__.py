@@ -8,7 +8,10 @@ module in this package. The registry imports each module here, so each one just 
     contacts.py  a broker's contacts, sharing a deal, shared with me
     rooms.py     deal rooms: interest, inbox, messages, reveal, stage, documents
     manager.py   Manager Mode: invites with QR codes, members
-    cli.py       `flask brokerage make-manager` and `flask brokerage sample-deals`
+    setup.py     /brokerage/setup: the platform owner turns on Manager Mode from the browser
+    messages.py  Messages: direct texts and deal rooms in one iPhone-style list, live updates
+    market.py    the market at a glance (/brokerage/market) and the home page's market strip
+    cli.py       `flask brokerage make-manager`, `sample-deals`, `seed-market` and `clear-samples`
 
 Every page uses templates/brokerage/layout.html (its own phone-first layout, no inline
 scripts) and reads only brokerage-workspace rows through access.scoped / access.get_or_404.

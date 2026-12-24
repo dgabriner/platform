@@ -1,15 +1,24 @@
 {#- The message list of a deal room. Rendered inside #brk-chat by room.html, and alone for the
-    htmx poll (room_messages) and an htmx send (room_post). .brk-msg keeps white space, so each
+    poll (room_messages: brk-live.js every 2 seconds, htmx every 10 if brk-live.js is missing) and
+    an htmx send (room_post). Bubbles look like the direct-text chat (brk-chat.css): each message
+    sits in a .brk-m row; "cont" joins it to the run above (same sender within 2 minutes) and
+    .brk-when is the centered time line after a 15 minute pause. Names come from `names`
+    (queries.label_for), so a hidden identity never shows. .brk-msg keeps white space, so each
     message stays on one line here. -#}
 {% if more %}<p class="brk-msg system"><em>Older messages are not shown.</em></p>{% endif %}
 {% for m in messages %}
+{%- set p = loop.previtem if loop.previtem is defined else none %}
+{%- set gap = (m.created_at - p.created_at).total_seconds() if p is not none else none %}
+{%- set cont = gap is not none and gap <= 120 and m.kind == 'text' and p.kind == 'text' and p.sender_id == m.sender_id %}
+<div class="brk-m {{ 'sys' if m.kind == 'system' else ('mine' if m.sender_id == member.id else 'theirs') }}{{ ' cont' if cont }}">
+{%- if gap is none or gap > 900 %}<p class="brk-when">{{ m.created_at|brk_when_long }}</p>{% endif %}
 {% if m.kind == 'system' %}<div class="brk-msg system" data-msg="{{ m.id }}"><em>{{ m.body }}</em><time datetime="{{ m.created_at.isoformat() }}Z">{{ m.created_at|localtime('%b %d, %I:%M %p') }}</time></div>
-{% else %}<div class="brk-msg{{ ' mine' if m.sender_id == member.id }}" data-msg="{{ m.id }}"><span class="who">{{ names.get(m.sender_id, 'Member') }}</span>{{ m.body }}<time datetime="{{ m.created_at.isoformat() }}Z">{{ m.created_at|localtime('%b %d, %I:%M %p') }}</time></div>
-{% endif %}
+{% else %}<div class="brk-msg{{ ' mine' if m.sender_id == member.id }}" data-msg="{{ m.id }}"><span class="who">{{ names.get(m.sender_id, 'Member') }}</span>{{ m.body|brk_linkify }}<time datetime="{{ m.created_at.isoformat() }}Z">{{ m.created_at|localtime('%b %d, %I:%M %p') }}</time></div>
+{% endif %}</div>
 {% else %}
 <p class="brk-empty">No messages yet.</p>
 {% endfor %}
 <input type="hidden" id="brk-after" name="after" value="{{ last_id }}">
 {% if stale %}<div id="brk-room-notice" hx-swap-oob="true"><a class="brk-btn ghost" href="{{ url_for('brokerage.room', room_id=room.id) }}">This deal changed. Tap to refresh.</a></div>{% endif %}
 {% if compose_error is defined %}<div id="brk-compose-error" hx-swap-oob="true">{% if compose_error %}<div class="flash error" role="alert">{{ compose_error }}</div>{% endif %}</div>{% endif %}
-{% if reset_compose %}<textarea id="brk-body" name="body" rows="2" maxlength="{{ brk.MESSAGE_MAX }}" required aria-label="Message" placeholder="Write a message" hx-swap-oob="true"></textarea>{% endif %}
+{% if reset_compose %}<textarea id="brk-body" name="body" rows="1" maxlength="{{ brk.MESSAGE_MAX }}" required aria-label="Message" placeholder="Message" enterkeyhint="send" hx-swap-oob="true"></textarea>{% endif %}

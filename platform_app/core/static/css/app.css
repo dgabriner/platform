@@ -114,6 +114,11 @@ header.top {
 .nav-toggle-input:checked + .nav-toggle .nav-open-label { display: none; }
 .nav-toggle-input:checked + .nav-toggle .nav-close-label { display: inline; }
 .nav-toggle-input:focus-visible + .nav-toggle { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav-toggle-btn { display: none; }
+.nav-toggle-btn:focus-visible { outline: 2px solid #f6e6dc; outline-offset: 2px; }
+.nav-toggle-btn[aria-expanded="true"] .nav-open-label { display: none; }
+.nav-toggle-btn[aria-expanded="true"] .nav-close-label { display: inline; }
+html.js .nav-toggle[data-nav-fallback] { display: none; }
 
 nav.links {
   flex: 1 1 100%;
@@ -255,7 +260,7 @@ textarea { min-height: 96px; height: auto; resize: vertical; }
 input:focus, textarea:focus, select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(29, 78, 69, .18);
+  box-shadow: 0 0 0 3px rgba(154, 74, 36, .18);
 }
 button, .btn {
   display: inline-flex;
@@ -362,6 +367,7 @@ tr.htmx-swapping { opacity: 0; }
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
 }
+.home-after-hero { margin-top: 20px; }
 .home-card {
   display: flex;
   flex-direction: column;
@@ -404,6 +410,8 @@ tr.htmx-swapping { opacity: 0; }
 @media (max-width: 800px) {
   .wrap { padding: 12px 12px 40px; }
   .nav-toggle { display: inline-flex; }
+  html.js .nav-toggle[data-nav-fallback] { display: none; }
+  html.js .nav-toggle-btn { display: inline-flex; }
   nav.links { display: none; }
   .nav-toggle-input:checked ~ nav.links {
     display: flex;

@@ -1,0 +1,50 @@
+{# Market pieces shared by the home page and /brokerage/market. Import: {% import "brokerage/market/_parts.html" as mk %}
+   Pages that use them link static/brk-market.css in {% block head_extra %}. #}
+{% import "brokerage/_macros.html" as ui %}
+
+{% macro kpis(kpi) -%}
+<div class="mk-kpis">
+  <a class="mk-kpi" href="{{ url_for('brokerage.deals') }}" data-kpi="active"><b>{{ kpi.active }}</b><span>active {{ 'deal' if kpi.active == 1 else 'deals' }}</span></a>
+  <div class="mk-kpi" data-kpi="notional"><b>{{ kpi.notional|brk_money if kpi.priced else 'n/a' }}</b><span>listed value{% if kpi.priced %}, {{ kpi.priced }} with a total{% endif %}</span></div>
+  <a class="mk-kpi" href="{{ url_for('brokerage.deals') }}" data-kpi="new"><b>{{ kpi.new_week }}</b><span>new in 7 days</span></a>
+  <div class="mk-kpi" data-kpi="rooms"><b>{{ kpi.open_rooms }}</b><span>open deal {{ 'room' if kpi.open_rooms == 1 else 'rooms' }}</span></div>
+</div>
+{%- endmacro %}
+
+{% macro bar(label, num, width) -%}
+<span class="mk-bar-label">{{ label }}</span>
+<span class="mk-bar-num">{{ num }}</span>
+<span class="mk-track" aria-hidden="true"><span class="mk-fill" style="width: {{ width }}%"></span></span>
+{%- endmacro %}
+
+{% macro energy_bars(energy) -%}
+{% if energy %}
+<ul class="mk-bars" aria-label="Active deals by energy type">
+  {% for b in energy %}
+  <li><a href="{{ url_for('brokerage.deals', energy_type=b.value) }}" data-energy="{{ b.value }}">{{ bar(b.label, b.n ~ ' · ' ~ b.share ~ '%', b.width) }}</a></li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("No active deals yet.") }}
+{% endif %}
+{%- endmacro %}
+
+{% macro value(r) -%}
+{% if r.ref.value is not none %}{{ r.ref.value|brk_price }}<small>{{ r.unit }}</small>{% else %}{{ r.ref.value_text }} <small>{{ r.ref.unit }}</small>{% endif %}
+{%- endmacro %}
+
+{% macro ref_strip(strip) -%}
+{% if strip %}
+<ul class="mk-strip" aria-label="Reference prices">
+  {% for r in strip %}
+  <li><a class="mk-ref" href="{{ url_for('brokerage.market', _anchor='refs') }}">
+    <span class="mk-ref-name">{{ r.ref.name }}</span>
+    <b class="mk-ref-value">{{ value(r) }}</b>
+    <span class="mk-ref-asof">As of {{ r.ref.as_of }}</span>
+    <small class="mk-ref-src">{{ r.ref.source }}</small>
+  </a></li>
+  {% endfor %}
+</ul>
+<p class="brk-muted mk-fine"><small>Public reference figures with their sources. Not quotes from this brokerage.</small></p>
+{% endif %}
+{%- endmacro %}
