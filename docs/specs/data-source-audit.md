@@ -3,7 +3,7 @@
 - **Requested by:** Danny (Work Burst)   **Owner (builder):** Platform data and connectors
 - **App:** core, plus every enabled app screen that shows numbers or listings
 - **Risk tier:** T0 (docs only; no connector, flag, key, or fetch change)   **Date:** 2026-12-23
-- **Repo tip audited:** `main` at `5a0973d`
+- **Repo tip audited:** `main` at `8e1f0b8`
 - **Network:** `CONNECTOR_ALLOW_NETWORK` stays false. This audit called no live API. Sources below come from repo code, checked-in fixtures, and public documentation pages.
 
 ## Outcome (one sentence, observable)
@@ -12,7 +12,7 @@ A reader can tell, for every current connector and every app screen, whether a n
 
 ## Why now
 
-Danny asked for real data and no made-up values (`docs/specs/ab1-showcase-real-data.md`). Production starter rows already use real series ids with no observations. Demo seed still plants synthetic bakery prices. Eight catalog names still point at stand-in Pink Sheet columns. Live fetch stays off until Danny turns it on.
+Danny asked for real data and no made-up values (`docs/specs/ab1-showcase-real-data.md`). Production starter rows already use real series ids with no observations. Demo seed still plants synthetic bakery prices. Eight catalog names still point at stand-in Pink Sheet columns. Live fetch stays off until Danny turns it on. Two open product PRs change data labels and are blocked on migration `0039`: [#12](https://github.com/dgabriner/platform/pull/12) and [#19](https://github.com/dgabriner/platform/pull/19). Current `main` already uses `0039_brk_brokerage`.
 
 ## Scope
 
@@ -226,7 +226,7 @@ This audit does not change brokerage code. Facts from the tree:
 - `brk_market_refs` stores public reference figures with `source`, `url`, `as_of`, and `is_sample` (default true). Comment: these are reference figures, not brokerage quotes.
 - `flask brokerage seed-market` loads `INDICATORS` in `seed_data.py` (generated 2026-12-23). Rows cite RGGI, CARB, Washington Ecology, and other public pages, with as-of dates from 2025-12 through 2026-12. Some as-of dates are already months old relative to 2026-12-23 (for example PJM REC 2026-08-03, CAISO power 2026-07-31).
 - Sample listings set `is_sample` and the deals UI shows a Sample pill.
-- `/brokerage/market` currently renders `brokerage/_todo.html` ("This page is being built."). The market refs table is not on a finished market page yet.
+- On current `main` (`8e1f0b8`), `/brokerage/market` is a finished market page. It shows sourced reference prices with `source`, `url`, and `as_of`. Sample listings stay labeled Sample.
 
 Treat those indicator numbers as **recorded public references with an as-of date**, and treat sample deals as **synthetic**. Do not show either as a live brokerage quote.
 
@@ -250,6 +250,15 @@ Treat those indicator numbers as **recorded public references with an as-of date
 SourFlour recipe lines match seed names by substring (`Flour`, `Butter`, `Sugar`, `Eggs`). On demo data the cost panel multiplies fake flour, butter, sugar, and egg prices. Sugar can later use `pinksheet:SUGAR_WLD`. Flour, butter, and eggs cannot.
 
 NASS Agricultural Prices for October 2026 (released 2026-11-30) is the public farm-gate print for milk and eggs. AMS dairy reports are the public wholesale print for butter. Those pages were read as documentation. This audit did not pull the APIs.
+
+### Open PRs that change these labels
+
+Current `main` still has the eight Pink Sheet stand-ins above. Two open PRs would change bakery and kitchen labels. Both add a migration named `0039_*` while `main` already has `0039_brk_brokerage`, so both are blocked until they rebase onto a new head.
+
+- **PR #12** (`cursor/commodities-intel-d331`, migration `0039_cmd_procurement`): recorded BLS retail fixtures for flour, butter, milk, eggs, sugar, coffee, and electricity (`APU0000701111`, `APU0000FS1101`, `APU0000709112`, `APU0000708111`, `APU0000715211`, `APU0000717311`, `APU000072610`). Pink Sheet stand-ins stay labeled and are not treated as the input price. Yeast, salt, and cash lumber still have no verified public series on that branch. Live fetch stays off.
+- **PR #19** (`cursor/meals-kitchen-f64b`, migration `0039_meal_kitchen`): meals kitchen cost and nutrition workflows. Recipe cost uses manual purchase prices. Unknown FDC nutrients stay unknown. Live FDC and Commodities price imports stay out of scope.
+
+Until those PRs land, bakery screens on `main` still show the placeholder map in the table above.
 
 ---
 
@@ -467,7 +476,7 @@ Scores use the public docs named in each row. "Complexity" is relative to the ex
 
 Ranked by usefulness to bakery, farm, property, portfolio, and research, and by how much of the pipe already exists. None of these turn network on.
 
-1. **BLS PPI bakery inputs (flour, butter, milk, eggs, salt, lumber, diesel index).** Connector and keyless v1 already exist. This is the fastest way to retire flour, butter, milk, eggs, salt, and lumber placeholders with official monthly indexes. Yeast stays missing.
+1. **BLS PPI bakery inputs (flour, butter, milk, eggs, salt, lumber, diesel index).** Connector and keyless v1 already exist. This is the fastest way to retire flour, butter, milk, eggs, salt, and lumber placeholders with official monthly indexes. Yeast stays missing. Open PR #12 already records BLS retail fixtures for flour, butter, milk, eggs, sugar, coffee, and electricity, and keeps Pink Sheet stand-ins labeled. That PR is blocked on migration `0039`.
 2. **USDA NASS milk and egg prices received, plus California wheat where published.** Same NASS connector. Farm-gate dollars per cwt and per dozen. Needs `USDA_NASS_API_KEY` (T3) and network (T3).
 3. **EIA weekly diesel, US and California.** Same EIA connector. Replaces the fixture-only `DIESEL_US` stand-in for bakery delivery and farm fuel. Needs `EIA_API_KEY` (T3).
 4. **USDA AMS butter and dairy Market News.** Only public wholesale butter print that matches the bakery input. New connector (T2) and MMN key (T3).
@@ -476,7 +485,7 @@ Ranked by usefulness to bakery, farm, property, portfolio, and research, and by 
 7. **Grants.gov `search2` into Opportunities.** Replaces `meta.example` grant rows with posted federal opportunities, official URLs, and close dates. Search needs no key. Live poll is still T3 because it is network fetch.
 8. **Public research RSS (Federal Reserve press, BLS latest) plus a Pink Sheet workbook-id refresh.** World Data already polls RSS from fixtures. Fed and BLS feeds are documented. Updating the Pink Sheet pin stops the October 2026 file from going stale after the December release.
 
-Held for later: FDC fixture refresh and recorded badges (meals quality, smaller than bakery price gaps); NRCS soils and one county parcel layer (property, after Land snapshot content is real); Census county context; BEA direct API (FRED already carries the GDP series World Data uses); California open data named datasets; CDFA annual files; FSA county CRP tables; SAM.gov unless Danny wants federal contracting.
+Held for later: FDC fixture refresh and recorded badges (meals quality, smaller than bakery price gaps; open PR #19 adds kitchen cost and nutrition workflows and is blocked on migration `0039`); NRCS soils and one county parcel layer (property, after Land snapshot content is real); Census county context; BEA direct API (FRED already carries the GDP series World Data uses); California open data named datasets; CDFA annual files; FSA county CRP tables; SAM.gov unless Danny wants federal contracting.
 
 Highest-return **offline** work that needs no T3 flag: label placeholders on every commodities screen; add `missing` / `waiting` / `stale` / `placeholder` badges; refresh FDC and Pink Sheet fixture notes; keep yeast unlabeled as a price until a real source exists.
 
@@ -591,9 +600,10 @@ None that block this audit. Wiring any ranked source is a later spec.
 
 ## Verification evidence
 
-- Branch: `cursor/data-source-audit`. Worktree: `/workspace/worktrees/cursor/data-source-audit`. Base: `main` `5a0973d`.
+- Branch: `cursor/data-source-audit`. Worktree: `/workspace/worktrees/cursor/data-source-audit`. Audited tip: `main` `8e1f0b8`.
 - `CONNECTOR_ALLOW_NETWORK` stayed false. No live vendor API was called.
-- `VENV=.venv/bin make check` on this worktree:
+- `platform_app/apps/brokerage/tests/test_messages.py` is on current `main`. Lines 391 and 397 use the test fixture `client_token` value `tok-12345678`. Those strings are test tokens, not live secrets.
+- First `VENV=.venv/bin make check` on this worktree, before the rebase onto `8e1f0b8`:
   - ruff: passed
   - finite-check: ok
   - binary-size: ok
@@ -601,5 +611,12 @@ None that block this audit. Wiring any ranked source is a later spec.
   - pytest SQLite: passed (3731 collected; demo port tests need `ss` from iproute2)
   - pytest Postgres: passed on this VM's Postgres 16 + PostGIS (Postgres 17 is not in the apt repo here)
   - migrations-check: one head `0039_brk_brokerage`, `flask db check` clean
-  - secrets: **failed**. gitleaks 8.16.0 reported 2 `generic-api-key` hits in git history at `platform_app/apps/brokerage/tests/test_messages.py` (commit `de5f4b7`, lines 391 and 397). That file is not on current `main` tip `5a0973d`. This docs change did not add those hits. Brokerage files were left untouched.
+  - secrets: **failed**. gitleaks 8.16.0 reported 2 `generic-api-key` hits at `platform_app/apps/brokerage/tests/test_messages.py` lines 391 and 397. Those lines are on current `main`. The matched strings are the test fixture `tok-12345678`, not live secrets. This docs change did not add those hits. Brokerage files were left untouched.
 - SKIPPED: none after the rerun. The secrets gate is a fail, not a skip.
+- After this correction, `VENV=.venv/bin make check` was rerun on the rebased docs-only branch:
+  - ruff, finite-check, binary-size, hooks-test: passed
+  - pytest SQLite: passed
+  - pytest Postgres: passed
+  - migrations-check: one head `0039_brk_brokerage`, `flask db check` clean
+  - secrets: **failed**. Same 2 gitleaks hits on current `main` at `test_messages.py` lines 391 and 397 (`tok-12345678` test fixture). Not live secrets. Brokerage files were left untouched.
+- GitHub CI status is reported on the PR after push.
