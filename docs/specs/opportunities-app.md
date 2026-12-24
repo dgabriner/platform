@@ -15,7 +15,7 @@ Real Estate Watch covers parcels. Grants, loans and business leads need the same
 ## Scope
 
 - In: `platform_app/apps/opportunities`, migration `0037` only, home page, CSV import, `home_summary` dashboard card, API and admin from `flask new-feature`, tests.
-- Out (non-goals): live fetches of source URLs, search index changes, alerts, SMS or email, any migration other than 0037.
+- Out (non-goals): live fetches of source URLs, search index changes, alerts, SMS or email, any migration other than 0037. Later engine work is in `docs/specs/opportunities-engine.md`.
 
 ## Allowed paths
 

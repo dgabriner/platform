@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Opportunities engine: richer records, qualification scores, application workbench, profiles, approved material, saved views, fixture ingest and reviewable findings. Migration `0043_opp_engine` revises real estate `0042_re_acquisition_workbench`. Live fetch stays off unless `CONNECTOR_ALLOW_NETWORK` is true. Nothing is submitted or sent. `flask starter-data --workspace` stays available.
 - Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on negotiations migration `0047_brk_negotiations` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
 
 - Portfolio research terminal (pf-research-terminal). Books, cash, FX, snapshots, NAV, and a journal sit on commodities migration `0040_cmd_procurement` as `0041_pf_research_terminal`. Analysis only. Live fetch stays off.
