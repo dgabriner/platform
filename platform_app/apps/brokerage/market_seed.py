@@ -681,7 +681,9 @@ def clear_samples() -> dict:
         from platform_app.apps.brokerage.models.proposal import Proposal
         db.session.execute(db.update(Proposal).where(
             Proposal.workspace_id == ws_id, Proposal.room_id.in_({r.id for r in kept_rooms}), Proposal.status == "open",
-            Proposal.author_id.in_(keep_people)).values(status="withdrawn").execution_options(synchronize_session=False))
+            Proposal.author_id.in_(keep_people)).values(status="withdrawn", responded_by_id=Proposal.author_id,
+                                                        responded_at=utcnow())
+            .execution_options(synchronize_session=False))
         db.session.execute(db.update(Listing).where(Listing.id.in_(kept_listing_ids))
                            .values(status="withdrawn").execution_options(synchronize_session=False))
         db.session.execute(db.update(Member).where(Member.id.in_(keep_people))

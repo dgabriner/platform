@@ -53,7 +53,11 @@ def _seed_0039():
         "start_date, term_months, price_type, status, is_sample, created_at) "
         "VALUES (:ws, 'D-AB123', :m, 'power', 'ERCOT', 1000, 'MWh', '', :d, 12, 'fixed', 'active', 0, :t)"),
         {"ws": ws, "m": mid, "d": date(2027, 1, 1), "t": datetime(2026, 12, 1)})
+    lid = db.session.execute(text("SELECT max(id) FROM brk_listings")).scalar()
+    room = _row("brk_rooms", {"workspace_id": ws, "listing_id": lid, "buyer_id": mid, "seller_id": mid, "stage": "inquiry"})
+    _row("brk_messages", {"workspace_id": ws, "room_id": room, "sender_id": mid, "kind": "text", "body": "Hello"})
     db.session.commit()
+    return ws, mid, room
 
 
 def test_0047_upgrade_keeps_rows_and_adds_negotiations(app_at_prev):
@@ -71,9 +75,19 @@ def test_0047_upgrade_keeps_rows_and_adds_negotiations(app_at_prev):
 
 
 def test_0047_downgrade_is_clean(app_at_prev):
-    _seed_0039()
+    ws, mid, room = _seed_0039()
     flask_migrate.upgrade(revision=HEAD)
-    flask_migrate.downgrade(revision=PREV)
+    prop = _row("brk_proposals", {"workspace_id": ws, "room_id": room, "author_id": mid, "seq": 1, "side": "seller",
+                                  "quantity": 10.0, "quantity_unit": "MWh", "price": 40.0, "price_type": "fixed",
+                                  "start_date": date(2027, 1, 1), "term_months": 12, "shape": "",
+                                  "firmness": "indicative", "status": "open"})
+    _row("brk_messages", {"workspace_id": ws, "room_id": room, "sender_id": mid, "kind": "proposal",
+                          "body": "Proposal 1", "proposal_id": prop})
+    db.session.commit()
+    flask_migrate.downgrade(revision=PREV)  # rebuilds brk_listings and brk_messages on SQLite
+    assert db.session.execute(text("SELECT count(*) FROM brk_rooms")).scalar() == 1
+    assert db.session.execute(text("SELECT body FROM brk_messages ORDER BY id")).scalars().all() == ["Hello", "Proposal 1"]
+    assert db.session.execute(text("PRAGMA foreign_key_check")).all() == []
     insp = inspect(db.engine)
     assert "brk_proposals" not in insp.get_table_names()
     assert "firmness" not in {c["name"] for c in insp.get_columns("brk_listings")}
