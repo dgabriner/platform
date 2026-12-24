@@ -58,6 +58,60 @@ def placeholder_note(name: str) -> str | None:
     return PLACEHOLDER_PROXIES.get(name)
 
 
+# Authentic candidate series. BLS ids are US city average retail prices, not wholesale invoices.
+# Pink Sheet fertilizer ids are real wholesale benchmarks already in pinksheet.SERIES.
+AUTHENTIC_SOURCES: dict[str, dict] = {
+    "Example Flour (fake)": {
+        "source": "bls", "external_id": "APU0000701111", "basis": "retail",
+        "unit": "lb", "frequency": "monthly",
+        "note": "BLS average price, flour white all purpose, US city average. Retail, not bakery wholesale.",
+    },
+    "Example Butter (fake)": {
+        "source": "bls", "external_id": "APU0000FS1101", "basis": "retail",
+        "unit": "lb", "frequency": "monthly",
+        "note": "BLS average price, butter stick, US city average. Retail, not foodservice wholesale.",
+    },
+    "Example Milk (fake)": {
+        "source": "bls", "external_id": "APU0000709112", "basis": "retail",
+        "unit": "gal", "frequency": "monthly",
+        "note": "BLS average price, whole milk per gallon. Retail, not farm or processor price.",
+    },
+    "Example Eggs (fake)": {
+        "source": "bls", "external_id": "APU0000708111", "basis": "retail",
+        "unit": "dozen", "frequency": "monthly",
+        "note": "BLS average price, grade A large eggs per dozen. Retail carton price.",
+    },
+    "Example Diesel (fake)": {
+        "source": "eia", "external_id": "PET.EMD_EPD2D_PTE_NUS_DPG.W", "basis": "retail",
+        "unit": "gal", "frequency": "weekly",
+        "note": "EIA weekly US No 2 diesel retail. Needs EIA_API_KEY. Not a wholesale rack price.",
+    },
+}
+
+
+# Production starter rows with verified ids. Observations are not seeded here.
+STARTER_AUTHENTIC = (
+    ("Flour, retail US city average", "grains", "lb", "bls", "APU0000701111",
+     "BLS APU0000701111 retail flour. Not bakery wholesale."),
+    ("Butter, retail US city average", "dairy", "lb", "bls", "APU0000FS1101",
+     "BLS APU0000FS1101 retail butter. Not foodservice wholesale."),
+    ("Milk, retail US city average", "dairy", "gal", "bls", "APU0000709112",
+     "BLS APU0000709112 retail whole milk per gallon."),
+    ("Eggs, retail US city average", "proteins", "dozen", "bls", "APU0000708111",
+     "BLS APU0000708111 retail large eggs per dozen."),
+    ("Sugar, retail US city average", "sweeteners", "lb", "bls", "APU0000715211",
+     "BLS APU0000715211 retail sugar. Not ICE futures."),
+    ("Coffee, retail US city average", "softs", "lb", "bls", "APU0000717311",
+     "BLS APU0000717311 retail ground coffee. Not green coffee futures."),
+    ("Electricity, retail US city average", "energy", "kwh", "bls", "APU000072610",
+     "BLS APU000072610 electricity per kWh. Retail, not wholesale power."),
+    ("DAP fertilizer", "fertilizer", "mt", "pinksheet", "DAP",
+     "World Bank Pink Sheet DAP, wholesale."),
+    ("Urea, E. Europe bulk", "fertilizer", "mt", "pinksheet", "UREA_EE_BULK",
+     "World Bank Pink Sheet urea, wholesale."),
+)
+
+
 def catalog_by_name() -> dict[str, tuple]:
     return {row[0]: row for row in CATALOG}
 

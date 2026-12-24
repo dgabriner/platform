@@ -1,0 +1,20 @@
+{% if mill %}
+<p>Mill {{ "%.4g"|format(mill.mill_per_lb) }} $/lb versus buy {{ "%.4g"|format(mill.buy_per_lb) }} $/lb.
+   Advantage {{ "%+.4g"|format(mill.advantage_per_lb) }} $/lb.</p>
+<p class="small">{{ mill.formula }}</p>
+<table class="data">
+  <tbody>
+    <tr><td>Wheat berries</td><td>{{ mill.wheat_lb }} lb</td><td>{{ mill.terms.wheat }}</td></tr>
+    <tr><td>Transport</td><td></td><td>{{ mill.terms.transport }}</td></tr>
+    <tr><td>Electricity</td><td></td><td>{{ mill.terms.electricity }}</td></tr>
+    <tr><td>Labor</td><td>{{ "%.3g"|format(mill.hours) }} h</td><td>{{ mill.terms.labor }}</td></tr>
+    <tr><td>Maintenance</td><td></td><td>{{ mill.terms.maintenance }}</td></tr>
+    <tr><td>Equipment</td><td></td><td>{{ mill.terms.equipment }}</td></tr>
+    <tr><td>Mill total</td><td></td><td>{{ mill.mill_total }}</td></tr>
+    <tr><td>Buy flour</td><td></td><td>{{ mill.buy_total }}</td></tr>
+  </tbody>
+</table>
+<p class="small">{{ mill.assumptions|join(" ") }}</p>
+{% else %}
+<p class="small">Save wheat, flour, and electricity prices to compare milling with buying flour.</p>
+{% endif %}

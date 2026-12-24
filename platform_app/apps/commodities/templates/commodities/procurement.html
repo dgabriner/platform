@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Procurement &middot; Commodities{% endblock %}
+{% block content %}
+<section class="hero" data-commodities-procurement>
+  <h1>Procurement workbench</h1>
+  <p>Inflation, savings, coverage, supplier gaps, and mill versus flour. Each row shows the formula and assumptions.</p>
+  <p class="small">As of {{ board.as_of }}. Suggestions are calculations, not purchase orders.</p>
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="inflation">
+  <h2>Significant inflation</h2>
+  {% for item in board.inflation %}
+    <p><b>{{ item.title }}</b><br><span class="small">{{ item.formula }}. Source {{ item.source }}. {{ item.assumptions|join(" ") }}</span></p>
+  {% else %}<p class="small">No watched series is up 8 percent or more over 1 year.</p>{% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="savings">
+  <h2>Potential purchasing savings</h2>
+  {% for item in board.savings %}
+    <p><b>{{ item.title }}</b><br><span class="small">{{ item.formula }}. {{ item.assumptions|join(" ") }}</span></p>
+  {% else %}<p class="small">No landed quote is 5 percent or more below its linked benchmark.</p>{% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="investigate">
+  <h2>Price movements requiring investigation</h2>
+  {% for item in board.investigate %}
+    <p><b>{{ item.title }}</b><br><span class="small">{{ item.formula }}. {{ item.assumptions|join(" ") }}</span></p>
+  {% else %}<p class="small">No unusual, stale, or placeholder rows.</p>{% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="diverging">
+  <h2>Supplier pricing versus benchmarks</h2>
+  {% for item in board.diverging %}
+    <p><b>{{ item.title }}</b><br><span class="small">{{ item.formula }}</span></p>
+  {% else %}<p class="small">No supplier quote diverges by 8 percent or more from its benchmark.</p>{% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="upcoming">
+  <h2>Upcoming procurement requirements</h2>
+  {% for item in board.upcoming %}
+    <p><b>{{ item.title }}</b><br><span class="small">{{ item.formula }}. {{ item.assumptions|join(" ") }}</span></p>
+  {% else %}<p class="small">No coverage row is inside its purchase window.</p>{% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="recipe">
+  <h2>Recipe sensitivity</h2>
+  <p>Current recipe cost {{ board.recipe.current }}</p>
+  {% for row in board.sensitivity %}
+    <p>{{ row.shock_pct }}% shock -> {{ row.cost }}. <span class="small">{{ row.formula }}. {{ row.assumptions|join(" ") }}</span></p>
+  {% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-workbench="mill" id="mill-panel">
+  <h2>Mill wheat versus buy flour</h2>
+  {% with mill=board.mill, profile=board.profile %}
+  {% include "commodities/_mill.html" %}
+  {% endwith %}
+  {% if can_write %}
+  {% set p = board.profile %}
+  <form method="post" action="{{ url_for('commodities_desk.save_mill') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('flour_lb_month', 'Flour lb / month', type='number', step='any', value=(p.flour_lb_month if p else 1000)) }}
+    {{ field('extraction_rate', 'Extraction rate', type='number', step='any', value=(p.extraction_rate if p else 0.75)) }}
+    {{ field('throughput_lb_hour', 'Throughput lb/hour', type='number', step='any', value=(p.throughput_lb_hour if p else 40)) }}
+    {{ field('wheat_price_per_lb', 'Wheat $/lb', type='number', step='any', value=(p.wheat_price_per_lb if p else '')) }}
+    {{ field('flour_price_per_lb', 'Flour $/lb', type='number', step='any', value=(p.flour_price_per_lb if p else '')) }}
+    {{ field('electricity_price_per_kwh', 'Power $/kWh', type='number', step='any', value=(p.electricity_price_per_kwh if p else '')) }}
+    {{ field('labor_rate', 'Labor $/hour', type='number', step='any', value=(p.labor_rate if p else 22)) }}
+    {{ actions('Save mill assumptions') }}
+  </form>
+  {% else %}
+  {{ write_only() }}
+  {% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:20px">
+  <h2>Monthly use and inventory</h2>
+  <form method="post" action="{{ url_for('commodities_desk.save_consumption') }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="commodity_id">Commodity</label>
+    <select id="commodity_id" name="commodity_id">
+      {% for c in commodities %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+    </select>
+    {{ field('monthly_qty', 'Monthly qty', type='number', step='any', required=true) }}
+    {{ field('unit', 'Unit', required=true) }}
+    {{ field('inventory_qty', 'Inventory qty', type='number', step='any') }}
+    {{ field('purchase_every_days', 'Buy every N days', type='number') }}
+    {{ actions('Save use') }}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

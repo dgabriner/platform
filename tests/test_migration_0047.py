@@ -1,4 +1,4 @@
-"""Migration 0047_brk_negotiations: additive. A database at 0039 with real brokerage rows keeps
+"""Migration 0047_brk_negotiations: additive. A database at 0040 with real brokerage rows keeps
 every row; listings become indicative; the new table and columns exist; the downgrade is clean."""
 from datetime import date, datetime
 
@@ -9,7 +9,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV, HEAD = "0039_brk_brokerage", "0047_brk_negotiations"
+PREV, HEAD = "0040_cmd_procurement", "0047_brk_negotiations"
 
 
 @pytest.fixture()
