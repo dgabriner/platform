@@ -23,7 +23,7 @@
 {% block content %}
 {% set m = brk_member %}
 {% macro book_url() -%}
-{%- set a = request.args.to_dict() -%}{%- set _ = a.pop('page', None) -%}
+{%- set a = {} -%}{%- for k in ('region', 'energy_type', 'qmin', 'qmax', 'start_from', 'start_to', 'term_max', 'price_type', 'q', 'sort') if request.args.get(k) -%}{%- set _ = a.update({k: request.args.get(k)[:40]}) -%}{%- endfor -%}
 {%- for k, v in kwargs.items() -%}{%- if v -%}{%- set _ = a.update({k: v}) -%}{%- else -%}{%- set _ = a.pop(k, None) -%}{%- endif -%}{%- endfor -%}
 {{ url_for('brokerage.deals', **a) }}
 {%- endmacro %}

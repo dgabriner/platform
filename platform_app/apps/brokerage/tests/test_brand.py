@@ -157,3 +157,19 @@ def test_detail_price_uses_the_implied_unit(client, brk):
     brk.login(client, brk.member("buyer"))
     html = client.get(f"/brokerage/deals/{deal.ref}").get_data(as_text=True)
     assert "<dt>Price</dt><dd>$45.00 per MWh</dd>" in html
+
+
+def test_book_links_keep_only_known_filters(client, brk):
+    brk.login(client, brk.member("buyer"))
+    r = client.get(BOOK + "?endpoint=x&_external=1&_method=POST&region=PJM&email=a%40b.example&sort=big")
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    tabs = re.search(r'<nav class="cp-seg".*?</nav>', html, re.S).group(0)
+    assert 'href="/brokerage/deals?region=PJM&amp;sort=big&amp;energy_type=power"' in tabs
+    assert "http" not in tabs and "email" not in tabs and "_method" not in tabs
+
+
+def test_sign_in_copy_states_who_can_see_names(client):
+    html = client.get(LOGIN).get_data(as_text=True)
+    assert "brokers who keep your number" in html and "desk managers can see who you are" in html
+    assert "a manager has to unlock the account" in html
