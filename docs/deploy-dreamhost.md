@@ -201,6 +201,22 @@ touch ~/platform.sourflour.org/dispatch.fcgi
   To turn it back on, add the env line again and run `schedule-catalog --resume`. A schedule
   whose next run is already past is moved to one interval from then.
 
+## Anonymous Brokerage (Danny, on the server, after the deploy that adds it)
+
+The brokerage (`docs/specs/ab1-brokerage-prototype.md`) is the site's front page: `/` shows it and the older landing page lives at `/homebase`. Migration 0039 adds its tables during the normal `update.sh` run (after the automatic backup). Then, once:
+
+1. Make yourself a manager. The command prompts for the mobile number, a name and a PIN (the PIN is hidden and asked twice), so none of them reach the shell history or a log:
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi brokerage make-manager
+```
+2. Optional, for demos: six listings labeled Sample, owned by a sample seller that cannot sign in:
+```
+cd ~/platform-base && ENV_FILE=~/platform-data/platform.env ~/venv-platform/bin/flask --app wsgi brokerage sample-deals --yes
+```
+3. Optional: turn on document sharing in deal rooms. Add `BROKERAGE_UPLOAD_DIR=$HOME/platform-data/brokerage-uploads` (write the full path) and `BROKERAGE_PUBLIC_URL=https://platform.sourflour.org` to `~/platform-data/platform.env`, then `mkdir -m 700 ~/platform-data/brokerage-uploads`. Uploaded files are not inside the SQLite backup: copy that folder whenever you copy the database.
+
+Sign in at `https://platform.sourflour.org/brokerage/login` with that phone and PIN, open Manage, and make a QR invite. Five wrong PINs in a row pause an account for 15 minutes; ten lock it until a manager unlocks it (Manage, Members). Run `make-manager` again with the same number to unlock yourself or set a new PIN.
+
 ## Safety built in
 `dreamhost_wsgi.build_app()` defaults `APP_ENV` to production and reads settings only from `~/platform-data/platform.env` (or `ENV_FILE`). It refuses to start when:
 - the settings file is missing, not owned by the shell user, or readable by group or others;
