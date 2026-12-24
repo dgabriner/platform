@@ -70,7 +70,7 @@
       <label class="brk-field">
         <span class="brk-label">Add a file</span>
         <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.docx" required>
-        <small class="brk-hint">PDF, PNG, JPEG or Word (.docx), up to {{ upload_limit }}. Only the people in this room can open it.</small>
+        <small class="brk-hint">PDF, PNG, JPEG or Word (.docx), up to {{ upload_limit }}. The buyer, the seller{% if room.broker_id %}, the buyer's broker{% endif %} and desk managers can open it.</small>
       </label>
       <button class="brk-btn" type="submit">Share file</button>
     </form>

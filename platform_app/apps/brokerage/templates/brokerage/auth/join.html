@@ -16,7 +16,7 @@
   <h1>Join {{ cp_brand().name }}</h1>
   {% if inviter %}<p>Invited by <strong>{{ inviter }}</strong></p>{% endif %}
   {% if invite.label %}<p>{{ ui.pill(invite.label) }}</p>{% endif %}
-  <p class="brk-muted">Others see only your role and a short code. Names and phones are shared only when both sides of a deal agree.</p>
+  <p class="brk-muted" data-identity-note>Market pages show your market label (your role and a short code), not your name. The person who invited you, brokers who keep your number as a contact, members you text directly and desk managers can see who you are. In a deal room, the buyer, the seller and the room's broker see each other's name, phone and company once the buyer and the seller both agree.</p>
 </section>
 {% if errors %}<div class="flash error" role="alert">{{ errors.get("form") or "Please fix the items marked below." }}</div>{% endif %}
 <form class="brk-form" method="post">

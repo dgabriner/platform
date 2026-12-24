@@ -596,6 +596,32 @@ def test_me_shows_own_profile(client, brk):
     assert_no_inline_script(html)
 
 
+IDENTITY = ("The person who invited you, brokers who keep your number as a contact, members you text directly "
+            "and desk managers can see who you are.")
+
+
+@pytest.mark.parametrize("role, manager", [("buyer", False), ("broker", False), ("seller", True)])
+def test_me_says_who_can_see_who_you_are(client, brk, role, manager):
+    brk.login(client, brk.member(role, manager=manager))
+    html = html_of(client.get(ME))
+    assert "Market pages show you as" in html and "Everyone else sees you" not in html
+    assert "Market pages show your market label, not your name." in html and IDENTITY in html
+    assert "Only you and managers" not in html
+    assert ("In a deal room, the buyer, the seller and the room's broker see each other's name, phone and company "
+            "once the buyer and the seller both agree.") in html
+    assert "Documents in a deal room are open to its buyer, seller and broker and to desk managers." in html
+    assert ("As a broker, so can the people you invite or keep as contacts" in html) is (role == "broker")
+    assert ("any member can find you by name in Messages" in html) is manager
+
+
+def test_join_page_says_who_can_see_who_you_are(client, brk):
+    _, token = brk.invite(brk.manager(), role="buyer")
+    html = html_of(client.get(f"/brokerage/join/{token}"))
+    assert "Market pages show your market label (your role and a short code), not your name." in html
+    assert IDENTITY in html and "Others see only your role" not in html
+    assert "the buyer, the seller and the room's broker see each other's name, phone and company" in html
+
+
 def test_me_manager_sees_badge_and_homebase_link(client, brk):
     mgr = brk.manager()
     brk.login(client, mgr)
