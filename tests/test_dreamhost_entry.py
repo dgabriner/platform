@@ -308,7 +308,12 @@ def test_docs_use_git_archive_and_key_only():
     assert "PLATFORM_REPO_URL=https://github.com/SheepMiner/platform-base-releases.git" in doc
     assert "needs Danny's OK" in doc and "deploy approval" in doc
     assert "no pin, nothing deployed" in doc
-    assert "follow `main`" not in doc and "tip of `main` is" not in doc
+    assert "tip of `main` is" not in doc
+    # test-change (ab0-follow-main, Danny's decision Dec 23, 2026): the doc may describe following
+    # `main` only as the explicit `follow-main` pin that Danny writes, never as a default.
+    assert "Danny writes the single line `follow-main`" in doc
+    assert "`follow-main` is read only from the pin file, never from an argument" in doc
+    assert "unless the pin is exactly `follow-main`" in doc
 
 
 def test_docs_only_danny_writes_the_pin_and_the_repo_is_sheepminer():

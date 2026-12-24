@@ -1,10 +1,10 @@
 /* Shared product colors for Flask-Admin's locally bundled Bootstrap 4 theme. */
 body { background: #f3f1ec; color: #1c2430; font-family: "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
-.navbar.bg-dark { background: #1d4e45 !important; border-radius: 0 0 14px 14px; }
+.navbar.bg-dark { background: #9a4a24 !important; border-radius: 0 0 14px 14px; }
 .navbar-dark .navbar-nav .nav-link, .navbar-dark .navbar-brand { color: #fffdf9 !important; }
 .navbar-dark .navbar-nav .active > .nav-link { font-weight: 700; text-decoration: underline; }
-a { color: #1d4e45; }
-.btn-primary, .btn-primary:hover { background: #1d4e45; border-color: #14362f; }
+a { color: #9a4a24; }
+.btn-primary, .btn-primary:hover { background: #9a4a24; border-color: #6f3418; }
 .nav-tabs .nav-link.active { background: #fffcf8; border-color: #e3ddd3 #e3ddd3 #fffcf8; }
 .table { background: #fffcf8; }
 .table thead th { border-bottom: 2px solid #e3ddd3; }
@@ -12,5 +12,5 @@ a { color: #1d4e45; }
 .hello-hero { background: #fffcf8; border: 1px solid #e3ddd3; border-radius: 14px; padding: 24px 28px; margin: 12px 0 20px; }
 .hello-hero h2 { margin: 0 0 6px; }
 .hello-stat { background: #fffcf8; border: 1px solid #e3ddd3; border-radius: 14px; padding: 18px; text-align: center; }
-.hello-stat .n { font-size: 34px; font-weight: 700; color: #1d4e45; }
+.hello-stat .n { font-size: 34px; font-weight: 700; color: #9a4a24; }
 .hello-stat .t { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: #5c6770; }
