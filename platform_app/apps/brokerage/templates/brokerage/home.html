@@ -47,6 +47,7 @@
     <div class="cp-book cp-book-flat">
       {% for l in recent %}{{ ui.deal_card(l) }}{% else %}{{ ui.empty("No deals yet.") }}{% endfor %}
     </div>
+    {% if recent %}<p class="cp-panel-foot">Sellers' stated asks, to discuss. Not executable quotes.</p>{% endif %}
   </section>
 
   <section class="cp-panel cp-ov-refs" aria-labelledby="h-refs">

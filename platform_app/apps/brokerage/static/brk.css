@@ -566,7 +566,9 @@ body.cp-auth-page .brk-main { max-width: none; padding: 0; margin: 0; }
 .cp-auth-help { margin-top: var(--cp-5); padding-top: var(--cp-4); border-top: 1px solid var(--cp-line); font-size: var(--cp-fs-sm); color: var(--cp-ink-3); }
 .cp-auth-help p { margin: 0 0 var(--cp-2); }
 .cp-auth-legal { margin-top: var(--cp-5); font-size: 11.5px; color: var(--cp-ink-3); }
-.cp-auth-points-sm { display: none; }
+.cp-auth-points-sm { display: none; margin-top: var(--cp-4); font-size: var(--cp-fs-sm); color: var(--cp-ink-2); }
+.cp-auth-points-sm p { margin: 0 0 var(--cp-2); }
+.cp-auth-points-sm b { margin-right: 6px; font-size: 10.5px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--cp-brass-ink); }
 body.cp-auth-page .brk-main > .flash { position: fixed; top: 16px; right: 16px; left: 16px; z-index: 40; max-width: 420px; margin: 0 0 0 auto; box-shadow: var(--cp-shadow); }
 @media (max-width: 899px) {
   .cp-auth-brand { gap: var(--cp-4); padding: var(--cp-4) var(--cp-4) var(--cp-5); }
@@ -629,3 +631,6 @@ dialog.cp-cmd::backdrop { background: rgba(8, 14, 18, .55); }
   .cp-inst-side { order: -1; margin-top: var(--cp-4); }
   .cp-inst-side .cp-panel > .cp-h2:first-child { margin-top: var(--cp-3); }
 }
+/* error pages inside the brokerage */
+.cp-error { max-width: 560px; padding: var(--cp-6) 0; }
+.cp-error h1 { margin: var(--cp-2) 0 var(--cp-3); }

@@ -35,11 +35,12 @@
   </div>
   <div class="brk-grid2">
     {{ ui.field("price", "Price per unit", values.price, error=errors.price,
+                hint="Per unit of quantity. For MW: power and PPAs per MWh; storage, capacity and other products per MW-month.",
                 attrs='inputmode="decimal" autocomplete="off" maxlength="20" placeholder="42.50"') }}
     {{ ui.select("price_type", "Pricing", brk.PRICE_TYPES, values.price_type, required=True, error=errors.price_type) }}
   </div>
   {{ ui.field("total_value", "Total contract value ($)", values.total_value, error=errors.total_value,
-              hint="Leave blank to use quantity times price.",
+              hint="Leave blank to use quantity times price. Not worked out for MW, so type it if you want one shown.",
               attrs='inputmode="decimal" autocomplete="off" maxlength="24" placeholder="2,100,000"') }}
   <p class="brk-muted"><small>Do not put names, phone numbers or emails here. Buyers see your deal as {{ owner_label }}.</small></p>
   {{ ui.textarea("details", "Other details", values.details, rows=5, maxlength=brk.DETAILS_MAX, error=errors.details,
