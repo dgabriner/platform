@@ -29,6 +29,8 @@ While several lanes are open at once, each new revision uses its reserved id and
 
 Lanes without a migration reserve nothing.
 
+PR #12 (`cursor/commodities-intel-d331`) still uses `0039_cmd_procurement` revising `0038_wd_feed_demo`. That revision cannot land while main head is `0039_brk_brokerage`.
+
 Seen on in-progress lanes before this reservation, and not valid on main:
 - commodities used `0039_cmd_procurement`
 - portfolio used `0039_pf_research_terminal`

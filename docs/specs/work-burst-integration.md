@@ -12,7 +12,7 @@ The seven product lanes can land on main without colliding migration ids, and ea
 
 ## Why now
 
-Main is `5a0973d` after PR #5. Brokerage owns revision `0039_brk_brokerage`. The seven product agents each started a schema change and several reused `0039`. Open PRs #6 to #10 are green and waiting for review. Production `/` currently opens brokerage PIN sign-in.
+Main is `8e1f0b8` after PR #11. Brokerage owns revision `0039_brk_brokerage`. Wave 1 and brokerage PRs #6 through #11 are merged or closed. Commodities opened PR #12 with revision `0039_cmd_procurement`, which cannot land on this head. The other six product lanes are still finishing. Production `/` currently opens brokerage PIN sign-in.
 
 ## Scope
 
@@ -46,12 +46,13 @@ Main is `5a0973d` after PR #5. Brokerage owns revision `0039_brk_brokerage`. The
 4. Merge one schema lane at a time. After each merge, remaining lanes rebase and set `down_revision` to the new head.
 5. Each migration stays additive, has a downgrade, and must upgrade on SQLite and Postgres.
 6. `flask db check` and the single-head test must pass on every lane before review.
+7. A lane that also drops main behavior, such as `flask starter-data --workspace`, must restore that behavior before review.
 
 ## Integration sequence
 
-1. Danny reviews and merges Wave 1 PRs #9, then #6, #7, and #8. They share `CHANGELOG.md`, so later branches may need another update from main.
-2. Danny reviews PR #10 separately. It is T2 brokerage work and should not block the seven product lanes, but it does change brokerage files those lanes must not touch.
-3. Product lanes open PRs only after renumbering, rebase onto current main, and `make check`.
+1. Wave 1 and brokerage PRs #6 through #11 are already on main or closed after their commits landed.
+2. Commodities PR #12 stays unmerged until it rebases onto `8e1f0b8`, renumbers to `0040_cmd_procurement`, and restores workspace starter-data.
+3. Other product lanes open PRs only after renumbering, rebase onto current main, and `make check`.
 4. Suggested product merge order, after review: Commodities, Portfolio, Real Estate, Opportunities, Meals, Projects, World Data. Any order works if each rebase updates `down_revision`.
 
 ## Product readiness
@@ -85,9 +86,9 @@ Shared rules:
 
 ## Decisions for Danny
 
-1. Merge PRs #6 to #10 after his review. Recommendation: merge #9 first, then #6, #7, #8. Review #10 on its own because it is brokerage security and messaging.
-2. Site root. Recommendation: keep brokerage at `/brokerage/` and restore `/` to the Platform home or `/homebase`. Current `/` behavior is intentional in `brokerage` `site_root=True`, but it hides the rest of Platform. This is a product-direction and auth-boundary change.
-3. Paste the reserved migration numbers into the seven running product agents. This director cannot message those agents from this run.
+1. Site root. Recommendation: keep brokerage at `/brokerage/` and restore `/` to the Platform home or `/homebase`. Current `/` behavior is intentional in `brokerage` `site_root=True`, but it hides the rest of Platform. This is a product-direction and auth-boundary change.
+2. Paste the reserved migration numbers into the six product agents that are still running. Commodities already opened PR #12 and needs the same renumber before review.
+3. Review the rebased commodities desk only after `0040_cmd_procurement` is the single head and `make check` has been rerun.
 
 ## Acceptance criteria
 
