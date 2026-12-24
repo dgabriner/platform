@@ -58,12 +58,16 @@ class Message(WorkspaceScoped, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     room_id = db.Column(db.Integer, db.ForeignKey("brk_rooms.id", ondelete="CASCADE"), nullable=False, index=True)
     sender_id = db.Column(db.Integer, db.ForeignKey("brk_members.id"), nullable=True, index=True)
-    kind = db.Column(db.String(10), nullable=False, default="text")  # text | system
+    kind = db.Column(db.String(10), nullable=False, default="text")  # text | system | proposal
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # kind "proposal": the structured terms this line stands for in the conversation
+    proposal_id = db.Column(db.Integer, db.ForeignKey("brk_proposals.id", ondelete="SET NULL"), nullable=True,
+                            index=True)
 
     room = db.relationship("Room", back_populates="messages")
     sender = db.relationship("Member")
+    proposal = db.relationship("Proposal")
 
 
 class RoomRead(WorkspaceScoped, db.Model):

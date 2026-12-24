@@ -254,7 +254,9 @@ def _messages_context(room, viewer) -> dict:
     for msg in rows:
         if msg.sender_id is not None and msg.sender_id not in names:
             names[msg.sender_id] = _who(room, msg.sender, viewer)
-    return dict(messages=rows, names=names, last_id=rows[-1].id if rows else 0, more=more)
+    from platform_app.apps.brokerage.views.negotiate import cards
+    return dict(messages=rows, names=names, last_id=rows[-1].id if rows else 0, more=more,
+                proposal_cards=cards(room, viewer) if any(m.kind == "proposal" for m in rows) else {})
 
 
 def _room_context(room, member) -> dict:
@@ -278,7 +280,13 @@ def _room_context(room, member) -> dict:
         other_agreed=(room.seller_reveal_at if side == "buyer" else room.buyer_reveal_at) is not None,
         other_side=other_side, moves=_moves(room, member),
         can_upload=room.revealed and (party or member.is_manager), upload_on=uploads.upload_dir() is not None,
-        upload_limit=uploads.limit_text(), documents=documents, **_messages_context(room, member))
+        upload_limit=uploads.limit_text(), documents=documents, **_messages_context(room, member),
+        **_negotiation(room, member))
+
+
+def _negotiation(room, member) -> dict:
+    from platform_app.apps.brokerage.views.negotiate import negotiation_context
+    return negotiation_context(room, member)
 
 
 @bp.get("/rooms/<int:room_id>")
@@ -315,7 +323,8 @@ def room_messages(room_id):
                                           Message.id > after)).scalars().all()
         if not newer:
             return "", 204
-        stale = "system" in newer  # a reveal, stage change or document: the rest of the page changed
+        # a reveal, stage change, document or new terms: the rest of the page changed
+        stale = "system" in newer or "proposal" in newer
     if _is_party(room, member):
         queries.mark_room_read(room, member)
         db.session.commit()
