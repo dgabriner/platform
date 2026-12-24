@@ -388,7 +388,7 @@ def thread(thread_id):
         "brokerage/messages/thread.html", member=me, thread=t, other=other, bubbles=bubbles,
         receipt_at=mine[-1] + 1 if mine else 0, more=more, first_id=texts[0].id if texts else 0, last_id=texts[-1].id if texts else 0,
         receipt=_receipt(t, me), can_send=other.is_active_member, text_max=TEXT_MAX,
-        details=queries.may_see_details(me, other),
+        details=queries.may_see_details(me, other), they_see_details=queries.may_see_details(other, me),
         page_token=access.new_token()[:32], sms_href=access.sms_href)
 
 

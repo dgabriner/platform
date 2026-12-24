@@ -5,12 +5,19 @@
   <p>{% if apps %}{{ apps|length }} app{{ "s" if apps|length != 1 }} enabled{% else %}No apps are enabled (ENABLED_APPS){% endif %}</p>
   <p class="small"><a href="{{ url_for('platform_home.home') }}">Open the home dashboard</a> for a summary of each app.</p>
 </section>
-<div class="grid">
+<div class="grid home-after-hero">
   {% for m in apps %}
+  {% set app_nav = nav|selectattr("app", "equalto", m.name)|list %}
   <section class="card" data-app="{{ m.name }}">
     <h2>{{ m.title }}</h2>
     <p class="small">{{ m.description }}</p>
-    <ul class="list">{% for item in nav if item.app == m.name %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}</ul>
+    {% if app_nav %}
+    <ul class="list">{% for item in app_nav %}<li><a href="{{ item.url }}">{{ item.label }}</a></li>{% endfor %}</ul>
+    {% elif not signed_in and m.home_endpoint %}
+    <p><a href="{{ url_for('auth.login', next=url_for(m.home_endpoint)) }}">Sign in to open</a></p>
+    {% elif not signed_in %}
+    <p class="small">Open this from Home after you sign in.</p>
+    {% endif %}
   </section>
   {% endfor %}
 </div>
