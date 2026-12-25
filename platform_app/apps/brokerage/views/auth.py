@@ -311,5 +311,6 @@ def me():
         else:
             errors["form"] = "Something went wrong. Reload the page and try again."
             status = 400
+    from platform_app.apps.brokerage import about
     return render_template("brokerage/auth/me.html", member=member, form=form, errors=errors,
-                           open_form=open_form), status
+                           open_form=open_form, about=about), status

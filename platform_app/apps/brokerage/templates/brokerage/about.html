@@ -1,0 +1,158 @@
+{% extends "brokerage/layout.html" %}
+{% block title %}About · {{ cp_brand().name }}{% endblock %}
+{% block content %}
+{% set B = cp_brand() %}
+{% macro measured() %}<span class="cp-tag ok">Measured</span>{% endmacro %}
+{% macro estimate() %}<span class="cp-tag cp-est">Estimate</span>{% endmacro %}
+<article class="cp-about">
+<header class="cp-page-head">
+  <div>
+    <h1>About {{ B.name }}</h1>
+    <p>A private workspace for energy and environmental markets. What has been built, what building it with AI agents cost, and how the next features can be built. Figures as of {{ a.AS_OF }}.</p>
+  </div>
+</header>
+
+<nav class="cp-about-jump" aria-label="On this page">
+  <a href="#glance">At a glance</a><a href="#what">What it is</a><a href="#built">What is built</a><a href="#cost">What it cost</a>
+  <a href="#traditional">Built traditionally</a><a href="#future">Future AI development</a><a href="#method">Method</a>
+</nav>
+
+<section id="glance" aria-labelledby="h-glance">
+  <h2 id="h-glance">The build at a glance {{ measured() }}</h2>
+  <div class="cp-about-figs">
+    {% for value, text in a.FIGURES %}<div class="cp-about-fig"><b>{{ value }}</b><span>{{ text }}</span></div>
+    {% endfor %}
+  </div>
+  <ol class="cp-about-time">
+    {% for when, what in a.TIMELINE %}<li><time>{{ when }}</time><span>{{ what }}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section id="what" aria-labelledby="h-what">
+  <h2 id="h-what">What {{ B.name }} is</h2>
+  <div class="cp-about-prose">
+    <p>Members list selling interest in electricity, renewable power purchase agreements, natural gas, renewable energy certificates, carbon credits and storage or capacity, and negotiate in private deal rooms under anonymous market labels. Sellers are generators, developers and marketers; buyers are institutions such as school districts, data campuses and utility co-ops; brokers bring the two together, and desk managers run the desk.</p>
+    <p>{{ B.name }} records market interest and negotiations between members. It does not execute, clear or settle trades; agreements are made between the parties under their own contracts.</p>
+    <p>It began on December 23, 2026 as the Anonymous Brokerage, one app on a shared platform, and took its current name the next day. One product owner set the direction and approved every release. AI agents (Claude Code, almost all of it Claude Opus 5.5) wrote the code, the tests, the specs and the reviews, shipped each approved change and checked it on Live.</p>
+  </div>
+</section>
+
+<section id="built" aria-labelledby="h-built">
+  <h2 id="h-built">What is built {{ measured() }}</h2>
+  <div class="cp-about-caps">
+    {% for title, items in a.CAPABILITIES %}
+    <div class="cp-panel cp-about-cap">
+      <h3>{{ title }}</h3>
+      <ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+  <h3 class="cp-h3">The code on main</h3>
+  <div class="cp-about-scroll">
+    <table class="cp-about-table">
+      <thead><tr><th scope="col">Part</th><th scope="col" class="r">Lines</th></tr></thead>
+      <tbody>
+        {% for part, n in a.CODE %}<tr><th scope="row">{{ part }}</th><td class="r">{{ "{:,}".format(n) }}</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row">Total, non-blank lines</th><td class="r">{{ "{:,}".format(a.CODE_TOTAL) }}</td></tr></tfoot>
+    </table>
+  </div>
+</section>
+
+<section id="cost" aria-labelledby="h-cost">
+  <h2 id="h-cost">What it cost {{ measured() }}</h2>
+  <p class="brk-muted">{{ a.PRICES_NOTE }}</p>
+  <div class="cp-about-scroll">
+    <table class="cp-about-table" data-cost-total="{{ a.COST_TOTAL }}">
+      <thead><tr><th scope="col">Phase and what it covered</th><th scope="col" class="r">Model calls</th><th scope="col" class="r">AI cost</th></tr></thead>
+      <tbody>
+        {% for phase, covered, calls, dollars in a.COST_PHASES %}<tr><th scope="row">{{ phase }}<small class="cp-about-covered">{{ covered }}</small></th><td class="r">{{ "{:,}".format(calls) }}</td><td class="r">${{ dollars }}</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row">Total</th><td class="r">{{ "{:,}".format(a.CALLS_TOTAL) }}</td><td class="r">${{ a.COST_TOTAL }}</td></tr></tfoot>
+    </table>
+  </div>
+  <h3 class="cp-h3">Where the money went</h3>
+  <ul class="cp-about-bars">
+    {% for what, pct in a.COST_KINDS %}<li><span class="cp-about-bar-label">{{ what }}</span><span class="cp-about-bar-num">{{ pct }}%</span><span class="cp-about-track" aria-hidden="true"><span style="width: {{ pct }}%"></span></span></li>
+    {% endfor %}
+  </ul>
+  <p class="brk-muted"><small>New input was under 1 percent. Helper agents (parallel audits, independent reviews and workflows) spent {{ a.HELPER_SHARE }} percent of the total.</small></p>
+  <div class="cp-about-figs cp-about-figs-sm">
+    {% for value, text in a.TOKENS %}<div class="cp-about-fig"><b>{{ value }}</b><span>{{ text }}</span></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section id="traditional" aria-labelledby="h-trad">
+  <h2 id="h-trad">The same product, built traditionally {{ estimate() }}</h2>
+  <p>A feature by feature estimate comes to about <strong>{{ a.EFFORT_TOTAL }} person-days, roughly 8.4 person-months</strong> (a realistic range is 130 to 260 person-days).</p>
+  <div class="cp-about-scroll">
+    <table class="cp-about-table" data-effort-total="{{ a.EFFORT_TOTAL }}">
+      <thead><tr><th scope="col">Work</th><th scope="col" class="r">Person-days</th></tr></thead>
+      <tbody>
+        {% for area, days in a.EFFORT %}<tr><th scope="row">{{ area }}</th><td class="r">{{ days }}</td></tr>
+        {% endfor %}
+        <tr class="cp-about-sub"><th scope="row">Build</th><td class="r">{{ a.EFFORT_BUILD }}</td></tr>
+        <tr><th scope="row">Automated tests, about 30 percent more</th><td class="r">{{ a.EFFORT_TESTS }}</td></tr>
+        <tr><th scope="row">Project management, QA and review, about 20 percent</th><td class="r">{{ a.EFFORT_MANAGEMENT }}</td></tr>
+      </tbody>
+      <tfoot><tr><th scope="row">Total</th><td class="r">{{ a.EFFORT_TOTAL }}</td></tr></tfoot>
+    </table>
+  </div>
+  <div class="cp-about-scroll">
+    <table class="cp-about-table cp-about-stack">
+      <thead><tr><th scope="col">Who builds it</th><th scope="col">Cost</th><th scope="col">Calendar time</th></tr></thead>
+      <tbody>
+        {% for who, cost, time in a.DELIVERY %}<tr><th scope="row">{{ who }}</th><td data-label="Cost">{{ cost }}</td><td data-label="Calendar time">{{ time }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="brk-muted"><small>A traditional budget also pays for user research, stakeholder work and legal review that this build has not had yet, so the fair comparison is for building the software, not for launching the business.</small></p>
+</section>
+
+<section id="future" aria-labelledby="h-future">
+  <h2 id="h-future">Future AI-led development {{ estimate() }}</h2>
+  <h3 class="cp-h3">This build on other models</h3>
+  <p class="brk-muted"><small>The first column prices this build's exact tokens at each model's rates (measured). The others estimate what each model would need with broad prompting, as used here, or tightly focused prompting.</small></p>
+  <div class="cp-about-scroll">
+    <table class="cp-about-table cp-about-wide cp-about-stack">
+      <thead><tr><th scope="col">Model</th><th scope="col" class="r">Same tokens</th><th scope="col">Broad prompting</th><th scope="col">Focused prompting</th></tr></thead>
+      <tbody>
+        {% for model, same, broad, focused in a.MODELS %}<tr><th scope="row">{{ model }}</th><td class="r" data-label="Same tokens">{{ same }}</td><td data-label="Broad prompting">{{ broad }}</td><td data-label="Focused prompting">{{ focused }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>Best value: the strongest model writes the plan and reviews the result while a cheaper one makes the edits, about <strong>{{ a.HYBRID }}</strong> for work like this build.</p>
+
+  <h3 class="cp-h3">How to build the next features</h3>
+  <ol class="cp-about-play">
+    {% for title, text in a.PLAYBOOK %}<li><b>{{ title }}</b><span>{{ text }}</span></li>
+    {% endfor %}
+  </ol>
+
+  <h3 class="cp-h3">What comes next, and what it may cost</h3>
+  <div class="cp-about-scroll">
+    <table class="cp-about-table cp-about-wide cp-about-stack">
+      <thead><tr><th scope="col">Feature</th><th scope="col" class="r">Traditional person-days</th><th scope="col" class="r">AI, broad</th><th scope="col" class="r">AI, focused</th></tr></thead>
+      <tbody>
+        {% for feature, days, broad, focused in a.ROADMAP %}<tr><th scope="row">{{ feature }}</th><td class="r" data-label="Traditional person-days">{{ days }}</td><td class="r" data-label="AI, broad">{{ broad }}</td><td class="r" data-label="AI, focused">{{ focused }}</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row">Total</th><td class="r" data-label="Traditional person-days">{{ a.ROADMAP_TOTAL[0] }}</td><td class="r" data-label="AI, broad">{{ a.ROADMAP_TOTAL[1] }}</td><td class="r" data-label="AI, focused">{{ a.ROADMAP_TOTAL[2] }}</td></tr></tfoot>
+    </table>
+  </div>
+  <h3 class="cp-h3">Before real trading, outside AI cost</h3>
+  <ul class="cp-about-list">{% for item in a.OUTSIDE_AI %}<li>{{ item }}</li>{% endfor %}</ul>
+</section>
+
+<section id="method" aria-labelledby="h-method">
+  <h2 id="h-method">How these figures were made</h2>
+  <ul class="cp-about-list cp-about-fine">{% for item in a.METHOD %}<li>{{ item }}</li>{% endfor %}</ul>
+</section>
+</article>
+{% endblock %}
