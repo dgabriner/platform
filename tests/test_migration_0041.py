@@ -41,8 +41,8 @@ def test_0041_is_the_single_head_on_0040():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change: 0044 is the single head after the meals kitchen.
+        # test-change: 0045 is the single head after projects OS.
         heads = script.get_heads()
-        assert heads == ["0044_meal_kitchen"]
+        assert heads == ["0045_pb_os_links"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit Note &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('notes_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', value=item.title or '') }}
+    {{ field('kind', 'Kind', type='select', choices=[('research', 'research'), ('decision', 'decision'), ('meeting', 'meeting'), ('retro', 'retro'), ('lesson', 'lesson'), ('activity', 'activity')], value=item.kind) }}
+    {{ field('status', 'Status', type='select', choices=[('open', 'open'), ('pending', 'pending'), ('approved', 'approved'), ('rejected', 'rejected'), ('done', 'done')], value=item.status) }}
+    {{ field('body', 'Body', type='textarea', value=item.body or '') }}
+    {{ field('project_id', 'Project id', type='number', value=item.project_id if item.project_id is not none else '') }}
+    {{ field('task_id', 'Task id', type='number', value=item.task_id if item.task_id is not none else '') }}
+    {{ actions('Save', cancel_url=url_for('notes_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

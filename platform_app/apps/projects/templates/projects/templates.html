@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Templates &middot; Projects{% endblock %}
+{% block content %}
+<section class="hero" data-project-templates>
+  <p class="small"><a href="{{ url_for('projects.home') }}">Today</a></p>
+  <h1>Project templates</h1>
+  <p>Start a renovation, purchase, farm job, software slice, grant, expansion, or weekly operations list.</p>
+</section>
+{% for slug, spec in templates.items() %}
+<section class="card" style="margin-top:20px" data-template="{{ slug }}">
+  <h2>{{ spec.name }}</h2>
+  <p class="small">{{ spec.area }} &middot; {{ spec.kind }} &middot; {{ spec.tasks|length }} tasks</p>
+  <ul class="list">{% for title, _rank, hours, ms in spec.tasks %}
+    <li>{{ title }} <span class="meta">{{ ms }} &middot; {{ hours }} h</span></li>
+  {% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.apply_template_page', slug=slug) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Project name', value=spec.name) }}
+    {{ actions('Create project') }}
+  </form>
+  {% else %}{{ write_only() }}{% endif %}
+</section>
+{% endfor %}
+{% endblock %}
