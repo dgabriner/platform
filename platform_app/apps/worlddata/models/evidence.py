@@ -7,6 +7,9 @@ from platform_app.apps.worlddata.models.claim import Claim
 
 EVIDENCE_SOURCE_TYPES = ("manual", "news", "series_note")
 EVIDENCE_STANCES = ("support", "weaken", "neutral")
+EPISTEMIC_KINDS = ("observed_fact", "reported_claim", "interpretation", "forecast")
+CREDIBILITY_LEVELS = ("high", "medium", "low", "unknown")
+REVIEW_STATUSES = ("pending", "accepted", "rejected")
 
 
 class Evidence(WorkspaceScoped, db.Model):
@@ -25,6 +28,12 @@ class Evidence(WorkspaceScoped, db.Model):
     url = db.Column(db.String(1000), nullable=True)
     stance = db.Column(db.String(40), nullable=False, default="neutral")
     observed_at = db.Column(db.DateTime, nullable=True)
+    published_at = db.Column(db.DateTime, nullable=True)
+    source_name = db.Column(db.String(200), nullable=True)
+    epistemic_kind = db.Column(db.String(40), nullable=False, default="interpretation")
+    credibility = db.Column(db.String(40), nullable=False, default="unknown")
+    review_status = db.Column(db.String(40), nullable=False, default="accepted")
+    review_note = db.Column(db.Text, nullable=True)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"),
                            nullable=True, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)

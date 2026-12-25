@@ -5,16 +5,28 @@
 {% block content %}
 <section class="hero" data-app-home="meals">
   <h1>Meal Planner</h1>
-  <p>Plan the week's meals from a recipe library: recipes, a weekly plan and a shopping list.</p>
+  <p>Plan, cook, shop and learn from a recipe library built for everyday meals, baking and training days.</p>
   <p class="small" data-meal-links>
     <a href="{{ url_for('meals_plan.week_page', week=week) }}" style="color:inherit">Week plan and plan helper</a> &middot;
     <a href="{{ url_for('meals.shopping_print', week=week) }}" style="color:inherit">Shopping list</a> &middot;
-    <a href="{{ url_for('meals_foods.list_page') }}" style="color:inherit">Foods and pantry</a></p>
+    <a href="{{ url_for('meals_foods.list_page') }}" style="color:inherit">Foods and pantry</a> &middot;
+    <a href="{{ url_for('meals_kitchen.nutrition_page', week=week) }}" style="color:inherit">Nutrition</a> &middot;
+    <a href="{{ url_for('meals_kitchen.experiments_page') }}" style="color:inherit">Experiments</a> &middot;
+    <a href="{{ url_for('meals_kitchen.events_page') }}" style="color:inherit">Events</a> &middot;
+    <a href="{{ url_for('meals_kitchen.leftovers_page') }}" style="color:inherit">Leftovers</a> &middot;
+    <a href="{{ url_for('meals_kitchen.prices_page') }}" style="color:inherit">Prices</a></p>
 </section>
 
 <section class="card" style="margin-top:28px">
   <h2>Week of {{ days[0].strftime("%b %d, %Y") }} <span class="small">{{ planned }} planned</span></h2>
   <p class="small"><a href="?week={{ prev_week }}">&larr; previous week</a> &middot; <a href="{{ url_for('meals.home') }}">this week</a> &middot; <a href="?week={{ next_week }}">next week &rarr;</a></p>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.copy_week_page') }}" class="inline-form" style="margin-bottom:12px">
+    {{ csrf_field() }}
+    <input type="hidden" name="week" value="{{ week }}">
+    <button type="submit">Copy previous week</button>
+  </form>
+  {% endif %}
   <div class="table-scroll">
   <table class="data week-grid">
     <thead><tr><th>Day</th>{% for m in meals %}<th>{{ m|capitalize }}</th>{% endfor %}</tr></thead>
@@ -30,6 +42,12 @@
                   hx-post="{{ url_for('meals.delete_plan_entry', item_id=e.id) }}" hx-swap="none">
               {{ csrf_field() }}
               <button type="submit" class="btn btn-sm btn-danger" title="Remove">x</button>
+            </form>
+            <form method="post" action="{{ url_for('meals_kitchen.move_plan_entry', item_id=e.id) }}" class="inline-form" data-move-plan="{{ e.id }}">
+              {{ csrf_field() }}
+              <input type="date" name="day" value="{{ e.day.isoformat() }}" required>
+              <select name="meal">{% for m in meals %}<option value="{{ m }}" {% if m == e.meal %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+              <button type="submit" class="btn btn-sm">Move</button>
             </form>
             {% endif %}
           </div>

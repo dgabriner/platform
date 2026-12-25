@@ -6,7 +6,7 @@
   <h1>News inbox</h1>
   <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a>
     &middot; <a href="{{ url_for('worlddata.feeds_list') }}">Feeds</a></p>
-  <p>Tag stance and attach items to a thesis (creates news evidence).</p>
+  <p>Tag stance and attach items to a thesis. Attach creates pending reported-claim evidence for human review. Repeated headlines are clustered. Suggested theses are overlap scores, not facts.</p>
 </section>
 
 <section class="card" style="margin-top:28px" data-news-filters>
@@ -19,8 +19,20 @@
         {% endfor %}
       </select>
     </label>
+    <label>Search
+      <input type="search" name="q" value="{{ filter_q }}">
+    </label>
     <button type="submit">Apply</button>
   </form>
+</section>
+
+<section class="card" style="margin-top:28px" data-news-clusters>
+  <h2>Topic clusters <span class="small">{{ clusters|length }}</span></h2>
+  {% if clusters %}
+  <ul class="list">{% for group in clusters %}
+    <li data-cluster="{{ group.key }}">{{ group.key }} <span class="small">{{ group['items']|length }}</span></li>
+  {% endfor %}</ul>
+  {% endif %}
 </section>
 
 <section class="card" style="margin-top:28px" data-news-list>
@@ -40,6 +52,12 @@
         {% if attached %} &middot; attached ({{ attached|length }}){% endif %}
       </span>
       {% if item.summary %}<p class="small">{{ item.summary[:400] }}{% if item.summary|length > 400 %}...{% endif %}</p>{% endif %}
+      {% set hints = suggestions.get(item.id, []) %}
+      {% if hints %}
+      <p class="small" data-thesis-suggestions="{{ item.id }}">Suggested theses:
+        {% for hint in hints %}{{ hint.title }} ({{ hint.score }}){% if not loop.last %}; {% endif %}{% endfor %}
+      </p>
+      {% endif %}
       {% if can_write %}
       <form method="post" action="{{ url_for('worlddata.attach_news', item_id=item.id) }}" class="inline-form"
             hx-post="{{ url_for('worlddata.attach_news', item_id=item.id) }}" hx-swap="none"

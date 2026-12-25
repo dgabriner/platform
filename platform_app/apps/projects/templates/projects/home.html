@@ -5,8 +5,131 @@
 {% block content %}
 <section class="hero" data-app-home="projects">
   <h1>Project Builder</h1>
-  <p>Tasks by area, with what is due soon, overdue, or sitting untouched.</p>
+  <p>Today: decide the next work. {{ command.attention_count }} items need attention: overdue, due today, blocked, decisions, and reviews.</p>
+  <p class="pills">
+    <a class="btn btn-sm" href="{{ url_for('projects.weekly') }}">Weekly review</a>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('projects.templates_page') }}">Templates</a>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('goals_ui.list_page') }}">Goals</a>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('assignments_ui.list_page') }}">Assignments</a>
+  </p>
 </section>
+
+<section class="card" style="margin-top:28px" data-today-command>
+  <h2>Do next</h2>
+  <p class="small">A short list, ranked by overdue, due today, in progress, then high priority. Blocked work stays out of this list.</p>
+  {% if command.do_next %}
+  <ol class="list" data-do-next>
+    {% for card in command.do_next %}
+    {% set t = card.task %}
+    <li data-today-item="do-next" data-id="{{ t.id }}">
+      <div class="msg task-toggle">
+        {% if can_write %}
+        <form method="post" action="{{ url_for('projects.toggle_task', item_id=t.id) }}" style="display:inline"
+              hx-post="{{ url_for('projects.toggle_task', item_id=t.id) }}" hx-swap="none">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-sm">Mark done</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a>
+        <span class="role">{{ card.reason }}</span>
+      </div>
+      <div class="meta">{{ t.project.name }}{% if t.due_date %} &middot; due {{ t.due_date.isoformat() }}{% endif %}
+        &middot; {{ t.priority }}{% if t.assignee %} &middot; {{ t.assignee }}{% endif %}</div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="small">Nothing open that you can start. Check blocked work or add a task.</p>
+  {% endif %}
+</section>
+
+<div class="grid" style="margin-top:16px" data-today-groups>
+  <section class="card" data-today-group="due-today">
+    <h2>Due today <span class="small">{{ command.due_today|length }}</span></h2>
+    {% for t in command.due_today %}
+    <p data-today-item="due-today"><a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a>
+      <span class="meta">{{ t.project.name }}</span></p>
+    {% else %}<p class="small">None</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="overdue">
+    <h2>Overdue <span class="small">{{ command.overdue|length }}</span></h2>
+    <p class="small">Includes blocked overdue work. Do next leaves blocked tasks out.</p>
+    {% for t in command.overdue %}
+    <p data-today-item="overdue"><a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a>
+      <span class="meta">{{ t.project.name }}{% if t.due_date %} &middot; {{ t.due_date.isoformat() }}{% endif %}</span></p>
+    {% else %}<p class="small">None</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="blocked">
+    <h2>Blocked <span class="small">{{ command.blocked|length }}</span></h2>
+    {% for card in command.blocked %}
+    <p data-today-item="blocked"><a href="{{ url_for('projects.task_page', item_id=card.task.id) }}">{{ card.task.title }}</a>
+      <span class="meta">{% if card.blockers %}waiting on {% for b in card.blockers %}{{ b.title }}{% if not loop.last %}; {% endif %}{% endfor %}
+        {% elif card.task.blocked_reason %}{{ card.task.blocked_reason }}{% else %}blocked{% endif %}</span></p>
+    {% else %}<p class="small">None</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="decisions">
+    <h2>Decisions <span class="small">{{ command.decisions|length }}</span></h2>
+    {% for n in command.decisions %}
+    <p data-today-item="decision">{{ n.title }}
+      {% if can_write %}
+      <form method="post" action="{{ url_for('projects.decide_note', item_id=n.id) }}" style="display:inline">
+        {{ csrf_field() }}
+        <button class="btn btn-sm" name="status" value="approved" type="submit">Approve</button>
+        <button class="btn btn-sm btn-ghost" name="status" value="rejected" type="submit">Reject</button>
+      </form>
+      {% endif %}
+    </p>
+    {% else %}<p class="small">None waiting</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="deadlines">
+    <h2>Upcoming deadlines</h2>
+    {% for t in command.upcoming_deadlines %}
+    <p data-today-item="deadline"><a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a>
+      <span class="meta">{{ t.due_date.isoformat() }}</span></p>
+    {% else %}<p class="small">None in the next 7 days</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="active">
+    <h2>Active projects</h2>
+    {% for p in command.active_projects %}
+    <p><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a>
+      <span class="meta">{{ p.area or "No area" }}{% if p.health %} &middot; {{ p.health }}{% endif %}</span></p>
+    {% else %}<p class="small">None</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="milestones">
+    <h2>Upcoming milestones</h2>
+    {% for m in command.upcoming_milestones %}
+    <p data-today-item="milestone"><a href="{{ url_for('projects.detail', item_id=m.project_id, view='milestones') }}">{{ m.name }}</a>
+      <span class="meta">{{ m.due_date.isoformat() }}</span></p>
+    {% else %}<p class="small">None in the next 21 days</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="budget">
+    <h2>Budget and resources</h2>
+    {% for row in command.budget_concerns %}
+    <p data-today-item="budget"><a href="{{ url_for('projects.detail', item_id=row.project.id) }}">{{ row.project.name }}</a>
+      <span class="meta">actual {{ "${:,.0f}".format(row.budget.actual) }}
+        {% if row.budget.budget is not none %} / budget {{ "${:,.0f}".format(row.budget.budget) }}{% endif %}</span></p>
+    {% else %}<p class="small">No budget concerns</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="stale">
+    <h2>No recent progress</h2>
+    {% for p in command.stale_projects %}
+    <p data-today-item="stale-project"><a href="{{ url_for('projects.detail', item_id=p.id) }}">{{ p.name }}</a></p>
+    {% else %}<p class="small">Active projects have recent movement</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="done">
+    <h2>Recently completed</h2>
+    {% for t in command.recently_done %}
+    <p data-today-item="done">{{ t.title }} <span class="meta">{{ t.project.name }}</span></p>
+    {% else %}<p class="small">None in the last 7 days</p>{% endfor %}
+  </section>
+  <section class="card" data-today-group="reviews">
+    <h2>Agent review</h2>
+    {% for a in command.reviews %}
+    <p data-today-item="review"><a href="{{ url_for('projects.task_page', item_id=a.task_id) }}">{{ a.title }}</a>
+      <span class="role">{{ a.status }}</span></p>
+    {% else %}<p class="small">No assignments waiting</p>{% endfor %}
+  </section>
+</div>
 
 <section class="card" style="margin-top:28px" data-task-inbox>
   <h2>Open tasks</h2>
@@ -27,7 +150,7 @@
         <form method="post" action="{{ url_for('projects.toggle_task', item_id=t.id) }}" style="display:inline"
               hx-post="{{ url_for('projects.toggle_task', item_id=t.id) }}" hx-swap="none">
           {{ csrf_field() }}
-          <button type="submit" class="btn btn-sm">Done</button>
+          <button type="submit" class="btn btn-sm">Mark done</button>
         </form>
         {% endif %}
         {{ t.title }}
@@ -77,6 +200,7 @@
 <section class="card" style="margin-top:28px" data-progress-tracking>
   <h2>Progress and budget <span class="small">sorted by urgency</span></h2>
   {% if progress_rows %}
+  <div class="table-scroll">
   <table class="data" id="progress-table">
     <thead><tr><th>Project</th><th>Done</th><th>Hours</th><th>Budget</th><th>Overdue</th><th>Target</th></tr></thead>
     <tbody>
@@ -96,6 +220,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p class="small">Add projects and tasks to track progress.</p>
   {% endif %}
@@ -184,7 +309,7 @@
             <form method="post" action="{{ url_for('projects.toggle_task', item_id=t.id) }}" style="display:inline"
                   hx-post="{{ url_for('projects.toggle_task', item_id=t.id) }}" hx-swap="none">
               {{ csrf_field() }}
-              <button type="submit" class="btn btn-sm" title="Toggle done">{{ "Undo" if t.status == "done" else "Done" }}</button>
+              <button type="submit" class="btn btn-sm" title="Toggle done">{{ "Undo" if t.status == "done" else "Mark done" }}</button>
             </form>
             {% endif %}
             {{ t.title }}

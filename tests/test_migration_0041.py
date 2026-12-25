@@ -41,8 +41,9 @@ def test_0041_is_the_single_head_on_0040():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change: 0043 is the single head after the opportunities engine.
+        # test-change: 0045 is the single head after projects OS.
+        # test-change: 0046 is the single head after World Data research OS.
         heads = script.get_heads()
-        assert heads == ["0043_opp_engine"]
+        assert heads == ["0046_wd_research_os"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV

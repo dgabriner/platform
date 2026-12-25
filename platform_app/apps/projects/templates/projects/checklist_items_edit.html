@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit ChecklistItem &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('checklist_items_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('task_id', 'Task id', type='number', value=item.task_id if item.task_id is not none else '') }}
+    {{ field('title', 'Title', value=item.title or '') }}
+    <div>{{ field('done', 'Done', type='checkbox', value=item.done) }}</div>
+    {{ field('sort_order', 'Sort Order', type='number', value=item.sort_order if item.sort_order is not none else '') }}
+    {{ actions('Save', cancel_url=url_for('checklist_items_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

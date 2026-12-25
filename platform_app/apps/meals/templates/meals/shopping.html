@@ -8,11 +8,17 @@
   body { background: white; color: black; }
   .card { box-shadow: none; border: none; }
 }
+@media (max-width: 800px) {
+  [data-shopping-print] table.data { table-layout: auto; }
+  [data-shopping-print] table.data td, [data-shopping-print] table.data th { font-size: 16px; }
+  [data-shopping-print] table.data td:first-child, [data-shopping-print] table.data th:first-child { width: 52px; min-width: 52px; }
+  .shop-check { min-width: 44px; min-height: 44px; position: relative; z-index: 1; }
+}
 </style>
 <section class="card" style="margin-top:28px" data-shopping-print data-saved="{{ 'yes' if saved else 'no' }}">
   <h1>Shopping list</h1>
   <p class="small">Week of {{ days[0].strftime("%b %d, %Y") }} &middot; {{ planned }} planned meals
-    {% if saved %} &middot; <span data-shop-progress>{{ checked }} of {{ total }} checked off</span> &middot; saved {{ saved.built_at.strftime("%b %d %H:%M") }} UTC{% endif %}
+    {% if saved %} &middot; <span data-shop-progress id="shop-progress">{{ checked }} of {{ total }} checked off</span> &middot; saved {{ saved.built_at.strftime("%b %d %H:%M") }} UTC{% endif %}
     <span class="no-print"> &middot; <a href="{{ url_for('meals.home', week=week) }}">back to meals</a>
     &middot; <a href="{{ url_for('meals_plan.week_page', week=week) }}">week plan</a>
     &middot; <a href="{{ url_for('meals_foods.list_page') }}">pantry</a>
@@ -30,8 +36,8 @@
 
   {% for section, items in sections %}
   <h3 data-shop-section="{{ section }}" style="margin-top:18px">{{ section|capitalize }}</h3>
-  <table class="data" style="table-layout:fixed;width:100%">
-    <colgroup><col style="width:6%"><col style="width:50%"><col style="width:18%"><col style="width:26%"></colgroup>
+  <table class="data" style="width:100%">
+    <colgroup><col style="width:52px"><col><col style="width:22%"><col style="width:28%"></colgroup>
     <thead><tr><th></th><th>Item</th><th>Buy</th><th>Sum</th></tr></thead>
     <tbody>
     {% for i in items %}

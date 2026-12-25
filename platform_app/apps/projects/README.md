@@ -1,50 +1,42 @@
 # Project Builder (`projects`)
 
-Plan things to build: home and land projects, maker builds, software. Workspace-scoped
-projects and tasks.
+Daily execution system: Today command center, projects, tasks, costs, notes, and reviewable
+agent assignments. Workspace-scoped.
 
 ## What is here
 
 | Piece | Where |
 |---|---|
-| Home page | `/projects/` |
-| Detail page (P4.6) | `/projects/<id>` and `/api/v1/projects/<id>/detail`: fields, progress/budget, kanban tasks |
-| Tables | `pb_projects` (`area`, `budget_spent`), `pb_tasks` (`priority`, `due_date`, `hours_spent`) |
+| Today | `/projects/` |
+| Weekly review | `/projects/weekly` |
+| Templates | `/projects/templates` |
+| Project detail | `/projects/<id>?view=list\|kanban\|calendar\|milestones\|timeline` |
+| Task edit | `/projects/tasks/<id>` |
 | Inbox | `/projects/?focus=due_soon`, `overdue`, or `stale` |
-| Quick add | `POST /projects/quick` (title, area, project, due date, priority, status) |
-| Task CSV | `POST /projects/tasks/import`. Columns: title, area, project, due_date, priority, status |
-| Progress | Percent done, hours used vs planned, budget spent vs planned, overdue tasks, sorted by urgency |
-| API | `/api/v1/projects`, `/api/v1/tasks` |
-| Seed | two fake projects with due dates, hours spent and budget spent |
-| Migration | `0016`/`0017`, `0020_p25_first_feat` |
+| Quick add | `POST /projects/quick` |
+| Tables | `pb_projects`, `pb_tasks`, `pb_goals`, `pb_milestones`, `pb_checklist_items`, `pb_task_deps`, `pb_cost_items`, `pb_notes`, `pb_assignments` |
+| API | `/api/v1/projects`, `/api/v1/tasks`, plus generated CRUD for the new tables |
+| Seed | `flask seed` still loads the original two fake projects. `make demo` also loads four example operating projects. |
 
-## First feature (P2.5)
+## Hierarchy
 
-Progress and budget tracking on the home page: percent of tasks done, hours spent vs estimate,
-budget spent vs planned, overdue tasks (due date before today and not done), sorted so the
-most urgent projects come first.
+Area (free text) -> Goal -> Program (`kind=program`) -> Project -> Milestone -> Task -> Subtask.
 
-## Project detail (P4.6)
+A task may depend on another task in the same project. Checklists, recurrence, assignee, and
+`source_app` / `source_ref` live on the task.
 
-Each project name on the home page links to `/projects/<id>`. The page and
-`GET /api/v1/projects/<id>/detail` (viewer, token scope `projects:read`) show:
+## Costs
 
-- project fields (status, description, target date, budget and budget spent);
-- progress metrics from `project_progress` (percent done, hours used vs planned, overdue count);
-- tasks for this project grouped into kanban columns (`todo`, `doing`, `done`).
+Cost rows are `planned`, `committed`, or `actual`. Planned rows are not payments. The project
+page shows variance, remaining contingency, upcoming purchases, and estimated completion cost.
 
-Another workspace's project is 404; its tasks stay hidden. With the app switched off both
-routes are 404. No migration and no change under `platform_app/core/`.
+## Agent assignments
 
-## Daily task list
+Assignments store a spec, inputs, allowed actions, acceptance, status, output, errors, retries,
+and cost. Allowed actions cannot include spending, production changes, contacting third parties,
+or other-workspace access. The app records review. It does not run agents.
 
-Projects group by area (free text; suggested labels are SF/LV, SF State, Farm Land & Real Estate,
-Personal, Technology). Tasks have a priority of low, normal, or high. Due soon is an open task
-due today through the next 7 days. Overdue is an open task with a past due date. Stale is an
-open task that is not in those two lists and has not been touched for 14 days. Quick add creates
-the project when the name is new. A blank project name becomes Inbox. The CSV import upserts on
-project name plus title in the current workspace.
+## Cross-app tasks
 
-## Next steps
-
-Milestones, dependencies, materials lists.
+Other apps must not import this package. A later core proposal interface is specified in
+`docs/specs/projects-cross-app-tasks.md`. Tasks can already store `source_app` and `source_ref`.

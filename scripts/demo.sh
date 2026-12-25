@@ -261,6 +261,8 @@ with app.app_context():
     for pkg in registry.app_packages(registry.enabled_names()):
         if hasattr(pkg, "seed"):
             pkg.seed()
+    from platform_app.apps.projects.demo_os import seed_os_demo
+    seed_os_demo()
     ws = ensure_default_workspace()
     if db.session.execute(db.select(Greeting).filter_by(name="Danny")).scalar() is None:
         db.session.add(Greeting(

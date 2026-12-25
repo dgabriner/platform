@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit Milestone &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('milestones_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('project_id', 'Project id', type='number', value=item.project_id if item.project_id is not none else '') }}
+    {{ field('name', 'Name', value=item.name or '') }}
+    {{ field('status', 'Status', type='select', choices=[('todo', 'todo'), ('doing', 'doing'), ('done', 'done')], value=item.status) }}
+    {{ field('due_date', 'Due Date', type='date', value=item.due_date.isoformat() if item.due_date else '') }}
+    {{ field('sort_order', 'Sort Order', type='number', value=item.sort_order if item.sort_order is not none else '') }}
+    {{ actions('Save', cancel_url=url_for('milestones_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

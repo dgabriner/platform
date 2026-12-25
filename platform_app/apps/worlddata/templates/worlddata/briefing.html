@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Briefing &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-briefing="{{ period }}">
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a></p>
+  <h1>{{ period|capitalize }} briefing</h1>
+  <p>Window {{ brief.since.isoformat() }} to {{ brief.today.isoformat() }}.
+    <a href="{{ url_for('worlddata_briefing.briefing_page', period='daily') }}">Daily</a>
+    &middot; <a href="{{ url_for('worlddata_briefing.briefing_page', period='weekly') }}">Weekly</a>
+    &middot; <a href="{{ url_for('worlddata_briefing.briefing_export', period=period) }}">Export markdown</a></p>
+</section>
+<section class="card" style="margin-top:28px" data-brief-changed>
+  <h2>What changed</h2>
+  {% if brief.changed %}
+  <ul class="list">{% for e in brief.changed %}
+    <li>{{ e.stance }}: {{ e.title }} <span class="small">{{ e.epistemic_kind }}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No accepted evidence in this window.</p>{% endif %}
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Why it may matter</h2>
+  <p class="small">Supporting notes: {{ brief.support|length }}. Weakening notes: {{ brief.weaken|length }}. These are stored research notes, not model summaries.</p>
+</section>
+<section class="card" style="margin-top:28px" data-brief-uncertain>
+  <h2>What remains uncertain</h2>
+  {% if brief.uncertain %}
+  <ul class="list">{% for q in brief.uncertain %}<li>{{ q.kind }}: {{ q.text }}</li>{% endfor %}</ul>
+  {% else %}<p class="small">No open research questions.</p>{% endif %}
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Theses requiring review</h2>
+  {% if brief.due_reviews %}
+  <ul class="list">{% for t in brief.due_reviews %}
+    <li><a href="{{ url_for('worlddata.thesis_detail', item_id=t.id) }}">{{ t.title }}</a></li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">None due.</p>{% endif %}
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Coverage gaps</h2>
+  {% if brief.coverage_gaps %}
+  <ul class="list">{% for g in brief.coverage_gaps %}<li>{{ g.label }}</li>{% endfor %}</ul>
+  {% else %}<p class="small">Every overview domain has at least one thesis.</p>{% endif %}
+</section>
+{% endblock %}

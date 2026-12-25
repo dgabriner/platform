@@ -19,9 +19,12 @@ from platform_app.apps.meals.models.shopping_list import ShoppingItem
 from platform_app.apps.meals.units import UNITS, format_grams, format_imperial
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.extensions import db
+from platform_app.core.numbers import parse_finite
 from platform_app.core.ui import (
     flash_error, flash_ok, form_str, htmx_redirect, optional_float, optional_int, parse_date, require_write,
 )
+from platform_app.apps.meals.kitchen import save_version
+from platform_app.apps.meals.models.recipe_step import STEP_KINDS
 from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.meals import export as csv_export
 from platform_app.apps.meals.import_recipes import MAX_IMPORT_ROWS, MAX_UPLOAD_BYTES, recipes_importer
@@ -126,7 +129,11 @@ def shopping_check(item_id):
     db.session.commit()
     week = item.shopping_list.week_start.isoformat()
     if request.headers.get("HX-Request", "").lower() == "true":
-        return render_template("meals/_shop_item.html", i=item, can_write=True)
+        items = [i for i in item.shopping_list.items if i.buy_grams > 0.05]
+        checked = sum(1 for i in items if i.checked)
+        row = render_template("meals/_shop_item.html", i=item, can_write=True)
+        progress = f'<span data-shop-progress id="shop-progress" hx-swap-oob="true">{checked} of {len(items)} checked off</span>'
+        return row + progress
     return redirect(url_for("meals.shopping_print", week=week) + f"#item-{item.id}")
 
 
@@ -151,13 +158,18 @@ def recipe_detail_page(item_id):
     """One recipe: fields, ingredients, plan slots, links to week grid and shopping list."""
     from platform_app.apps.meals.detail import recipe_detail
     from platform_app.apps.meals import week_start
-    from platform_app.apps.meals.fdc import TRACKED
+    from platform_app.apps.meals.fdc import MICROS, TRACKED
     obj = Recipe.get_scoped_or_404(item_id, f"Recipe {item_id} not found")
-    d = recipe_detail(obj)
+    servings = request.args.get("servings")
+    try:
+        scale = parse_finite(servings, field="servings", allow_negative=False) if servings else None
+    except (TypeError, ValueError):
+        scale = None
+    d = recipe_detail(obj, servings=scale)
     foods = db.session.execute(Food.scoped().order_by(Food.description).limit(500)).scalars().all()
     return render_template("meals/recipe_detail.html", d=d, week=week_start().isoformat(), tracked=TRACKED,
-                           food_choices=[(str(f.id), f.description) for f in foods], units=UNITS,
-                           can_write=require_write())
+                           micros=MICROS, food_choices=[(str(f.id), f.description) for f in foods], units=UNITS,
+                           can_write=require_write(), step_kinds=STEP_KINDS)
 
 
 @bp.post("/recipes/<int:item_id>/ingredients")
@@ -167,6 +179,7 @@ def add_ingredient_row(item_id):
     recipe = Recipe.get_scoped_or_404(item_id, f"Recipe {item_id} not found")
     try:
         grams, quantity = optional_float("grams"), optional_float("quantity")
+        save_version(recipe, note="before adding an ingredient")
         ing = add_ingredient(recipe, optional_int("food_id"), grams=grams,
                              quantity=quantity if grams is None else None,
                              unit=form_str("unit", max_len=20), note=form_str("note"))
@@ -187,6 +200,7 @@ def delete_ingredient_row(item_id, ing_id):
     if ing is None:
         flash_error(f"Ingredient {ing_id} not found on this recipe.")
     else:
+        save_version(recipe, note="before removing an ingredient")
         db.session.delete(ing)
         db.session.commit()
         flash_ok("Removed the ingredient.")

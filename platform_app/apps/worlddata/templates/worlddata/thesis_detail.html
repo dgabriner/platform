@@ -12,6 +12,8 @@
   <p><span class="role" data-thesis-status="{{ thesis.status }}">{{ thesis.status }}</span>
     {% if thesis.signal %} &middot; <span data-thesis-signal="{{ thesis.signal }}">{{ thesis.signal }}</span>{% endif %}
     {% if thesis.domain %} &middot; {{ thesis.domain }}{% endif %}
+    {% if thesis.confidence is not none %} &middot; <span data-thesis-confidence="{{ thesis.confidence }}">confidence {{ thesis.confidence }}</span>{% endif %}
+    {% if thesis.next_review_at %} &middot; <span data-thesis-review="{{ thesis.next_review_at }}">review {{ thesis.next_review_at }}</span>{% endif %}
     {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_thesis_form', item_id=thesis.id) }}">Edit</a>{% endif %}</p>
   {% if thesis.summary %}<p data-thesis-summary>{{ thesis.summary }}</p>{% endif %}
 </section>
@@ -22,6 +24,8 @@
   <a href="#related" data-jump="related">Related ({{ related_links|length }})</a>
   <a href="#series" data-jump="series">Linked series ({{ series_links|length }})</a>
   <a href="#evidence" data-jump="evidence">Evidence ({{ evidence|length }})</a>
+  <a href="#questions" data-jump="questions">Questions ({{ questions|length }})</a>
+  <a href="#versions" data-jump="versions">Versions ({{ versions|length }})</a>
 </nav>
 
 <div class="grid" style="margin-top:28px">
@@ -167,14 +171,19 @@
   <ul class="list">{% for e in evidence %}
     <li id="evidence-{{ e.id }}" data-row="evidence" data-id="{{ e.id }}" data-stance="{{ e.stance }}">
       <span class="role" data-stance-badge="{{ e.stance }}">{{ e.stance }}</span>
+      <span class="role" data-epistemic="{{ e.epistemic_kind }}">{{ e.epistemic_kind }}</span>
+      <span class="role" data-review-status="{{ e.review_status }}">{{ e.review_status }}</span>
       <strong>{{ e.title }}</strong>
-      <span class="small">{{ e.source_type }}
-        {% if e.observed_at %} &middot; {{ e.observed_at.strftime('%Y-%m-%d') }}{% endif %}
+      <span class="small">{{ e.source_type }}{% if e.source_name %} &middot; {{ e.source_name }}{% endif %}
+        &middot; credibility {{ e.credibility }}
+        {% if e.published_at %} &middot; published {{ e.published_at.strftime('%Y-%m-%d') }}{% endif %}
+        {% if e.observed_at %} &middot; observed {{ e.observed_at.strftime('%Y-%m-%d') }}{% endif %}
         {% if e.claim %}
           &middot; <a href="#claim-{{ e.claim.id }}" data-claim-jump="{{ e.claim.id }}">{{ e.claim.kind }}: {{ e.claim.text[:60] }}{% if e.claim.text|length > 60 %}...{% endif %}</a>
         {% endif %}
         {% if can_write %} &middot; <a href="{{ url_for('worlddata.edit_evidence_form', item_id=e.id) }}">Edit</a>{% endif %}
       </span>
+      {% if e.review_note %}<p class="small" data-review-note>Review: {{ e.review_note }}</p>{% endif %}
       {% if e.body %}<p class="small">{{ e.body }}</p>{% endif %}
       {% if e.url and e.url.startswith(("https://", "http://")) %}<p class="small"><a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a></p>{% endif %}
     </li>
@@ -204,11 +213,39 @@
     {{ field('body', 'Body', type='textarea') }}
     {{ field('stance', 'Stance', type='select', choices=stance_choices) }}
     {{ field('source_type', 'Source type', value='manual') }}
+    {{ field('epistemic_kind', 'Epistemic kind', type='select', choices=epistemic_choices) }}
+    {{ field('credibility', 'Credibility', type='select', choices=credibility_choices) }}
+    {{ field('review_status', 'Review status', type='select', choices=review_choices) }}
+    {{ field('source_name', 'Source name') }}
     {{ field('url', 'URL') }}
+    {{ field('published_at', 'Published on', type='date') }}
     {{ field('observed_at', 'Observed on', type='date') }}
     {{ field('claim_id', 'Claim (optional)', type='select', choices=claim_choices) }}
     {{ actions('Add note') }}
   </form>
 </section>
 {% endif %}
+
+<section class="card" style="margin-top:28px" id="questions" data-detail-questions>
+  <h2>Research questions <span class="small">{{ questions|length }}</span></h2>
+  {% if questions %}
+  <ul class="list">{% for q in questions %}
+    <li data-row="research-question" data-kind="{{ q.kind }}">{{ q.kind }} / {{ q.status }}: {{ q.text }}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No research questions on this thesis yet.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" id="versions" data-detail-versions>
+  <h2>Thesis versions <span class="small">{{ versions|length }}</span></h2>
+  <p class="small">Each edit stores the previous title, summary, status, signal, and confidence.</p>
+  {% if versions %}
+  <ul class="list">{% for v in versions %}
+    <li data-row="thesis-version" data-version="{{ v.version }}">
+      v{{ v.version }}: {{ v.title }}
+      <span class="small">{{ v.status }}{% if v.confidence is not none %} &middot; confidence {{ v.confidence }}{% endif %}
+        {% if v.created_at %} &middot; {{ v.created_at.strftime('%Y-%m-%d') }}{% endif %}</span>
+    </li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No prior versions yet.</p>{% endif %}
+</section>
 {% endblock %}
