@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Cost Items &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-resource-list="cost_items">
+  <h1>Cost Items</h1>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="cost_item">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('cost_items_ui.create') }}" class="inline-form"
+        hx-post="{{ url_for('cost_items_ui.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('project_id', 'Project id', type='number', required=true) }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('spend_kind', 'Spend Kind', type='select', choices=[('planned', 'planned'), ('committed', 'committed'), ('actual', 'actual')], value='planned') }}
+    {{ field('category', 'Category', type='select', choices=[('expense', 'expense'), ('purchase', 'purchase'), ('material', 'material'), ('labor', 'labor'), ('vendor', 'vendor')], value='expense') }}
+    {{ field('amount', 'Amount', type='number', required=true) }}
+    {{ field('vendor', 'Vendor') }}
+    {{ field('needed_by', 'Needed By', type='date') }}
+    {{ field('paid_on', 'Paid On', type='date') }}
+    {{ field('notes', 'Notes', type='textarea') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+<section class="card" style="margin-top:28px">
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data"><thead><tr><th>project</th><th>Title</th><th>Spend Kind</th><th>Category</th><th>Amount</th><th>Vendor</th><th>Needed By</th><th>Paid On</th><th>Notes</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-row="cost_item" data-id="{{ row.id }}"><td>{{ row.project_id }}</td><td>{{ row.title }}</td><td>{{ row.spend_kind }}</td><td>{{ row.category }}</td><td>{{ row.amount }}</td><td>{{ row.vendor }}</td><td>{{ row.needed_by }}</td><td>{{ row.paid_on }}</td><td>{{ row.notes }}</td>
+      <td>{{ row_actions(edit_url=url_for('cost_items_ui.edit_form', item_id=row.id),
+                         delete_url=url_for('cost_items_ui.delete', item_id=row.id)) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty_state('cost_items') }}{% endif %}
+</section>
+{% endblock %}

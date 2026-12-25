@@ -23,7 +23,9 @@ def test_seed_oil_thesis_once(app, db):
     seed()
     db.session.commit()
     theses = db.session.execute(db.select(Thesis)).scalars().all()
-    assert len(theses) == len(SEEDED_THESES)
+    from platform_app.apps.worlddata.seed_data import DEMO_RESEARCH_THESES
+    # test-change: demo seed now also loads USD/MXN and agriculture research projects.
+    assert len(theses) == len(SEEDED_THESES) + len(DEMO_RESEARCH_THESES)
     oil = next(t for t in theses if t.title == OIL_THESIS["title"])
     assert oil.domain == "oil_energy" and oil.status == "active"
     claims = db.session.execute(db.select(Claim).where(Claim.thesis_id == oil.id)).scalars().all()
@@ -40,9 +42,10 @@ def test_seed_four_macro_domains(app, db):
     seed()
     db.session.commit()
     theses = db.session.execute(db.select(Thesis)).scalars().all()
-    assert len(theses) == 4
+    # test-change: demo seed adds fx and agriculture projects beside the original four.
+    assert len(theses) == 6
     by_domain = {t.domain: t for t in theses}
-    assert set(by_domain) == {"oil_energy", "rates", "crypto", "shipping"}
+    assert set(by_domain) == {"oil_energy", "rates", "crypto", "shipping", "fx", "agriculture"}
     assert by_domain["rates"].title == RATES_THESIS["title"]
     assert by_domain["crypto"].title == BTC_THESIS["title"]
     assert by_domain["shipping"].title == SHIPPING_THESIS["title"]
@@ -102,14 +105,16 @@ def test_filter_seeded_macro_domains(client, login, viewer, db):
         ("oil_energy", OIL_THESIS["title"]),
     ):
         html = client.get(f"/worlddata/?domain={domain}").get_data(as_text=True)
-        assert title in html
+        board = html.split('data-macro-board', 1)[1]
+        # test-change: dashboard coverage sits outside the board and may name other theses.
+        assert title in board
         # Sibling macros stay out of a single-domain filter.
         for other_title in (
             OIL_THESIS["title"], RATES_THESIS["title"],
             BTC_THESIS["title"], SHIPPING_THESIS["title"],
         ):
             if other_title != title:
-                assert other_title not in html
+                assert other_title not in board
 
 
 def test_member_sees_write_controls(client, login, member):

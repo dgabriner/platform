@@ -248,11 +248,100 @@ REAL_FEEDS = [
 ]
 
 # Ordered list of (thesis_dict, claims, series_prefs, evidence) for seed().
+# starter_data() uses only this list so production starter stays the original four theses.
 SEEDED_THESES = [
     (OIL_THESIS, OIL_CLAIMS, OIL_SERIES_PREFS, OIL_EVIDENCE),
     (RATES_THESIS, RATES_CLAIMS, RATES_SERIES_PREFS, RATES_EVIDENCE),
     (BTC_THESIS, BTC_CLAIMS, BTC_SERIES_PREFS, BTC_EVIDENCE),
     (SHIPPING_THESIS, SHIPPING_CLAIMS, SHIPPING_SERIES_PREFS, SHIPPING_EVIDENCE),
+]
+
+# Demo-only research projects. Not loaded by starter_data().
+FX_THESIS = {
+    "title": "USD/MXN tracks rate differentials and risk appetite (fake seed)",
+    "summary": (
+        "Working thesis: USD/MXN is driven more by US-Mexico rate differentials, dollar "
+        "liquidity, and risk appetite than by a single commodity narrative. Seeded for demo "
+        "use only."
+    ),
+    "status": "active",
+    "domain": "fx",
+}
+
+FX_CLAIMS = [
+    ("A wider US-Mexico rate gap supports a firmer dollar versus the peso.",
+     "claim", "support", 1),
+    ("Risk-off episodes lift USD/MXN even when the rate gap is stable.",
+     "claim", "support", 2),
+    ("USD/MXN mean-reverts while the broad dollar index trends the other way for a quarter.",
+     "falsifier", "weaken", 10),
+]
+
+FX_SERIES_PREFS = [
+    ("fake", "FAKE-MXN-DEMO", "support", None),
+    ("fred", "DTWEXBGS", "context", None),
+    ("fred", "DGS2", "context", "A wider US-Mexico rate gap"),
+    ("fake", "FAKE-BOND-DEMO", "context", None),
+]
+
+FX_EVIDENCE = [
+    ("Seed note: peso tracks dollar liquidity (fake)",
+     "Demo manual note: treat USD/MXN as a rates and risk cross. Replace with real notes.",
+     "support", "A wider US-Mexico rate gap"),
+]
+
+AG_THESIS = {
+    "title": "Agricultural commodities stay weather and freight sensitive (fake seed)",
+    "summary": (
+        "Working thesis: wheat, corn, and soy prices stay sensitive to weather, freight, and "
+        "energy costs rather than settling into a quiet surplus regime. Seeded for demo use only."
+    ),
+    "status": "active",
+    "domain": "agriculture",
+}
+
+AG_CLAIMS = [
+    ("Freight and diesel costs keep a floor under delivered grain prices.",
+     "claim", "support", 1),
+    ("Weather shocks still dominate season-to-season wheat and corn volatility.",
+     "claim", "support", 2),
+    ("A full season of normal weather and cheap freight rebuilds stocks and caps prices.",
+     "falsifier", "weaken", 10),
+]
+
+AG_SERIES_PREFS = [
+    ("fake", "FAKE-WHEAT-DEMO", "support", None),
+    ("fake", "FAKE-CORN-DEMO", "support", "Weather shocks still dominate"),
+    ("fake", "FAKE-SOY-DEMO", "context", None),
+    ("fake", "FAKE-DIESEL-DEMO", "context", "Freight and diesel costs"),
+]
+
+AG_EVIDENCE = [
+    ("Seed note: grains still freight sensitive (fake)",
+     "Demo manual note: delivered grain prices still carry freight and diesel. Replace later.",
+     "support", "Freight and diesel costs"),
+]
+
+DEMO_RESEARCH_THESES = [
+    (FX_THESIS, FX_CLAIMS, FX_SERIES_PREFS, FX_EVIDENCE),
+    (AG_THESIS, AG_CLAIMS, AG_SERIES_PREFS, AG_EVIDENCE),
+]
+
+DEMO_RELATED_EDGES = [
+    ("fx", "rates", "correlates", "Rate differentials and the peso."),
+    ("fx", "crypto", "correlates", "Risk appetite overlap; not causal."),
+    ("agriculture", "oil_energy", "correlates", "Energy costs feed farm and freight costs."),
+    ("agriculture", "shipping", "driven_by", "Freight costs affect delivered grain prices."),
+]
+
+DEMO_QUESTIONS = [
+    ("oil_energy", "question", "Are diesel cracks still leading crude, or has that spread closed?"),
+    ("rates", "hypothesis", "Sticky services inflation keeps real yields elevated into 2027."),
+    ("rates", "alternative", "A labor-market break forces a faster cut cycle than forwards price."),
+    ("crypto", "question", "Does BTC still trade as liquidity beta when real yields rise?"),
+    ("fx", "gap", "No stored Banxico policy rate series is linked yet."),
+    ("agriculture", "question", "Are wheat moves explained more by weather or by freight?"),
+    ("shipping", "question", "Have trunk Asia-Europe rates decoupled from Gulf lane stress?"),
 ]
 
 # ---------------------------------------------------------------------------

@@ -14,6 +14,9 @@
     {{ field('status', 'Status', type='select', choices=status_choices, value=item.status) }}
     {{ field('domain', 'Domain', value=item.domain or '') }}
     {{ field('signal', 'Signal', value=item.signal or '', placeholder='e.g. bullish, easing, tight') }}
+    {{ field('confidence', 'Confidence (0-100)', value=item.confidence if item.confidence is not none else '') }}
+    {{ field('next_review_at', 'Next review', type='date',
+         value=item.next_review_at.isoformat() if item.next_review_at else '') }}
     {{ actions('Save') }}
   </form>
 </section>

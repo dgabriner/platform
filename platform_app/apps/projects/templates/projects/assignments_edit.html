@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit Assignment &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('assignments_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('task_id', 'Task id', type='number', value=item.task_id if item.task_id is not none else '') }}
+    {{ field('title', 'Title', value=item.title or '') }}
+    {{ field('spec', 'Spec', type='textarea', value=item.spec or '') }}
+    {{ field('status', 'Status', type='select', choices=[('draft', 'draft'), ('assigned', 'assigned'), ('running', 'running'), ('review', 'review'), ('approved', 'approved'), ('rejected', 'rejected'), ('failed', 'failed')], value=item.status) }}
+    {{ field('required_inputs', 'Required Inputs', type='textarea', value=item.required_inputs or '') }}
+    {{ field('allowed_actions', 'Allowed Actions', type='textarea', value=item.allowed_actions or '') }}
+    {{ field('acceptance', 'Acceptance', type='textarea', value=item.acceptance or '') }}
+    {{ field('output_ref', 'Output Ref', type='textarea', value=item.output_ref or '') }}
+    {{ field('error_report', 'Error Report', type='textarea', value=item.error_report or '') }}
+    {{ field('retry_count', 'Retry Count', type='number', value=item.retry_count if item.retry_count is not none else '') }}
+    {{ field('usage_units', 'Usage Units', type='number', value=item.usage_units if item.usage_units is not none else '') }}
+    {{ field('cost', 'Cost', type='number', value=item.cost if item.cost is not none else '') }}
+    {{ actions('Save', cancel_url=url_for('assignments_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}
