@@ -93,13 +93,14 @@ def dashboard_panel(user):
     the card is the current workspace, same as the home page."""
     from flask import render_template
 
-    from platform_app.apps.opportunities.rules import KIND_LABELS, OWNER_AREA_LABELS
+    from platform_app.apps.opportunities.rules import OWNER_AREA_LABELS
     from platform_app.apps.opportunities.summary import home_summary
+    from platform_app.apps.opportunities.views import workspace_kind_labels
     from platform_app.core.workspaces import current_workspace_id
 
     del user
     summary = home_summary(current_workspace_id())
     return render_template(
-        "opportunities/_dashboard_panel.html", summary=summary, kind_labels=KIND_LABELS,
+        "opportunities/_dashboard_panel.html", summary=summary, kind_labels=workspace_kind_labels(),
         owner_labels=OWNER_AREA_LABELS,
     )
