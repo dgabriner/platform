@@ -9,6 +9,7 @@ from platform_app.core.workspaces import current_workspace_id
 from platform_app.apps.projects import PRIORITIES
 from platform_app.apps.projects.models.task import Task
 from platform_app.apps.projects.models.project import Project
+from platform_app.apps.projects.models.milestone import Milestone
 
 blp = Blueprint("tasks_api", __name__, url_prefix="/api/v1/tasks",
                 description="Tasks CRUD in the current workspace (read: viewer, write: member, delete: admin; "
@@ -20,7 +21,14 @@ class TaskSchema(Schema):
     workspace_id = fields.Integer(dump_only=True)
     project_id = fields.Integer(required=True)
     title = fields.String(required=True, validate=validate.Length(min=1, max=200))
-    status = fields.String(load_default="todo", validate=validate.OneOf(["todo", "doing", "done"]))
+    status = fields.String(load_default="todo", validate=validate.OneOf(["todo", "doing", "blocked", "done"]))
+    parent_id = fields.Integer(allow_none=True)
+    milestone_id = fields.Integer(allow_none=True)
+    assignee = fields.String(allow_none=True, validate=validate.Length(max=120))
+    recurrence = fields.String(load_default="none", validate=validate.OneOf(["none", "daily", "weekly", "monthly"]))
+    blocked_reason = fields.String(allow_none=True, validate=validate.Length(max=300))
+    source_app = fields.String(allow_none=True, validate=validate.Length(max=40))
+    source_ref = fields.String(allow_none=True, validate=validate.Length(max=120))
     priority = fields.String(load_default="normal", validate=validate.OneOf(PRIORITIES))
     due_date = fields.Date(allow_none=True)
     estimate_hours = fields.Float(allow_none=True, validate=validate.Range(min=0))
@@ -45,7 +53,7 @@ def _get_or_404(item_id) -> Task:
     return Task.get_scoped_or_404(item_id, f"Task {item_id} not found")
 
 
-REFS = {"project_id": Project}
+REFS = {"project_id": Project, "parent_id": Task, "milestone_id": Milestone}
 
 
 def _check_refs(data):
