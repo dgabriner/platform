@@ -68,6 +68,7 @@ def test_0043_is_the_single_head_on_0042():
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         # test-change: 0044 is the single head after the meals kitchen.
         # test-change: 0045 is the single head after projects OS.
-        assert script.get_heads() == ["0045_pb_os_links"]
+        # test-change: 0046 is the single head after World Data research OS.
+        assert script.get_heads() == ["0046_wd_research_os"]
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision(PREV).down_revision == "0047_brk_negotiations"

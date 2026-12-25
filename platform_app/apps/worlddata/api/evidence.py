@@ -3,7 +3,10 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields, validate
 
 from platform_app.apps.worlddata.models.claim import Claim
-from platform_app.apps.worlddata.models.evidence import EVIDENCE_SOURCE_TYPES, EVIDENCE_STANCES, Evidence
+from platform_app.apps.worlddata.models.evidence import (
+    CREDIBILITY_LEVELS, EPISTEMIC_KINDS, EVIDENCE_SOURCE_TYPES, EVIDENCE_STANCES,
+    REVIEW_STATUSES, Evidence,
+)
 from platform_app.apps.worlddata.models.thesis import Thesis
 from platform_app.core.api import BEARER
 from platform_app.core.auth.decorators import current_user_id, requires_role, requires_scope
@@ -27,6 +30,12 @@ class EvidenceSchema(Schema):
     url = fields.String(allow_none=True, validate=validate.Length(max=1000))
     stance = fields.String(load_default="neutral", validate=validate.OneOf(EVIDENCE_STANCES))
     observed_at = fields.DateTime(allow_none=True)
+    published_at = fields.DateTime(allow_none=True)
+    source_name = fields.String(allow_none=True, validate=validate.Length(max=200))
+    epistemic_kind = fields.String(load_default="interpretation", validate=validate.OneOf(EPISTEMIC_KINDS))
+    credibility = fields.String(load_default="unknown", validate=validate.OneOf(CREDIBILITY_LEVELS))
+    review_status = fields.String(load_default="accepted", validate=validate.OneOf(REVIEW_STATUSES))
+    review_note = fields.String(allow_none=True)
     created_by = fields.Integer(dump_only=True, allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)

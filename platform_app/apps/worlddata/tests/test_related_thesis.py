@@ -21,13 +21,16 @@ def test_seed_creates_related_edges_idempotent(app, db):
     seed()
     db.session.commit()
     edges = db.session.execute(db.select(RelatedThesis)).scalars().all()
-    assert len(edges) == len(RELATED_EDGES)
+    from platform_app.apps.worlddata.seed_data import DEMO_RELATED_EDGES
+    # test-change: demo seed adds related edges for fx and agriculture projects.
+    assert len(edges) == len(RELATED_EDGES) + len(DEMO_RELATED_EDGES)
     by_domain = {
         t.domain: t
         for t in db.session.execute(db.select(Thesis)).scalars().all()
     }
     pairs = {(e.from_thesis.domain, e.to_thesis.domain, e.role) for e in edges}
     expected = {(frm, to, role) for frm, to, role, _ in RELATED_EDGES}
+    expected |= {(frm, to, role) for frm, to, role, _ in DEMO_RELATED_EDGES}
     assert pairs == expected
     # Every seeded domain appears on at least one edge.
     assert {"oil_energy", "rates", "crypto", "shipping"} <= {

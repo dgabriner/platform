@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Research &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-research-home>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a></p>
+  <h1>Research jobs and questions</h1>
+  <p>Jobs store a deterministic manifest. Provider is none. Source text is wrapped as untrusted data. Human approval is required before collection.</p>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="question">
+  <h2>Add research question</h2>
+  <form method="post" action="{{ url_for('worlddata_jobs.create_question') }}" class="inline-form"
+        hx-post="{{ url_for('worlddata_jobs.create_question') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('text', 'Text', type='textarea', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=kind_choices) }}
+    {{ field('thesis_id', 'Thesis', type='select', choices=thesis_choices) }}
+    {{ actions('Add question') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px" data-create-form="job">
+  <h2>Add research job</h2>
+  <form method="post" action="{{ url_for('worlddata_jobs.create_job') }}" class="inline-form"
+        hx-post="{{ url_for('worlddata_jobs.create_job') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('question', 'Research question', type='textarea', required=true) }}
+    {{ field('thesis_id', 'Thesis', type='select', choices=thesis_choices) }}
+    {{ field('sources', 'Sources (one per line, treated as data)', type='textarea') }}
+    {{ field('token_budget', 'Token budget', value='0') }}
+    {{ field('cost_budget_cents', 'Cost budget (cents)', value='0') }}
+    {{ actions('Create job') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+<section class="card" style="margin-top:28px" data-question-list>
+  <h2>Questions <span class="small">{{ questions|length }}</span></h2>
+  {% if questions %}
+  <ul class="list">{% for q in questions %}
+    <li data-row="research-question" data-kind="{{ q.kind }}">{{ q.kind }} / {{ q.status }}: {{ q.text }}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No research questions yet.</p>{% endif %}
+</section>
+<section class="card" style="margin-top:28px" data-job-list>
+  <h2>Jobs <span class="small">{{ jobs|length }}</span></h2>
+  {% if jobs %}
+  <ul class="list">{% for job in jobs %}
+    <li data-row="research-job" data-id="{{ job.id }}" data-status="{{ job.status }}">
+      <strong>{{ job.question }}</strong>
+      <span class="small">{{ job.status }} &middot; provider {{ job.provider }} &middot; tokens {{ job.token_budget }}</span>
+      <pre class="small" data-manifest>{{ job.manifest_json }}</pre>
+      {% if can_write and not job.approved_at %}
+      <form method="post" action="{{ url_for('worlddata_jobs.approve_job', item_id=job.id) }}"
+            hx-post="{{ url_for('worlddata_jobs.approve_job', item_id=job.id) }}" hx-swap="none">
+        {{ csrf_field() }}
+        <button type="submit">Approve for manual collection</button>
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No research jobs yet.</p>{% endif %}
+</section>
+{% endblock %}

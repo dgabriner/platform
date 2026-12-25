@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Forecasts &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-forecasts>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a></p>
+  <h1>Forecasts</h1>
+  <p>Each forecast stores a prediction, horizon, probability, invalidation, and resolution. Brier scores use resolved hit or miss outcomes only.</p>
+  {% if brier is not none %}<p data-mean-brier="{{ '%.4f'|format(brier) }}">Mean Brier score: {{ '%.4f'|format(brier) }}</p>{% endif %}
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="forecast">
+  <h2>Add forecast</h2>
+  <form method="post" action="{{ url_for('worlddata_forecasts.create_forecast') }}" class="inline-form"
+        hx-post="{{ url_for('worlddata_forecasts.create_forecast') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('thesis_id', 'Thesis', type='select', choices=thesis_choices, required=true) }}
+    {{ field('prediction', 'Prediction', type='textarea', required=true) }}
+    {{ field('horizon_end', 'Horizon end', type='date', required=true) }}
+    {{ field('probability', 'Probability (0-1)') }}
+    {{ field('range_low', 'Range low') }}
+    {{ field('range_high', 'Range high') }}
+    {{ field('assumptions', 'Assumptions', type='textarea') }}
+    {{ field('invalidation', 'Invalidation', type='textarea') }}
+    {{ field('resolution_criteria', 'Resolution criteria', type='textarea') }}
+    {{ field('review_on', 'Review on', type='date') }}
+    {{ actions('Add forecast') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+<section class="card" style="margin-top:28px" data-forecast-list>
+  <h2>Records <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <ul class="list">{% for f in rows %}
+    <li data-row="forecast" data-id="{{ f.id }}" data-outcome="{{ f.outcome }}">
+      <strong>{{ f.prediction }}</strong>
+      <span class="small">horizon {{ f.horizon_end }}{% if f.probability is not none %} &middot; p={{ f.probability }}{% endif %}
+        &middot; {{ f.outcome }}
+        {% if f.thesis %} &middot; <a href="{{ url_for('worlddata.thesis_detail', item_id=f.thesis_id) }}">{{ f.thesis.title }}</a>{% endif %}
+      </span>
+      {% if can_write and f.outcome == 'pending' %}
+      <form method="post" action="{{ url_for('worlddata_forecasts.resolve_forecast', item_id=f.id) }}" class="inline-form"
+            hx-post="{{ url_for('worlddata_forecasts.resolve_forecast', item_id=f.id) }}" hx-swap="none">
+        {{ csrf_field() }}
+        {{ field('outcome', 'Outcome', type='select', choices=[('hit','hit'),('miss','miss'),('void','void')]) }}
+        {{ field('actual_note', 'Actual outcome note', type='textarea') }}
+        {{ actions('Resolve') }}
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No forecasts yet.</p>{% endif %}
+</section>
+{% endblock %}

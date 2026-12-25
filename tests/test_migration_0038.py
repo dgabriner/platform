@@ -95,6 +95,9 @@ def test_0038_demo_fixtures_still_work_after_upgrade(app_at_prev):
     ids = _seed_like_c80b2bb()
     flask_migrate.upgrade(revision=HEAD)
     db.session.remove()
+    # Current seed() maps 0046 thesis columns, so finish the chain before calling it.
+    flask_migrate.upgrade(revision="0046_wd_research_os")
+    db.session.remove()
     from platform_app.apps.worlddata import seed
     from platform_app.apps.worlddata.models.feed import Feed
     from platform_app.apps.worlddata.rss import ingest_feed
@@ -114,8 +117,9 @@ def test_0038_is_the_single_head_on_0037():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         # test-change: 0045 projects OS is the single head on meals kitchen 0044.
+        # test-change: 0046 research OS is the single head on projects OS 0045.
         heads = script.get_heads()
-        assert heads == ["0045_pb_os_links"]
+        assert heads == ["0046_wd_research_os"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision("0039_brk_brokerage").down_revision == HEAD
@@ -126,6 +130,7 @@ def test_0038_is_the_single_head_on_0037():
         assert script.get_revision("0043_opp_engine").down_revision == "0042_re_acquisition_workbench"
         assert script.get_revision("0044_meal_kitchen").down_revision == "0043_opp_engine"
         assert script.get_revision("0045_pb_os_links").down_revision == "0044_meal_kitchen"
+        assert script.get_revision("0046_wd_research_os").down_revision == "0045_pb_os_links"
 
 
 def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):
@@ -167,6 +172,8 @@ def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):
     assert _urls(ids["demo_eia"]) == []
     assert _urls(real_name) == [PAGE]
     assert _urls(ids["mine_tm"]) == sorted(near_links)
+    flask_migrate.upgrade(revision="0046_wd_research_os")
+    db.session.remove()
     from platform_app.apps.worlddata import seed
     seed()
     db.session.commit()
