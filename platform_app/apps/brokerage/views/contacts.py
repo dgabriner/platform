@@ -18,7 +18,7 @@ from flask import abort, flash, make_response, redirect, render_template, reques
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
-from platform_app.apps.brokerage import access, constants, links, queries, services
+from platform_app.apps.brokerage import access, constants, links, queries, samples, services
 from platform_app.apps.brokerage.access import member_required, role_required
 from platform_app.apps.brokerage.brand import brand
 from platform_app.apps.brokerage.models.contact import Contact
@@ -51,7 +51,7 @@ OUTCOMES = {
 # --- helpers -----------------------------------------------------------------------------------
 def _own_contacts(member):
     """select(Contact) for `member`'s own contacts in the brokerage workspace."""
-    return access.scoped(Contact).where(Contact.owner_id == member.id)
+    return samples.apply_contact(access.scoped(Contact).where(Contact.owner_id == member.id))
 
 
 def _by_name(stmt):
@@ -64,6 +64,7 @@ def _own_contact_or_404(contact_id, member) -> Contact:
     contact = access.get_or_404(Contact, contact_id)
     if contact.owner_id != member.id:
         abort(404)
+    samples.reject_contact(contact)
     return contact
 
 

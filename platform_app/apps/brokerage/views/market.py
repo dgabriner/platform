@@ -16,7 +16,7 @@ import statistics
 from flask import render_template
 from sqlalchemy import and_, case, func
 
-from platform_app.apps.brokerage import access
+from platform_app.apps.brokerage import access, samples
 from platform_app.apps.brokerage.access import member_required
 from platform_app.apps.brokerage.constants import ENERGY_TYPES, REGIONS, ROOM_STAGES, UNITS, label
 from platform_app.apps.brokerage.models.listing import Listing
@@ -85,10 +85,10 @@ def overview(ws_id, now=None) -> dict:
         func.sum(case((and_(active, Listing.is_sample.is_(True)), 1), else_=0)),
         func.sum(case((and_(Listing.created_at >= now - dt.timedelta(days=NEW_DAYS),
                             Listing.status.in_(SHOWN_STATUSES)), 1), else_=0)),
-    ).where(Listing.workspace_id == ws_id)).one()
+    ).where(*samples.listing_where(ws_id))).one()
     open_rooms = db.session.execute(
         db.select(func.count(Room.id))
-        .where(Room.workspace_id == ws_id, Room.stage.not_in(CLOSED_ROOM_STAGES))).scalar()
+        .where(*samples.room_where(ws_id), Room.stage.not_in(CLOSED_ROOM_STAGES))).scalar()
     return dict(active=int(row[0] or 0), notional=row[1] or 0, priced=int(row[2] or 0), samples=int(row[3] or 0),
                 new_week=int(row[4] or 0), open_rooms=int(open_rooms or 0))
 
@@ -97,7 +97,7 @@ def active_counts(ws_id) -> dict[tuple[str, str], int]:
     """{(region, energy_type): active deals}."""
     rows = db.session.execute(
         db.select(Listing.region, Listing.energy_type, func.count(Listing.id))
-        .where(Listing.workspace_id == ws_id, Listing.status == "active")
+        .where(*samples.listing_where(ws_id), Listing.status == "active")
         .group_by(Listing.region, Listing.energy_type)).all()
     return {(r, e): int(n) for r, e, n in rows}
 
@@ -135,7 +135,7 @@ def price_bands(ws_id) -> list[dict]:
     """Per (energy type, unit) of active priced deals: count, min, median, max (None under 2 prices)."""
     rows = db.session.execute(
         db.select(Listing.energy_type, Listing.quantity_unit, Listing.price)
-        .where(Listing.workspace_id == ws_id, Listing.status == "active", Listing.price.is_not(None))
+        .where(*samples.listing_where(ws_id), Listing.status == "active", Listing.price.is_not(None))
         .order_by(Listing.price)).all()
     groups: dict[tuple[str, str], list[float]] = {}
     for etype, unit, price in rows:
@@ -162,7 +162,7 @@ def by_quarter(ws_id, today=None) -> list[dict]:
     end = _add_months(q0, 3 * QUARTERS)
     rows = db.session.execute(
         db.select(Listing.start_date, Listing.quantity_unit, func.count(Listing.id), func.sum(Listing.quantity))
-        .where(Listing.workspace_id == ws_id, Listing.status == "active", Listing.start_date >= q0,
+        .where(*samples.listing_where(ws_id), Listing.status == "active", Listing.start_date >= q0,
                Listing.start_date < end)
         .group_by(Listing.start_date, Listing.quantity_unit)).all()
     buckets = [dict(label=f"Q{(s.month - 1) // 3 + 1} {s.year}", n=0, qty={}) for s in starts]
@@ -181,7 +181,7 @@ def by_quarter(ws_id, today=None) -> list[dict]:
 def pipeline(ws_id) -> list[dict]:
     """Deal rooms per stage across the workspace (counts only, nobody named)."""
     rows = dict(db.session.execute(
-        db.select(Room.stage, func.count(Room.id)).where(Room.workspace_id == ws_id).group_by(Room.stage)).all())
+        db.select(Room.stage, func.count(Room.id)).where(*samples.room_where(ws_id)).group_by(Room.stage)).all())
     top = max(rows.values(), default=0)
     return [dict(value=v, label=text, n=int(rows.get(v, 0)), width=_width(rows.get(v, 0), top))
             for v, text in _ordered(ROOM_STAGES, set(rows) | {v for v, _ in ROOM_STAGES})]
@@ -195,7 +195,7 @@ def activity(ws_id, limit=ACTIVITY_MAX) -> list[dict]:
     posted = db.session.execute(
         db.select(Listing.ref, Listing.energy_type, Listing.region, Listing.quantity, Listing.quantity_unit,
                   Listing.status, Listing.created_at)
-        .where(Listing.workspace_id == ws_id, Listing.status.in_(SHOWN_STATUSES))
+        .where(*samples.listing_where(ws_id), Listing.status.in_(SHOWN_STATUSES))
         .order_by(Listing.created_at.desc(), Listing.id.desc()).limit(limit)).all()
     for ref, etype, region, qty, unit, status, at in posted:
         events.append(dict(at=at, kind="new", ref=ref if status == "active" else None,
@@ -203,12 +203,12 @@ def activity(ws_id, limit=ACTIVITY_MAX) -> list[dict]:
     moved_at = func.coalesce(Listing.updated_at, Listing.created_at)
     moved = db.session.execute(
         db.select(Listing.ref, Listing.status, moved_at)
-        .where(Listing.workspace_id == ws_id, Listing.status.in_(("under_contract", "closed")))
+        .where(*samples.listing_where(ws_id), Listing.status.in_(("under_contract", "closed")))
         .order_by(moved_at.desc(), Listing.id.desc()).limit(limit)).all()
     room_at = func.coalesce(Room.updated_at, Room.created_at)
     rooms = db.session.execute(
         db.select(Listing.ref, Room.stage, room_at).select_from(Room).join(Listing, Listing.id == Room.listing_id)
-        .where(Room.workspace_id == ws_id, Room.stage.in_(("contract", "closed")))
+        .where(*samples.room_where(ws_id), Room.stage.in_(("contract", "closed")))
         .order_by(room_at.desc(), Room.id.desc()).limit(limit)).all()
     seen: dict[str, dict] = {}
     for ref, state, at in list(moved) + list(rooms):
@@ -224,7 +224,7 @@ def activity(ws_id, limit=ACTIVITY_MAX) -> list[dict]:
 
 def references(ws_id) -> list[MarketRef]:
     return list(db.session.execute(
-        db.select(MarketRef).where(MarketRef.workspace_id == ws_id)
+        db.select(MarketRef).where(*samples.apply_ref_where(ws_id))
         .order_by(MarketRef.sort_order, MarketRef.id)).scalars())
 
 

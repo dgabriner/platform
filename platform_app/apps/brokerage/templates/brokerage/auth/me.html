@@ -27,6 +27,17 @@
   <a class="brk-btn ghost small" href="{{ url_for('brokerage.about_page') }}">What is built, what it cost, what comes next</a>
 </section>
 
+<div class="brk-card" data-sample-switch>
+  <h2>Sample data</h2>
+  <p class="brk-muted"><small>Sample rows are fictional. Hide them for a clean live book. Nothing is deleted, and you can show them again.</small></p>
+  <form method="post" action="{{ url_for('brokerage.samples_toggle') }}">
+    {{ ui.csrf() }}
+    <input type="hidden" name="hide" value="{{ '0' if brk_hide_samples else '1' }}">
+    <input type="hidden" name="next" value="{{ url_for('brokerage.me') }}">
+    <button class="brk-btn{% if not brk_hide_samples %} ghost{% endif %}" type="submit">{{ 'Show sample data' if brk_hide_samples else 'Hide sample data' }}</button>
+  </form>
+</div>
+
 <details class="brk-filters"{% if open_form == "profile" %} open{% endif %}>
   <summary>Edit name and company</summary>
   <form class="brk-form" method="post" action="{{ url_for('brokerage.me') }}">
