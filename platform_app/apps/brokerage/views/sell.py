@@ -16,6 +16,7 @@ from platform_app.apps.brokerage.models.listing import Listing
 from platform_app.apps.brokerage.models.room import Room
 from platform_app.apps.brokerage.views import bp
 from platform_app.core.extensions import db
+from platform_app.core.utils import utcnow
 
 FORM = "brokerage/sell/form.html"
 
@@ -28,9 +29,11 @@ def _editable_or_404(member, ref) -> Listing:
     return listing
 
 
-def _render_form(member, text, errors, listing=None, status=200):
+def _render_form(member, text, errors, listing=None, status=200, commit=None):
     owner = listing.owner if listing is not None else member
-    return render_template(FORM, listing=listing, values=text, errors=errors, owner_label=owner.public_label), status
+    return render_template(FORM, listing=listing, values=text, errors=errors, owner_label=owner.public_label,
+                           commit=commit or listing_form.commitment_text(listing),
+                           firmness_choices=listing_form.FIRMNESS, firm_for=listing_form.FIRM_FOR), status
 
 
 @bp.get("/sell")
@@ -55,12 +58,15 @@ def listing_new():
     if request.method == "GET":
         return _render_form(member, listing_form.initial(), {})
     values, errors = listing_form.parse(request.form)
+    commit, commit_errors = listing_form.parse_commitment(request.form, utcnow())
+    errors.update(commit_errors)
     if errors:
         flash("Check the marked fields.", "error")
-        return _render_form(member, listing_form.as_text(values), errors, status=400)
+        return _render_form(member, listing_form.as_text(values), errors, status=400, commit=commit)
     listing = Listing(workspace_id=member.workspace_id, owner_id=member.id, status="active", is_sample=False,
                       ref=access.unique_code(Listing, "ref", lambda: "D-" + access.random_code(5)))
     listing_form.apply(listing, values)
+    listing_form.apply_commitment(listing, commit)
     db.session.add(listing)
     db.session.commit()
     flash(f"Your deal {listing.ref} is live. Buyers see it as posted by {member.public_label}.", "success")
@@ -75,10 +81,13 @@ def listing_edit(ref):
     if request.method == "GET":
         return _render_form(member, listing_form.initial(listing), {}, listing=listing)
     values, errors = listing_form.parse(request.form)
+    commit, commit_errors = listing_form.parse_commitment(request.form, utcnow(), listing)
+    errors.update(commit_errors)
     if errors:
         flash("Check the marked fields.", "error")
-        return _render_form(member, listing_form.as_text(values), errors, listing=listing, status=400)
+        return _render_form(member, listing_form.as_text(values), errors, listing=listing, status=400, commit=commit)
     listing_form.apply(listing, values)
+    listing_form.apply_commitment(listing, commit)
     db.session.commit()
     flash(f"Saved {listing.ref}.", "success")
     return redirect(url_for("brokerage.deal", ref=listing.ref))

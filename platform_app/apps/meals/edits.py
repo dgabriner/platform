@@ -62,7 +62,11 @@ def add_ingredient(recipe, food_id, *, grams=None, quantity=None, unit=None, not
     return ing
 
 
-def upsert_pantry(food_id, *, grams=None, quantity=None, unit=None, note=None):
+PANTRY_LOCATIONS = ("pantry", "fridge", "freezer")
+
+
+def upsert_pantry(food_id, *, grams=None, quantity=None, unit=None, note=None,
+                  location=None, purchased_on=None, expires_on=None, leftover=None):
     """Set how much of a food is at home (replaces the stored amount). (row, created)."""
     food = scoped_food(food_id)
     g, _q, _u = amount_in_grams(food, grams, quantity, unit, allow_zero=True)
@@ -74,6 +78,17 @@ def upsert_pantry(food_id, *, grams=None, quantity=None, unit=None, note=None):
     row.grams = g
     if note is not None:
         row.note = str(note).strip()[:200] or None
+    if location:
+        loc = str(location).strip().lower()
+        if loc not in PANTRY_LOCATIONS:
+            raise EditError(f"location must be one of: {', '.join(PANTRY_LOCATIONS)}")
+        row.location = loc
+    if purchased_on is not None:
+        row.purchased_on = purchased_on
+    if expires_on is not None:
+        row.expires_on = expires_on
+    if leftover is not None:
+        row.leftover = bool(leftover)
     return row, created
 
 

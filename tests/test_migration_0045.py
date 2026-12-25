@@ -10,7 +10,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0039_brk_brokerage"
+PREV = "0044_meal_kitchen"
 HEAD = "0045_pb_os_links"
 NEW_TABLES = (
     "pb_goals",

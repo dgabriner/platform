@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field %}
+{% block title %}Cook {{ recipe.name }} &middot; Meals{% endblock %}
+{% block content %}
+<style>
+.cook-mode { font-size: 1.2rem; }
+.cook-mode h1 { font-size: 2rem; }
+.cook-step { font-size: 1.45rem; line-height: 1.45; }
+.cook-nav a, .cook-nav button { min-height: 44px; min-width: 44px; }
+.cook-check { display: flex; gap: 12px; align-items: center; min-height: 44px; }
+.cook-check input[type="checkbox"] { width: 28px; height: 28px; flex: 0 0 28px; margin: 0; }
+.cook-check label { font-size: 1.2rem; font-weight: 600; line-height: 1.35; }
+.cook-timer { font-variant-numeric: tabular-nums; font-size: 1.6rem; }
+</style>
+<section class="hero cook-mode" data-cook-mode="{{ recipe.id }}">
+  <p class="small"><a href="{{ url_for('meals.recipe_detail_page', item_id=recipe.id) }}" style="color:inherit">{{ recipe.name }}</a> / cooking mode</p>
+  <h1>{{ recipe.name }}</h1>
+  <p>Scaled to {{ servings or recipe.servings or 1 }} serving{{ "s" if (servings or recipe.servings or 1) != 1 }}.</p>
+  <form method="get" class="inline-form">
+    <label for="cook_servings">Servings</label>
+    <input id="cook_servings" name="servings" type="number" step="any" min="0.25" value="{{ servings or recipe.servings or 1 }}">
+    <input type="hidden" name="step" value="{{ step_i }}">
+    <button type="submit">Rescale</button>
+  </form>
+</section>
+
+<section class="card cook-mode" style="margin-top:24px" data-cook-ingredients>
+  <h2>Ingredients</h2>
+  <ul class="list">{% for row in scaled %}
+    <li class="cook-check" data-row="cook-ingredient">
+      <input type="checkbox" id="ing-{{ row.ingredient.id }}">
+      <label for="ing-{{ row.ingredient.id }}">{{ row.grams|meal_grams }} {{ row.ingredient.food.description }}</label>
+    </li>
+  {% else %}<li class="small">No ingredients in grams yet.</li>{% endfor %}</ul>
+  {% if bakers %}
+  <p class="small">Hydration {% if bakers.hydration is not none %}{{ "%.1f"|format(bakers.hydration) }}%{% else %}unknown{% endif %}
+    &middot; flour {{ bakers.flour_grams|meal_grams }}</p>
+  {% endif %}
+</section>
+
+<section class="card cook-mode" style="margin-top:24px" data-cook-step="{{ step_i }}">
+  {% if steps %}
+  {% set step = steps[step_i] %}
+  <h2>Step {{ step_i + 1 }} of {{ steps|length }} <span class="small">{{ step.kind }}</span></h2>
+  <p class="cook-step">{{ step.instruction }}</p>
+  {% if step.duration_minutes %}
+  <p class="cook-timer" data-timer-minutes="{{ step.duration_minutes }}">Timer: {{ step.duration_minutes }} min
+    <button type="button" class="btn" data-timer-start>Start</button>
+    <span data-timer-left></span></p>
+  {% endif %}
+  <p class="cook-nav">
+    {% if step_i > 0 %}<a class="btn" href="?servings={{ servings or recipe.servings or 1 }}&step={{ step_i - 1 }}">Previous step</a>{% endif %}
+    {% if step_i + 1 < steps|length %}<a class="btn" href="?servings={{ servings or recipe.servings or 1 }}&step={{ step_i + 1 }}">Next step</a>{% endif %}
+  </p>
+  {% else %}
+  <p>No steps yet. Add structured steps on the recipe page.</p>
+  {% endif %}
+</section>
+{% endblock %}

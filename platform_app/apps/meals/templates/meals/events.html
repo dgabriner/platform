@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, write_only %}
+{% block title %}Event cooking &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-events>
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / events</p>
+  <h1>Event meal planner</h1>
+  <p>Coordinate several dishes around a serve time, including braise, chill, reheat and assembly.</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px">
+  <h2>New event</h2>
+  <form method="post" action="{{ url_for('meals_kitchen.create_event') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('serve_at', 'Serve at', required=true, placeholder='2026-12-24T18:00') }}
+    {{ field('people', 'People', type='number', value=4) }}
+    {{ field('notes', 'Notes', type='textarea') }}
+    <div class="form-actions"><button type="submit">Create event</button></div>
+  </form>
+</section>
+{% else %}{{ write_only() }}{% endif %}
+
+{% if events %}
+<p class="small" style="margin-top:16px">{% for e in events %}
+  <a href="?event={{ e.id }}">{{ e.name }}</a>{% if not loop.last %} &middot; {% endif %}
+{% endfor %}</p>
+{% endif %}
+
+{% if selected and schedule %}
+<section class="card" style="margin-top:24px" data-event-schedule="{{ selected.id }}">
+  <h2>{{ selected.name }}</h2>
+  <p>Serve {{ selected.serve_at }} &middot; start {{ schedule.starts_at }} &middot; {{ selected.people }} people</p>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.add_event_dish', item_id=selected.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="dish_recipe">Recipe</label>
+    <select id="dish_recipe" name="recipe_id">{% for r in recipes %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    {{ field('servings', 'Servings', type='number') }}
+    {{ field('serve_offset_minutes', 'Serve offset minutes', type='number', value=0) }}
+    <div class="form-actions"><button type="submit">Add dish</button></div>
+  </form>
+  {% endif %}
+  <h3 style="margin-top:16px">Clock</h3>
+  <table class="data">
+    <thead><tr><th>Start</th><th>End</th><th>Dish</th><th>Step</th></tr></thead>
+    <tbody>{% for row in schedule.clock %}
+      <tr data-row="event-step"><td>{{ row.start }}</td><td>{{ row.end }}</td>
+        <td>{{ row.recipe }}</td><td>{{ row.kind }}: {{ row.instruction }}</td></tr>
+    {% else %}<tr><td colspan="4" class="small">Add dishes with structured steps to build the clock.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

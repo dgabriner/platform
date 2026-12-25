@@ -33,7 +33,9 @@ def test_works_alone_with_seed(app_with):
     assert r.exit_code == 0, r.output
     a.login(a.user("viewer@test.local", "viewer"))
     html = a.client.get(HOME).data.decode()
-    assert html.count('data-row="recipe"') == 3 and "Example Lentil Soup (fake)" in html
+    # test-change: flask seed now also writes kitchen demonstration recipes
+    assert html.count('data-row="recipe"') >= 3 and "Example Lentil Soup (fake)" in html
+    assert "Country sourdough loaf (fake)" in html
 
 
 def test_seed_plans_the_given_week_once(app, db):
@@ -48,9 +50,11 @@ def test_seed_plans_the_given_week_once(app, db):
     db.session.commit()
     recipes = db.session.execute(db.select(Recipe)).scalars().all()
     entries = db.session.execute(db.select(PlanEntry)).scalars().all()
-    assert len(recipes) == 3 and all(r.name.endswith("(fake)") for r in recipes)
-    assert len(entries) == 5 and min(e.day for e in entries) == date(2026, 10, 5)  # Monday
-    assert max(e.day for e in entries) == date(2026, 10, 8)
+    # test-change: flask seed now also writes kitchen demonstration recipes and plan rows
+    assert len(recipes) >= 3 and all(r.name.endswith("(fake)") for r in recipes)
+    assert any(r.name == "Example Lentil Soup (fake)" for r in recipes)
+    assert len(entries) >= 5 and min(e.day for e in entries) == date(2026, 10, 5)  # Monday
+    assert max(e.day for e in entries) >= date(2026, 10, 8)
 
 
 def test_week_grid_shows_only_current_workspace(client, login, viewer, make_workspace):

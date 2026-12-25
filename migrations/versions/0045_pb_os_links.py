@@ -1,7 +1,7 @@
 """projects: goals, milestones, checklists, costs, notes, assignments, OS links
 
 Revision ID: 0045_pb_os_links
-Revises: 0039_brk_brokerage
+Revises: 0044_meal_kitchen
 Create Date: 2026-12-24
 
 Additive only. Folds the Projects Today schema into reserved slot 0045.
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision = "0045_pb_os_links"
-down_revision = "0039_brk_brokerage"
+down_revision = "0044_meal_kitchen"
 branch_labels = None
 depends_on = None
 

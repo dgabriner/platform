@@ -13,12 +13,12 @@
         hx-post="{{ url_for('opportunities_ui.create') }}" hx-swap="none">
     {{ csrf_field() }}
     {{ field('name', 'Name', required=true) }}
-    {{ field('kind', 'Kind', type='select', choices=[('grant', 'grant'), ('loan', 'loan'), ('business', 'business'), ('land', 'land')], value='grant') }}
+    {{ field('kind', 'Kind', type='select', choices=[('grant', 'grant'), ('loan', 'loan'), ('business', 'business'), ('land', 'land'), ('ag_grant', 'ag_grant'), ('consulting', 'consulting'), ('employment', 'employment'), ('equipment', 'equipment')], value='grant') }}
     {{ field('source_url', 'Source Url') }}
     {{ field('amount_min', 'Amount Min', type='number') }}
     {{ field('amount_max', 'Amount Max', type='number') }}
     {{ field('deadline', 'Deadline', type='date') }}
-    {{ field('status', 'Status', type='select', choices=[('new', 'new'), ('researching', 'researching'), ('applying', 'applying'), ('passed', 'passed'), ('won', 'won')], value='new') }}
+    {{ field('status', 'Status', type='select', choices=[('new', 'new'), ('researching', 'researching'), ('applying', 'applying'), ('passed', 'passed'), ('won', 'won'), ('discovered', 'discovered'), ('preparing', 'preparing'), ('submitted', 'submitted'), ('awarded', 'awarded'), ('declined', 'declined'), ('closed', 'closed')], value='new') }}
     {{ field('notes', 'Notes', type='textarea') }}
     {{ field('owner_area', 'Owner Area', type='select', choices=[('sf_lv', 'SF/LV'), ('sf_state', 'SF State'), ('farm', 'Farm'), ('personal', 'Personal')], value='sf_lv') }}
     {{ actions('Add') }}

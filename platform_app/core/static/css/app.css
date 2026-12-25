@@ -406,6 +406,28 @@ tr.htmx-swapping { opacity: 0; }
   overflow-wrap: anywhere;
 }
 .home-card-detail { margin: 0; color: var(--muted); font-size: 14px; }
+.home-card.is-directory .home-card-metric {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.home-brief {
+  margin: 20px 0 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.home-brief h2 { margin: 0 0 8px; font-size: 18px; }
+.home-brief-list { margin: 0; padding-left: 1.2em; }
+.home-brief-list li { margin: 0 0 8px; }
+.home-brief-list a {
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.home-brief-list .small { display: block; color: var(--muted); }
 
 @media (max-width: 800px) {
   .wrap { padding: 12px 12px 40px; }

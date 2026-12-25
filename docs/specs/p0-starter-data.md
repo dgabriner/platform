@@ -31,10 +31,11 @@ platform.sourflour.org is live and empty. `flask seed` is a dev command: it writ
 ## Data and sources
 | Source | Ids used | Where the id is in the repo |
 |---|---|---|
-| World Bank Pink Sheet | WHEAT_US_HRW, MAIZE, RICE_05, SOYBEANS, SOYBEAN_OIL, PALM_OIL, RAPESEED_OIL, SUGAR_WLD, COCOA, COFFEE_ARABICA, NGAS_US, CRUDE_BRENT, CRUDE_WTI | `core/connectors/pinksheet.py` SERIES (DIESEL_US is excluded: fixture only) |
+| World Bank Pink Sheet | WHEAT_US_HRW, MAIZE, RICE_05, SOYBEANS, SOYBEAN_OIL, PALM_OIL, RAPESEED_OIL, SUGAR_WLD, COCOA, COFFEE_ARABICA, NGAS_US, CRUDE_BRENT, CRUDE_WTI, DAP, UREA_EE_BULK | `core/connectors/pinksheet.py` SERIES (DIESEL_US is excluded: fixture only) |
 | FRED | DHHNGSP, DCOILWTICO, DCOILBRENTEU | `apps/worlddata/macro_series.py` MACRO_DEFINITIONS |
 | EIA | PET.EMM_EPM0_PTE_NUS_DPG.W | `core/connectors/eia.py` docstring, `tests/fixtures/eia/seriesid_gas.json` |
 | USDA NASS | commodity_desc=CORN&statisticcat_desc=PRICE RECEIVED&agg_level_desc=NATIONAL&freq_desc=MONTHLY | `core/connectors/usda.py` docstring, `tests/test_usda.py`, `tests/fixtures/usda/corn_prices.json` |
+| BLS retail averages | APU0000701111, APU0000FS1101, APU0000709112, APU0000708111, APU0000715211, APU0000717311, APU000072610 | `tests/fixtures/bls/v1_<id>.json` (retail city averages, not bakery wholesale) |
 
 ## Acceptance criteria (testable)
 1. Given an empty database, when `flask starter-data` runs, then four theses exist with the exact claim and falsifier texts from `seed_data.py`, the eight related edges exist, the macro series exist with zero observations, and no thesis title, summary, claim, edge note, commodity name or note contains "fake", "demo", "example" or "meta.example".

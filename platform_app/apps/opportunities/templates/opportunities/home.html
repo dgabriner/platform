@@ -5,7 +5,38 @@
 {% block content %}
 <section class="hero" data-app-home="opportunities">
   <h1>Opportunities</h1>
-  <p>Track grants, loans and business leads alongside Real Estate Watch.</p>
+  <p>Discover, qualify and pursue funding, contracts, equipment and career opportunities. Source URLs are stored and never fetched from this page.</p>
+  <p class="small">
+    <a href="{{ url_for('opportunities_engine.profiles') }}">Profiles</a>
+    &middot; <a href="{{ url_for('opportunities_engine.sources') }}">Sources</a>
+    &middot; <a href="{{ url_for('opportunities_engine.materials') }}">Approved material</a>
+    &middot; <a href="{{ url_for('opportunities_engine.findings') }}">Research findings</a>
+  </p>
+</section>
+
+<section class="card" style="margin-top:28px" data-saved-views>
+  <h2>Saved views</h2>
+  <p class="small">
+    <a href="{{ url_for('opportunities.home') }}">All</a>
+    {% for key, spec in saved_views.items() %}
+    &middot; <a href="{{ url_for('opportunities.home', view=key) }}" data-saved-view="{{ key }}">{{ spec.label }}</a>
+    {% endfor %}
+    {% for saved in summary.saved_searches %}
+    &middot; <a href="{{ url_for('opportunities.home', saved=saved.id) }}">{{ saved.name }}</a>
+    {% endfor %}
+  </p>
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="actionable">
+  <h2>Highest-value actionable opportunities</h2>
+  {% if summary.actionable %}
+  <ul class="list">
+    {% for row in summary.actionable %}
+    <li data-actionable="{{ row.id }}"><a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a>
+      <span class="small">{{ kind_labels[row.kind] }}{% if row.score is not none %} &middot; score {{ row.score }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small">No actionable opportunities yet.</p>{% endif %}
 </section>
 
 <section class="card" style="margin-top:28px" data-ui-ready="1" data-upcoming-deadlines
@@ -30,6 +61,60 @@
   {% else %}
   <p class="small">No deadlines in the next {{ summary.window_days }} days.</p>
   {% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="discovered">
+  <h2>Newly discovered</h2>
+  {% if summary.discovered %}
+  <ul class="list">{% for row in summary.discovered %}
+    <li data-discovered="{{ row.id }}"><a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a></li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No newly discovered opportunities.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="grants" data-grant-funding="{{ summary.grant_funding }}">
+  <h2>Potential grant funding</h2>
+  <p>{{ summary.grant_funding }} across {{ summary.grants|length }} non-repayable rows.</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="loans">
+  <h2>Loan opportunities</h2>
+  <p>{{ summary.loans|length }} repayable row{% if summary.loans|length != 1 %}s{% endif %}, kept separate from awards.</p>
+  <ul class="list">{% for row in summary.loans[:8] %}
+    <li data-loan="{{ row.id }}"><a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a></li>
+  {% endfor %}</ul>
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="in-progress">
+  <h2>Applications in progress</h2>
+  <p>{{ summary.in_progress|length }} in preparing, submitted or awaiting decision.</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="eligibility">
+  <h2>Missing eligibility information</h2>
+  <p data-missing-eligibility="{{ summary.missing_eligibility|length }}">{{ summary.missing_eligibility|length }} rows still unknown.</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="followups">
+  <h2>Follow-up</h2>
+  {% if summary.followups or summary.due_follow %}
+  <ul class="list">
+    {% for item in summary.followups %}
+    <li data-followup="{{ item.id }}">{{ item.due_on.isoformat() }} {{ item.note or "" }}</li>
+    {% endfor %}
+    {% for row in summary.due_follow %}
+    <li data-followup-row="{{ row.id }}">{{ row.follow_up_on.isoformat() }}
+      <a href="{{ url_for('opportunities.detail', item_id=row.id) }}">{{ row.name }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small">No follow-ups due in this window.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:28px" data-dashboard="history">
+  <h2>History</h2>
+  <p>Success rate:
+    {% if summary.success_rate is not none %}{{ summary.success_rate }}%{% else %}not enough decisions yet{% endif %}.
+    Realized benefit: {{ summary.realized }}.</p>
 </section>
 
 {% for kind in kinds %}
@@ -71,8 +156,25 @@
     {{ field('deadline', 'Deadline', type='date') }}
     {{ field('status', 'Status', type='select', choices=status_choices, value='new') }}
     {{ field('owner_area', 'Owner area', type='select', choices=owner_choices, value='sf_lv') }}
+    {{ field('organization', 'Organization') }}
+    {{ field('categories', 'Extra categories', placeholder='ag_grant,incentive') }}
+    {{ field('geography', 'Geography') }}
+    {{ field('business_areas', 'Business areas') }}
+    {{ field('cycle', 'Application cycle', placeholder='annual') }}
+    {{ field('eligibility', 'Eligibility', type='select', choices=eligibility_choices, value='unknown') }}
     {{ field('notes', 'Notes', type='textarea') }}
     {{ actions('Add') }}
+  </form>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Save a search</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.save_search') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('query', 'Query') }}
+    {{ field('view_key', 'View key') }}
+    {{ field('kinds', 'Kinds') }}
+    {{ actions('Save search') }}
   </form>
 </section>
 <section class="card" style="margin-top:28px" id="import" data-import-section>

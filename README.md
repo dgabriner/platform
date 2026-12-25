@@ -133,7 +133,7 @@ They import only core and work alone (`ENABLED_APPS=meals`) or together.
 | Commodities Tracker (`commodities`) | `/commodities/` | `cmd_commodities` | `/api/v1/commodities` (`commodities:*`) |
 | Macro Portfolio Planner (`portfolio`) | `/portfolio/` | `pf_holdings`, `pf_scenarios` | `/api/v1/holdings` (`holdings:*`), `/api/v1/scenarios` (`scenarios:*`) |
 | Real Estate Watch (`realestate`) | `/realestate/` | `re_properties` | `/api/v1/properties` (`properties:*`) |
-| Opportunities (`opportunities`) | `/opportunities/` | `opp_opportunities` | `/api/v1/opportunities` (`opportunities:*`) |
+| Opportunities (`opportunities`) | `/opportunities/` | `opp_opportunities` and related `opp_*` tables | `/api/v1/opportunities` (`opportunities:*`) |
 | Meal Planner (`meals`) | `/meals/` | `meal_recipes`, `meal_plan_entries` | `/api/v1/recipes` (`recipes:*`), `/api/v1/plan-entries` (`plan_entries:*`) |
 | Project Builder (`projects`) | `/projects/` | `pb_projects`, `pb_tasks` | `/api/v1/projects` (`projects:*`), `/api/v1/tasks` (`tasks:*`) |
 

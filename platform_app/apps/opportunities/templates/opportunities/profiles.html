@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Profiles &middot; Opportunities{% endblock %}
+{% block content %}
+<section class="hero"><h1>Organization profiles</h1>
+  <p><a href="{{ url_for('opportunities.home') }}">All opportunities</a></p>
+  <p class="small">Confirmed facts stay separate from estimates. Sensitive values are hidden from viewers.</p>
+</section>
+{% for profile in rows %}
+<section class="card" style="margin-top:28px" data-profile="{{ profile.id }}">
+  <h2>{{ profile.name }} <span class="small">{{ profile.kind }}</span></h2>
+  <p>{{ profile.summary or "" }}</p>
+  <ul class="list">
+    {% for fact in profile.facts %}
+    <li data-fact="{{ fact.id }}" data-confidence="{{ fact.confidence }}" data-sensitive="{{ '1' if fact.sensitive else '0' }}">
+      {{ fact.key }}: {{ fact.display_value(reveal_sensitive=reveal_sensitive) }}
+      <span class="small">{{ fact.confidence }}{% if fact.sensitive %} &middot; sensitive{% endif %}</span>
+    </li>
+    {% else %}<li class="small">No facts yet.</li>{% endfor %}
+  </ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('opportunities_engine.add_fact', profile_id=profile.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('key', 'Key', required=true) }}
+    {{ field('value', 'Value', required=true) }}
+    {{ field('confidence', 'Confidence', type='select', choices=[('confirmed','confirmed'),('estimate','estimate')]) }}
+    {{ field('sensitive', 'Sensitive', type='checkbox') }}
+    {{ field('source', 'Source') }}
+    {{ actions('Add fact') }}
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card" style="margin-top:28px"><p class="small">No profiles yet.</p></section>
+{% endfor %}
+{% if can_write %}
+<section class="card" style="margin-top:28px">
+  <h2>Add profile</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.create_profile') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=[('business','business'),('farm','farm'),('professional','professional'),('project','project')]) }}
+    {{ field('summary', 'Summary', type='textarea') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+{% endblock %}

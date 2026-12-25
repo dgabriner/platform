@@ -18,14 +18,38 @@ class OpportunitySchema(Schema):
     id = fields.Integer(dump_only=True)
     workspace_id = fields.Integer(dump_only=True)
     name = fields.String(required=True, validate=validate.Length(min=1, max=200))
-    kind = fields.String(load_default="grant", validate=validate.OneOf(["grant", "loan", "business", "land"]))
+    kind = fields.String(load_default="grant", validate=validate.OneOf([
+        "grant", "loan", "business", "land", "ag_grant", "business_financing", "incentive",
+        "contract", "consulting", "employment", "partnership", "real_estate", "equipment",
+        "acquisition", "tax_incentive", "research_funding"]))
     source_url = fields.String(allow_none=True, validate=validate.Length(max=1000))
     amount_min = fields.Float(allow_none=True)
     amount_max = fields.Float(allow_none=True)
     deadline = fields.Date(allow_none=True)
-    status = fields.String(load_default="new", validate=validate.OneOf(["new", "researching", "applying", "passed", "won"]))
+    status = fields.String(load_default="new", validate=validate.OneOf([
+        "new", "researching", "applying", "passed", "won", "discovered", "screening",
+        "qualified", "preparing", "submitted", "awaiting_decision", "awarded", "declined", "closed"]))
     notes = fields.String(allow_none=True)
     owner_area = fields.String(load_default="sf_lv", validate=validate.OneOf(["sf_lv", "sf_state", "farm", "personal"]))
+    organization = fields.String(allow_none=True, validate=validate.Length(max=200))
+    categories = fields.String(allow_none=True, validate=validate.Length(max=400))
+    geography = fields.String(allow_none=True, validate=validate.Length(max=200))
+    business_areas = fields.String(allow_none=True, validate=validate.Length(max=200))
+    cycle = fields.String(allow_none=True, validate=validate.Length(max=80))
+    eligibility = fields.String(load_default="unknown", validate=validate.OneOf(
+        ["confirmed", "potentially_eligible", "ineligible", "unknown"]))
+    repayable = fields.Boolean(load_default=False)
+    matching_funds = fields.Float(allow_none=True)
+    probability = fields.Float(allow_none=True)
+    time_to_benefit_days = fields.Integer(allow_none=True)
+    ongoing_obligations = fields.String(allow_none=True)
+    capacity_required = fields.String(allow_none=True)
+    strategic_relevance = fields.Float(allow_none=True)
+    complexity = fields.Float(allow_none=True)
+    economic_benefit = fields.Float(allow_none=True)
+    follow_up_on = fields.Date(allow_none=True)
+    source_name = fields.String(allow_none=True)
+    provenance = fields.String(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 

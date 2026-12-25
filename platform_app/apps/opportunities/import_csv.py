@@ -35,6 +35,14 @@ HEADERS = {
     "owner_area": ("owner_area", "owner area", "area", "owner"),
 }
 KIND_ALIASES = {kind: kind for kind in KINDS}
+KIND_ALIASES.update({
+    "agricultural grant": "ag_grant",
+    "ag grant": "ag_grant",
+    "government grant": "grant",
+    "consulting engagement": "consulting",
+    "employment opportunity": "employment",
+    "used industrial equipment": "equipment",
+})
 STATUS_ALIASES = {
     "new": "new",
     "researching": "researching",
@@ -44,6 +52,15 @@ STATUS_ALIASES = {
     "passed": "passed",
     "pass": "passed",
     "won": "won",
+    "discovered": "discovered",
+    "screening": "screening",
+    "qualified": "qualified",
+    "preparing": "preparing",
+    "submitted": "submitted",
+    "awaiting decision": "awaiting_decision",
+    "awarded": "awarded",
+    "declined": "declined",
+    "closed": "closed",
 }
 OWNER_AREA_ALIASES = {
     "sf lv": "sf_lv",

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state %}
+{% block title %}Suppliers &middot; Commodities{% endblock %}
+{% block content %}
+<section class="hero" data-commodities-suppliers>
+  <h1>Suppliers and quotes</h1>
+  <p>Package price plus freight, normalized to a documented unit. Supplier quotes are not market benchmarks.</p>
+  <p class="small"><a href="{{ url_for('commodities.home') }}">Dashboard</a>
+     &middot; <a href="{{ url_for('commodities_desk.procurement') }}">Procurement</a></p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:20px">
+  <h2>Add supplier</h2>
+  <form method="post" action="{{ url_for('commodities_desk.create_supplier') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('contact', 'Contact') }}
+    {{ field('lead_time_days', 'Lead time days', type='number') }}
+    {{ field('min_order_note', 'Minimum order') }}
+    {{ actions('Add supplier') }}
+  </form>
+</section>
+<section class="card" style="margin-top:20px">
+  <h2>Add quote</h2>
+  <form method="post" action="{{ url_for('commodities_desk.create_quote') }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="supplier_id">Supplier</label>
+    <select id="supplier_id" name="supplier_id" required>
+      {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+    </select>
+    <label for="commodity_id">Commodity</label>
+    <select id="commodity_id" name="commodity_id">
+      <option value="">not linked</option>
+      {% for c in commodities %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+    </select>
+    {{ field('quoted_on', 'Quoted on', type='date', value=today, required=true) }}
+    {{ field('package_qty', 'Package qty', type='number', step='any', required=true) }}
+    {{ field('package_unit', 'Package unit', required=true, placeholder='lb') }}
+    {{ field('package_price', 'Package price', type='number', step='any', required=true) }}
+    {{ field('freight', 'Freight', type='number', step='any') }}
+    {{ field('currency', 'Currency', value='USD') }}
+    {{ actions('Save quote') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:20px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:20px">
+  <h2>Supplier book</h2>
+  {% if suppliers %}
+  <table class="data" id="supplier-book">
+    <thead><tr><th>Name</th><th>Contact</th><th>Lead time</th><th>Minimum</th></tr></thead>
+    <tbody>
+    {% for s in suppliers %}
+      <tr data-row="supplier" data-id="{{ s.id }}"><td>{{ s.name }}</td><td>{{ s.contact or "-" }}</td>
+        <td>{{ s.lead_time_days if s.lead_time_days is not none else "-" }}</td>
+        <td>{{ s.min_order_note or "-" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('suppliers', 'Add a supplier.') }}
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:20px">
+  <h2>Quote comparison</h2>
+  {% if comparisons %}
+  <table class="data" id="quote-compare">
+    <thead><tr><th>Supplier</th><th>Item</th><th>Landed</th><th>Benchmark</th><th>Gap</th><th>Formula</th></tr></thead>
+    <tbody>
+    {% for row in comparisons %}
+      {% set q = row.quote %}
+      <tr data-row="quote" data-id="{{ q.id }}">
+        <td>{{ q.supplier.name }}</td>
+        <td>{{ q.commodity.name if q.commodity else "unlinked" }}
+          <span class="small">{{ q.package_qty }} {{ q.package_unit }} on {{ q.quoted_on }}</span></td>
+        <td>{% if row.landed and row.landed.per_target is not none %}{{ "%.4g"|format(row.landed.per_target) }} / {{ row.landed.target_unit }}{% else %}-{% endif %}</td>
+        <td>{% if row.benchmark and row.benchmark.per_target is not none %}{{ "%.4g"|format(row.benchmark.per_target) }}
+          <span class="small">{{ row.benchmark.basis }} {{ row.benchmark.date }}</span>{% else %}-{% endif %}</td>
+        <td>{% if row.gap_pct is not none %}{{ "%+.2f"|format(row.gap_pct) }}%{% else %}-{% endif %}</td>
+        <td class="small">{{ row.landed.formula if row.landed else row.note }} {{ row.note }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ empty_state('quotes', 'Add a supplier and a quote.') }}
+  {% endif %}
+</section>
+{% endblock %}

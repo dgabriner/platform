@@ -1,6 +1,6 @@
 # gitleaks 8.30.1 rule generic-api-key flags the fake test value "key/with+odd chars" in tests/test_payload_archive.py on historical backup commits 678c14779a (line 40, backup/p2.7-job-scale-678c147) and 4e3d715eb5 (line 34, backup/p2.7-pre-restack).
 678c14779a36d3e406b2a1268f348945343392f6:tests/test_payload_archive.py:generic-api-key:40
 4e3d715eb56ff6f88f3ea3afd8b52c720fc41486:tests/test_payload_archive.py:generic-api-key:34
-# Fake brokerage live-send client tokens in tests already on main (tok-12345678).
+# Fake brokerage live-send client_token values already on main (de5f4b7). Not credentials.
 de5f4b7fa3fde1d6ba2770f7a05abe8b55ba36aa:platform_app/apps/brokerage/tests/test_messages.py:generic-api-key:391
 de5f4b7fa3fde1d6ba2770f7a05abe8b55ba36aa:platform_app/apps/brokerage/tests/test_messages.py:generic-api-key:397
