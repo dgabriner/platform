@@ -2,7 +2,7 @@
 
 Prime puts the reserved number in each lane's prompt. A lane uses only its number. Coder updates this file when a number is reserved or lands.
 
-Current main head is `0042_re_acquisition_workbench`, which revises `0047_brk_negotiations`.
+Current main head is `0043_opp_engine`, which revises `0042_re_acquisition_workbench`.
 
 While several lanes are open at once, each new revision uses its reserved id and sets `down_revision` to the current main head. After a lane lands, later lanes rebase and point `down_revision` at the new head. Do not reuse a revision id. Do not leave two heads on main.
 
@@ -21,10 +21,10 @@ While several lanes are open at once, each new revision uses its reserved id and
 | 0040 | cmd_procurement | commodities intelligence lane | 0039 | on main |
 | 0041 | pf_research_terminal | cursor/portfolio-rebase-3721 (PR #37) | 0040 | on main |
 | 0042 | re_acquisition_workbench | cursor/realestate-rebase-3721 (PR #34) | 0047 | on main |
-| 0043 | opp_engine | cursor/opportunities-rebase-3721 | 0042 | in progress |
-| 0044 | meal_kitchen | meals kitchen lane | 0042 while parallel | reserved |
-| 0045 | pb_os_links | projects OS lane | 0042 while parallel | reserved |
-| 0046 | wd_research_os | World Data research lane | 0042 while parallel | reserved |
+| 0043 | opp_engine | cursor/opportunities-rebase-3721 (PR #35) | 0042 | on main |
+| 0044 | meal_kitchen | cursor/meals-rebase-3721 | 0043 | in progress |
+| 0045 | pb_os_links | projects OS lane | 0043 while parallel | reserved |
+| 0046 | wd_research_os | World Data research lane | 0043 while parallel | reserved |
 | 0047 | brk_negotiations | cp3-negotiations (PR #32) | 0041 | on main |
 | 0048 | next free | (unassigned) | after the chain lands | free |
 

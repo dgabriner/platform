@@ -41,6 +41,16 @@ TRACKED = {
     "269": ("Sugars", "g"),
     "307": ("Sodium", "mg"),
 }
+# Stored when an FDC file lists them. Missing stays unknown; recipe totals still use TRACKED.
+MICROS = {
+    "306": ("Potassium", "mg"),
+    "301": ("Calcium", "mg"),
+    "303": ("Iron", "mg"),
+    "304": ("Magnesium", "mg"),
+    "401": ("Vitamin C", "mg"),
+    "606": ("Saturated fat", "g"),
+}
+STORED = {**TRACKED, **MICROS}
 ENERGY = "208"
 # Foundation foods often give energy only through Atwater factors; use it when 208 is missing.
 ENERGY_FALLBACKS = ("958", "957")
@@ -108,7 +118,7 @@ def _nutrient_fields(n):
 
 
 def _nutrients(rec) -> dict:
-    """{number: {"amount", "name", "unit", "fdc_nutrient_id"}} for TRACKED numbers."""
+    """{number: {"amount", "name", "unit", "fdc_nutrient_id"}} for stored nutrient numbers."""
     found = {}
     for n in rec.get("foodNutrients") or []:
         if not isinstance(n, dict):
@@ -127,7 +137,7 @@ def _nutrients(rec) -> dict:
             if alt in found and found[alt]["unit"] == "kcal":
                 found[ENERGY] = dict(found[alt], name=f"Energy ({found[alt]['name']})")
                 break
-    return {k: v for k, v in found.items() if k in TRACKED}
+    return {k: v for k, v in found.items() if k in STORED}
 
 
 def _portions(rec) -> list:
@@ -211,8 +221,8 @@ def upsert_food(fields: dict, workspace_id: int, source: str) -> tuple[Food, boo
             row = Nutrient(workspace_id=workspace_id, number=number)
             food.nutrients.append(row)
         row.fdc_nutrient_id = n["fdc_nutrient_id"]
-        row.name = n["name"] or TRACKED[number][0]
-        row.unit = n["unit"] or TRACKED[number][1]
+        row.name = n["name"] or STORED[number][0]
+        row.unit = n["unit"] or STORED[number][1]
         row.amount = n["amount"]
     for row in existing.values():          # FDC no longer lists it: drop rather than keep stale data
         food.nutrients.remove(row)

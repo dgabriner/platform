@@ -62,6 +62,9 @@ def seed(today=None):
     db.session.add_all(recipes)
     _seed_foods(ws.id, recipes)
     monday = week_start(today)
+    from platform_app.apps.meals.seed_kitchen import seed_kitchen
+    db.session.flush()
+    seed_kitchen(ws.id, monday)
     for idx, offset, meal in PLAN:
         db.session.add(PlanEntry(workspace_id=ws.id, recipe=recipes[idx], day=monday + timedelta(days=offset),
                                  meal=meal, servings=recipes[idx].servings, notes=FAKE_NOTE))

@@ -23,8 +23,8 @@ def test_0040_is_the_single_head_on_0039():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change: 0043 is the single head after the opportunities engine.
-        assert script.get_heads() == ["0043_opp_engine"]
+        # test-change: 0044 is the single head after the meals kitchen.
+        assert script.get_heads() == ["0044_meal_kitchen"]
         assert script.get_revision(HEAD).down_revision == PREV
 
 

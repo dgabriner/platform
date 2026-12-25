@@ -17,6 +17,8 @@ class MealPlan(WorkspaceScoped, db.Model):
     exclusions = db.Column(db.String(500), nullable=True)   # comma separated words
     meals = db.Column(db.String(100), nullable=True)        # comma separated slots the helper fills
     notes = db.Column(db.Text, nullable=True)
+    prep_notes = db.Column(db.Text, nullable=True)
+    budget = db.Column(db.Float, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

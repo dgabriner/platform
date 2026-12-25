@@ -7,11 +7,16 @@
   <p class="small"><a href="{{ url_for('meals.home') }}">Meal Planner</a> / recipes</p>
   <h1>{{ r.name }}</h1>
   <p>{% if r.servings %}{{ r.servings }} servings{% else %}servings unset{% endif %}
-    {% if r.prep_minutes %} &middot; {{ r.prep_minutes }} min{% endif %}
-    {% if r.tags %} &middot; {{ r.tags }}{% endif %}</p>
+    {% if r.prep_minutes %} &middot; prep {{ r.prep_minutes }} min{% endif %}
+    {% if r.cook_minutes %} &middot; cook {{ r.cook_minutes }} min{% endif %}
+    {% if r.rest_minutes %} &middot; rest {{ r.rest_minutes }} min{% endif %}
+    {% if r.ferment_minutes %} &middot; ferment {{ r.ferment_minutes }} min{% endif %}
+    {% if r.tags %} &middot; {{ r.tags }}{% endif %}
+    &middot; version {{ r.version or 1 }}</p>
   <p class="small">
     <a href="{{ url_for('meals.home', week=week) }}">Week grid</a>
     &middot; <a href="{{ url_for('meals.shopping_print', week=week) }}" data-shopping-link>Shopping list</a>
+    &middot; <a href="{{ url_for('meals_kitchen.cook_mode', item_id=r.id, servings=d.scale_servings) }}" data-cook-link>Cooking mode</a>
   </p>
 </section>
 
@@ -29,8 +34,14 @@
     <table class="data"><tbody>
       <tr><td>Name</td><td>{{ r.name }}</td></tr>
       <tr><td>Servings</td><td>{{ r.servings if r.servings is not none else "-" }}</td></tr>
-      <tr><td>Prep minutes</td><td>{{ r.prep_minutes if r.prep_minutes is not none else "-" }}</td></tr>
-      <tr><td>Tags</td><td>{{ r.tags or "-" }}</td></tr>
+      <tr><td>Yield</td><td>{% if r.yield_amount %}{{ r.yield_amount }} {{ r.yield_unit or "" }}{% else %}-{% endif %}</td></tr>
+      <tr><td>Serving size</td><td>{{ (r.serving_grams|meal_grams) if r.serving_grams else "-" }}</td></tr>
+      <tr><td>Allergens</td><td>{{ r.allergens or "-" }}</td></tr>
+      <tr><td>Dietary</td><td>{{ r.dietary or "-" }}</td></tr>
+      <tr><td>Equipment</td><td>{{ r.equipment or "-" }}</td></tr>
+      <tr><td>Source</td><td>{{ r.source_name or "-" }}
+        {% if d.source_url %}<div class="small"><a href="{{ d.source_url }}" rel="noopener noreferrer">{{ d.source_url }}</a></div>{% endif %}</td></tr>
+      <tr><td>Rating</td><td>{{ r.rating if r.rating is not none else "-" }}</td></tr>
     </tbody></table>
   </section>
 </div>
@@ -40,38 +51,82 @@
   <h2>Nutrition <span class="small">USDA FoodData Central &middot; {{ n.grams|meal_grams }} in all &middot; {{ n.servings }} serving{{ "s" if n.servings != 1 }}</span></h2>
   {% if d.ingredient_rows %}
   <table class="data">
-    <thead><tr><th>Nutrient</th><th>Per serving</th><th>Whole recipe</th></tr></thead>
+    <thead><tr><th>Nutrient</th><th>Per serving</th><th>Whole recipe</th><th></th></tr></thead>
     <tbody>{% for num, (label, unit) in tracked.items() %}
-      <tr data-row="nutrient" data-number="{{ num }}"><td>{{ label }}</td>
+      {% set st = n.status.get(num, "unknown") %}
+      <tr data-row="nutrient" data-number="{{ num }}" data-status="{{ st }}"><td>{{ label }}</td>
+        {% if st == "unknown" %}
+        <td colspan="2">unknown</td>
+        {% else %}
         <td><b>{{ "%.1f"|format(n.per_serving[num]) }}</b> {{ unit }}</td>
-        <td>{{ "%.1f"|format(n.totals[num]) }} {{ unit }}</td></tr>
+        <td>{{ "%.1f"|format(n.totals[num]) }} {{ unit }}</td>
+        {% endif %}
+        <td class="small">{{ st }}</td></tr>
     {% endfor %}</tbody>
   </table>
   {% for num, names in n.missing.items() %}
-  <p class="small">{{ tracked[num][0] }} is not listed by FDC for {{ names|join(", ") }}; the total leaves it out.</p>
+  <p class="small">{{ tracked[num][0] }} is not listed by FDC for {{ names|join(", ") }}; the value stays unknown for those foods.</p>
   {% endfor %}
+  <h3 style="margin-top:16px">Micronutrients when FDC lists them</h3>
+  <table class="data">
+    <tbody>{% for num, (label, unit) in micros.items() %}
+      {% set st = n.micros.status.get(num, "unknown") %}
+      <tr data-row="micro" data-number="{{ num }}" data-status="{{ st }}"><td>{{ label }}</td>
+        <td>{% if st == "unknown" %}unknown{% else %}{{ "%.1f"|format(n.micros.per_serving[num]) }} {{ unit }}{% endif %}</td>
+        <td class="small">{{ st }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
   {% else %}
   <p class="small">Add ingredients in grams below to see calories and nutrients from FoodData Central.</p>
   {% endif %}
 </section>
 
 <section class="card" style="margin-top:24px" id="ingredients" data-detail-ingredient-rows>
-  <h2>Ingredients in grams <span class="small">{{ d.ingredient_rows|length }}</span></h2>
-  {% if d.ingredient_rows %}
+  <h2>Ingredients in grams <span class="small">scaled to {{ d.scale_servings or n.servings }} serving{{ "s" if (d.scale_servings or n.servings) != 1 }}</span></h2>
+  <form method="get" class="inline-form" style="margin-bottom:12px">
+    <label for="scale_servings">Scale to servings</label>
+    <input id="scale_servings" name="servings" type="number" step="any" min="0.25" value="{{ d.scale_servings or n.servings }}">
+    <button type="submit">Scale</button>
+  </form>
+  {% if d.scaled %}
+  {% set scale = (d.scale_servings or n.servings) / n.servings %}
+  <div class="table-scroll">
   <table class="data">
     <thead><tr><th>Food</th><th>Amount</th><th>Grams</th><th>kcal</th><th>Protein</th><th></th></tr></thead>
-    <tbody>{% for row in n.rows %}{% set ing = row.ingredient %}
+    <tbody>{% for row in n.rows %}{% set ing = row.ingredient %}{% set scaled = d.scaled[loop.index0] %}
       <tr data-row="ingredient-row" data-id="{{ ing.id }}">
-        <td>{{ ing.food.description }}{% if ing.note %} <span class="small">{{ ing.note }}</span>{% endif %}</td>
-        <td class="small">{% if ing.unit and ing.unit != "g" %}{{ "%g"|format(ing.quantity) }} {{ ing.unit }}{% endif %}</td>
-        <td>{{ ing.grams|meal_grams }}</td>
-        <td>{{ "%.0f"|format(row["values"]["208"]) if "208" in row["values"] else "-" }}</td>
-        <td>{{ "%.1f g"|format(row["values"]["203"]) if "203" in row["values"] else "-" }}</td>
+        <td>{{ ing.food.description }}{% if ing.note %} <span class="small">{{ ing.note }}</span>{% endif %}
+          {% if ing.baker_role %} <span class="small">{{ ing.baker_role }}</span>{% endif %}</td>
+        <td class="small">{% if scaled.quantity %}{{ "%g"|format(scaled.quantity) }} {{ scaled.unit or "g" }}{% endif %}</td>
+        <td>{{ scaled.grams|meal_grams }}</td>
+        <td>{{ "%.0f"|format(row["values"]["208"] * scale) if "208" in row["values"] else "unknown" }}</td>
+        <td>{{ "%.1f g"|format(row["values"]["203"] * scale) if "203" in row["values"] else "unknown" }}</td>
         <td>{% if can_write %}<form method="post" action="{{ url_for('meals.delete_ingredient_row', item_id=r.id, ing_id=ing.id) }}">
           {{ csrf_field() }}<button type="submit" class="btn btn-sm btn-danger">Remove</button></form>{% endif %}</td>
       </tr>
     {% endfor %}</tbody>
   </table>
+  </div>
+  {% endif %}
+  {% if d.bakers %}
+  <div data-bakers-formula style="margin-top:16px">
+    <h3>Baker's percentages</h3>
+    <p class="small">Flour {{ d.bakers.flour_grams|meal_grams }} is 100%.
+      {% if d.bakers.hydration is not none %} Hydration {{ "%.1f"|format(d.bakers.hydration) }}%.{% endif %}
+      {% if d.bakers.salt_percent is not none %} Salt {{ "%.1f"|format(d.bakers.salt_percent) }}%.{% endif %}</p>
+    <table class="data">
+      <thead><tr><th>Food</th><th>Grams</th><th>%</th></tr></thead>
+      <tbody>{% for row in d.bakers.rows %}
+        <tr data-row="baker-row"><td>{{ row.ingredient.food.description }}</td>
+          <td>{{ row.grams|meal_grams }}</td><td>{{ "%.1f"|format(row.percent) }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if d.cost %}
+  <p class="small" data-recipe-cost="{{ d.cost.status }}">Recipe cost:
+    {% if d.cost.status == "unknown" %}unknown{% else %}{{ "%.2f"|format(d.cost.total) }}{% if d.cost.status == "partial" %} (partial){% endif %}{% endif %}
+    {% if d.cost.missing %} &middot; no price for {{ d.cost.missing|join(", ") }}{% endif %}</p>
   {% endif %}
   {% if can_write %}
   {% if food_choices %}
@@ -92,11 +147,92 @@
   {% endif %}
 </section>
 
+<section class="card" style="margin-top:24px" id="steps" data-detail-steps>
+  <h2>Steps <span class="small">{{ d.steps|length }}</span></h2>
+  {% if d.steps %}
+  <ol class="list">{% for s in d.steps %}
+    <li data-row="recipe-step"><b>{{ s.kind }}</b> {{ s.instruction }}
+      {% if s.duration_minutes %} <span class="small">{{ s.duration_minutes }} min</span>{% endif %}</li>
+  {% endfor %}</ol>
+  {% else %}<p class="small">No structured steps yet.</p>{% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.add_recipe_step', item_id=r.id) }}" class="inline-form" style="margin-top:12px">
+    {{ csrf_field() }}
+    {{ field('instruction', 'Step', type='textarea', required=true) }}
+    <label for="step_kind">Kind</label>
+    <select id="step_kind" name="kind">{% for k in step_kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select>
+    {{ field('duration_minutes', 'Minutes', type='number') }}
+    {{ field('temperature_c', 'Temperature C', type='number') }}
+    {{ field('equipment', 'Equipment') }}
+    <div class="form-actions"><button type="submit">Add step</button></div>
+  </form>
+  {% endif %}
+</section>
+
 <section class="card" style="margin-top:24px" data-detail-instructions>
   <h2>Instructions</h2>
   {% if r.instructions %}<pre class="small" style="white-space:pre-wrap">{{ r.instructions }}</pre>
   {% else %}<p class="small">No instructions yet.</p>{% endif %}
+  {% if r.notes %}<p class="small">{{ r.notes }}</p>{% endif %}
 </section>
+
+<section class="card" style="margin-top:24px" id="versions" data-detail-versions>
+  <h2>Versions <span class="small">{{ d.versions|length }} saved</span></h2>
+  {% if d.versions %}
+  <ul class="list">{% for v in d.versions %}
+    <li data-row="recipe-version">v{{ v.version }} {% if v.note %}{{ v.note }}{% endif %}
+      <span class="small">{{ v.created_at }}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No earlier versions yet. Editing the recipe or its ingredients stores a snapshot.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" id="notes" data-detail-notes>
+  <h2>Cooking notes</h2>
+  {% if d.notes %}
+  <ul class="list">{% for note in d.notes %}
+    <li data-row="recipe-note">{% if note.rating %}{{ note.rating }}/5 &middot; {% endif %}{{ note.body }}
+      {% if note.result %} <span class="small">{{ note.result }}</span>{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No tasting notes yet.</p>{% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.add_recipe_note', item_id=r.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('body', 'Note', type='textarea', required=true) }}
+    {{ field('rating', 'Rating 1 to 5', type='number') }}
+    {{ field('result', 'Result') }}
+    {{ field('cooked_on', 'Cooked on', type='date') }}
+    <div class="form-actions"><button type="submit">Save note</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px" data-recipe-edit>
+  <h2>Edit recipe</h2>
+  <form method="post" action="{{ url_for('meals_kitchen.edit_recipe', item_id=r.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=r.name, required=true) }}
+    {{ field('servings', 'Servings', type='number', value=r.servings) }}
+    {{ field('prep_minutes', 'Prep minutes', type='number', value=r.prep_minutes) }}
+    {{ field('cook_minutes', 'Cook minutes', type='number', value=r.cook_minutes) }}
+    {{ field('rest_minutes', 'Rest minutes', type='number', value=r.rest_minutes) }}
+    {{ field('ferment_minutes', 'Ferment minutes', type='number', value=r.ferment_minutes) }}
+    {{ field('yield_amount', 'Yield', type='number', value=r.yield_amount) }}
+    {{ field('yield_unit', 'Yield unit', value=r.yield_unit) }}
+    {{ field('serving_grams', 'Serving grams', type='number', value=r.serving_grams) }}
+    {{ field('tags', 'Tags', value=r.tags) }}
+    {{ field('allergens', 'Allergens', value=r.allergens) }}
+    {{ field('dietary', 'Dietary', value=r.dietary) }}
+    {{ field('equipment', 'Equipment', value=r.equipment) }}
+    {{ field('source_name', 'Source', value=r.source_name) }}
+    {{ field('source_url', 'Source URL', value=r.source_url) }}
+    {{ field('notes', 'Notes', type='textarea', value=r.notes) }}
+    {{ field('instructions', 'Instructions', type='textarea', value=r.instructions) }}
+    {{ field('version_note', 'Version note') }}
+    <div class="form-actions"><button type="submit">Save new version</button></div>
+  </form>
+</section>
+{% endif %}
 
 <section class="card" style="margin-top:24px" data-detail-plan>
   <h2>On the week grid <span class="small">{{ d.plan_entries|length }} slot{{ "s" if d.plan_entries|length != 1 }}</span></h2>
