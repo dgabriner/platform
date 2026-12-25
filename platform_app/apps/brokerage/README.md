@@ -34,6 +34,7 @@ flask brokerage sample-deals --yes    # six labeled sample listings
 flask brokerage seed-market --yes     # reference prices, sample members, 46 sample deals, rooms;
                                       # asks for a primary broker's phone (blank skips) for contacts and texts
 flask brokerage clear-samples --yes   # removes every sample row, nothing else
+# Signed-in members can also hide samples for this browser with the Samples switch.
 pytest platform_app/apps/brokerage
 ```
 

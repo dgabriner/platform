@@ -8,7 +8,7 @@ from flask_login import current_user, logout_user
 from sqlalchemy.orm import joinedload
 from werkzeug.routing import BuildError
 
-from platform_app.apps.brokerage import access, queries
+from platform_app.apps.brokerage import access, queries, samples
 from platform_app.apps.brokerage.models.listing import Listing, Share
 from platform_app.apps.brokerage.views import bp
 from platform_app.apps.brokerage.views import market as mkt
@@ -60,7 +60,8 @@ def home():
         return redirect(url_for("brokerage.login"))
     ws_id = member.workspace_id
     recent = db.session.execute(
-        access.scoped(Listing).filter_by(status="active").order_by(Listing.created_at.desc(), Listing.id.desc())
+        samples.apply_listing(access.scoped(Listing).filter_by(status="active"))
+        .order_by(Listing.created_at.desc(), Listing.id.desc())
         .limit(RECENT_MAX)).scalars().all()
     mine = db.session.execute(
         db.select(db.func.count()).select_from(Listing)

@@ -12,6 +12,7 @@ module in this package. The registry imports each module here, so each one just 
     messages.py  Messages: direct texts and deal rooms in one iPhone-style list, live updates
     market.py    the market at a glance (/brokerage/market) and the home page's market strip
     about.py     /brokerage/about: what is built, what the build cost, how to build what comes next
+    samples.py   POST /brokerage/samples: hide or show sample rows for this browser
     cli.py       `flask brokerage make-manager`, `sample-deals`, `seed-market` and `clear-samples`
 
 Every page uses templates/brokerage/layout.html (its own phone-first layout, no inline
@@ -94,9 +95,10 @@ def _brokerage_globals():
     from flask import has_request_context, request
     if not has_request_context() or (request.blueprint != "brokerage" and request.endpoint != "site_root"):
         return {}
-    from platform_app.apps.brokerage import access, queries
+    from platform_app.apps.brokerage import access, queries, samples
     member = access.current_member()
     theme = request.cookies.get("cp_theme")
     return {"brk_member": member,
             "brk_unread": queries.unread_total(member) if member is not None else 0,
+            "brk_hide_samples": samples.hidden(),
             "cp_theme": theme if theme in THEMES else ""}

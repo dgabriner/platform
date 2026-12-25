@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hide Counterparty sample data (cp9-hide-samples). A Samples switch on Counterparty pages hides every Sample listing, member, contact, room, text and reference price for this browser. Nothing is deleted. Show samples brings the rows back.
 - World Data research OS (wd-research-os). Evidence attach from news now lands as pending reported claims for human review. Theses keep confidence, review dates, and version snapshots. New pages cover the intelligence dashboard, evidence review, research lab (as-of transforms, no look-ahead), related-thesis graph, forecasts with Brier scores, deterministic research jobs with provider none, and daily or weekly briefings. Demo seed adds USD/MXN and agriculture projects. `flask starter-data` still loads only the original four theses. Live fetch and AI providers stay off. Migration `0046_wd_research_os` sits on projects migration `0045_pb_os_links`.
 - Projects Today (projects-os). Goals, milestones, checklists, costs, notes, assignments, and OS links sit on meals migration `0044_meal_kitchen` as `0045_pb_os_links`. No live agent calls and no outbound sends.
 

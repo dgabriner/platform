@@ -20,7 +20,11 @@
 <section id="overview" aria-labelledby="h-overview">
   <h2 id="h-overview">Overview</h2>
   {{ mk.kpis(kpi) }}
+  {% if brk_hide_samples %}
+  <p class="brk-muted" data-samples="0"><small>Sample deals are hidden. Figures on this page count the live book only.</small></p>
+  {% else %}
   <p class="brk-muted" data-samples="{{ kpi.samples }}"><small>{{ kpi.samples }} of the {{ kpi.active }} active {{ 'deal is a sample' if kpi.active == 1 else 'deals are samples' }}, labeled Sample. They count in every figure on this page.</small></p>
+  {% endif %}
   {{ mk.energy_bars(energy) }}
 </section>
 

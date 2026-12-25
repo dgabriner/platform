@@ -25,7 +25,7 @@ from flask import abort, flash, redirect, render_template, request, send_file, u
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from platform_app.apps.brokerage import access, constants, queries, uploads
+from platform_app.apps.brokerage import access, constants, queries, samples, uploads
 from platform_app.apps.brokerage.access import member_required
 from platform_app.apps.brokerage.models.listing import Share
 from platform_app.apps.brokerage.models.room import Document, Message, Room, RoomRead
@@ -244,8 +244,8 @@ def inbox():
     member = access.current_member()
     show_all = bool(member.is_manager and request.args.get("all") == "1")
     if show_all:
-        stmt = access.scoped(Room).order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc(),
-                                            Room.id.desc())
+        stmt = samples.apply_rooms(access.scoped(Room)).order_by(
+            db.func.coalesce(Room.last_message_at, Room.created_at).desc(), Room.id.desc())
     else:
         stmt = queries.rooms_for(member)
     stmt = stmt.options(selectinload(Room.listing), selectinload(Room.buyer), selectinload(Room.seller),
