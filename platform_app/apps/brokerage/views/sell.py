@@ -9,7 +9,7 @@ The form is parsed by listing_form.parse; new listings start "active" with a ran
 """
 from flask import abort, flash, redirect, render_template, request, url_for
 
-from platform_app.apps.brokerage import access, listing_form, queries
+from platform_app.apps.brokerage import access, listing_form, queries, samples
 from platform_app.apps.brokerage.access import role_required
 from platform_app.apps.brokerage.constants import LISTING_STATUSES, label
 from platform_app.apps.brokerage.models.listing import Listing
@@ -41,7 +41,7 @@ def _render_form(member, text, errors, listing=None, status=200, commit=None):
 def my_listings():
     member = access.current_member()
     listings = db.session.execute(
-        access.scoped(Listing).where(Listing.owner_id == member.id)
+        samples.apply_listing(access.scoped(Listing).where(Listing.owner_id == member.id))
         .order_by(Listing.created_at.desc(), Listing.id.desc())).scalars().all()
     counts = dict(db.session.execute(
         db.select(Room.listing_id, db.func.count(Room.id))

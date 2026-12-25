@@ -28,9 +28,28 @@
   {% if _cp_live %}
   <button class="cp-head-btn cp-search-btn" type="button" data-cmd-open aria-haspopup="dialog" aria-controls="cp-cmd"><i class="cp-i cp-i-search" aria-hidden="true"></i>Search the book<kbd aria-hidden="true">/</kbd></button>
   {% endif %}
+  {% if brk_member %}
+  <form class="cp-sample-form" method="post" action="{{ url_for('brokerage.samples_toggle') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="hide" value="{{ '0' if brk_hide_samples else '1' }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <button class="cp-head-btn cp-sample-btn{% if brk_hide_samples %} on{% endif %}" type="submit" aria-pressed="{{ 'true' if brk_hide_samples else 'false' }}" aria-label="{{ 'Show sample data' if brk_hide_samples else 'Hide sample data' }}" title="{{ 'Show sample data' if brk_hide_samples else 'Hide sample data' }}">Samples</button>
+  </form>
+  {% endif %}
   <button class="cp-head-btn" type="button" data-theme-toggle aria-label="Colour theme: {{ cp_theme or 'device' }}" title="Colour theme"><i class="cp-i cp-i-theme" aria-hidden="true"></i></button>
   {% if brk_member %}<a class="brk-me" href="{{ url_for('brokerage.me') }}" aria-label="Account, market label {{ brk_member.public_label }}"><span class="cp-me-tag">{{ brk_member.handle }}</span><span class="cp-me-label">{{ brk_member.public_label }}<small>Market label</small></span></a>{% endif %}
 </header>
+{% if brk_member and brk_hide_samples %}
+<div class="cp-sample-banner" role="status">
+  <span>Sample data is hidden. This is the live book.</span>
+  <form method="post" action="{{ url_for('brokerage.samples_toggle') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="hide" value="0">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <button class="brk-btn ghost small" type="submit">Show samples</button>
+  </form>
+</div>
+{% endif %}
 <div class="cp-shell{% if _cp_live %} cp-has-rail{% endif %}">
 {% if _cp_live %}
 {% set _cp_ep = request.endpoint or '' %}

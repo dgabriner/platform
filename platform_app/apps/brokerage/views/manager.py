@@ -12,7 +12,7 @@ import re
 from flask import abort, flash, redirect, render_template, request, url_for
 from sqlalchemy import or_
 
-from platform_app.apps.brokerage import access, links, queries, services
+from platform_app.apps.brokerage import access, links, queries, samples, services
 from platform_app.apps.brokerage.access import manager_required
 from platform_app.apps.brokerage.brand import brand
 from platform_app.apps.brokerage.constants import (
@@ -64,20 +64,24 @@ def manager():
     me = access.current_member()
     ws_id = access.workspace_id()
     by_role = dict(db.session.execute(
-        db.select(Member.role, db.func.count()).where(Member.workspace_id == ws_id, Member.status == "active")
+        samples.apply_member(db.select(Member.role, db.func.count()).where(
+            Member.workspace_id == ws_id, Member.status == "active"))
         .group_by(Member.role)).all())
     counts = {
         "roles": [(value, text, int(by_role.get(value, 0))) for value, text in ROLES],
         "members": sum(int(n) for n in by_role.values()),
-        "managers": _count(access.scoped(Member).where(Member.is_manager.is_(True), Member.status == "active")),
-        "listings": _count(access.scoped(Listing).where(Listing.status == "active")),
-        "rooms": _count(access.scoped(Room).where(Room.stage.notin_(CLOSED_STAGES))),
+        "managers": _count(samples.apply_member(
+            access.scoped(Member).where(Member.is_manager.is_(True), Member.status == "active"))),
+        "listings": _count(samples.apply_listing(access.scoped(Listing).where(Listing.status == "active"))),
+        "rooms": _count(samples.apply_rooms(access.scoped(Room).where(Room.stage.notin_(CLOSED_STAGES)))),
         "invites": _count(_active_join_invites()),
     }
     newest = db.session.execute(
-        access.scoped(Member).order_by(Member.created_at.desc(), Member.id.desc()).limit(5)).scalars().all()
+        samples.apply_member(access.scoped(Member)).order_by(
+            Member.created_at.desc(), Member.id.desc()).limit(5)).scalars().all()
     recent_rooms = db.session.execute(
-        access.scoped(Room).order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc(), Room.id.desc())
+        samples.apply_rooms(access.scoped(Room)).order_by(
+            db.func.coalesce(Room.last_message_at, Room.created_at).desc(), Room.id.desc())
         .limit(5)).scalars().all()
     rooms = [{"room": r, "buyer": queries.label_for(r, r.buyer, me), "seller": queries.label_for(r, r.seller, me)}
              for r in recent_rooms]
@@ -162,7 +166,7 @@ def members():
     q = (request.args.get("q") or "").strip()[:80]
     role = (request.args.get("role") or "").strip()
     status = (request.args.get("status") or "").strip()
-    stmt = access.scoped(Member)
+    stmt = samples.apply_member(access.scoped(Member))
     if q:
         terms = [Member.display_name.icontains(q, autoescape=True), Member.handle.icontains(q, autoescape=True),
                  Member.company.icontains(q, autoescape=True)]
@@ -197,7 +201,8 @@ def members():
 @manager_required
 def member_show(member_id):
     target = access.get_or_404(Member, member_id)
-    listing_stmt = access.scoped(Listing).where(Listing.owner_id == target.id)
+    samples.reject_member(target)
+    listing_stmt = samples.apply_listing(access.scoped(Listing).where(Listing.owner_id == target.id))
     room_stmt = queries.rooms_for(target)
     listings = db.session.execute(
         listing_stmt.order_by(Listing.created_at.desc(), Listing.id.desc()).limit(MEMBER_ROWS_SHOWN)).scalars().all()
@@ -214,6 +219,7 @@ def member_action(member_id, action):
     if action not in ACTIONS:
         abort(404)
     target = access.get_or_404(Member, member_id)
+    samples.reject_member(target)
     if access.has_core_rights(target.user):
         abort(404)  # an account with rights outside the brokerage is never managed from here
     me = access.current_member()

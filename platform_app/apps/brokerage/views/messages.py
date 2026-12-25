@@ -24,7 +24,7 @@ from sqlalchemy import case, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from platform_app.apps.brokerage import access, queries
+from platform_app.apps.brokerage import access, queries, samples
 from platform_app.apps.brokerage.access import member_required
 from platform_app.apps.brokerage.models.listing import Listing
 from platform_app.apps.brokerage.models.member import Member
@@ -278,6 +278,7 @@ def message_new():
 def message_to(member_id):
     me = access.current_member()
     other = access.get_or_404(Member, member_id)
+    samples.reject_member(other)
     if not queries.can_text(me, other):
         abort(404)
     try:
