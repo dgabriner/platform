@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example USDA-style feed (fake)</title>
+    <link>https://meta.example/sources/usda.xml</link>
+    <description>Offline fixture. meta.example. Never fetched.</description>
+    <item>
+      <title>Example soil health cost-share (fake)</title>
+      <link>https://meta.example/usda/soil-health</link>
+      <guid>meta.example-usda-soil-1</guid>
+      <category>ag_grant</category>
+      <description>Fixture agricultural cost-share. meta.example</description>
+    </item>
+  </channel>
+</rss>

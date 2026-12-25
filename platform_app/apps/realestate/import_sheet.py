@@ -70,7 +70,12 @@ HEADERS = {
 }
 SHORTLIST_ALIASES = {"new": "new", "watching": "watching", "watch": "watching", "watchlist": "watching",
                      "visited": "visited", "toured": "visited", "passed": "passed", "pass": "passed",
-                     "rejected": "passed"}
+                     "rejected": "passed", "discovered": "discovered", "researching": "researching",
+                     "research": "researching", "shortlisted": "shortlisted", "shortlist": "shortlisted",
+                     "contacted": "contacted", "visit scheduled": "visit_scheduled",
+                     "offer submitted": "offer_submitted", "offer": "offer_submitted",
+                     "counteroffer": "counteroffer", "counter offer": "counteroffer",
+                     "due diligence": "due_diligence", "closed": "closed"}
 LISTING_ALIASES = {"active": "active", "for sale": "active", "pending": "pending",
                    "contingent": "pending", "under contract": "pending", "sold": "sold",
                    "closed": "sold", "off market": "off_market", "off_market": "off_market",

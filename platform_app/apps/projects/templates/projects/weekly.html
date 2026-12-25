@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Weekly review &middot; Projects{% endblock %}
+{% block content %}
+<section class="hero" data-weekly-review>
+  <p class="small"><a href="{{ url_for('projects.home') }}">Today</a></p>
+  <h1>Weekly review</h1>
+  <p>Week of {{ review.week_start.isoformat() }} through {{ review.today.isoformat() }}.</p>
+</section>
+<div class="grid" style="margin-top:28px">
+  <section class="card" data-weekly="completed">
+    <h2>Completed</h2>
+    {% for t in review.completed %}<p>{{ t.title }} <span class="meta">{{ t.project.name }}</span></p>
+    {% else %}<p class="small">No completions recorded this week.</p>{% endfor %}
+  </section>
+  <section class="card" data-weekly="remaining">
+    <h2>Remaining commitments</h2>
+    <p>{{ review.remaining|length }} open tasks.</p>
+    {% for t in review.remaining[:12] %}
+    <p><a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a></p>
+    {% endfor %}
+  </section>
+  <section class="card" data-weekly="risks">
+    <h2>Risks</h2>
+    {% for risk in review.risks %}<p>{{ risk }}</p>{% else %}<p class="small">No flagged risks.</p>{% endfor %}
+  </section>
+  <section class="card" data-weekly="suggested">
+    <h2>Suggested priorities</h2>
+    {% for t in review.suggested %}
+    <p><a href="{{ url_for('projects.task_page', item_id=t.id) }}">{{ t.title }}</a></p>
+    {% else %}<p class="small">Nothing ranked yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

@@ -23,11 +23,10 @@ def test_0040_is_the_single_head_on_0039():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change: 0046 now sits on 0040, so 0040 is no longer the head.
-        # Still one head, 0040 still directly on 0039, and 0040 is on that single head's line.
-        heads = script.get_heads()
-        assert heads == ["0046_wd_research_os"]  # test-change: 0046 is the single head
-        assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
+        # test-change: 0044 is the single head after the meals kitchen.
+        # test-change: 0045 is the single head after projects OS.
+        # test-change: 0046 is the single head after World Data research OS.
+        assert script.get_heads() == ["0046_wd_research_os"]
         assert script.get_revision(HEAD).down_revision == PREV
 
 

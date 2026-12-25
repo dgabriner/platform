@@ -9,15 +9,22 @@ from platform_app.core.manifest import AppManifest, NavItem
 APP = AppManifest(
     name="projects",
     title="Project Builder",
-    description="Plan things to build: projects, tasks, progress and budget tracking.",
-    nav=[NavItem("Projects", "projects.home", login_required=True)],
+    description="Today, projects, tasks, costs, decisions, and reviewable agent assignments.",
+    nav=[
+        NavItem("Today", "projects.home", login_required=True),
+        NavItem("Weekly", "projects.weekly", login_required=True),
+        NavItem("Templates", "projects.templates_page", login_required=True),
+    ],
     home_endpoint="projects.home",
     order=150,
     table_prefix="pb_",
 )
 
-TASK_STATUSES = ("todo", "doing", "done")
+TASK_STATUSES = ("todo", "doing", "blocked", "done")
 PRIORITIES = ("low", "normal", "high")
+PROJECT_KINDS = ("project", "program")
+PROJECT_HEALTH = ("on_track", "at_risk", "blocked")
+RECURRENCE = ("none", "daily", "weekly", "monthly")
 # Labels Danny already uses. Free text is allowed; these are the suggested areas.
 SUGGESTED_AREAS = (
     "SF/LV",
@@ -25,6 +32,11 @@ SUGGESTED_AREAS = (
     "Farm Land & Real Estate",
     "Personal",
     "Technology",
+    "Bakery",
+    "Farm",
+    "Construction",
+    "Academic",
+    "Consulting",
 )
 DUE_SOON_DAYS = 7
 STALE_DAYS = 14

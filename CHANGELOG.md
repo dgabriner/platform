@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-- World Data research OS (wd-research-os). Evidence attach from news now lands as pending reported claims for human review. Theses keep confidence, review dates, and version snapshots. New pages cover the intelligence dashboard, evidence review, research lab (as-of transforms, no look-ahead), related-thesis graph, forecasts with Brier scores, deterministic research jobs with provider none, and daily or weekly briefings. Demo seed adds USD/MXN and agriculture projects. `flask starter-data` still loads only the original four theses. Live fetch and AI providers stay off. Migration 0046.
+- World Data research OS (wd-research-os). Evidence attach from news now lands as pending reported claims for human review. Theses keep confidence, review dates, and version snapshots. New pages cover the intelligence dashboard, evidence review, research lab (as-of transforms, no look-ahead), related-thesis graph, forecasts with Brier scores, deterministic research jobs with provider none, and daily or weekly briefings. Demo seed adds USD/MXN and agriculture projects. `flask starter-data` still loads only the original four theses. Live fetch and AI providers stay off. Migration `0046_wd_research_os` sits on projects migration `0045_pb_os_links`.
+- Projects Today (projects-os). Goals, milestones, checklists, costs, notes, assignments, and OS links sit on meals migration `0044_meal_kitchen` as `0045_pb_os_links`. No live agent calls and no outbound sends.
+
+- Meals kitchen (meals-kitchen). Versioned recipes, cooking mode, nutrition targets, leftovers, prices, experiments, and event schedules sit on opportunities migration `0043_opp_engine` as `0044_meal_kitchen`. Live FDC lookup stays off unless `MEALS_FDC_LIVE=1`.
+
+- Opportunities engine: richer records, qualification scores, application workbench, profiles, approved material, saved views, fixture ingest and reviewable findings. Migration `0043_opp_engine` revises real estate `0042_re_acquisition_workbench`. Live fetch stays off unless `CONNECTOR_ALLOW_NETWORK` is true. Nothing is submitted or sent. `flask starter-data --workspace` stays available.
+- Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on negotiations migration `0047_brk_negotiations` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
+
+- Portfolio research terminal (pf-research-terminal). Books, cash, FX, snapshots, NAV, and a journal sit on commodities migration `0040_cmd_procurement` as `0041_pf_research_terminal`. Analysis only. Live fetch stays off.
 
 - Commodities intelligence: lineage labels, unit conversion, recorded BLS retail fixtures, named watchlists, supplier quotes with landed cost, and a procurement workbench with mill versus flour math. Migration `0040_cmd_procurement` revises brokerage `0039_brk_brokerage`. Placeholder Pink Sheet maps stay labeled and are not treated as the input price. `flask starter-data --workspace` stays available.
 

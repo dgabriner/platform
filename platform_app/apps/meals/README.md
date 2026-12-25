@@ -76,7 +76,15 @@ body cap, redirects to other hosts refused, key redacted. Tests never call it.
 pass the same checks as the deterministic plan or it is rejected. Nothing in the app calls a
 model today.
 
+## Kitchen workflows
+
+Recipe pages now keep groups, structured steps, baker's percentages, scaling, versions and cooking
+notes. `/meals/recipes/<id>/cook` is the large-type kitchen mode. `/meals/nutrition` shows daily and
+weekly nutrients against training, rest and endurance targets; unknown FDC values stay unknown.
+`/meals/experiments`, `/meals/events`, `/meals/leftovers` and `/meals/prices` cover the notebook,
+event clock, leftovers and manual purchase prices. Spec: `docs/specs/meals-kitchen.md`.
+
 ## Next steps
 
-Model-backed plan proposals and recipe import from text (behind the seam), targets beyond
-calories, shopping reminders, SourFlour products, drag and drop on the week grid.
+Model-backed plan proposals and recipe import from text (behind the seam), shopping reminders,
+SourFlour products, and optional drag and drop on the week grid (every move already has a form).

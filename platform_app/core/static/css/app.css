@@ -452,6 +452,9 @@ tr.htmx-swapping { opacity: 0; }
   .week-grid tr { margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .meal-label { display: block; }
 }
+[data-today-command] ol.list { padding-left: 1.2rem; }
+[data-today-groups] .card h2 { font-size: 16px; }
+[data-project-views] { margin-top: 12px; }
 .pro-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 760px) {
   .pro-split { grid-template-columns: 1fr; }

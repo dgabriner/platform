@@ -17,7 +17,12 @@ class PropertyAdmin(OwnerModelView):
     form_excluded_columns = ("source_ref",)
     form_args = {"drive_minutes": {"validators": [validators.Optional(),
                                                   validators.NumberRange(min=0, max=24 * 60)]}}
-    form_choices = {"status": [("new", "new"), ("watching", "watching"), ("visited", "visited"), ("passed", "passed")],
+    form_choices = {"status": [("discovered", "discovered"), ("new", "new"), ("researching", "researching"),
+                               ("watching", "watching"), ("shortlisted", "shortlisted"), ("contacted", "contacted"),
+                               ("visit_scheduled", "visit_scheduled"), ("visited", "visited"),
+                               ("offer_submitted", "offer_submitted"), ("counteroffer", "counteroffer"),
+                               ("under_contract", "under_contract"), ("due_diligence", "due_diligence"),
+                               ("closed", "closed"), ("passed", "passed")],
                     "kind": [("listing", "listing"), ("parcel", "parcel")],
                     "listing_status": [("active", "active"), ("pending", "pending"), ("sold", "sold"),
                                        ("off_market", "off_market")]}

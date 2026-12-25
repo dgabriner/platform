@@ -22,7 +22,8 @@ bp = Blueprint("realestate", __name__, url_prefix="/realestate")
 
 
 def _status_choices():
-    return [(s, s) for s in STATUSES]
+    from platform_app.apps.realestate.pipeline import STATUS_LABELS
+    return [(s, STATUS_LABELS.get(s, s)) for s in STATUSES]
 
 
 def _parse_property():
@@ -103,13 +104,16 @@ def home():
     deals = shortlist_deals(rows)
     changes = db.session.execute(Change.scoped().where(Change.kind != "created")
                                  .order_by(Change.id.desc()).limit(10)).scalars().all()
+    from platform_app.apps.realestate.workbench_views import workbench_home_context
+    extra = workbench_home_context(rows)
     return render_template("realestate/home.html", properties=listed, counts=counts,
                            can_write=require_write(), status_choices=_status_choices(),
                            kind_choices=_kind_choices(), listing_status_choices=_listing_status_choices(),
                            map_style_url=map_style, map_points=points, deals=deals, areas=areas,
                            area_counts=area_counts, selected_area=selected, distances=distances,
                            changes=changes, import_max_kib=MAX_UPLOAD_BYTES // 1024,
-                           import_max_rows=MAX_IMPORT_ROWS, filters=filters, hunt=HUNT_QUERY)
+                           import_max_rows=MAX_IMPORT_ROWS, filters=filters, hunt=HUNT_QUERY,
+                           **extra)
 
 
 @bp.post("/")
@@ -139,8 +143,17 @@ def detail(item_id):
     h = property_history(obj)
     map_style = current_app.config.get("MAP_STYLE_URL")
     points = [d["map_point"]] if d["map_point"] else []
+    from platform_app.apps.realestate.desk import activities_for, facts_for, get_desk
+    from platform_app.apps.realestate.dossier import dossier_for
+    from platform_app.apps.realestate.models.activity import ACTIVITY_KINDS
+    from platform_app.apps.realestate.pipeline import DRIVE_METHOD_LABELS, FACT_KIND_LABELS, status_label
     return render_template("realestate/detail.html", d=d, h=h, map_style_url=map_style,
-                           map_points=points)
+                           map_points=points, desk=get_desk(obj),
+                           dossier_intel=dossier_for(obj, facts_for(obj)),
+                           activities=activities_for(obj), can_write=require_write(),
+                           status_label=status_label, activity_kinds=ACTIVITY_KINDS,
+                           drive_methods=list(DRIVE_METHOD_LABELS.items()),
+                           fact_kinds=list(FACT_KIND_LABELS.items()))
 
 
 @bp.get("/<int:item_id>/edit")
@@ -307,3 +320,8 @@ def delete_area(area_id):
     if request.headers.get("HX-Request", "").lower() == "true":
         return "", 200
     return redirect(url_for("realestate.home") + "#watch-areas")
+
+
+from platform_app.apps.realestate.workbench_views import register as _register_workbench  # noqa: E402
+
+_register_workbench(bp)

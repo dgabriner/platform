@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Assignments &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-resource-list="assignments">
+  <h1>Assignments</h1>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="assignment">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('assignments_ui.create') }}" class="inline-form"
+        hx-post="{{ url_for('assignments_ui.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('task_id', 'Task id', type='number', required=true) }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('spec', 'Spec', type='textarea', required=true) }}
+    {{ field('status', 'Status', type='select', choices=[('draft', 'draft'), ('assigned', 'assigned'), ('running', 'running'), ('review', 'review'), ('approved', 'approved'), ('rejected', 'rejected'), ('failed', 'failed')], value='draft') }}
+    {{ field('required_inputs', 'Required Inputs', type='textarea') }}
+    {{ field('allowed_actions', 'Allowed Actions', type='textarea') }}
+    {{ field('acceptance', 'Acceptance', type='textarea') }}
+    {{ field('output_ref', 'Output Ref', type='textarea') }}
+    {{ field('error_report', 'Error Report', type='textarea') }}
+    {{ field('retry_count', 'Retry Count', type='number') }}
+    {{ field('usage_units', 'Usage Units', type='number') }}
+    {{ field('cost', 'Cost', type='number') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+<section class="card" style="margin-top:28px">
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data"><thead><tr><th>task</th><th>Title</th><th>Spec</th><th>Status</th><th>Required Inputs</th><th>Allowed Actions</th><th>Acceptance</th><th>Output Ref</th><th>Error Report</th><th>Retry Count</th><th>Usage Units</th><th>Cost</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-row="assignment" data-id="{{ row.id }}"><td>{{ row.task_id }}</td><td>{{ row.title }}</td><td>{{ row.spec }}</td><td>{{ row.status }}</td><td>{{ row.required_inputs }}</td><td>{{ row.allowed_actions }}</td><td>{{ row.acceptance }}</td><td>{{ row.output_ref }}</td><td>{{ row.error_report }}</td><td>{{ row.retry_count }}</td><td>{{ row.usage_units }}</td><td>{{ row.cost }}</td>
+      <td>{{ row_actions(edit_url=url_for('assignments_ui.edit_form', item_id=row.id),
+                         delete_url=url_for('assignments_ui.delete', item_id=row.id)) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty_state('assignments') }}{% endif %}
+</section>
+{% endblock %}

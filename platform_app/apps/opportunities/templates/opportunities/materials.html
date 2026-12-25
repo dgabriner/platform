@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Material &middot; Opportunities{% endblock %}
+{% block content %}
+<section class="hero"><h1>Reusable material</h1>
+  <p><a href="{{ url_for('opportunities.home') }}">All opportunities</a></p>
+  <p class="small">Only approved material can be copied into a draft. Copying never submits an application.</p>
+</section>
+{% for row in rows %}
+<section class="card" style="margin-top:28px" data-material="{{ row.id }}" data-approved="{{ '1' if row.approved else '0' }}">
+  <h2>{{ row.title }}</h2>
+  <p>{{ row.body }}</p>
+  <p class="small">{% if row.approved %}approved{% else %}not approved{% endif %}</p>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px"><p class="small">No material yet.</p></section>
+{% endfor %}
+{% if can_write %}
+<section class="card" style="margin-top:28px">
+  <h2>Add material</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.create_material') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('body', 'Body', type='textarea', required=true) }}
+    {{ field('tags', 'Tags') }}
+    {{ field('approved', 'Approved for reuse', type='checkbox') }}
+    {{ actions('Save') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+{% endblock %}

@@ -10,7 +10,8 @@
     <a href="{{ url_for('meals_plan.week_page') }}" style="color:inherit">this week</a> &middot;
     <a href="?week={{ next_week }}" style="color:inherit">next week &rarr;</a> &middot;
     <a href="{{ url_for('meals.home', week=start.isoformat()) }}" style="color:inherit">week grid</a> &middot;
-    <a href="{{ url_for('meals.shopping_print', week=start.isoformat()) }}" style="color:inherit" data-shopping-link>shopping list</a></p>
+    <a href="{{ url_for('meals.shopping_print', week=start.isoformat()) }}" style="color:inherit" data-shopping-link>shopping list</a> &middot;
+    <a href="{{ url_for('meals_kitchen.nutrition_page', week=start.isoformat()) }}" style="color:inherit">nutrition</a></p>
 </section>
 
 <section class="card" style="margin-top:28px" data-week-table>
@@ -56,6 +57,17 @@
       <button type="submit" name="action" value="preview" class="btn-ghost">Preview</button>
       <button type="submit" name="action" value="apply" data-plan-apply>Fill empty slots</button>
     </div>
+  </form>
+  <form method="post" action="{{ url_for('meals_kitchen.partial_plan') }}" class="inline-form" style="margin-top:8px">
+    {{ csrf_field() }}
+    <input type="hidden" name="week" value="{{ start.isoformat() }}">
+    <input type="hidden" name="kcal_min" value="{{ values.kcal_min }}">
+    <input type="hidden" name="kcal_max" value="{{ values.kcal_max }}">
+    <input type="hidden" name="people" value="{{ values.people }}">
+    <input type="hidden" name="max_portions" value="{{ values.max_portions }}">
+    <input type="hidden" name="exclusions" value="{{ values.exclusions }}">
+    {% for m in values.meals %}<input type="hidden" name="meal_{{ m }}" value="1">{% endfor %}
+    <button type="submit" class="btn-ghost">Fill what fits and explain the rest</button>
   </form>
   {% else %}{{ write_only() }}{% endif %}
 

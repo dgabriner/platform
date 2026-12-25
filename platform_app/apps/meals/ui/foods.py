@@ -14,7 +14,9 @@ from platform_app.apps.meals.units import UNITS
 from platform_app.core.auth.decorators import requires_role
 from platform_app.core.connectors import ConnectorError, NotConfigured, NotFound
 from platform_app.core.extensions import db
-from platform_app.core.ui import flash_error, flash_ok, form_str, optional_float, optional_int, require_write
+from platform_app.core.ui import (
+    flash_error, flash_ok, form_str, optional_float, optional_int, parse_date, require_write,
+)
 from platform_app.core.workspaces import current_role, current_workspace_id, role_at_least
 
 bp = Blueprint("meals_foods", __name__, url_prefix="/meals/foods")
@@ -131,7 +133,10 @@ def pantry_set():
         grams, quantity = optional_float("grams"), optional_float("quantity")
         row, created = upsert_pantry(optional_int("food_id"), grams=grams,
                                      quantity=quantity if grams is None else None,
-                                     unit=form_str("unit", max_len=20), note=form_str("note"))
+                                     unit=form_str("unit", max_len=20), note=form_str("note"),
+                                     location=form_str("location", max_len=20),
+                                     purchased_on=parse_date("purchased_on"),
+                                     expires_on=parse_date("expires_on"))
     except (ValueError, TypeError, EditError) as exc:
         flash_error(str(exc))
         return _back()

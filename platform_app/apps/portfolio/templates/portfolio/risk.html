@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field %}
+{% block title %}Risk Lab &middot; Portfolio{% endblock %}
+{% block content %}
+<section class="hero" data-workflow-page="risk">
+  <h1>Risk Lab</h1>
+  <p>Multi-factor what-ifs, historical replay, and a read-only leverage calculator. Not advice.</p>
+</section>
+{% include "portfolio/_workflow.html" %}
+
+<section class="card" style="margin-top:20px" data-scenario-lab>
+  <h2>Scenarios</h2>
+  {% for item in stressed %}
+  <article data-scenario-lab-row="{{ item.scenario.id }}" style="margin-top:12px">
+    <h3><a href="{{ url_for('portfolio.scenario_detail', item_id=item.scenario.id) }}">{{ item.scenario.name }}</a></h3>
+    <p>Base {{ "${:,.2f}".format(item.base_total) }} &middot; stressed {{ "${:,.2f}".format(item.stressed_total) }}
+       &middot; delta {% if item.delta < 0 %}-{% endif %}${{ "{:,.2f}".format(item.delta|abs) }}</p>
+  </article>
+  {% else %}
+  <p class="small">No scenarios yet.</p>
+  {% endfor %}
+</section>
+
+<section class="card" style="margin-top:20px" data-replay>
+  <h2>Historical replay</h2>
+  <p class="small">Uses stored series prices only. Incomplete when a holding lacks a series price on either date.</p>
+  <form method="get" action="{{ url_for('portfolio_terminal.risk_workflow') }}">
+    <label>Start <input type="date" name="start" value="{{ start }}"></label>
+    <label>End <input type="date" name="end" value="{{ end }}"></label>
+    <button type="submit">Replay</button>
+  </form>
+  {% if replay %}
+  <p data-replay-ready="{{ 'yes' if replay.ready else 'no' }}">
+    {{ replay.start }} to {{ replay.end }}: {% if replay.delta < 0 %}-{% endif %}${{ "{:,.2f}".format(replay.delta|abs) }}
+    {% if replay.incomplete %} &middot; {{ replay.incomplete }} holding{{ "s" if replay.incomplete != 1 }} lack a stored series price on the start or end date{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:20px" data-leverage>
+  <h2>Leverage calculator</h2>
+  <p class="small">Uses the collateral, debt, and maintenance percent you type. Exchange liquidation rules are not verified.</p>
+  <form method="get" action="{{ url_for('portfolio_terminal.risk_workflow') }}">
+    <label>Collateral <input type="number" step="any" name="collateral" value="{{ request.args.get('collateral','') }}"></label>
+    <label>Debt <input type="number" step="any" name="debt" value="{{ request.args.get('debt','') }}"></label>
+    <label>Maintenance % <input type="number" step="any" name="maintenance" value="{{ request.args.get('maintenance','25') }}"></label>
+    <label>Shock % <input type="number" step="any" name="shock" value="{{ request.args.get('shock','0') }}"></label>
+    <button type="submit">Calculate</button>
+  </form>
+  {% if leverage %}
+  <p data-leverage-result>
+    Equity {{ "${:,.2f}".format(leverage.equity) }}
+    &middot; leverage {{ "%.2f"|format(leverage.leverage) if leverage.leverage is not none else "-" }}
+    &middot; LTV {{ "%.2f"|format((leverage.ltv or 0) * 100) }}%
+    &middot; drop to maintenance {{ "%.2f"|format((leverage.drop_to_maintenance or 0) * 100) }}%
+  </p>
+  <p class="small">{{ leverage.note }} Shocked equity {{ "${:,.2f}".format(leverage.shocked_equity) }}.</p>
+  {% endif %}
+</section>
+{% endblock %}

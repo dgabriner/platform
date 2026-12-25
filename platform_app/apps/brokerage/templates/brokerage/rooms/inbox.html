@@ -1,17 +1,22 @@
 {% extends "brokerage/layout.html" %}
 {% import "brokerage/_macros.html" as ui %}
-{% block title %}Inbox · {{ cp_brand().name }}{% endblock %}
+{% block title %}Negotiations · {{ cp_brand().name }}{% endblock %}
 {% block content %}
-<h1>Inbox</h1>
-{% if member.is_manager %}
-<div class="brk-row">
-  <a class="brk-btn small{% if show_all %} ghost{% endif %}" href="{{ url_for('brokerage.inbox') }}"{% if not show_all %} aria-current="page"{% endif %}>My rooms</a>
-  <a class="brk-btn small{% if not show_all %} ghost{% endif %}" href="{{ url_for('brokerage.inbox', all=1) }}"{% if show_all %} aria-current="page"{% endif %}>All rooms</a>
-</div>
-{% endif %}
+<header class="cp-page-head">
+  <div>
+    <h1>Negotiations</h1>
+    <p>One deal room per listing and counterparty. Terms put forward keep their full history. Agreeing records terms; it does not execute a trade.</p>
+  </div>
+  {% if member.is_manager %}
+  <div class="cp-page-actions">
+    <a class="brk-btn small{% if show_all %} ghost{% endif %}" href="{{ url_for('brokerage.inbox') }}"{% if not show_all %} aria-current="page"{% endif %}>My rooms</a>
+    <a class="brk-btn small{% if not show_all %} ghost{% endif %}" href="{{ url_for('brokerage.inbox', all=1) }}"{% if show_all %} aria-current="page"{% endif %}>All rooms</a>
+  </div>
+  {% endif %}
+</header>
 {% if rows %}
-<ul class="brk-list" aria-label="Deal rooms">
-  {% for row in rows %}{% set r = row.room %}
+<ul class="brk-list cp-nego-list" aria-label="Deal rooms">
+  {% for row in rows %}{% set r = row.room %}{% set p = row.proposal %}
   <li><a href="{{ url_for('brokerage.room', room_id=r.id) }}" data-room="{{ r.id }}">
     <div class="brk-grow">
       <div class="brk-ellipsis"><b>{{ r.listing.ref }}</b> · {{ brk_label(brk.ENERGY_TYPES, r.listing.energy_type, None) }} · {{ r.listing.quantity|brk_qty }} {{ r.listing.quantity_unit }}</div>
@@ -21,6 +26,10 @@
         {% if row.unread %}<span class="brk-pill warn" data-unread>&#9679; New</span>{% endif %}
         {{ ui.pill(brk_label(brk.ROOM_STAGES, r.stage, None), 'ok' if r.stage in ('revealed', 'contract') else ('muted' if r.stage in ('declined', 'closed') else '')) }}
       </div>
+    </div>
+    <div class="cp-nego-terms">
+      <span class="cp-tag {{ row.terms[1] }}">{{ row.terms[0] }}</span>
+      {% if p %}<span class="cp-num">{{ cp_unit_price(p) or brk_label(brk.PRICE_TYPES, p.price_type, None) }}</span><small>{{ 'Proposal' if p.seq == 1 else 'Counter' }} {{ p.seq }} · {{ p.quantity|brk_qty }} {{ p.quantity_unit }}</small>{% endif %}
     </div>
   </a></li>
   {% endfor %}

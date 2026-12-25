@@ -47,10 +47,13 @@
   <h2>Pantry <span class="small">{{ pantry|length }} item{{ "s" if pantry|length != 1 }} at home, taken off the shopping list</span></h2>
   {% if pantry %}
   <table class="data">
-    <thead><tr><th>Food</th><th>At home</th><th></th><th>Note</th><th></th></tr></thead>
+    <thead><tr><th>Food</th><th>At home</th><th></th><th>Location</th><th>Dates</th><th>Note</th><th></th></tr></thead>
     <tbody>{% for p in pantry %}
       <tr data-row="pantry-item" data-id="{{ p.id }}"><td>{{ p.food.description }}</td><td>{{ p.grams|meal_grams }}</td>
-        <td class="small">{{ p.grams|meal_lb }}</td><td class="small">{{ p.note or "" }}</td>
+        <td class="small">{{ p.grams|meal_lb }}</td>
+        <td class="small">{{ p.location or "pantry" }}{% if p.leftover %} leftover{% endif %}</td>
+        <td class="small">{% if p.purchased_on %}bought {{ p.purchased_on }}{% endif %}{% if p.expires_on %} use by {{ p.expires_on }}{% endif %}</td>
+        <td class="small">{{ p.note or "" }}</td>
         <td>{% if can_write %}<form method="post" action="{{ url_for('meals_foods.pantry_delete', item_id=p.id) }}">
           {{ csrf_field() }}<button type="submit" class="btn btn-sm btn-danger">Remove</button></form>{% endif %}</td></tr>
     {% endfor %}</tbody>
@@ -65,6 +68,10 @@
     <select id="pantry_unit" name="unit">{% for u in units %}<option value="{{ u }}">{{ u }}</option>{% endfor %}</select>
     <label for="pantry_grams">or grams</label><input id="pantry_grams" name="grams" type="number" step="any" min="0">
     {{ field('note', 'Note') }}
+    <label for="pantry_location">Location</label>
+    <select id="pantry_location" name="location"><option value="pantry">pantry</option><option value="fridge">fridge</option><option value="freezer">freezer</option></select>
+    {{ field('purchased_on', 'Purchased on', type='date') }}
+    {{ field('expires_on', 'Use by', type='date') }}
     {{ actions('Set pantry amount') }}
   </form>
   {% endif %}

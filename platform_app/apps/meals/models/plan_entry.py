@@ -15,6 +15,11 @@ class PlanEntry(WorkspaceScoped, db.Model):
     meal = db.Column(db.String(40), nullable=False, default="dinner")
     servings = db.Column(db.Integer, nullable=True)
     notes = db.Column(db.Text, nullable=True)
+    serve_time = db.Column(db.String(5), nullable=True)
+    fueling = db.Column(db.String(20), nullable=True)
+    is_leftover = db.Column(db.Boolean, nullable=False, default=False)
+    leftover_id = db.Column(db.Integer, db.ForeignKey("meal_leftovers.id", ondelete="SET NULL"),
+                            nullable=True, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

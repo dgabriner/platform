@@ -116,15 +116,21 @@ def test_0038_is_the_single_head_on_0037():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        # test-change (ab1-brokerage-prototype): 0039 now sits on 0038, so 0038 is no longer the head.
-        # Still one head, 0038 still directly on 0037, and 0038 is on that single head's line.
+        # test-change: 0045 projects OS is the single head on meals kitchen 0044.
+        # test-change: 0046 research OS is the single head on projects OS 0045.
         heads = script.get_heads()
-        assert heads == ["0046_wd_research_os"]  # test-change: 0046 is the single head
+        assert heads == ["0046_wd_research_os"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision("0039_brk_brokerage").down_revision == HEAD
         assert script.get_revision("0040_cmd_procurement").down_revision == "0039_brk_brokerage"
-        assert script.get_revision("0046_wd_research_os").down_revision == "0040_cmd_procurement"
+        assert script.get_revision("0041_pf_research_terminal").down_revision == "0040_cmd_procurement"
+        assert script.get_revision("0047_brk_negotiations").down_revision == "0041_pf_research_terminal"
+        assert script.get_revision("0042_re_acquisition_workbench").down_revision == "0047_brk_negotiations"
+        assert script.get_revision("0043_opp_engine").down_revision == "0042_re_acquisition_workbench"
+        assert script.get_revision("0044_meal_kitchen").down_revision == "0043_opp_engine"
+        assert script.get_revision("0045_pb_os_links").down_revision == "0044_meal_kitchen"
+        assert script.get_revision("0046_wd_research_os").down_revision == "0045_pb_os_links"
 
 
 def test_0038_renamed_demo_real_exclusions_and_near_misses(app_at_prev):

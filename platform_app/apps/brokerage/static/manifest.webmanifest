@@ -5,7 +5,7 @@
   "start_url": "/brokerage/",
   "scope": "/brokerage/",
   "display": "standalone",
-  "background_color": "#101C24",
-  "theme_color": "#101C24",
+  "background_color": "#F4F6F5",
+  "theme_color": "#FFFFFF",
   "icons": [{"src": "/brokerage/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
 }

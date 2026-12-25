@@ -21,6 +21,8 @@
   <p>Listings and parcels, watch areas, a tracker-sheet CSV import, and inbox alerts on price drops, status changes and new matches in a watch area. In-app only: nothing is texted or emailed.</p>
 </section>
 
+{% include "realestate/_workbench_home.html" %}
+
 <div class="grid" style="margin-top:28px">
 <section class="card" id="watch-areas" data-watch-areas>
   <h2>Watch areas <span class="small">a circle around a point, with optional limits</span></h2>
@@ -200,6 +202,9 @@
   {% if selected_area %}<p data-area-filter="{{ selected_area.id }}">In watch area <b>{{ selected_area.name }}</b>{% if not filters.sort %}, nearest first{% endif %} ({{ properties|length }}). <a href="{{ url_for('realestate.home') }}#property-table">Show all</a></p>{% endif %}
   {{ property_map(map_points, map_style_url) }}
   {% if properties %}
+  <form method="get" action="{{ url_for('realestate.compare') }}" id="compare-pick" data-compare-pick>
+    <button type="submit">Compare selected</button>
+  </form>
   <div class="table-scroll">
   <table class="data">
     <thead><tr><th>Property</th><th>Status</th><th>Location</th><th>Price</th><th>Acres</th><th>Drive</th><th>Per acre</th>{% if selected_area %}<th>Miles</th>{% endif %}<th></th></tr></thead>
@@ -207,7 +212,8 @@
     {% for p in properties %}
       <tr data-row="property" data-id="{{ p.id }}"{% if is_example_row(none, p.notes) %} data-meta="example"{% endif %}>
         <td><a href="{{ url_for('realestate.detail', item_id=p.id) }}">{{ p.name }}</a>{% set b = row_badge(none, p.notes) %}{% if b %} {{ b }}{% endif %}{% if p.listing_url and p.listing_url.startswith(("https://", "http://")) %} <span class="small"><a href="{{ p.listing_url }}" rel="noopener noreferrer">listing</a></span>{% endif %}{% if p.notes %}<div class="meta">{{ p.notes }}</div>{% endif %}</td>
-        <td><span class="role">{{ p.status }}</span>{% if p.listing_status %} <span class="small" data-listing-status="{{ p.listing_status }}">{{ p.listing_status|replace("_", " ") }}</span>{% endif %}{% if p.kind == "parcel" %} <span class="badge">parcel</span>{% endif %}</td>
+        <td><span class="role">{{ p.status }}</span>{% if p.listing_status %} <span class="small" data-listing-status="{{ p.listing_status }}">{{ p.listing_status|replace("_", " ") }}</span>{% endif %}{% if p.kind == "parcel" %} <span class="badge">parcel</span>{% endif %}
+          <label class="small"><input type="checkbox" name="ids" value="{{ p.id }}" form="compare-pick"> compare</label></td>
         <td>{{ [p.county, p.state]|select|join(", ") }}{% if p.latitude is not none and p.longitude is not none %}<div class="meta">{{ "%.4f"|format(p.latitude) }}, {{ "%.4f"|format(p.longitude) }}</div>{% endif %}</td>
         <td>{{ "${:,.0f}".format(p.price) if p.price is not none else "" }}</td>
         <td>{{ "{:,.2f}".format(p.acreage) if p.acreage is not none else "" }}</td>

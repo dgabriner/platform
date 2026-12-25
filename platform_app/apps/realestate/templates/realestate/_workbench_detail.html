@@ -1,0 +1,105 @@
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% from "realestate/_macros.html" import num %}
+<section class="card" style="margin-top:24px" data-desk>
+  <h2>Acquisition desk</h2>
+  <p>Stage: <b>{{ status_label(p.status) }}</b>. Listing status stays separate: <b>{{ (p.listing_status or "unknown")|replace("_", " ") }}</b>.</p>
+  {% if desk %}
+  <p>{% if desk.favorite %}<span class="badge">favorite</span>{% endif %}
+     {% if desk.tags %} Tags: {{ desk.tags }}{% endif %}
+     {% if desk.follow_up_on %} Follow-up: {{ desk.follow_up_on }}{% endif %}</p>
+  <p class="small">{% if desk.contact_name %}{{ desk.contact_name }}{% endif %}
+     {% if desk.contact_phone %} &middot; {{ desk.contact_phone }}{% endif %}
+     {% if desk.contact_email %} &middot; {{ desk.contact_email }}{% endif %}</p>
+  {% if desk.drive_method %}<p class="small">Travel-time method: {{ desk.drive_method|replace("_", " ") }}. Straight-line miles are not drive time.</p>{% endif %}
+  {% else %}
+  <p class="small">No desk row yet. Favorites, tags, contacts and follow-up dates live here.</p>
+  {% endif %}
+  <p><a href="{{ url_for('realestate.underwrite_lab', property_id=p.id) }}">Underwrite</a>
+     &middot; <a href="{{ url_for('realestate.compare', ids=p.id) }}">Compare</a>
+     &middot; <a href="{{ url_for('realestate.research_summary', item_id=p.id) }}">Research summary</a></p>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('realestate.save_desk', item_id=p.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    <label class="check"><input type="checkbox" name="favorite" value="1" {% if desk and desk.favorite %}checked{% endif %}> Favorite</label>
+    {{ field('tags', 'Tags', value=desk.tags if desk and desk.tags else '') }}
+    {{ field('contact_name', 'Contact name', value=desk.contact_name if desk and desk.contact_name else '') }}
+    {{ field('contact_phone', 'Contact phone', value=desk.contact_phone if desk and desk.contact_phone else '') }}
+    {{ field('contact_email', 'Contact email', value=desk.contact_email if desk and desk.contact_email else '') }}
+    {{ field('follow_up_on', 'Follow-up date', type='date', value=desk.follow_up_on.isoformat() if desk and desk.follow_up_on else '') }}
+    <label for="drive_method">Travel-time method</label>
+    <select id="drive_method" name="drive_method">
+      <option value="">unset</option>
+      {% for m, lab in drive_methods %}
+      <option value="{{ m }}" {% if desk and desk.drive_method == m %}selected{% endif %}>{{ lab }}</option>
+      {% endfor %}
+    </select>
+    {{ num('straight_line_miles', 'Straight-line miles from SF', value=desk.straight_line_miles if desk and desk.straight_line_miles is not none else '') }}
+    {{ actions('Save desk') }}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" id="dossier-intel" data-dossier-intel>
+  <h2>Property intelligence <span class="small">{{ dossier_intel.filled }} / {{ dossier_intel.total }} fields, {{ dossier_intel.completeness_pct }}%</span></h2>
+  <p class="small">Each field is a verified fact, owner statement, estimate, assumption or unknown. Missing information becomes a question.</p>
+  <table class="data"><thead><tr><th>Field</th><th>Value</th><th>Kind</th><th>Source</th></tr></thead><tbody>
+    {% for item in dossier_intel.fields %}
+    <tr data-intel="{{ item.field }}">
+      <td>{{ item.label }}</td>
+      <td>{% if item.value %}{{ item.value }}{% else %}<span class="small">unknown</span>{% endif %}</td>
+      <td class="small">{{ item.fact_kind|replace("_", " ") }}</td>
+      <td class="small">{{ item.source or "-" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody></table>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('realestate.save_fact', item_id=p.id) }}" class="inline-form" style="margin-top:12px">
+    {{ csrf_field() }}
+    <label for="field_key">Field</label>
+    <select id="field_key" name="field_key">
+      {% for item in dossier_intel.fields %}
+      <option value="{{ item.field }}">{{ item.label }}</option>
+      {% endfor %}
+    </select>
+    {{ field('value_text', 'Value') }}
+    <label for="fact_kind">Fact kind</label>
+    <select id="fact_kind" name="fact_kind">
+      {% for k, lab in fact_kinds %}
+      <option value="{{ k }}">{{ lab }}</option>
+      {% endfor %}
+    </select>
+    {{ field('source', 'Source') }}
+    {{ field('as_of', 'As of', type='date') }}
+    {{ actions('Save fact') }}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" data-dd-questions>
+  <h2>Due diligence questions</h2>
+  {% if dossier_intel.questions %}
+  <ol>{% for q in dossier_intel.questions %}<li data-dd="{{ q.field }}">{{ q.question }}</li>{% endfor %}</ol>
+  {% else %}<p class="small">Every catalog field has a recorded value. Recheck sources before relying on them.</p>{% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" data-activity>
+  <h2>Acquisition activity</h2>
+  <p class="small">Notes, inspections and deadlines stay in the workspace. Nothing is sent.</p>
+  {% if activities %}
+  <ul>{% for a in activities %}
+    <li data-activity-row="{{ a.id }}">{{ a.kind }}: {{ a.body }}{% if a.due_on %} <span class="small">due {{ a.due_on }}</span>{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No activity yet.</p>{% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('realestate.add_activity', item_id=p.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="activity-kind">Kind</label>
+    <select id="activity-kind" name="kind">
+      {% for k in activity_kinds %}<option value="{{ k }}">{{ k|replace("_", " ") }}</option>{% endfor %}
+    </select>
+    {{ field('body', 'What happened or what is due', required=true) }}
+    {{ field('due_on', 'Due date', type='date') }}
+    {{ actions('Add activity') }}
+  </form>
+  {% endif %}
+</section>

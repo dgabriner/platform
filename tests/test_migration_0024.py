@@ -120,7 +120,7 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0046_wd_research_os"]  # test-change: research OS tables on procurement 0040
+    assert script.get_heads() == ["0046_wd_research_os"]  # test-change: research OS sits on projects OS 0045
     assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD
     assert script.get_revision("0026_wd_worlddata").down_revision == "0025_p31_managed_rules_armed"
     assert script.get_revision("0027_wd_feeds_news").down_revision == "0026_wd_worlddata"
@@ -134,3 +134,13 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     assert script.get_revision("0035_subject_alerts_signal").down_revision == "0034_pf_cmd_pro"
     assert script.get_revision("0036_user_settings").down_revision == "0035_subject_alerts_signal"
     assert script.get_revision("0037_opp_opportunities").down_revision == "0036_user_settings"
+    assert script.get_revision("0038_wd_feed_demo").down_revision == "0037_opp_opportunities"
+    assert script.get_revision("0039_brk_brokerage").down_revision == "0038_wd_feed_demo"
+    assert script.get_revision("0040_cmd_procurement").down_revision == "0039_brk_brokerage"
+    assert script.get_revision("0041_pf_research_terminal").down_revision == "0040_cmd_procurement"
+    assert script.get_revision("0047_brk_negotiations").down_revision == "0041_pf_research_terminal"
+    assert script.get_revision("0042_re_acquisition_workbench").down_revision == "0047_brk_negotiations"
+    assert script.get_revision("0043_opp_engine").down_revision == "0042_re_acquisition_workbench"
+    assert script.get_revision("0044_meal_kitchen").down_revision == "0043_opp_engine"
+    assert script.get_revision("0045_pb_os_links").down_revision == "0044_meal_kitchen"
+    assert script.get_revision("0046_wd_research_os").down_revision == "0045_pb_os_links"
