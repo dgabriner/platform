@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, write_only %}
+{% block title %}Leftovers &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-leftovers>
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / leftovers</p>
+  <h1>Leftovers</h1>
+  <p>Track cooked servings in the fridge or freezer and put them back on the week plan.</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px">
+  <h2>Add leftover</h2>
+  <form method="post" action="{{ url_for('meals_kitchen.add_leftover') }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="recipe_id">Recipe</label>
+    <select id="recipe_id" name="recipe_id">{% for r in recipes %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    {{ field('servings', 'Servings', type='number', required=true) }}
+    <label for="location">Location</label>
+    <select id="location" name="location">{% for loc in locations %}<option value="{{ loc }}">{{ loc }}</option>{% endfor %}</select>
+    {{ field('stored_on', 'Stored on', type='date', value=today) }}
+    {{ field('expires_on', 'Use by', type='date') }}
+    {{ field('note', 'Note') }}
+    <div class="form-actions"><button type="submit">Save leftover</button></div>
+  </form>
+</section>
+{% else %}{{ write_only() }}{% endif %}
+
+<section class="card" style="margin-top:24px">
+  <h2>On hand</h2>
+  {% for item in leftovers %}
+  <div data-row="leftover" data-id="{{ item.id }}" style="margin-bottom:16px">
+    <p><a href="{{ url_for('meals.recipe_detail_page', item_id=item.recipe_id) }}">{{ item.recipe.name }}</a>
+      &middot; {{ item.servings }} servings &middot; {{ item.location }}
+      {% if item.expires_on %} &middot; use by {{ item.expires_on }}{% endif %}</p>
+    {% if can_write and item.servings > 0 %}
+    <form method="post" action="{{ url_for('meals_kitchen.plan_leftover_page', item_id=item.id) }}" class="inline-form">
+      {{ csrf_field() }}
+      {{ field('day', 'Day', type='date', value=today, required=true) }}
+      <label for="meal-{{ item.id }}">Meal</label>
+      <select id="meal-{{ item.id }}" name="meal">{% for m in meals %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+      {{ field('servings', 'Servings', type='number', value=1) }}
+      <button type="submit">Plan leftover</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}<p class="small">No leftovers recorded.</p>{% endfor %}
+</section>
+{% endblock %}

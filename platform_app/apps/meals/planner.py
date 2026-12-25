@@ -308,3 +308,30 @@ def apply_plan(workspace_id: int, result: PlanResult) -> int:
                                  day=date.fromisoformat(s["day"]), meal=s["meal"],
                                  servings=s["portions"] * result.constraints.people, notes="plan helper"))
     return len(result.slots)
+
+
+def explain_plan(result: PlanResult) -> list[str]:
+    """Plain sentences for a preview: filled slots, unmet days, skipped recipes."""
+    lines = []
+    if result.ok:
+        lines.append("Every open day landed inside the calorie range.")
+    else:
+        lines.append("Some days could not be filled without breaking a constraint.")
+    for u in result.unmet:
+        lines.append(f"{u['day']}: no combination fits (closest {u['closest_kcal']:.0f} kcal).")
+    for s in result.skipped[:20]:
+        lines.append(f"Skipped {s['name']}: {s['reason']}.")
+    lines.extend(result.notes)
+    return lines
+
+
+def apply_partial_plan(workspace_id: int, result: PlanResult) -> int:
+    """Write the slots the helper could place, even when some days stayed unmet."""
+    written = 0
+    for s in result.slots:
+        db.session.add(PlanEntry(workspace_id=workspace_id, recipe_id=s["recipe_id"],
+                                 day=date.fromisoformat(s["day"]), meal=s["meal"],
+                                 servings=s["portions"] * result.constraints.people,
+                                 notes="plan helper (partial)"))
+        written += 1
+    return written

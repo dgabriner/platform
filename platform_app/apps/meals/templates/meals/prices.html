@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, write_only %}
+{% block title %}Prices and staples &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-prices>
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / prices</p>
+  <h1>Purchase prices and staples</h1>
+  <p>Manual package prices only. Missing prices stay unknown. This page does not import commodity markets.</p>
+</section>
+
+<section class="card" style="margin-top:24px">
+  <h2>This week's shopping cost</h2>
+  <p data-shop-cost="{{ shop_cost.status }}">{% if shop_cost.status == "unknown" %}unknown{% else %}{{ "%.2f"|format(shop_cost.amount) }}{% if shop_cost.status == "partial" %} (partial){% endif %}{% endif %}</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px">
+  <h2>Record a price</h2>
+  <form method="post" action="{{ url_for('meals_kitchen.add_price') }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="food_id">Food</label>
+    <select id="food_id" name="food_id">{% for f in foods %}<option value="{{ f.id }}">{{ f.description }}</option>{% endfor %}</select>
+    {{ field('package_grams', 'Package grams', type='number', required=true) }}
+    {{ field('price', 'Price', type='number', required=true) }}
+    {{ field('store_name', 'Store') }}
+    {{ field('purchased_on', 'Purchased on', type='date') }}
+    <div class="form-actions"><button type="submit">Save price</button></div>
+  </form>
+</section>
+{% else %}{{ write_only() }}{% endif %}
+
+<section class="card" style="margin-top:24px">
+  <h2>Recipe costs</h2>
+  <table class="data">
+    <thead><tr><th>Recipe</th><th>Cost</th><th></th></tr></thead>
+    <tbody>{% for recipe, cost in costs %}
+      <tr data-row="recipe-cost" data-status="{{ cost.status }}">
+        <td><a href="{{ url_for('meals.recipe_detail_page', item_id=recipe.id) }}">{{ recipe.name }}</a></td>
+        <td>{% if cost.status == "unknown" %}unknown{% else %}{{ "%.2f"|format(cost.total) }}{% endif %}</td>
+        <td class="small">{{ cost.status }}{% if cost.missing %} &middot; {{ cost.missing|join(", ") }}{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+
+<section class="card" style="margin-top:24px">
+  <h2>Price history</h2>
+  <ul class="list">{% for p in prices %}
+    <li data-row="food-price">{{ p.food.description }} &middot; {{ p.price }} / {{ p.package_grams|meal_grams }}
+      {% if p.store_name %} &middot; {{ p.store_name }}{% endif %}
+      {% if p.purchased_on %} &middot; {{ p.purchased_on }}{% endif %}</li>
+  {% else %}<li class="small">No prices yet.</li>{% endfor %}</ul>
+</section>
+
+<section class="card" style="margin-top:24px">
+  <h2>Staple lists</h2>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.add_staple_list') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'List name', required=true) }}
+    <div class="form-actions"><button type="submit">Add list</button></div>
+  </form>
+  {% endif %}
+  {% for s in staples %}
+  <h3>{{ s.name }}</h3>
+  <ul class="list">{% for item in s.items %}
+    <li>{{ item.food.description }} {{ item.grams|meal_grams }}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No staple lists yet.</p>{% endfor %}
+</section>
+{% endblock %}

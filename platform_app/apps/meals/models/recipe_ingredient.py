@@ -23,6 +23,9 @@ class RecipeIngredient(WorkspaceScoped, db.Model):
     unit = db.Column(db.String(20), nullable=True)
     note = db.Column(db.String(200), nullable=True)
     position = db.Column(db.Integer, nullable=False, default=0)
+    group_id = db.Column(db.Integer, db.ForeignKey("meal_ingredient_groups.id", ondelete="SET NULL"),
+                         nullable=True, index=True)
+    baker_role = db.Column(db.String(20), nullable=True)  # flour, water, salt, preferment, other
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def __str__(self):

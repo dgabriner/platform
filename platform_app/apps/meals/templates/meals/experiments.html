@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, write_only %}
+{% block title %}Experiments &middot; Meal Planner{% endblock %}
+{% block content %}
+<section class="hero" data-meal-experiments>
+  <p class="small"><a href="{{ url_for('meals.home') }}" style="color:inherit">Meal Planner</a> / experiments</p>
+  <h1>Culinary experiments</h1>
+  <p>Compare hydration, flour blends, temperatures and fermentation times. Promote a successful run into a recipe version.</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:24px">
+  <h2>New experiment</h2>
+  <form method="post" action="{{ url_for('meals_kitchen.create_experiment_page') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', required=true) }}
+    <label for="recipe_id">Recipe</label>
+    <select id="recipe_id" name="recipe_id"><option value="">none</option>
+      {% for r in recipes %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    {{ field('hypothesis', 'Hypothesis', type='textarea') }}
+    {{ field('variables', 'Variables') }}
+    <div class="form-actions"><button type="submit">Start experiment</button></div>
+  </form>
+</section>
+{% else %}{{ write_only() }}{% endif %}
+
+{% for exp in experiments %}
+<section class="card" style="margin-top:24px" data-row="experiment" data-id="{{ exp.id }}">
+  <h2>{{ exp.title }} <span class="small">{{ exp.status }}</span></h2>
+  {% if exp.recipe %}<p class="small">Recipe: <a href="{{ url_for('meals.recipe_detail_page', item_id=exp.recipe.id) }}">{{ exp.recipe.name }}</a></p>{% endif %}
+  {% if exp.hypothesis %}<p>{{ exp.hypothesis }}</p>{% endif %}
+  {% if exp.variables %}<p class="small">Variables: {{ exp.variables }}</p>{% endif %}
+  <ul class="list">{% for run in exp.runs %}
+    <li data-row="experiment-run">{{ run.label }}
+      {% if run.hydration is not none %} &middot; {{ run.hydration }}% hydration{% endif %}
+      {% if run.ferment_hours is not none %} &middot; {{ run.ferment_hours }} h{% endif %}
+      {% if run.rating %} &middot; {{ run.rating }}/5{% endif %}
+      {% if run.observation %}<div class="small">{{ run.observation }}</div>{% endif %}</li>
+  {% else %}<li class="small">No runs yet.</li>{% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('meals_kitchen.add_experiment_run', item_id=exp.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('label', 'Run label', required=true) }}
+    {{ field('hydration', 'Hydration %', type='number') }}
+    {{ field('temperature_c', 'Temperature C', type='number') }}
+    {{ field('ferment_hours', 'Ferment hours', type='number') }}
+    {{ field('flour_blend', 'Flour blend') }}
+    {{ field('observation', 'Observation', type='textarea') }}
+    {{ field('rating', 'Rating', type='number') }}
+    <div class="form-actions"><button type="submit">Add run</button></div>
+  </form>
+  <form method="post" action="{{ url_for('meals_kitchen.promote_experiment_page', item_id=exp.id) }}" style="margin-top:8px">
+    {{ csrf_field() }}
+    <button type="submit">Promote to recipe</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<p class="small">No experiments yet.</p>
+{% endfor %}
+{% endblock %}

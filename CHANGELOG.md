@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Meals kitchen (meals-kitchen). Versioned recipes, cooking mode, nutrition targets, leftovers, prices, experiments, and event schedules sit on opportunities migration `0043_opp_engine` as `0044_meal_kitchen`. Live FDC lookup stays off unless `MEALS_FDC_LIVE=1`.
+
 - Opportunities engine: richer records, qualification scores, application workbench, profiles, approved material, saved views, fixture ingest and reviewable findings. Migration `0043_opp_engine` revises real estate `0042_re_acquisition_workbench`. Live fetch stays off unless `CONNECTOR_ALLOW_NETWORK` is true. Nothing is submitted or sent. `flask starter-data --workspace` stays available.
 - Real Estate acquisition workbench (re-acquisition-workbench). Pipeline stages, dossier facts, compare sets, underwriting scenarios, and activity sit on negotiations migration `0047_brk_negotiations` as `0042_re_acquisition_workbench`. Listing URLs are stored and never fetched. Live fetch stays off.
 
