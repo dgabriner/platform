@@ -21,6 +21,12 @@
   <p class="brk-muted" data-identity-note><small>Market pages show your market label, not your name. The person who invited you, brokers who keep your number as a contact, members you text directly and desk managers can see who you are.{% if member.role == 'broker' %} As a broker, so can the people you invite or keep as contacts, and in a deal room where you are the buyer's broker both sides see your name from the start.{% endif %}{% if member.is_manager %} As a desk manager, any member can find you by name in Messages.{% endif %} In a deal room, the buyer, the seller and the room's broker see each other's name, phone and company once the buyer and the seller both agree. Documents in a deal room are open to its buyer, seller and broker and to desk managers.</small></p>
 </div>
 
+<section class="brk-card cp-about-card" aria-labelledby="h-about">
+  <h2 id="h-about">About {{ cp_brand().name }}</h2>
+  <p>A private workspace for energy and environmental markets, built in {{ about.BUILD_TIME }} by one product owner directing AI agents: {{ "{:,}".format(about.CODE_TOTAL) }} lines of code and tests and {{ about.TEST_FUNCTIONS }} automated tests, for about ${{ about.COST_TOTAL }} of AI compute.</p>
+  <a class="brk-btn ghost small" href="{{ url_for('brokerage.about_page') }}">What is built, what it cost, what comes next</a>
+</section>
+
 <details class="brk-filters"{% if open_form == "profile" %} open{% endif %}>
   <summary>Edit name and company</summary>
   <form class="brk-form" method="post" action="{{ url_for('brokerage.me') }}">
