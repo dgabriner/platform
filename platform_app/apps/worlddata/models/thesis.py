@@ -15,6 +15,8 @@ class Thesis(WorkspaceScoped, db.Model):
     status = db.Column(db.String(40), nullable=False, default="active")
     domain = db.Column(db.String(80), nullable=True)  # e.g. oil_energy
     signal = db.Column(db.String(40), nullable=True)  # short stance; alerts fire when it changes
+    confidence = db.Column(db.Integer, nullable=True)  # 0-100; null means unset
+    next_review_at = db.Column(db.Date, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=True, onupdate=utcnow)
 

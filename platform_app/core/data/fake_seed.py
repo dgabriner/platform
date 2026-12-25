@@ -30,6 +30,8 @@ FAKE_SERIES = (
     ("FAKE-MILK-DEMO", "Example Milk (fake demo series)", "USD/cwt", "daily", 18.5, 1.0, 400),
     ("FAKE-DIESEL-DEMO", "Example Diesel (fake demo series)", "USD/gal", "daily", 3.8, 0.35, 400),
     ("FAKE-COCOA-DEMO", "Example Cocoa (fake demo series)", "USD/ton", "daily", 3200.0, 200.0, 400),
+    ("FAKE-MXN-DEMO", "Example USD/MXN (fake demo series)", "MXN per USD", "daily", 18.0, 0.6, 400),
+    ("FAKE-BTC-DEMO", "Example Bitcoin (fake demo series)", "USD", "daily", 42000.0, 2500.0, 400),
 )
 
 

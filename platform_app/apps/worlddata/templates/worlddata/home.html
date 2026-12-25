@@ -4,8 +4,58 @@
 {% block content %}
 <section class="hero" data-app-home="worlddata">
   <h1>World Data</h1>
-  <p>Multi-macro board: oil, rates, crypto, and shipping theses grouped by domain, with related-thesis counts.</p>
+  <p>Intelligence dashboard: theses by domain, reviews due, pending evidence, and open research questions. Signal over headline volume.</p>
+  <p class="small">
+    <a href="{{ url_for('worlddata_review.review_queue') }}">Evidence review</a>
+    &middot; <a href="{{ url_for('worlddata_lab.lab_page') }}">Research lab</a>
+    &middot; <a href="{{ url_for('worlddata_graph.graph_page') }}">Thesis graph</a>
+    &middot; <a href="{{ url_for('worlddata_briefing.briefing_page') }}">Briefing</a>
+    &middot; <a href="{{ url_for('worlddata_forecasts.forecast_list') }}">Forecasts</a>
+    &middot; <a href="{{ url_for('worlddata_jobs.research_home') }}">Research jobs</a>
+  </p>
   <p class="small" data-search-hint>Tip: use the nav Search box for &ldquo;oil&rdquo; or &ldquo;scarce&rdquo; to find the seeded oil thesis (fixture demo).</p>
+</section>
+
+<section class="card" style="margin-top:28px" data-intel-dashboard>
+  <h2>Overview</h2>
+  <div class="grid">
+    <div data-dash-due>
+      <h3>Reviews due <span class="small">{{ dash.due_reviews|length }}</span></h3>
+      {% if dash.due_reviews %}
+      <ul class="list">{% for t in dash.due_reviews %}
+        <li><a href="{{ url_for('worlddata.thesis_detail', item_id=t.id) }}">{{ t.title }}</a></li>
+      {% endfor %}</ul>
+      {% else %}<p class="small">No theses due for review.</p>{% endif %}
+    </div>
+    <div data-dash-pending>
+      <h3>Pending evidence <span class="small">{{ dash.pending_evidence|length }}</span></h3>
+      {% if dash.pending_evidence %}
+      <ul class="list">{% for e in dash.pending_evidence %}
+        <li>{{ e.title }} <span class="small">{{ e.epistemic_kind }}</span></li>
+      {% endfor %}</ul>
+      {% else %}<p class="small">No evidence waiting for review.</p>{% endif %}
+    </div>
+    <div data-dash-questions>
+      <h3>Open questions <span class="small">{{ dash.open_questions|length }}</span></h3>
+      {% if dash.open_questions %}
+      <ul class="list">{% for q in dash.open_questions %}
+        <li>{{ q.kind }}: {{ q.text }}</li>
+      {% endfor %}</ul>
+      {% else %}<p class="small">No open research questions.</p>{% endif %}
+    </div>
+  </div>
+  <h3>Domain coverage</h3>
+  <table class="data" data-domain-coverage>
+    <thead><tr><th>Domain</th><th>Theses</th></tr></thead>
+    <tbody>
+    {% for row in dash.coverage %}
+      <tr data-coverage="{{ row.key }}" data-coverage-count="{{ row.count }}">
+        <td>{{ row.label }}</td>
+        <td>{% if row.count %}{{ row.count }}{% else %}gap{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
 </section>
 
 <section class="card" style="margin-top:28px" data-thesis-filters>
@@ -41,6 +91,8 @@
     {{ field('summary', 'Summary', type='textarea') }}
     {{ field('status', 'Status', type='select', choices=status_choices) }}
     {{ field('domain', 'Domain', value='oil_energy') }}
+    {{ field('confidence', 'Confidence (0-100)') }}
+    {{ field('next_review_at', 'Next review', type='date') }}
     {{ actions('Add thesis') }}
   </form>
 </section>

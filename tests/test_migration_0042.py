@@ -71,6 +71,7 @@ def test_0042_is_the_single_head_on_0047():
         # test-change: 0043 is the single head after the opportunities engine.
         # test-change: 0044 is the single head after the meals kitchen.
         # test-change: 0045 is the single head after projects OS.
-        assert script.get_heads() == ["0045_pb_os_links"]
+        # test-change: 0046 is the single head after World Data research OS.
+        assert script.get_heads() == ["0046_wd_research_os"]
         assert script.get_revision(HEAD).down_revision == PREV
         assert script.get_revision(PREV).down_revision == "0041_pf_research_terminal"

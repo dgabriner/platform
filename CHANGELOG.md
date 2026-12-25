@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Opportunities ranking follow-up. Saved workspace weights change the score, grant funding counts only grant-like rows, and workspace category labels appear on the dashboard and forms. Live fetch, AI, and outbound sends stay off. Nothing is submitted.
+- World Data research OS (wd-research-os). Evidence attach from news now lands as pending reported claims for human review. Theses keep confidence, review dates, and version snapshots. New pages cover the intelligence dashboard, evidence review, research lab (as-of transforms, no look-ahead), related-thesis graph, forecasts with Brier scores, deterministic research jobs with provider none, and daily or weekly briefings. Demo seed adds USD/MXN and agriculture projects. `flask starter-data` still loads only the original four theses. Live fetch and AI providers stay off. Migration `0046_wd_research_os` sits on projects migration `0045_pb_os_links`.
 - Projects Today (projects-os). Goals, milestones, checklists, costs, notes, assignments, and OS links sit on meals migration `0044_meal_kitchen` as `0045_pb_os_links`. No live agent calls and no outbound sends.
 
 - Meals kitchen (meals-kitchen). Versioned recipes, cooking mode, nutrition targets, leftovers, prices, experiments, and event schedules sit on opportunities migration `0043_opp_engine` as `0044_meal_kitchen`. Live FDC lookup stays off unless `MEALS_FDC_LIVE=1`.
