@@ -24,7 +24,7 @@
     {% endfor %}
   </div>
   <ol class="cp-about-time">
-    {% for when, what in a.TIMELINE %}<li><time>{{ when }}</time><span>{{ what }}</span></li>
+    {% for when, what in a.TIMELINE %}<li><span class="cp-about-when">{{ when }}</span><span>{{ what }}</span></li>
     {% endfor %}
   </ol>
 </section>
@@ -79,7 +79,7 @@
     {% for what, pct in a.COST_KINDS %}<li><span class="cp-about-bar-label">{{ what }}</span><span class="cp-about-bar-num">{{ pct }}%</span><span class="cp-about-track" aria-hidden="true"><span style="width: {{ pct }}%"></span></span></li>
     {% endfor %}
   </ul>
-  <p class="brk-muted"><small>New input was under 1 percent. Helper agents (parallel audits, independent reviews and workflows) spent {{ a.HELPER_SHARE }} percent of the total.</small></p>
+  <p class="brk-muted"><small>Shares are rounded to whole percents. New input was under 1 percent. Helper agents (parallel audits, independent reviews and workflows) spent {{ a.HELPER_SHARE }} percent of the total.</small></p>
   <div class="cp-about-figs cp-about-figs-sm">
     {% for value, text in a.TOKENS %}<div class="cp-about-fig"><b>{{ value }}</b><span>{{ text }}</span></div>
     {% endfor %}

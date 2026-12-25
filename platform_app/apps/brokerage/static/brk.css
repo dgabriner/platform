@@ -784,7 +784,7 @@ details.cp-fold[open] > summary { border-bottom: 1px solid var(--cp-line); }
 .cp-about-time li::before { content: ""; position: absolute; left: -25px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
   background: var(--cp-surface); border: 2px solid var(--cp-accent); }
 .cp-about-time li:last-child::before { background: var(--cp-amber); border-color: var(--cp-amber); }
-.cp-about-time time { font-size: var(--cp-fs-sm); font-weight: 600; color: var(--cp-accent); }
+.cp-about-time .cp-about-when { font-size: var(--cp-fs-sm); font-weight: 600; color: var(--cp-accent); }
 .cp-about-time span { font-size: var(--cp-fs-md); color: var(--cp-ink-2); }
 .cp-about-prose p { max-width: 72ch; font-size: 15.5px; line-height: 1.65; color: var(--cp-ink-2); }
 .cp-about-caps { display: grid; gap: var(--cp-4); grid-template-columns: minmax(0, 1fr); margin: 0 0 var(--cp-5); }

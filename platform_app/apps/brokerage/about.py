@@ -11,12 +11,12 @@ AS_OF = "December 24, 2026"
 
 # --- the build at a glance (measured) ------------------------------------------------------------
 BUILD_TIME = "23 hours"
-TEST_FUNCTIONS = 502
+TEST_FUNCTIONS = 473
 FIGURES = [
     (BUILD_TIME, "from the first commit to the redesign going live"),
     ("~10 hours", "of active AI agent work"),
     ("$263", "of AI compute at API list prices"),
-    ("17,483", "lines of code, tests, templates and styles"),
+    ("17,268", "lines of code, tests, styles and docs"),
     (f"{TEST_FUNCTIONS}", "automated tests, run on two databases"),
     ("9", "releases merged to Live, each through CI"),
 ]
@@ -80,15 +80,15 @@ CAPABILITIES = [
 
 CODE = [  # non-blank lines on main (measured)
     ("Application code (Python)", 6116),
-    ("Automated tests", 6229),
+    ("Automated tests", 6014),
     ("Page templates", 2001),
     ("Styles", 1137),
     ("Specs and guides", 795),
     ("Browser scripts", 524),
     ("Database migrations", 442),
-    ("Brand files and fonts list", 239),
+    ("Brand files and font licences", 239),
 ]
-CODE_TOTAL = 17483
+CODE_TOTAL = 17268
 
 # --- what it cost (measured) ----------------------------------------------------------------------
 PRICES_NOTE = ("Claude Opus 5.5 list prices: $4 per million input tokens, $20 per million output tokens, "
@@ -104,8 +104,8 @@ COST_PHASES = [  # (phase, what it covered, model calls, dollars)
 COST_TOTAL = 263
 CALLS_TOTAL = 2614
 
-COST_KINDS = [  # (what the money paid for, percent of the total; new input was under 1 percent)
-    ("Re-reading the conversation from cache", 53),
+COST_KINDS = [  # (what the money paid for, percent of the total, largest remainder rounding; new input under 1 percent)
+    ("Re-reading the conversation from cache", 54),
     ("Writing the conversation to cache", 25),
     ("Writing code, tests and answers", 21),
 ]
@@ -117,7 +117,7 @@ TOKENS = [
     ("2,614", "model calls by 5 sessions and 28 helper agents"),
     ("3,089", "tool actions: reading, editing, running tests, screenshots, git"),
     ("about 40", "messages from the product owner"),
-    ("$0", "extra cash: the usage fell within an existing Claude plan"),
+    ("$0", "extra cash: the usage fell within an existing Claude plan with extra usage switched off"),
 ]
 
 # --- traditional delivery (estimate) --------------------------------------------------------------
@@ -154,7 +154,7 @@ MODELS = [  # (model, same tokens re-priced [measured], broad prompting, focused
     ("Claude Sonnet 5.6", "$131", "$145 to $195", "$35 to $60"),
     ("Claude Opus 5.5 (used)", "$263", "$263 (actual)", "$70 to $115"),
     ("Claude Fable 5.2", "$385", "$290 to $500", "$100 to $170"),
-    ("Fable 5.2, fast mode, maximum effort", "about $770", "$800 to $1,500", "$200 to $350"),
+    ("Claude Fable 5.2, fast mode", "about $770", "$800 to $1,500, more at maximum effort", "$200 to $350"),
 ]
 HYBRID = "$25 to $60"  # the strongest model plans and reviews, a cheaper one builds
 
@@ -200,7 +200,8 @@ OUTSIDE_AI = [
 METHOD = [
     "Tokens were counted from the logs of every session that built this app, counting each model reply once, "
     "and priced at Anthropic's list prices of December 10, 2026.",
-    "Code was counted on main as non-blank lines; tests are test functions.",
+    "Code was counted on main as non-blank lines, each file once; tests are test functions in the app and the "
+    "platform test for token redaction. The plan status comes from the Claude app's usage panel.",
     "Other models are priced on the same tokens. How many tokens another model or prompting style would need "
     "is a judgment, not a measurement, and could be off by 30 to 50 percent.",
     "Traditional figures are a feature by feature estimate at typical US and offshore rates; a standard "

@@ -52,7 +52,7 @@ def test_page_shows_the_content_and_the_totals(client, brk):
             assert item.replace("'", "&#39;") in html
     assert f'data-cost-total="{about.COST_TOTAL}"' in html and f"${about.COST_TOTAL}</td>" in html
     assert f'data-effort-total="{about.EFFORT_TOTAL}"' in html
-    assert "17,483</td>" in html and "2,614</td>" in html
+    assert f"{about.CODE_TOTAL:,}</td>" in html and f"{about.CALLS_TOTAL:,}</td>" in html
     for _feature, _days, broad, focused in about.ROADMAP:
         assert broad in html and focused in html
     assert "It does not execute, clear or settle trades" in html
@@ -62,7 +62,7 @@ def test_figures_add_up():
     assert sum(n for _part, n in about.CODE) == about.CODE_TOTAL
     assert sum(d for *_rest, d in about.COST_PHASES) == about.COST_TOTAL
     assert sum(c for _p, _w, c, _d in about.COST_PHASES) == about.CALLS_TOTAL
-    assert 99 <= sum(p for _what, p in about.COST_KINDS) <= 100   # new input was under 1 percent
+    assert sum(p for _what, p in about.COST_KINDS) == 100   # largest remainder rounding
     assert sum(d for _area, d in about.EFFORT) == about.EFFORT_BUILD
     assert about.EFFORT_BUILD + about.EFFORT_TESTS + about.EFFORT_MANAGEMENT == about.EFFORT_TOTAL
     assert 130 <= about.EFFORT_TOTAL <= 260
