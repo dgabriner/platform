@@ -112,8 +112,28 @@ never fetched.
 Fixture walk-through with hand-checked distances and expected alerts:
 `fixtures/c7_sheet/README.md`. Spec and Lows: `docs/specs/c7-real-estate.md`.
 
+## Acquisition workbench
+
+Daily desk on top of the shortlist. Spec: `docs/specs/re-acquisition-workbench.md`.
+Formulas: `docs/realestate-underwriting.md`. GIS sources (not loaded yet): `docs/realestate-gis-sources.md`.
+
+- Pipeline stages (`discovered` through `closed`, plus legacy `new`/`watching`/`visited`/`passed`)
+  stay separate from listing status (`active`, `pending`, `sold`, `off_market`).
+- Fast add stores a listing URL and never fetches it.
+- Dossier facts record verified facts, owner statements, estimates, assumptions or unknown.
+  Missing fields become due diligence questions.
+- Compare up to 6 properties. Straight-line miles from San Francisco are labeled separately
+  from approximate or verified travel time.
+- Underwriting scenarios: cash, conventional, seller financing, agricultural loan, with
+  cash-on-cash, DSCR, break-even occupancy, sensitivity and a maximum-offer worksheet.
+- Saved searches, favorites, tags, contacts, follow-up dates and activity notes.
+- Synthetic examples: rural home, vacant acreage, agricultural parcel, urban commercial.
+- Research summary page for print. No communications are sent and no offers are submitted.
+
+Land Intelligence stays a separate read-only snapshot. This app does not import it.
+
 ## Next steps
 
 Google Sheet sync both ways (needs a service account, T3), SMS for new matches (outbound, T3),
 the Real Estate bot's service token, PostGIS layers from the Land Intelligence minimal set,
-drive-time rings, per-field provenance on the dossier.
+drive-time rings, per-field provenance on the dossier, authorized GIS adapters.

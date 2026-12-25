@@ -26,9 +26,9 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 - `platform_app/apps/opportunities/README.md`
 - `README.md` (app table row)
 - `tests/test_migration_0024.py` (single-head assertion moves to 0043)
-- `tests/test_migration_0038.py` (single-head assertion moves to 0043)
-- `tests/test_migration_0040.py` (single-head assertion moves to 0043)
-- `tests/test_migration_0041.py` (single-head assertion moves to 0043)
+- `tests/test_migration_0038.py` (keeps the main single-head line check)
+- `tests/test_migration_0040.py` (single-head assertion stays on 0043)
+- `tests/test_migration_0041.py` (single-head assertion stays on 0043)
 - `tests/test_migration_0043.py`
 
 ## Forbidden
@@ -64,12 +64,12 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 - Unit: scoring, eligibility questions, deadline windows, RSS parse, fingerprint dedupe, finite amounts.
 - API: existing CRUD plus new optional fields.
 - Page: dashboard sections, workbench actions, profile sensitivity, source ingest with network off, finding review, CSRF, viewer read-only.
-- Migration: 0041 up, down, up on SQLite, existing opportunity rows survive.
+- Migration: 0043 up, down, up on SQLite, existing opportunity rows survive.
 
 ## Rollout
 
 - Feature flag: `CONNECTOR_ALLOW_NETWORK` default false. `OPPORTUNITIES_AI_ENABLED` default false.
-- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0043_opp_engine`. No column drop or rename.
+- Migration plan (expand, migrate, contract): additive columns on `opp_opportunities` and new `opp_*` tables in revision `0043_opp_engine`. Revises `0042_re_acquisition_workbench`. No column drop or rename.
 
 ## Open questions (must be empty or answered before build)
 

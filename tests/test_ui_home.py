@@ -52,8 +52,11 @@ def test_home_signed_in_lists_every_app(client, login, owner):
     assert "No unread" in html
     opportunities = _card(html, "opportunities")
     assert "Sign in to open this workspace." not in opportunities
-    # test-change: opportunities now returns a workspace summary card, not the directory fallback.
+    # test-change: opportunities now defines home_summary, so the signed-in card
+    # shows workspace counts or the empty setup line, not the directory fallback.
+    assert "Open this app." not in opportunities
     assert "No opportunities yet" in opportunities
+    assert "Add a grant, loan, contract or job to start qualifying." in opportunities
     account = client.get("/dashboard").data.decode()
     assert 'data-home-dashboard' in account and "Your greetings" in account
 

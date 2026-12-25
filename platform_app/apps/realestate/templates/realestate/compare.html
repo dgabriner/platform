@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field %}
+{% block title %}Compare properties &middot; Real Estate{% endblock %}
+{% block content %}
+<section class="hero" data-compare-page>
+  <p class="small"><a href="{{ url_for('realestate.home') }}">Real Estate</a> / Compare</p>
+  <h1>Property comparison</h1>
+  <p>Side by side, up to {{ max_compare }} properties. Straight-line miles are not drive time.</p>
+</section>
+
+{% if compare_sets %}
+<p class="pills" data-compare-sets>
+  {% for s in compare_sets %}
+  <a class="btn btn-sm btn-ghost" href="{{ url_for('realestate.compare', set=s.id) }}">{{ s.name }}</a>
+  {% endfor %}
+</p>
+{% endif %}
+
+{% if table.columns %}
+<div class="table-scroll">
+<table class="data" data-compare-table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      {% for col in table.columns %}
+      <th><a href="{{ url_for('realestate.detail', item_id=col.property.id) }}">{{ col.property.name }}</a></th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for key, label in table.rows %}
+    <tr data-compare-row="{{ key }}">
+      <td>{{ label }}</td>
+      {% for col in table.columns %}
+      <td>
+        {% set v = col[key] %}
+        {% if v is none or v == '' %}-
+        {% elif key in ("price", "price_per_acre", "monthly_payment") %}{{ "${:,.0f}".format(v) }}
+        {% else %}{{ v }}{% endif %}
+      </td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if can_write %}
+<form method="post" action="{{ url_for('realestate.save_compare_set') }}" class="inline-form" data-save-compare>
+  {{ csrf_field() }}
+  <label for="compare-name">Save this set</label>
+  <input id="compare-name" name="name" required maxlength="200">
+  {% for col in table.columns %}
+  <input type="hidden" name="ids" value="{{ col.property.id }}">
+  {% endfor %}
+  <button type="submit">Save comparison</button>
+</form>
+{% endif %}
+{% else %}
+<p class="small">Pick properties on the shortlist, then open Compare. You can also open a saved set.</p>
+{% endif %}
+{% endblock %}

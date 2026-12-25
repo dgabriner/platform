@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from platform_app import create_app
 from platform_app.core.extensions import db
 
-PREV = "0041_pf_research_terminal"
+PREV = "0042_re_acquisition_workbench"
 HEAD = "0043_opp_engine"
 NEW_TABLES = {
     "opp_sources", "opp_categories", "opp_profiles", "opp_profile_facts", "opp_materials",
@@ -17,7 +17,7 @@ NEW_TABLES = {
 
 @pytest.fixture()
 def app_at_prev(tmp_path):
-    app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'opp41.db'}"})
+    app = create_app("testing", {"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'opp43.db'}"})
     with app.app_context():
         flask_migrate.upgrade(revision=PREV)
         yield app
@@ -61,10 +61,11 @@ def test_0043_up_down_up_keeps_existing_opportunity(app_at_prev):
     assert db.session.execute(text("SELECT count(*) FROM opp_opportunities")).scalar() == 1
 
 
-def test_0043_is_the_single_head_on_0041():
+def test_0043_is_the_single_head_on_0042():
     app = create_app("testing")
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         assert script.get_heads() == [HEAD]
         assert script.get_revision(HEAD).down_revision == PREV
+        assert script.get_revision(PREV).down_revision == "0047_brk_negotiations"

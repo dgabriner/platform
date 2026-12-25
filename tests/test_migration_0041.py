@@ -43,6 +43,6 @@ def test_0041_is_the_single_head_on_0040():
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
         # test-change: 0043 is the single head after the opportunities engine.
         heads = script.get_heads()
-        assert len(heads) == 1
+        assert heads == ["0043_opp_engine"]
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV
