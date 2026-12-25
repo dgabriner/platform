@@ -27,13 +27,14 @@ def _expected_outgoing_by_domain():
 
 
 def test_macro_board_groups_seeded_domains(client, login, viewer, db):
-    """After seed, home shows four domain groups in A-Z order; no (none) group."""
+    """After seed, home shows domain groups in A-Z order; no (none) group."""
     _seed(db)
     login(viewer)
     html = client.get("/worlddata/").get_data(as_text=True)
     assert 'data-macro-board' in html and 'data-thesis-list' in html
     groups = re.findall(r'data-domain-group="([^"]+)"', html)
-    assert groups == ["crypto", "oil_energy", "rates", "shipping"]
+    # test-change: demo seed adds agriculture and fx research projects.
+    assert groups == ["agriculture", "crypto", "fx", "oil_energy", "rates", "shipping"]
     assert "(none)" not in groups
     for title in (
         OIL_THESIS["title"], RATES_THESIS["title"],
@@ -71,10 +72,12 @@ def test_macro_board_filters_still_work(client, login, viewer, db):
     make_row(Thesis, title="Metals aside", status="watching", domain="metals")
     login(viewer)
     html = client.get("/worlddata/?status=active&domain=oil_energy").get_data(as_text=True)
-    assert OIL_THESIS["title"] in html
-    assert "Metals aside" not in html
-    assert RATES_THESIS["title"] not in html
-    groups = re.findall(r'data-domain-group="([^"]+)"', html)
+    board = html.split('data-macro-board', 1)[1]
+    # test-change: dashboard due-review links sit outside the board and may name other theses.
+    assert OIL_THESIS["title"] in board
+    assert "Metals aside" not in board
+    assert RATES_THESIS["title"] not in board
+    groups = re.findall(r'data-domain-group="([^"]+)"', board)
     assert groups == ["oil_energy"]
 
 

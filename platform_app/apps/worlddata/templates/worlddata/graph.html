@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Thesis graph &middot; World Data{% endblock %}
+{% block content %}
+<section class="hero" data-thesis-graph>
+  <p class="small"><a href="{{ url_for('worlddata.home') }}">World Data</a></p>
+  <h1>Thesis graph</h1>
+  <p>Related-thesis links first. Roles drives and driven_by are hypothesized causal links until evidence records them. Correlation is not causation.</p>
+</section>
+<section class="card" style="margin-top:28px" data-graph-nodes>
+  <h2>Theses <span class="small">{{ nodes|length }}</span></h2>
+  <ul class="list">
+  {% for n in nodes %}
+    <li data-graph-node="{{ n.id }}"><a href="{{ url_for('worlddata.thesis_detail', item_id=n.id) }}">{{ n.title }}</a>
+      <span class="small">{{ n.domain }}</span></li>
+  {% endfor %}
+  </ul>
+</section>
+<section class="card" style="margin-top:28px" data-graph-edges>
+  <h2>Relationships <span class="small">{{ links|length }}</span></h2>
+  {% if links %}
+  <ul class="list">
+  {% for link in links %}
+    <li data-graph-edge="{{ link.id }}" data-role="{{ link.role }}" data-link-status="{{ link.status }}">
+      <a href="{{ url_for('worlddata.thesis_detail', item_id=link.from_id) }}">{{ link.from_title }}</a>
+      <span class="role">{{ link.role }}</span>
+      <a href="{{ url_for('worlddata.thesis_detail', item_id=link.to_id) }}">{{ link.to_title }}</a>
+      <span class="small">{{ link.status }}{% if link.note %} &middot; {{ link.note }}{% endif %}</span>
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="small">No related-thesis edges yet.</p>{% endif %}
+</section>
+<section class="card" style="margin-top:28px" data-graph-questions>
+  <h2>Adjacent open questions <span class="small">{{ questions|length }}</span></h2>
+  {% if questions %}
+  <ul class="list">{% for q in questions %}
+    <li data-row="research-question">{{ q.kind }}: {{ q.text }}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="small">No open research questions.</p>{% endif %}
+</section>
+{% endblock %}

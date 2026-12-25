@@ -21,6 +21,8 @@ class ThesisSchema(Schema):
     summary = fields.String(allow_none=True)
     status = fields.String(load_default="active", validate=validate.OneOf(THESIS_STATUSES))
     domain = fields.String(allow_none=True, validate=validate.Length(max=80))
+    confidence = fields.Integer(allow_none=True, validate=validate.Range(min=0, max=100))
+    next_review_at = fields.Date(allow_none=True)
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True, allow_none=True)
 
