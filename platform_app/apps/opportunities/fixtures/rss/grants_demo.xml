@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example grant feed (fake)</title>
+    <link>https://meta.example/sources/grants.xml</link>
+    <description>Offline fixture. meta.example. Never fetched.</description>
+    <item>
+      <title>Example rural energy grant cycle (fake)</title>
+      <link>https://meta.example/grants/rural-energy-cycle</link>
+      <guid>meta.example-grant-energy-1</guid>
+      <category>grant</category>
+      <description>Fixture grant for farm energy upgrades. meta.example</description>
+    </item>
+    <item>
+      <title>Example bakery facility grant (fake)</title>
+      <link>https://meta.example/grants/bakery-facility</link>
+      <guid>meta.example-grant-bakery-1</guid>
+      <category>grant</category>
+      <description>Fixture bakery expansion grant. meta.example</description>
+    </item>
+  </channel>
+</rss>

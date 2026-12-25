@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}Sources &middot; Opportunities{% endblock %}
+{% block content %}
+<section class="hero"><h1>Source registry</h1>
+  <p><a href="{{ url_for('opportunities.home') }}">All opportunities</a></p>
+  <p class="small">Network operations stay off unless CONNECTOR_ALLOW_NETWORK is true. Demo sources read offline fixtures.</p>
+</section>
+<section class="card" style="margin-top:28px">
+  <h2>Official catalog</h2>
+  <ul class="list">{% for name, kind, url, note in catalog %}
+    <li>{{ name }} <span class="small">{{ url }} &middot; {{ note }}</span></li>
+  {% endfor %}</ul>
+</section>
+{% for source in rows %}
+<section class="card" style="margin-top:28px" data-source="{{ source.id }}">
+  <h2>{{ source.name }}</h2>
+  <p class="small">{{ source.kind }} {% if source.url %}{{ source.url }}{% endif %}
+    {% if source.is_demo %} &middot; demo fixture{% endif %}
+    {% if source.last_error %} &middot; {{ source.last_error }}{% endif %}</p>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('opportunities_engine.ingest', source_id=source.id) }}">
+    {{ csrf_field() }}{{ actions('Ingest') }}
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card" style="margin-top:28px"><p class="small">No sources yet.</p></section>
+{% endfor %}
+{% if can_write %}
+<section class="card" style="margin-top:28px">
+  <h2>Add source</h2>
+  <form method="post" action="{{ url_for('opportunities_engine.create_source') }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=[('rss','rss'),('api','api'),('official','official'),('manual','manual'),('careers','careers')]) }}
+    {{ field('url', 'URL', placeholder='https://') }}
+    {{ field('is_demo', 'Demo fixture source', type='checkbox') }}
+    {{ field('license_note', 'License note') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+{% endblock %}

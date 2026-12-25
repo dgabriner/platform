@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, write_only %}
+{% block title %}Findings &middot; Opportunities{% endblock %}
+{% block content %}
+<section class="hero"><h1>Research findings</h1>
+  <p><a href="{{ url_for('opportunities.home') }}">All opportunities</a></p>
+  <p class="small">Human review is required before a finding can change an opportunity. Nothing is submitted.</p>
+</section>
+{% for row in rows %}
+<section class="card" style="margin-top:28px" data-finding="{{ row.id }}" data-review="{{ row.review_status }}">
+  <h2>{{ row.title }}</h2>
+  <p>{{ row.body }}</p>
+  <p class="small">{{ row.confidence }} &middot; {{ row.review_status }} &middot; {{ row.provider }}
+    {% if row.as_of %} &middot; {{ row.as_of.isoformat() }}{% endif %}</p>
+  {% if row.citation %}{% set href = row.citation|safe_http_url %}{% if href %}<p><a href="{{ href }}" rel="noopener noreferrer">{{ href }}</a></p>{% else %}<p>{{ row.citation }}</p>{% endif %}{% endif %}
+  {% if can_write %}
+  <form method="post" action="{{ url_for('opportunities_engine.review', finding_id=row.id) }}">
+    {{ csrf_field() }}
+    <button name="decision" value="accepted" type="submit">Accept</button>
+    <button name="decision" value="rejected" type="submit">Reject</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card" style="margin-top:28px"><p class="small">No findings yet.</p></section>
+{% endfor %}
+{% if not can_write %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+{% endblock %}

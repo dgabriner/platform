@@ -9,7 +9,18 @@ class OpportunityAdmin(OwnerModelView):
     column_searchable_list = ("name", "source_url", "notes")
     column_filters = ("name", "kind", "source_url", "amount_min", "amount_max", "deadline", "status", "owner_area", "workspace_id", "created_at")
     column_default_sort = ("id", True)
-    form_choices = {"kind": [("grant", "grant"), ("loan", "loan"), ("business", "business"), ("land", "land")], "status": [("new", "new"), ("researching", "researching"), ("applying", "applying"), ("passed", "passed"), ("won", "won")], "owner_area": [("sf_lv", "SF/LV"), ("sf_state", "SF State"), ("farm", "Farm"), ("personal", "Personal")]}
+    form_choices = {
+        "kind": [(code, code) for code in (
+            "grant", "loan", "business", "land", "ag_grant", "business_financing", "incentive",
+            "contract", "consulting", "employment", "partnership", "real_estate", "equipment",
+            "acquisition", "tax_incentive", "research_funding")],
+        "status": [(code, code) for code in (
+            "new", "researching", "applying", "passed", "won", "discovered", "screening",
+            "qualified", "preparing", "submitted", "awaiting_decision", "awarded", "declined", "closed")],
+        "owner_area": [("sf_lv", "SF/LV"), ("sf_state", "SF State"), ("farm", "Farm"), ("personal", "Personal")],
+        "eligibility": [("confirmed", "confirmed"), ("potentially_eligible", "potentially_eligible"),
+                        ("ineligible", "ineligible"), ("unknown", "unknown")],
+    }
 
 
 def register(admin):
