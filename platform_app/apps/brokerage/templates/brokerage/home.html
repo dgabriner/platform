@@ -48,10 +48,12 @@
     {% if recent %}<p class="cp-panel-foot">Sellers' stated asks, to discuss. Not executable quotes.</p>{% endif %}
   </section>
 
+  {% if strip %}
   <section class="cp-ov-refs" aria-labelledby="h-refs">
     <div class="cp-sec-head"><h2 id="h-refs">Reference prices</h2><a href="{{ url_for('brokerage.market', _anchor='refs') }}">All</a></div>
     {{ mk.ref_strip(strip) }}
   </section>
+  {% endif %}
 </div>
 
 {% if apps %}

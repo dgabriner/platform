@@ -13,7 +13,7 @@ import math
 from flask import abort, render_template, request, url_for
 from sqlalchemy import String, func, or_
 
-from platform_app.apps.brokerage import access, queries
+from platform_app.apps.brokerage import access, queries, samples
 from platform_app.apps.brokerage.access import member_required
 from platform_app.apps.brokerage.constants import (
     ENERGY_TYPES,
@@ -96,7 +96,7 @@ def read_filters(args):
 
 def browse_query(clean):
     """select(Listing) of active listings in the brokerage workspace matching `clean`."""
-    stmt = access.scoped(Listing).where(Listing.status == "active")
+    stmt = samples.apply_listing(access.scoped(Listing).where(Listing.status == "active"))
     for name in ("region", "energy_type", "price_type"):
         if name in clean:
             stmt = stmt.where(getattr(Listing, name) == clean[name])

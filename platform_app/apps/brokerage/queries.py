@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import or_
 
-from platform_app.apps.brokerage import access
+from platform_app.apps.brokerage import access, samples
 from platform_app.apps.brokerage.models.listing import Listing
 from platform_app.apps.brokerage.models.room import Message, Room, RoomRead
 from platform_app.core.extensions import db
@@ -14,7 +14,7 @@ from platform_app.core.extensions import db
 def listing_by_ref_or_404(ref: str) -> Listing:
     from flask import abort
     listing = db.session.execute(access.scoped(Listing).filter_by(ref=(ref or "").upper())).scalar()
-    if listing is None:
+    if listing is None or samples.hides_listing(listing):
         abort(404)
     return listing
 
@@ -22,7 +22,7 @@ def listing_by_ref_or_404(ref: str) -> Listing:
 def can_view_listing(member, listing) -> bool:
     """Active listings are visible to every member; other statuses only to the owner, the
     parties of one of its rooms and managers."""
-    if listing is None or member is None:
+    if listing is None or member is None or samples.hides_listing(listing):
         return False
     if listing.status == "active" or member.is_manager or listing.owner_id == member.id:
         return True
@@ -38,7 +38,8 @@ def can_edit_listing(member, listing) -> bool:
 
 # --- rooms ---------------------------------------------------------------------------------
 def can_view_room(member, room) -> bool:
-    return member is not None and room is not None and (member.id in room.party_ids() or member.is_manager)
+    return (member is not None and room is not None and not samples.hides_room(room)
+            and (member.id in room.party_ids() or member.is_manager))
 
 
 def room_or_404(room_id, member) -> Room:
@@ -54,9 +55,10 @@ def room_or_404(room_id, member) -> Room:
 
 def rooms_for(member):
     """select(Room) for the rooms `member` is a party of, newest activity first."""
-    return (access.scoped(Room)
-            .where(or_(Room.buyer_id == member.id, Room.seller_id == member.id, Room.broker_id == member.id))
-            .order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc(), Room.id.desc()))
+    return samples.apply_rooms(
+        access.scoped(Room)
+        .where(or_(Room.buyer_id == member.id, Room.seller_id == member.id, Room.broker_id == member.id))
+        .order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc(), Room.id.desc()))
 
 
 def unread_room_ids(member) -> set[int]:
@@ -156,7 +158,7 @@ def known_member_ids(member) -> set[int]:
     active = db.session.execute(
         db.select(Member.id).where(Member.workspace_id == ws, Member.id.in_(ids), Member.status == "active")
     ).scalars().all()
-    return set(active)
+    return samples.drop_sample_ids(set(active), ws)
 
 
 def details_member_ids(member) -> set[int]:
@@ -169,7 +171,8 @@ def details_member_ids(member) -> set[int]:
         return set()
     ws = member.workspace_id
     if member.is_manager:
-        return set(db.session.execute(db.select(Member.id).where(Member.workspace_id == ws)).scalars())
+        ids = set(db.session.execute(db.select(Member.id).where(Member.workspace_id == ws)).scalars())
+        return samples.drop_sample_ids(ids, ws)
     ids: set[int] = set()
     my_phones = db.select(Contact.phone_e164).where(Contact.workspace_id == ws, Contact.owner_id == member.id)
     for stmt in (
@@ -184,7 +187,7 @@ def details_member_ids(member) -> set[int]:
         if room.revealed:
             ids.update(room.party_ids())
     ids.discard(member.id)
-    return ids
+    return samples.drop_sample_ids(ids, ws)
 
 
 def may_see_details(member, other) -> bool:
@@ -218,14 +221,19 @@ def thread_or_404(thread_id, member):
     thread = db.session.get(Thread, thread_id)
     if thread is None or thread.workspace_id != access.workspace_id() or not thread.has(member):
         abort(404)
+    other = thread.other(member)
+    if samples.hides_member(other):
+        abort(404)
     return thread
 
 
 def threads_for(member):
     from platform_app.apps.brokerage.models.thread import Thread
-    return (access.scoped(Thread)
-            .where(or_(Thread.member_a_id == member.id, Thread.member_b_id == member.id))
-            .order_by(db.func.coalesce(Thread.last_message_at, Thread.created_at).desc(), Thread.id.desc()))
+    return samples.apply_threads(
+        access.scoped(Thread)
+        .where(or_(Thread.member_a_id == member.id, Thread.member_b_id == member.id))
+        .order_by(db.func.coalesce(Thread.last_message_at, Thread.created_at).desc(), Thread.id.desc()),
+        member)
 
 
 def unread_thread_ids(member) -> set[int]:
@@ -239,9 +247,11 @@ def unread_thread_ids(member) -> set[int]:
              .where(ThreadMessage.thread_id == Thread.id, ThreadMessage.sender_id != member.id,
                     or_(my_read.is_(None), ThreadMessage.created_at > my_read))
              .correlate(Thread).exists())
-    stmt = (db.select(Thread.id)
-            .where(Thread.workspace_id == member.workspace_id,
-                   or_(Thread.member_a_id == member.id, Thread.member_b_id == member.id), and_(newer)))
+    stmt = samples.apply_threads(
+        db.select(Thread.id)
+        .where(Thread.workspace_id == member.workspace_id,
+               or_(Thread.member_a_id == member.id, Thread.member_b_id == member.id), and_(newer)),
+        member)
     return set(db.session.execute(stmt).scalars().all())
 
 

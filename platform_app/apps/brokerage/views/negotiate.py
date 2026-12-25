@@ -19,7 +19,7 @@ import datetime as dt
 from flask import abort, flash, redirect, request
 from sqlalchemy.exc import IntegrityError
 
-from platform_app.apps.brokerage import access, proposals, queries
+from platform_app.apps.brokerage import access, proposals, queries, samples
 from platform_app.apps.brokerage.access import member_required
 from platform_app.apps.brokerage.models.proposal import Proposal
 from platform_app.apps.brokerage.models.room import Message
@@ -266,7 +266,7 @@ def desk_queues(viewer, now=None, limit=300) -> dict:
     from platform_app.apps.brokerage.models.room import Room
     now = now or utcnow()
     rooms = db.session.execute(
-        access.scoped(Room).where(Room.stage.notin_(CLOSED_STAGES))
+        samples.apply_rooms(access.scoped(Room).where(Room.stage.notin_(CLOSED_STAGES)))
         .options(selectinload(Room.listing), selectinload(Room.buyer), selectinload(Room.seller),
                  selectinload(Room.broker))
         .order_by(db.func.coalesce(Room.last_message_at, Room.created_at).desc()).limit(limit)).scalars().all()

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hide Counterparty sample data (cp9-hide-samples). A Samples switch on Counterparty pages hides every Sample listing, member, contact, room, text and reference price for this browser. Nothing is deleted. Show samples brings the rows back.
 - Meals kitchen (meals-kitchen). Versioned recipes, cooking mode, nutrition targets, leftovers, prices, experiments, and event schedules sit on opportunities migration `0043_opp_engine` as `0044_meal_kitchen`. Live FDC lookup stays off unless `MEALS_FDC_LIVE=1`.
 
 - Opportunities engine: richer records, qualification scores, application workbench, profiles, approved material, saved views, fixture ingest and reviewable findings. Migration `0043_opp_engine` revises real estate `0042_re_acquisition_workbench`. Live fetch stays off unless `CONNECTOR_ALLOW_NETWORK` is true. Nothing is submitted or sent. `flask starter-data --workspace` stays available.
