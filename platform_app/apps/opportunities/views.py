@@ -62,6 +62,16 @@ def _choices(codes, labels):
     return [(code, labels[code]) for code in codes]
 
 
+def workspace_kind_labels():
+    """Catalog labels, with any workspace category label applied on top."""
+    labels = dict(KIND_LABELS)
+    rows = db.session.execute(Category.scoped().limit(50)).scalars().all()
+    for row in rows:
+        if row.active and row.code in labels and row.label:
+            labels[row.code] = row.label
+    return labels
+
+
 def _parse():
     name = form_str("name", required=True)
     kind = check_choice(form_str("kind") or "grant", KINDS, "type")
@@ -125,11 +135,12 @@ def _page_context():
     categories = db.session.execute(
         Category.scoped().order_by(Category.code).limit(50)
     ).scalars().all()
+    kind_labels = workspace_kind_labels()
     return dict(
-        summary=summary, groups=groups, kinds=KINDS, kind_labels=KIND_LABELS,
+        summary=summary, groups=groups, kinds=KINDS, kind_labels=kind_labels,
         status_labels=STATUS_LABELS, owner_labels=OWNER_AREA_LABELS,
         eligibility_labels=ELIGIBILITY_LABELS, saved_views=SAVED_VIEWS,
-        kind_choices=_choices(KINDS, KIND_LABELS),
+        kind_choices=_choices(KINDS, kind_labels),
         status_choices=_choices(STATUSES, STATUS_LABELS),
         owner_choices=_choices(OWNER_AREAS, OWNER_AREA_LABELS),
         eligibility_choices=_choices(ELIGIBILITY, ELIGIBILITY_LABELS),
@@ -214,7 +225,7 @@ def detail(item_id):
         Material.scoped().where(Material.approved.is_(True)).order_by(Material.title).limit(50)
     ).scalars().all()
     return render_template(
-        "opportunities/detail.html", item=obj, kind_labels=KIND_LABELS,
+        "opportunities/detail.html", item=obj, kind_labels=workspace_kind_labels(),
         status_labels=STATUS_LABELS, owner_labels=OWNER_AREA_LABELS,
         eligibility_labels=ELIGIBILITY_LABELS, scored=scored, work_items=work_items,
         followups=followups, materials=materials, can_write=require_write(),

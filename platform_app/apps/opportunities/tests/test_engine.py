@@ -296,6 +296,17 @@ def test_ingest_keeps_research_funding_kind(app, db):
     assert row.kind == "research_funding"
 
 
+def test_workspace_category_label_replaces_catalog_label(client, login, member):
+    _add(name="Example labeled ag grant (fake)", kind="ag_grant")
+    login(member)
+    client.post("/opportunities/categories", data={
+        "code": "ag_grant", "label": "Farm funding",
+    }, follow_redirects=True)
+    html = client.get(HOME).data.decode()
+    assert "Farm funding" in html
+    assert 'data-category="ag_grant"' in html
+
+
 def test_other_workspace_profile_is_404(client, login, viewer, make_workspace):
     other = make_workspace("other-ws")
     profile = Profile(workspace_id=other.id, name="Other profile (fake)", kind="business")
