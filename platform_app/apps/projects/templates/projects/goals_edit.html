@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions %}
+{% block title %}Edit Goal &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="card narrow" style="margin-top:28px;max-width:640px">
+  <h2>Edit</h2>
+  <form method="post" action="{{ url_for('goals_ui.edit', item_id=item.id) }}">
+    {{ csrf_field() }}
+    {{ field('name', 'Name', value=item.name or '') }}
+    {{ field('area', 'Area', value=item.area or '') }}
+    {{ field('status', 'Status', type='select', choices=[('idea', 'idea'), ('active', 'active'), ('paused', 'paused'), ('done', 'done')], value=item.status) }}
+    {{ field('target_date', 'Target Date', type='date', value=item.target_date.isoformat() if item.target_date else '') }}
+    {{ field('description', 'Description', type='textarea', value=item.description or '') }}
+    {{ actions('Save', cancel_url=url_for('goals_ui.list_page')) }}
+  </form>
+</section>
+{% endblock %}

@@ -120,7 +120,7 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     from flask import current_app
     cfg = current_app.extensions["migrate"].migrate.get_config()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0043_opp_engine"]  # test-change: 0043 opportunities engine sits on real estate 0042
+    assert script.get_heads() == ["0045_pb_os_links"]  # test-change: projects OS sits on meals kitchen 0044
     assert script.get_revision("0025_p31_managed_rules_armed").down_revision == HEAD
     assert script.get_revision("0026_wd_worlddata").down_revision == "0025_p31_managed_rules_armed"
     assert script.get_revision("0027_wd_feeds_news").down_revision == "0026_wd_worlddata"
@@ -141,3 +141,5 @@ def test_0024_is_followed_by_a_single_head(app_at_prev):
     assert script.get_revision("0047_brk_negotiations").down_revision == "0041_pf_research_terminal"
     assert script.get_revision("0042_re_acquisition_workbench").down_revision == "0047_brk_negotiations"
     assert script.get_revision("0043_opp_engine").down_revision == "0042_re_acquisition_workbench"
+    assert script.get_revision("0044_meal_kitchen").down_revision == "0043_opp_engine"
+    assert script.get_revision("0045_pb_os_links").down_revision == "0044_meal_kitchen"

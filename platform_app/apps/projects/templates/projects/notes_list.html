@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% from "macros/tables.html" import empty_state, row_actions %}
+{% block title %}Notes &middot; Hello, DB{% endblock %}
+{% block content %}
+<section class="hero" data-resource-list="notes">
+  <h1>Notes</h1>
+</section>
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-create-form="note">
+  <h2>Add</h2>
+  <form method="post" action="{{ url_for('notes_ui.create') }}" class="inline-form"
+        hx-post="{{ url_for('notes_ui.create') }}" hx-swap="none">
+    {{ csrf_field() }}
+    {{ field('title', 'Title', required=true) }}
+    {{ field('kind', 'Kind', type='select', choices=[('research', 'research'), ('decision', 'decision'), ('meeting', 'meeting'), ('retro', 'retro'), ('lesson', 'lesson'), ('activity', 'activity')], value='research') }}
+    {{ field('status', 'Status', type='select', choices=[('open', 'open'), ('pending', 'pending'), ('approved', 'approved'), ('rejected', 'rejected'), ('done', 'done')], value='open') }}
+    {{ field('body', 'Body', type='textarea') }}
+    {{ field('project_id', 'Project id', type='number') }}
+    {{ field('task_id', 'Task id', type='number') }}
+    {{ actions('Add') }}
+  </form>
+</section>
+{% else %}<section class="card" style="margin-top:28px">{{ write_only() }}</section>{% endif %}
+<section class="card" style="margin-top:28px">
+  <h2>Rows <span class="small">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <table class="data"><thead><tr><th>Title</th><th>Kind</th><th>Status</th><th>Body</th><th>project</th><th>task</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}
+    <tr data-row="note" data-id="{{ row.id }}"><td>{{ row.title }}</td><td>{{ row.kind }}</td><td>{{ row.status }}</td><td>{{ row.body }}</td><td>{{ row.project_id }}</td><td>{{ row.task_id }}</td>
+      <td>{{ row_actions(edit_url=url_for('notes_ui.edit_form', item_id=row.id),
+                         delete_url=url_for('notes_ui.delete', item_id=row.id)) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty_state('notes') }}{% endif %}
+</section>
+{% endblock %}

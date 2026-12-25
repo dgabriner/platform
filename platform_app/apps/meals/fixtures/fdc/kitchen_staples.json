@@ -1,0 +1,798 @@
+[
+ {
+  "fdcId": 173647,
+  "description": "Beverages, water, tap, drinking",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 14411,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 14,
+   "code": "1400",
+   "description": "Beverages"
+  },
+  "foodPortions": [
+   {
+    "id": 93025,
+    "gramWeight": 1000.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "liter",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93024,
+    "gramWeight": 237.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "serving 8 fl oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 93023,
+    "gramWeight": 29.6,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "fl oz",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ],
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1087,
+     "number": "301",
+     "name": "Calcium, Ca",
+     "rank": 5300,
+     "unitName": "mg"
+    },
+    "amount": 3.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1089,
+     "number": "303",
+     "name": "Iron, Fe",
+     "rank": 5400,
+     "unitName": "mg"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1090,
+     "number": "304",
+     "name": "Magnesium, Mg",
+     "rank": 5500,
+     "unitName": "mg"
+    },
+    "amount": 1.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1092,
+     "number": "306",
+     "name": "Potassium, K",
+     "rank": 5700,
+     "unitName": "mg"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "amount": 4.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1162,
+     "number": "401",
+     "name": "Vitamin C, total ascorbic acid",
+     "rank": 6300,
+     "unitName": "mg"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1258,
+     "number": "606",
+     "name": "Fatty acids, total saturated",
+     "rank": 9700,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   }
+  ]
+ },
+ {
+  "fdcId": 173468,
+  "description": "Salt, table",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 2047,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 2,
+   "code": "0200",
+   "description": "Spices and Herbs"
+  },
+  "foodPortions": [
+   {
+    "id": 92596,
+    "gramWeight": 292.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92594,
+    "gramWeight": 6.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "tsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92595,
+    "gramWeight": 18.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 92597,
+    "gramWeight": 0.4,
+    "sequenceNumber": 4,
+    "amount": 1.0,
+    "modifier": "dash",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ],
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1087,
+     "number": "301",
+     "name": "Calcium, Ca",
+     "rank": 5300,
+     "unitName": "mg"
+    },
+    "amount": 24.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1089,
+     "number": "303",
+     "name": "Iron, Fe",
+     "rank": 5400,
+     "unitName": "mg"
+    },
+    "amount": 0.33
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1090,
+     "number": "304",
+     "name": "Magnesium, Mg",
+     "rank": 5500,
+     "unitName": "mg"
+    },
+    "amount": 1.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1092,
+     "number": "306",
+     "name": "Potassium, K",
+     "rank": 5700,
+     "unitName": "mg"
+    },
+    "amount": 8.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "amount": 38758.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1162,
+     "number": "401",
+     "name": "Vitamin C, total ascorbic acid",
+     "rank": 6300,
+     "unitName": "mg"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1258,
+     "number": "606",
+     "name": "Fatty acids, total saturated",
+     "rank": 9700,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   }
+  ]
+ },
+ {
+  "fdcId": 175043,
+  "description": "Leavening agents, yeast, baker's, active dry",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 18375,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 18,
+   "code": "1800",
+   "description": "Baked Products"
+  },
+  "foodPortions": [
+   {
+    "id": 95490,
+    "gramWeight": 12.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95489,
+    "gramWeight": 4.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "tsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 95491,
+    "gramWeight": 7.2,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "packet",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ],
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "amount": 325.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "amount": 40.44
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "amount": 7.61
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "amount": 41.22
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "amount": 26.9
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1087,
+     "number": "301",
+     "name": "Calcium, Ca",
+     "rank": 5300,
+     "unitName": "mg"
+    },
+    "amount": 30.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1089,
+     "number": "303",
+     "name": "Iron, Fe",
+     "rank": 5400,
+     "unitName": "mg"
+    },
+    "amount": 2.17
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1090,
+     "number": "304",
+     "name": "Magnesium, Mg",
+     "rank": 5500,
+     "unitName": "mg"
+    },
+    "amount": 54.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1092,
+     "number": "306",
+     "name": "Potassium, K",
+     "rank": 5700,
+     "unitName": "mg"
+    },
+    "amount": 955.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "amount": 51.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1162,
+     "number": "401",
+     "name": "Vitamin C, total ascorbic acid",
+     "rank": 6300,
+     "unitName": "mg"
+    },
+    "amount": 0.3
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1258,
+     "number": "606",
+     "name": "Fatty acids, total saturated",
+     "rank": 9700,
+     "unitName": "g"
+    },
+    "amount": 1.001
+   }
+  ]
+ },
+ {
+  "fdcId": 169640,
+  "description": "Honey",
+  "dataType": "SR Legacy",
+  "publicationDate": "4/1/2019",
+  "ndbNumber": 19296,
+  "foodClass": "FinalFood",
+  "foodCategory": {
+   "id": 19,
+   "code": "1900",
+   "description": "Sweets"
+  },
+  "foodPortions": [
+   {
+    "id": 85264,
+    "gramWeight": 339.0,
+    "sequenceNumber": 1,
+    "amount": 1.0,
+    "modifier": "cup",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85265,
+    "gramWeight": 21.0,
+    "sequenceNumber": 2,
+    "amount": 1.0,
+    "modifier": "tbsp",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   },
+   {
+    "id": 85266,
+    "gramWeight": 14.0,
+    "sequenceNumber": 3,
+    "amount": 1.0,
+    "modifier": "packet (0.5 oz)",
+    "measureUnit": {
+     "id": 9999,
+     "name": "undetermined",
+     "abbreviation": "undetermined"
+    }
+   }
+  ],
+  "foodNutrients": [
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1008,
+     "number": "208",
+     "name": "Energy",
+     "rank": 300,
+     "unitName": "kcal"
+    },
+    "amount": 304.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1003,
+     "number": "203",
+     "name": "Protein",
+     "rank": 600,
+     "unitName": "g"
+    },
+    "amount": 0.3
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1004,
+     "number": "204",
+     "name": "Total lipid (fat)",
+     "rank": 800,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1005,
+     "number": "205",
+     "name": "Carbohydrate, by difference",
+     "rank": 1110,
+     "unitName": "g"
+    },
+    "amount": 82.4
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1079,
+     "number": "291",
+     "name": "Fiber, total dietary",
+     "rank": 1200,
+     "unitName": "g"
+    },
+    "amount": 0.2
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 2000,
+     "number": "269",
+     "name": "Total Sugars",
+     "rank": 1510,
+     "unitName": "g"
+    },
+    "amount": 82.12
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1087,
+     "number": "301",
+     "name": "Calcium, Ca",
+     "rank": 5300,
+     "unitName": "mg"
+    },
+    "amount": 6.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1089,
+     "number": "303",
+     "name": "Iron, Fe",
+     "rank": 5400,
+     "unitName": "mg"
+    },
+    "amount": 0.42
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1090,
+     "number": "304",
+     "name": "Magnesium, Mg",
+     "rank": 5500,
+     "unitName": "mg"
+    },
+    "amount": 2.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1092,
+     "number": "306",
+     "name": "Potassium, K",
+     "rank": 5700,
+     "unitName": "mg"
+    },
+    "amount": 52.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1093,
+     "number": "307",
+     "name": "Sodium, Na",
+     "rank": 5800,
+     "unitName": "mg"
+    },
+    "amount": 4.0
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1162,
+     "number": "401",
+     "name": "Vitamin C, total ascorbic acid",
+     "rank": 6300,
+     "unitName": "mg"
+    },
+    "amount": 0.5
+   },
+   {
+    "type": "FoodNutrient",
+    "nutrient": {
+     "id": 1258,
+     "number": "606",
+     "name": "Fatty acids, total saturated",
+     "rank": 9700,
+     "unitName": "g"
+    },
+    "amount": 0.0
+   }
+  ]
+ }
+]

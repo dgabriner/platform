@@ -9,6 +9,7 @@ stored here. Tests and `flask seed` read these files; nothing is fetched in test
 | `sr_legacy_foods.json` | 33 SR Legacy foods in FDC's full format, the shape `POST /v1/foods` returns. Trimmed to keep file size down: each food keeps `fdcId`, `description`, `dataType`, `publicationDate`, `ndbNumber`, `foodClass`, `foodCategory`, every `foodPortions` entry, and the `foodNutrients` entries (verbatim) for the seven tracked nutrients: 208 energy kcal, 203 protein, 204 fat, 205 carbohydrate, 291 fiber, 269 sugars, 307 sodium. Chia seeds (170554) have no sugars entry in FDC. |
 | `food_171583_full.json` | One untrimmed `GET /v1/food/171583` answer (vegetable broth), used by the live connector test through a fake transport. |
 | `search_lentils_abridged.json` | One `GET /v1/foods/search` result (lentils, 172420) in FDC's abridged format (`nutrientNumber` and `value`), trimmed to the tracked nutrients. It has no portions. |
+| `kitchen_staples.json` | Four SR Legacy foods recorded on 2026-12-23 for kitchen seed: tap water (173647), table salt (173468), baker's yeast (175043) and honey (169640). Tracked nutrients plus potassium, calcium, iron, magnesium, vitamin C and saturated fat when FDC lists them. |
 
 ## Hand-checked test recipes
 

@@ -105,6 +105,13 @@ def compute_shopping(workspace_id: int, week_start) -> dict:
                       "from": sorted(item["from"])})
     order = {s: i for i, s in enumerate(STORE_SECTIONS)}
     items.sort(key=lambda i: (order.get(i["store_section"], len(order)), i["name"].lower()))
+    from platform_app.apps.meals.costs import ingredient_cost, latest_prices
+    prices = latest_prices(workspace_id)
+    for item in items:
+        price = prices.get(item["food_id"])
+        item["package_grams"] = price.package_grams if price is not None else None
+        item["estimated_price"] = ingredient_cost(item["buy_grams"], price)
+        item["store_name"] = price.store_name if price is not None else None
     return {"items": items, "text_items": shopping_list(text_entries), "planned": len(entries)}
 
 
@@ -147,7 +154,9 @@ def build_list(workspace_id: int, week_start):
             workspace_id=workspace_id, food_id=item["food_id"], name=item["name"][:300],
             store_section=item["store_section"], needed_grams=item["needed_grams"],
             pantry_grams=item["pantry_grams"], buy_grams=item["buy_grams"], position=pos,
-            checked=keep, checked_at=checked_at if keep else None))
+            checked=keep, checked_at=checked_at if keep else None,
+            package_grams=item.get("package_grams"), estimated_price=item.get("estimated_price"),
+            store_name=item.get("store_name")))
     sl.built_at = utcnow()
     return sl
 

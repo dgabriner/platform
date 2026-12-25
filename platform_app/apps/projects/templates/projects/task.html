@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import csrf_field, field, actions, write_only %}
+{% block title %}{{ task.title }} &middot; Projects{% endblock %}
+{% block content %}
+<section class="hero" data-task-detail="{{ task.id }}">
+  <p class="small"><a href="{{ url_for('projects.home') }}">Today</a> /
+    <a href="{{ url_for('projects.detail', item_id=task.project_id) }}">{{ task.project.name }}</a></p>
+  <h1>{{ task.title }}</h1>
+  <p><span class="role">{{ task.status }}</span> &middot; {{ task.priority }}
+    {% if task.due_date %} &middot; due {{ task.due_date.isoformat() }}{% endif %}
+    {% if task.assignee %} &middot; {{ task.assignee }}{% endif %}</p>
+</section>
+
+{% if can_write %}
+<section class="card" style="margin-top:28px" data-edit-task>
+  <h2>Edit task</h2>
+  <form method="post" action="{{ url_for('projects.edit_task', item_id=task.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('project_id', 'Project', type='select', choices=project_choices, value=task.project_id, required=true) }}
+    {{ field('title', 'Title', value=task.title, required=true) }}
+    {{ field('status', 'Status', type='select', choices=task_status_choices, value=task.status) }}
+    {{ field('priority', 'Priority', type='select', choices=priority_choices, value=task.priority) }}
+    {{ field('due_date', 'Due date', type='date', value=task.due_date.isoformat() if task.due_date else '') }}
+    {{ field('estimate_hours', 'Estimate hours', type='number', value=task.estimate_hours if task.estimate_hours is not none else '') }}
+    {{ field('hours_spent', 'Hours spent', type='number', value=task.hours_spent if task.hours_spent is not none else '') }}
+    {{ field('assignee', 'Assignee', value=task.assignee or '') }}
+    {{ field('recurrence', 'Recurrence', type='select', choices=recurrence_choices, value=task.recurrence or 'none') }}
+    {{ field('blocked_reason', 'Blocked reason', value=task.blocked_reason or '') }}
+    {{ field('notes', 'Notes', type='textarea', value=task.notes or '') }}
+    <input type="hidden" name="parent_id" value="{{ task.parent_id or '' }}">
+    <input type="hidden" name="milestone_id" value="{{ task.milestone_id or '' }}">
+    {{ actions('Save task') }}
+  </form>
+</section>
+{% else %}
+<section class="card" style="margin-top:28px">{{ write_only() }}</section>
+{% endif %}
+
+<section class="card" style="margin-top:24px" data-subtasks>
+  <h2>Subtasks</h2>
+  <ul class="list">{% for child in task.subtasks %}
+    <li data-row="subtask"><a href="{{ url_for('projects.task_page', item_id=child.id) }}">{{ child.title }}</a>
+      <span class="role">{{ child.status }}</span></li>
+  {% else %}<li class="small">No subtasks.</li>{% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.add_subtask', item_id=task.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('title', 'Subtask', required=true) }}
+    {{ actions('Add subtask') }}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" data-deps>
+  <h2>Depends on</h2>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.add_task_dep', item_id=task.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    <label for="depends_on_id">Task</label>
+    <select id="depends_on_id" name="depends_on_id">
+      {% for other in siblings %}<option value="{{ other.id }}">{{ other.title }}</option>{% endfor %}
+    </select>
+    {{ actions('Add dependency') }}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" data-checklist>
+  <h2>Checklist</h2>
+  <ul class="list">{% for item in checks %}
+    <li data-row="checklist">
+      {% if can_write %}
+      <form method="post" action="{{ url_for('projects.toggle_checklist', item_id=item.id) }}" style="display:inline">
+        {{ csrf_field() }}
+        <button class="btn btn-sm" type="submit">{{ "Undo" if item.done else "Done" }}</button>
+      </form>
+      {% endif %}
+      {{ item.title }} {% if item.done %}<span class="role">done</span>{% endif %}
+    </li>
+  {% else %}<li class="small">No checklist items.</li>{% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.add_checklist', item_id=task.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('title', 'Checklist item', required=true) }}
+    {{ actions('Add item') }}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:24px" data-assignments>
+  <h2>Agent assignment</h2>
+  <p class="small">Assignments are reviewed by a person. This app does not run agents, spend money, change production, or contact anyone.</p>
+  <ul class="list">{% for a in assignments %}
+    <li data-row="assignment">{{ a.title }} <span class="role">{{ a.status }}</span>
+      <div class="meta">{{ a.spec }}</div>
+      {% if can_write %}
+      <form method="post" action="{{ url_for('projects.review_assignment', item_id=a.id) }}" class="inline-form">
+        {{ csrf_field() }}
+        {{ field('status', 'Review', type='select', choices=[('approved','approved'),('rejected','rejected'),('review','review'),('failed','failed')], value='approved') }}
+        {{ field('output_ref', 'Output or artifact') }}
+        {{ field('error_report', 'Error report') }}
+        {{ actions('Record review') }}
+      </form>
+      {% endif %}
+    </li>
+  {% else %}<li class="small">No assignments.</li>{% endfor %}</ul>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('projects.assign_agent', item_id=task.id) }}" class="inline-form">
+    {{ csrf_field() }}
+    {{ field('title', 'Assignment title', required=true) }}
+    {{ field('spec', 'Task specification', type='textarea', required=true) }}
+    {{ field('required_inputs', 'Required inputs', type='textarea') }}
+    {{ field('allowed_actions', 'Allowed actions', placeholder='read_task,draft_note') }}
+    {{ field('acceptance', 'Acceptance criteria', type='textarea') }}
+    {{ actions('Assign for review') }}
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
