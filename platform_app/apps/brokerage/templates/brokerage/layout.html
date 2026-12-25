@@ -76,6 +76,7 @@
   {{ _cp_tab(url_for('brokerage.me'), 'account', 'account', 'Account', 'Account', _cp_ep == 'brokerage.me', _cp_prim) }}
   <div class="cp-nav-foot">
     <p>{{ _cpB.name }} records market interest and negotiations between members. It does not execute, clear or settle trades.</p>
+    <p><a href="{{ url_for('brokerage.about_page') }}">About {{ _cpB.name }}</a></p>
   </div>
 </nav>
 {% endif %}
@@ -104,6 +105,7 @@
     {% if _cp_post %}<li data-filter-text="new market interest offer sell"><a href="{{ url_for('brokerage.listing_new') }}"><i class="cp-i cp-i-interest" aria-hidden="true"></i>New market interest</a></li>{% endif %}
     {% if _cp_net %}<li data-filter-text="network contacts people"><a href="{{ url_for('brokerage.contacts') }}"><i class="cp-i cp-i-network" aria-hidden="true"></i>Network</a></li>{% endif %}
     {% if _cp_m.is_manager %}<li data-filter-text="desk operations members invites qr"><a href="{{ url_for('brokerage.manager') }}"><i class="cp-i cp-i-desk" aria-hidden="true"></i>The Desk</a></li>{% endif %}
+    <li data-filter-text="about built cost roadmap ai how"><a href="{{ url_for('brokerage.about_page') }}"><i class="cp-i cp-i-intel" aria-hidden="true"></i>About {{ _cpB.name }}<small>What is built, what it cost</small></a></li>
     <li data-filter-text="account pin settings theme sign"><a href="{{ url_for('brokerage.me') }}"><i class="cp-i cp-i-account" aria-hidden="true"></i>Account</a></li>
   </ul>
   <div class="cp-cmd-foot"><span><kbd>Enter</kbd> search the book</span><span><kbd>Esc</kbd> close</span></div>

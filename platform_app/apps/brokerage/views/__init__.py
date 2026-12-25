@@ -11,6 +11,7 @@ module in this package. The registry imports each module here, so each one just 
     setup.py     /brokerage/setup: the platform owner turns on Manager Mode from the browser
     messages.py  Messages: direct texts and deal rooms in one iPhone-style list, live updates
     market.py    the market at a glance (/brokerage/market) and the home page's market strip
+    about.py     /brokerage/about: what is built, what the build cost, how to build what comes next
     samples.py   POST /brokerage/samples: hide or show sample rows for this browser
     cli.py       `flask brokerage make-manager`, `sample-deals`, `seed-market` and `clear-samples`
 
