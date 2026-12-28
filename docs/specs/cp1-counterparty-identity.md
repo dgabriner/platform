@@ -82,13 +82,13 @@ Turn the Anonymous Brokerage UI into **Counterparty** (provisional name): a priv
 
 ## How to resume
 
-1. Worktree `C:/Users/918825809/platform/.claude/worktrees/cp1-counterparty`, branch `cp1-counterparty-identity`.
+1. Worktree `<owner-checkout>/.claude/worktrees/cp1-counterparty`, branch `cp1-counterparty-identity`.
 2. Local server: `.proof/tools/devenv.sh` (copies of the scratchpad tools; paths inside point at the session scratchpad) (SQLite `cp-dev.db`, demo manager phone (415) 555-0142, test PIN in `mkmember.py`), `flask run --port 5077`. Screens: `python .proof/tools/shots.py <label> [widths] [light|dark] [pages]` writes `.proof/<label>/`.
 3. Tests: `.proof/tools/runtests.sh <label>` runs the brokerage suite in four shards (about 4 minutes) and prints failures from the junit files.
 
 ## Status report (2026-12-24)
 
-Live at platform.sourflour.org (follows main): cp1 (#26), cp2 (#27) and cp4 (#31). In review: cp3 (#32, migration 0047) and cp6 (#33).
+Live at platform.example.org (follows main): cp1 (#26), cp2 (#27) and cp4 (#31). In review: cp3 (#32, migration 0047) and cp6 (#33).
 
 | Mandate deliverable | State |
 |---|---|

@@ -41,4 +41,4 @@ pytest platform_app/apps/brokerage
 ## Settings
 
 - `BROKERAGE_UPLOAD_DIR`: folder for deal-room documents, outside the release. Unset: uploads off.
-- `BROKERAGE_PUBLIC_URL`: scheme and host for invite and share links (for example `https://platform.sourflour.org`).
+- `BROKERAGE_PUBLIC_URL`: scheme and host for invite and share links (for example `https://platform.example.org`).

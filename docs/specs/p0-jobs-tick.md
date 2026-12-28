@@ -8,7 +8,7 @@
 On DreamHost, where no `flask worker` runs, two cron lines every 15 minutes and once a night keep jobs, series refreshes, the nightly digest and database backups going without a long running process.
 
 ## Why now
-Platform Base is live on platform.sourflour.org with `SCHEDULER_ENABLED=false`. The step 7 jobs line in `docs/deploy-dreamhost.md` only runs `flask jobs run`, so nothing enqueues the nightly digest, the daily alert check or due series schedules, and `flask backup` writes into the release folder, which each deploy replaces.
+Platform Base is live on platform.example.org with `SCHEDULER_ENABLED=false`. The step 7 jobs line in `docs/deploy-dreamhost.md` only runs `flask jobs run`, so nothing enqueues the nightly digest, the daily alert check or due series schedules, and `flask backup` writes into the release folder, which each deploy replaces.
 
 ## Scope
 - In:

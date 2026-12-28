@@ -1,8 +1,11 @@
-# Hello, DB — Flask app starter template
+# Platform
 
-A small, warm-looking Flask + SQLAlchemy app that doubles as a **reusable starter template**.
-The original "Hello, world!" greetings feature is kept as the worked example resource, and
-`flask new-feature` scaffolds more resources the same way.
+A modular Flask and SQLAlchemy monolith. A shared core provides accounts, workspaces, an API,
+an admin, a database-backed job queue and observability. Feature apps plug in by convention
+(commodities, meals, projects, world data and others; see [Architecture](#architecture)).
+
+It began as a starter template. The original "Hello, world!" greetings feature is kept as the
+worked example resource, and `flask new-feature` scaffolds more resources the same way.
 
 | Area | What you get |
 |---|---|
