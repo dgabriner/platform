@@ -1,0 +1,31 @@
+{% extends "ashtanga/_layout.html" %}
+{% from "ashtanga/_macros.html" import crumbs, notice, tile %}
+{% block ash_title %}{{ series.name }}{% endblock %}
+{% block ash_crumbs %}{{ crumbs([(series.name, None)]) }}{% endblock %}
+{% block ash_body %}
+<header class="ash-head">
+  <h1>{{ series.name }}</h1>
+  {% if series.traditional_name %}<p class="ash-series-trad" lang="sa-Latn">{{ series.traditional_name }}</p>{% endif %}
+  <p class="small">{{ ash_plural(series.sections|length, 'group') }} &middot; {{ ash_plural(steps, 'step') }} &middot; {{ ash_plural(distinct, 'distinct pose') }}</p>
+</header>
+{{ notice(compact=True) }}
+
+<nav class="ash-tabs ash-tabs-sticky" aria-label="Groups in {{ series.name }}">
+  {% for sec in series.sections %}<a href="#{{ sec.slug }}" class="ash-tab">{{ sec.name }}</a>{% endfor %}
+</nav>
+
+{% for sec in series.sections %}
+<section class="ash-section" id="{{ sec.slug }}" data-section="{{ sec.slug }}">
+  <div class="ash-section-head">
+    <h2>{{ sec.name }} <span class="small">({{ ash_plural(sec.positions|length, 'step') }})</span></h2>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('ashtanga.section', slug=series.slug, section_slug=sec.slug) }}">Walk through</a>
+  </div>
+  <ol class="ash-grid">
+    {% for pos in sec.positions %}
+    <li>{{ tile(pos.pose, url_for('ashtanga.section', slug=series.slug, section_slug=sec.slug) ~ '#step-' ~ pos.sort_order,
+                badge=pos.sort_order, title=pos.english_label, group=sec.name) }}</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+{% endblock %}

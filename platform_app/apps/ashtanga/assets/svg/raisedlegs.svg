@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 -71 110 78" role="img" aria-label="Schematic yoga pose">
+<line x1="5" y1="2" x2="111" y2="2" stroke="#dedfd5" stroke-width="0.6"/>
+<polyline points="59,-8 79,-30 99,-53 103,-61" fill="none" stroke="#30534f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="30,-23 52,-39 72,-57" fill="none" stroke="#925f46" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="57,-8 28,-23" fill="none" stroke="#244d49" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="57,-8 42.5,-15.5" fill="none" stroke="#386d65" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="55,-8 75,-30 95,-53 99,-61" fill="none" stroke="#48766d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="26,-23 48,-39 68,-57" fill="none" stroke="#b77f60" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="28,-23 13,-5" fill="none" stroke="#b77f60" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="13" cy="-5" r="6.3" fill="#b77f60" stroke="#925f46" stroke-width="0.8"/>
+</svg>

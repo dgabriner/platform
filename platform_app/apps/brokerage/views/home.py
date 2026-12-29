@@ -16,8 +16,9 @@ from platform_app.core import registry
 from platform_app.core.extensions import db
 
 RECENT_MAX = 5
-# Apps that get no tile: the brokerage itself, and demo (the developers' reference app).
-NOT_SHOWCASED = frozenset({"brokerage", "demo"})
+# Apps that get no tile: the brokerage itself, demo (the developers' reference app), and ashtanga
+# (a personal practice companion, not part of the brokerage showcase).
+NOT_SHOWCASED = frozenset({"brokerage", "demo", "ashtanga"})
 
 
 def platform_apps() -> list[dict]:

@@ -1,0 +1,41 @@
+{% extends "ashtanga/_layout.html" %}
+{% from "ashtanga/_macros.html" import crumbs, notice, art, chips %}
+{% block ash_title %}{{ pose.sanskrit_name }}{% endblock %}
+{% block ash_crumbs %}{{ crumbs([("Asana Library", url_for('ashtanga.poses')), (pose.sanskrit_name, None)]) }}{% endblock %}
+{% block ash_body %}
+<section class="ash-pose-hero">
+  <div class="ash-pose-art">{{ art(pose, "xl") }}</div>
+  <div>
+    <h1 lang="sa-Latn">{{ pose.sanskrit_name }}</h1>
+    <p class="ash-pose-en">{{ pose.english_name }}</p>
+    <p class="small">Used in {{ ash_plural(appearances|length, 'step') }} across {{ ash_plural(appearances|map(attribute='series')|map(attribute='id')|unique|list|length, 'series', 'series') }}.
+      <span class="ash-status" data-review="{{ pose.review_status }}">{{ ash_review_label(pose.review_status) }}</span></p>
+  </div>
+</section>
+{{ notice(compact=True) }}
+
+<h2 class="ash-h2">Where it appears</h2>
+{% if not appearances %}
+<p class="state state-empty">This pose is not part of any sequence yet.</p>
+{% else %}
+<ul class="ash-appear" data-ash-appear>
+  {% for a in appearances %}
+  <li class="ash-appear-item">
+    <p class="ash-appear-where">
+      <a href="{{ url_for('ashtanga.series', slug=a.series.slug) }}">{{ a.series.name }}</a>
+      <span aria-hidden="true">/</span>
+      <a href="{{ url_for('ashtanga.section', slug=a.series.slug, section_slug=a.section.slug) }}#step-{{ a.position.sort_order }}">{{ a.section.name }}, step {{ a.position.sort_order }} of {{ a.total }}</a>
+    </p>
+    {% if a.position.english_label != pose.english_name %}<p class="small">Called &ldquo;{{ a.position.english_label }}&rdquo; here.</p>{% endif %}
+    {{ chips(a.position) }}
+    {% if a.position.note %}<p class="ash-appear-note">{{ a.position.note }}</p>{% endif %}
+    <p class="small ash-appear-seq">
+      {% if a.previous %}After <a href="{{ url_for('ashtanga.pose', slug=a.previous.pose.slug) }}" lang="sa-Latn">{{ a.previous.pose.sanskrit_name }}</a>{% else %}First step{% endif %}
+      &middot;
+      {% if a.next %}before <a href="{{ url_for('ashtanga.pose', slug=a.next.pose.slug) }}" lang="sa-Latn">{{ a.next.pose.sanskrit_name }}</a>{% else %}last step{% endif %}
+    </p>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
