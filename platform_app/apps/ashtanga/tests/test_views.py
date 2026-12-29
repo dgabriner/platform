@@ -317,11 +317,13 @@ def test_cli_check_load_and_stats(app, db):
     assert "ash_poses: 153" in stats.output and "poses draft: 153" in stats.output
 
 
-def test_starter_data_and_seed_hooks_load_the_same_content(app, db):
+def test_seed_hook_loads_the_content_and_starter_data_stays_out_of_the_default_order(app, db):
     from platform_app.apps import ashtanga
-    assert ashtanga.starter_data()["positions"] == 293
-    assert ashtanga.starter_data(workspace=object())["positions"] == 0  # workspace argument is ignored
+    from platform_app.core.starter import _pick_apps
+    assert not hasattr(ashtanga, "starter_data")  # the platform default is commodities and worlddata
+    assert "ashtanga" not in _pick_apps(None)
     ashtanga.seed()
+    ashtanga.seed()  # idempotent
     assert db.session.scalar(db.select(db.func.count(content.AshPosition.id))) == 293
 
 

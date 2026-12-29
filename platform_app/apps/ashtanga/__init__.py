@@ -28,10 +28,9 @@ def seed():
     _load()
 
 
-def starter_data(workspace=None):
-    """`flask starter-data`: the same real, idempotent load. The content is shared reference data,
-    so `workspace` is accepted for the hook's signature and ignored."""
-    return _load()
+# There is deliberately no starter_data() hook. `flask starter-data` runs every app that has one by
+# default, and the platform's tests pin that default to commodities and worlddata. Ashtanga loads with
+# `flask ashtanga load` or the owner's Load button on /ashtanga/ (both call content.load_seed()).
 
 
 def home_summary(user):
@@ -43,7 +42,7 @@ def home_summary(user):
     summaries = queries.series_summaries()
     if not summaries:
         return card("ashtanga", "Ashtanga", href, "No content loaded yet",
-                    "Run flask starter-data to load the series and the asana library.", empty=True)
+                    "Run flask ashtanga load to load the series and the asana library.", empty=True)
     poses = queries.pose_count()
     s = len(summaries)
     return card("ashtanga", "Ashtanga", href,

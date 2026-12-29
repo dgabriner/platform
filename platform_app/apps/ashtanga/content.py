@@ -11,7 +11,7 @@ into the `ash_` tables:
 * The whole seed is validated before the first write (reference integrity, ordering, missing or
   altered illustrations, unsafe SVG), and a bad seed raises `SeedError` and writes nothing.
 
-The loader never commits; the caller (CLI, starter-data, seed, tests) owns the transaction.
+The loader never commits; the caller (CLI, owner button, seed, tests) owns the transaction.
 Null source metadata means "not encoded in the workbook", never zero.
 """
 import hashlib
@@ -71,7 +71,7 @@ def search_keys(sanskrit, english, extra="") -> tuple[str, str]:
 # --- reading and validating the seed ----------------------------------------------------
 def read_seed(path=SEED_PATH) -> dict:
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+        return json.load(fh)  # finite-ok: the bundled, reviewed seed file, not user input
 
 
 def file_sha256(path) -> str:
@@ -274,5 +274,5 @@ def load_seed(data=None, *, refresh=False, assets_dir=ASSETS_DIR) -> dict:
 
 
 def created_totals(counts) -> dict:
-    """{table: rows created}, the shape `flask starter-data` prints."""
+    """{table: rows created}, the shape `flask ashtanga load` prints."""
     return {name: c["created"] for name, c in counts.items()}

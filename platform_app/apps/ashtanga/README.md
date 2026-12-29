@@ -23,7 +23,6 @@ flask ashtanga check            # validate the seed and illustrations, write not
 flask ashtanga load             # insert missing rows; safe to repeat
 flask ashtanga load --refresh   # also rewrite rows still marked draft; reviewed rows are kept
 flask ashtanga stats            # row counts and review status
-flask starter-data --apps ashtanga   # the same load, through the platform's real content command
 ```
 
 On a host with no shell, the platform owner can press Load the draft content on the empty `/ashtanga/` page (same insert only load).
