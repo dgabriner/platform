@@ -13,6 +13,7 @@ practice data that comes later. Nothing here writes.
 """
 import os
 
+from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
@@ -40,8 +41,8 @@ def _pose_image(pose):
 def _template_globals(state):
     """Helpers as Jinja globals, so the imported macros in _macros.html can call them too."""
     state.app.jinja_env.globals.update(
-        pose_image=_pose_image, step_chips=present.step_chips, review_label=present.review_label,
-        pose_alt=present.pose_alt, plural=present.plural, short_series=present.short_series_name)
+        ash_pose_image=_pose_image, ash_step_chips=present.step_chips, ash_review_label=present.review_label,
+        ash_pose_alt=present.pose_alt, ash_plural=present.plural, ash_short_series=present.short_series_name)
 
 
 @bp.context_processor
@@ -78,11 +79,11 @@ def load_content():
         abort(403, description="Only the platform owner can load Ashtanga content.")
     try:
         counts = content.load_seed()
-    except content.SeedError as exc:
+        db.session.commit()
+    except (content.SeedError, SQLAlchemyError) as exc:  # a bad seed, or a second load racing this one
         db.session.rollback()
-        flash(str(exc), "error")
+        flash(str(exc) if isinstance(exc, content.SeedError) else "Could not load the content. Reload the page and try again.", "error")
         return redirect(url_for("ashtanga.home"))
-    db.session.commit()
     created = sum(c["created"] for c in counts.values())
     flash(f"Loaded the draft content: {created} new rows." if created else "The content was already loaded.", "success")
     return redirect(url_for("ashtanga.home"))

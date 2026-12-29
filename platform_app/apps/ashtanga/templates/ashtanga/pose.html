@@ -8,8 +8,8 @@
   <div>
     <h1 lang="sa-Latn">{{ pose.sanskrit_name }}</h1>
     <p class="ash-pose-en">{{ pose.english_name }}</p>
-    <p class="small">Used in {{ plural(appearances|length, 'step') }} across {{ plural(appearances|map(attribute='series')|map(attribute='id')|unique|list|length, 'series', 'series') }}.
-      <span class="ash-status" data-review="{{ pose.review_status }}">{{ review_label(pose.review_status) }}</span></p>
+    <p class="small">Used in {{ ash_plural(appearances|length, 'step') }} across {{ ash_plural(appearances|map(attribute='series')|map(attribute='id')|unique|list|length, 'series', 'series') }}.
+      <span class="ash-status" data-review="{{ pose.review_status }}">{{ ash_review_label(pose.review_status) }}</span></p>
   </div>
 </section>
 {{ notice(compact=True) }}

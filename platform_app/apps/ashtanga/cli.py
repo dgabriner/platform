@@ -6,6 +6,7 @@
     flask ashtanga stats             row counts and how many rows are draft, in review and reviewed
 """
 import click
+from sqlalchemy.exc import SQLAlchemyError
 
 from platform_app.apps.ashtanga import content
 from platform_app.apps.ashtanga.models import AshAsset, AshPose, AshPosition, AshSection, AshSeries
@@ -33,9 +34,14 @@ def load_cmd(refresh):
     """Load the packaged draft content into the database. Safe to run again."""
     try:
         counts = content.load_seed(refresh=refresh)
+        db.session.commit()
     except content.SeedError as exc:
         raise click.ClickException(str(exc))
-    db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        raise click.ClickException(
+            f"Nothing was written: the database refused the load ({type(exc).__name__}). A refresh that moves a "
+            "step into a slot another step holds cannot be applied row by row; fix the order in the admin first.")
     for name, c in counts.items():
         click.echo(f"{name}: " + " ".join(f"{k}={v}" for k, v in c.items()))
 

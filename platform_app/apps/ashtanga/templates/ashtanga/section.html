@@ -6,7 +6,7 @@
 <header class="ash-head">
   <p class="ash-eyebrow">{{ series.name }}</p>
   <h1>{{ section.name }}</h1>
-  <p class="small">{{ plural(section.positions|length, 'step') }} in order</p>
+  <p class="small">{{ ash_plural(section.positions|length, 'step') }} in order</p>
 </header>
 {{ notice(compact=True) }}
 

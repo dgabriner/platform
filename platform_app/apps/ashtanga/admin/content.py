@@ -21,12 +21,11 @@ class SeriesAdmin(_ReviewedView):
     form_columns = ("slug", "name", "traditional_name", "summary", "sort_order", "review_status")
 
 
-class SectionAdmin(OwnerModelView):
-    column_list = ("id", "series", "slug", "name", "sort_order")
+class SectionAdmin(_ReviewedView):
+    column_list = ("id", "series", "slug", "name", "sort_order", "review_status")
     column_searchable_list = ("slug", "name")
-    column_filters = ("series.slug",)
-    column_default_sort = ("id", False)
-    form_columns = ("series", "slug", "name", "sort_order")
+    column_filters = ("series.slug", "review_status")
+    form_columns = ("series", "slug", "name", "sort_order", "review_status")
 
 
 class AssetAdmin(_ReviewedView):

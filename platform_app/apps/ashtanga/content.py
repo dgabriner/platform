@@ -244,6 +244,7 @@ def load_seed(data=None, *, refresh=False, assets_dir=ASSETS_DIR) -> dict:
             parent = series[row["series_id"]]
             made = _sync(AshSection, sections, (row["series_id"], slug), {
                 "series": parent, "slug": slug, "name": row["name"], "sort_order": row["sort_order"],
+                "review_status": "draft",
             }, counts, "sections", refresh=refresh)
             section_by_seed_id[row["id"]] = made
         session.flush()

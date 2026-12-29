@@ -6,7 +6,7 @@
 <header class="ash-head">
   <h1>{{ series.name }}</h1>
   {% if series.traditional_name %}<p class="ash-series-trad" lang="sa-Latn">{{ series.traditional_name }}</p>{% endif %}
-  <p class="small">{{ plural(series.sections|length, 'group') }} &middot; {{ plural(steps, 'step') }} &middot; {{ plural(distinct, 'distinct pose') }}</p>
+  <p class="small">{{ ash_plural(series.sections|length, 'group') }} &middot; {{ ash_plural(steps, 'step') }} &middot; {{ ash_plural(distinct, 'distinct pose') }}</p>
 </header>
 {{ notice(compact=True) }}
 
@@ -17,7 +17,7 @@
 {% for sec in series.sections %}
 <section class="ash-section" id="{{ sec.slug }}" data-section="{{ sec.slug }}">
   <div class="ash-section-head">
-    <h2>{{ sec.name }} <span class="small">({{ plural(sec.positions|length, 'step') }})</span></h2>
+    <h2>{{ sec.name }} <span class="small">({{ ash_plural(sec.positions|length, 'step') }})</span></h2>
     <a class="btn btn-ghost btn-sm" href="{{ url_for('ashtanga.section', slug=series.slug, section_slug=sec.slug) }}">Walk through</a>
   </div>
   <ol class="ash-grid">

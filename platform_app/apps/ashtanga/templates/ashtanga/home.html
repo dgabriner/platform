@@ -33,7 +33,7 @@
       </span>
       <span class="ash-series-name">{{ series.name }}</span>
       {% if series.traditional_name %}<span class="ash-series-trad" lang="sa-Latn">{{ series.traditional_name }}</span>{% endif %}
-      <span class="ash-series-stats">{{ plural(s.sections, 'group') }} &middot; {{ plural(s.steps, 'step') }} &middot; {{ plural(s.poses, 'pose') }}</span>
+      <span class="ash-series-stats">{{ ash_plural(s.sections, 'group') }} &middot; {{ ash_plural(s.steps, 'step') }} &middot; {{ ash_plural(s.poses, 'pose') }}</span>
     </a>
     <ul class="ash-groups" aria-label="Groups in {{ series.name }}">
       {% for sec in series.sections %}

@@ -11,12 +11,12 @@
 
 <nav class="ash-tabs" aria-label="Filter by series">
   <a class="ash-tab" href="{{ url_for('ashtanga.poses', q=q or None) }}"{% if not series_slug %} aria-current="true"{% endif %}>All series</a>
-  {% for s in all_series %}<a class="ash-tab" href="{{ url_for('ashtanga.poses', q=q or None, series=s.slug) }}"{% if s.slug == series_slug %} aria-current="true"{% endif %}>{{ short_series(s.name) }}</a>{% endfor %}
+  {% for s in all_series %}<a class="ash-tab" href="{{ url_for('ashtanga.poses', q=q or None, series=s.slug) }}"{% if s.slug == series_slug %} aria-current="true"{% endif %}>{{ ash_short_series(s.name) }}</a>{% endfor %}
 </nav>
 
 <div id="ash-results" aria-live="polite" data-ash-results>
   <p class="small ash-count" data-ash-count>
-    {% if q or series_slug %}{{ plural(total, 'pose') }} found{% if q %} for &ldquo;{{ q }}&rdquo;{% endif %}{% else %}{{ plural(total, 'pose') }}{% endif %}{% if limited %}, showing the first {{ rows|length }}{% endif %}
+    {% if q or series_slug %}{{ ash_plural(total, 'pose') }} found{% if q %} for &ldquo;{{ q }}&rdquo;{% endif %}{% else %}{{ ash_plural(total, 'pose') }}{% endif %}{% if limited %}, showing the first {{ rows|length }}{% endif %}
   </p>
   {% if rows %}
   <ul class="ash-grid ash-grid-library">

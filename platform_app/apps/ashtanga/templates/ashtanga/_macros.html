@@ -22,14 +22,14 @@
 {%- endmacro %}
 
 {% macro art(pose, size="") -%}
-{% set src = pose_image(pose) %}
+{% set src = ash_pose_image(pose) %}
 <span class="ash-art{% if size %} ash-art-{{ size }}{% endif %}">
-  {% if src %}<img src="{{ src }}" alt="{{ pose_alt(pose) }}" loading="lazy" decoding="async">{% else %}<span class="ash-art-none" aria-hidden="true"></span>{% endif %}
+  {% if src %}<img src="{{ src }}" alt="{{ ash_pose_alt(pose) }}" loading="lazy" decoding="async">{% else %}<span class="ash-art-none" aria-hidden="true"></span>{% endif %}
 </span>
 {%- endmacro %}
 
 {% macro chips(position) -%}
-{% set items = step_chips(position) %}
+{% set items = ash_step_chips(position) %}
 {% if items %}<ul class="ash-chips" aria-label="Step details">{% for kind, text in items %}<li class="ash-chip ash-chip-{{ kind }}">{{ text }}</li>{% endfor %}</ul>{% endif %}
 {%- endmacro %}
 

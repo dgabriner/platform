@@ -211,3 +211,34 @@ def test_fold(raw, folded):
 def test_common_spelling_variants_share_a_loose_key():
     keys = {content.loosen(content.fold(s)) for s in ("Paścimottānāsana", "paschimottanasana", "Pascimottanasanna")}
     assert len(keys) == 1
+
+
+def test_refresh_keeps_a_section_that_was_moved_past_draft(app, db):
+    content.load_seed()
+    section = db.session.scalar(db.select(AshSection).where(AshSection.slug == "standing"))
+    section.name = "Standing Poses"
+    section.review_status = "reviewed"
+    db.session.commit()
+    counts = content.load_seed(refresh=True)
+    db.session.commit()
+    assert db.session.scalar(db.select(AshSection).where(AshSection.slug == "standing")).name == "Standing Poses"
+    assert counts["sections"]["kept"] >= 1
+
+
+def test_the_seed_has_no_en_or_em_dashes():
+    with open(content.SEED_PATH, encoding="utf-8") as fh:
+        text = fh.read()
+    assert "\u2013" not in text and "\u2014" not in text
+
+
+def test_cli_load_reports_a_refused_write_without_a_traceback(app, db):
+    """A refresh that collides on a unique slot is a clean error and writes nothing."""
+    runner = app.test_cli_runner()
+    assert runner.invoke(args=["ashtanga", "load"]).exit_code == 0
+    first, second = db.session.scalars(
+        db.select(AshPosition).where(AshPosition.source_key.like("primary:sun-a:%")).order_by(AshPosition.sort_order).limit(2)).all()
+    for position, slot in ((first, 99), (second, 1), (first, 2)):  # swap via a free slot
+        position.sort_order = slot
+        db.session.commit()
+    result = runner.invoke(args=["ashtanga", "load", "--refresh"])
+    assert result.exit_code == 1 and "Traceback" not in result.output and "Nothing was written" in result.output

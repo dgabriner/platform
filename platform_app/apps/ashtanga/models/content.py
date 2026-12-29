@@ -60,6 +60,7 @@ class AshSection(_Timestamps, db.Model):
     slug = db.Column(db.String(60), nullable=False)  # unique inside its series, e.g. "sun-a"
     name = db.Column(db.String(120), nullable=False)
     sort_order = db.Column(db.Integer, nullable=False)
+    review_status = db.Column(db.String(20), nullable=False, default="draft")
 
     series = db.relationship("AshSeries", back_populates="sections")
     positions = db.relationship("AshPosition", back_populates="section", order_by="AshPosition.sort_order",

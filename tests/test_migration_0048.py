@@ -53,8 +53,8 @@ def _seed_minimum():
         "INSERT INTO ash_series (id, slug, name, sort_order, review_status, created_at) "
         "VALUES (1, 's', 'S', 1, 'draft', '2026-01-01 00:00:00')"))
     db.session.execute(text(
-        "INSERT INTO ash_sections (id, series_id, slug, name, sort_order, created_at) "
-        "VALUES (1, 1, 'a', 'A', 1, '2026-01-01 00:00:00')"))
+        "INSERT INTO ash_sections (id, series_id, slug, name, sort_order, review_status, created_at) "
+        "VALUES (1, 1, 'a', 'A', 1, 'draft', '2026-01-01 00:00:00')"))
     db.session.execute(text(
         "INSERT INTO ash_poses (id, slug, sanskrit_name, english_name, search_text, search_loose, review_status, "
         "created_at) VALUES (1, 'p', 'P', 'p', 'p', 'p', 'draft', '2026-01-01 00:00:00')"))

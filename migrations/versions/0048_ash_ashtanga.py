@@ -76,6 +76,7 @@ def upgrade():
     sa.Column('slug', sa.String(length=60), nullable=False),
     sa.Column('name', sa.String(length=120), nullable=False),
     sa.Column('sort_order', sa.Integer(), nullable=False),
+    sa.Column('review_status', sa.String(length=20), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('updated_at', sa.DateTime(), nullable=True),
     sa.ForeignKeyConstraint(['series_id'], ['ash_series.id'], name=op.f('fk_ash_sections_series_id_ash_series'), ondelete='CASCADE'),
