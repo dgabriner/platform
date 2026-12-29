@@ -26,7 +26,8 @@ While several lanes are open at once, each new revision uses its reserved id and
 | 0045 | pb_os_links | cursor/projects-rebase-3721 (PR #38) | 0044 | on main |
 | 0046 | wd_research_os | cursor/worlddata-rebase-3721 (PR #36) | 0045 | on main |
 | 0047 | brk_negotiations | cp3-negotiations (PR #32) | 0041 | on main |
-| 0048 | next free | (unassigned) | after the chain lands | free |
+| 0048 | ash_ashtanga | ash1-ashtanga-module | 0046 (current main head) | review |
+| 0049 | next free | (unassigned) | 0048 | free |
 
 Lanes without a migration reserve nothing.
 

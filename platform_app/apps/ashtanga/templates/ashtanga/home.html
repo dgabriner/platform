@@ -1,0 +1,47 @@
+{% extends "ashtanga/_layout.html" %}
+{% from "ashtanga/_macros.html" import search_form, notice, art %}
+{% block ash_title %}Practice companion{% endblock %}
+{% block ash_body %}
+<section class="ash-hero">
+  <p class="ash-eyebrow">Ashtanga Yoga</p>
+  <h1>A practice companion</h1>
+  <p class="ash-lede">The series in order, every pose by name, and a clear picture of each step.</p>
+  {{ search_form() }}
+  <p class="small ash-hero-links"><a href="{{ url_for('ashtanga.poses') }}">Browse the Asana Library ({{ pose_total }} poses)</a></p>
+</section>
+
+{{ notice() }}
+
+{% if not summaries %}
+<div class="state state-empty" data-ash-empty>
+  <p>No Ashtanga content is loaded yet.</p>
+  {% if can_load %}
+  <form method="post" action="{{ url_for('ashtanga.load_content') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn" data-ash-load>Load the draft content</button>
+  </form>
+  {% else %}<p class="small">The platform owner can load it (<code>flask ashtanga load</code>).</p>{% endif %}
+</div>
+{% else %}
+<h2 class="ash-h2">The series</h2>
+<div class="ash-series-grid">
+  {% for s in summaries %}{% set series = s.series %}
+  <article class="ash-series-card" data-series="{{ series.slug }}">
+    <a class="ash-series-link" href="{{ url_for('ashtanga.series', slug=series.slug) }}">
+      <span class="ash-strip" aria-hidden="true">
+        {% for pose in s.preview %}{{ art(pose, "sm") }}{% endfor %}
+      </span>
+      <span class="ash-series-name">{{ series.name }}</span>
+      {% if series.traditional_name %}<span class="ash-series-trad" lang="sa-Latn">{{ series.traditional_name }}</span>{% endif %}
+      <span class="ash-series-stats">{{ plural(s.sections, 'group') }} &middot; {{ plural(s.steps, 'step') }} &middot; {{ plural(s.poses, 'pose') }}</span>
+    </a>
+    <ul class="ash-groups" aria-label="Groups in {{ series.name }}">
+      {% for sec in series.sections %}
+      <li><a href="{{ url_for('ashtanga.section', slug=series.slug, section_slug=sec.slug) }}">{{ sec.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

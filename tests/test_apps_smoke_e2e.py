@@ -27,6 +27,9 @@ SMOKE_HOMES = (
     ("portfolio-home", "/portfolio/", "Macro Portfolio Planner", "[data-row='holding']"),
     ("realestate-home", "/realestate/", "Real Estate Watch", "[data-row='watch-area']"),
     ("projects-home", "/projects/", "Project Builder", "[data-app-home='projects']"),
+    ("ashtanga-home", "/ashtanga/", "practice companion", "[data-series='primary']"),
+    ("ashtanga-library", "/ashtanga/poses", "Asana Library", "[data-ash-results] [data-pose]"),
+    ("ashtanga-section", "/ashtanga/series/primary/sun-a", "Sun Salutation A", "[data-ash-flow] [data-step='1']"),
 )
 
 

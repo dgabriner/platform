@@ -1,0 +1,31 @@
+{% extends "ashtanga/_layout.html" %}
+{% from "ashtanga/_macros.html" import crumbs, notice, search_form, tile %}
+{% block ash_title %}Asana Library{% endblock %}
+{% block ash_crumbs %}{{ crumbs([("Asana Library", None)]) }}{% endblock %}
+{% block ash_body %}
+<header class="ash-head">
+  <h1>Asana Library</h1>
+  <p class="small">{{ pose_total }} poses with Sanskrit and English names. Accents and common spelling variants are ignored.</p>
+</header>
+{{ search_form(q, series_slug, live=True) }}
+
+<nav class="ash-tabs" aria-label="Filter by series">
+  <a class="ash-tab" href="{{ url_for('ashtanga.poses', q=q or None) }}"{% if not series_slug %} aria-current="true"{% endif %}>All series</a>
+  {% for s in all_series %}<a class="ash-tab" href="{{ url_for('ashtanga.poses', q=q or None, series=s.slug) }}"{% if s.slug == series_slug %} aria-current="true"{% endif %}>{{ short_series(s.name) }}</a>{% endfor %}
+</nav>
+
+<div id="ash-results" aria-live="polite" data-ash-results>
+  <p class="small ash-count" data-ash-count>
+    {% if q or series_slug %}{{ plural(total, 'pose') }} found{% if q %} for &ldquo;{{ q }}&rdquo;{% endif %}{% else %}{{ plural(total, 'pose') }}{% endif %}{% if limited %}, showing the first {{ rows|length }}{% endif %}
+  </p>
+  {% if rows %}
+  <ul class="ash-grid ash-grid-library">
+    {% for row in rows %}{% set pose = row.pose %}
+    <li>{{ tile(pose, url_for('ashtanga.pose', slug=pose.slug), sub=(row.series|map(attribute='name')|map('replace', ' Series', '')|join(' / ')), group=(row.groups[:2]|join(', ') ~ (' +' ~ (row.groups|length - 2) ~ ' more' if row.groups|length > 2 else '')) if row.groups else None) }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="state state-empty" data-ash-none>No pose matches &ldquo;{{ q }}&rdquo;. Try fewer letters, or the English name.</p>
+  {% endif %}
+</div>
+{% endblock %}
