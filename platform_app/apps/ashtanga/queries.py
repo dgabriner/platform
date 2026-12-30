@@ -66,7 +66,8 @@ def get_series(slug):
     return db.session.scalars(
         db.select(AshSeries).where(AshSeries.slug == slug).options(
             selectinload(AshSeries.sections).selectinload(AshSection.positions)
-            .selectinload(AshPosition.pose).selectinload(AshPose.asset))).first()
+            .selectinload(AshPosition.pose).options(selectinload(AshPose.asset), selectinload(AshPose.photos),
+                                                    selectinload(AshPose.detail)))).first()
 
 
 def pose_count():
@@ -148,7 +149,16 @@ def groups_by_pose(pose_ids):
 
 def get_pose(slug):
     return db.session.scalars(
-        db.select(AshPose).where(AshPose.slug == slug).options(selectinload(AshPose.asset))).first()
+        db.select(AshPose).where(AshPose.slug == slug).options(
+            selectinload(AshPose.asset), selectinload(AshPose.photos), selectinload(AshPose.detail))).first()
+
+
+def poses_by_slug(slugs):
+    """{slug: pose} for the slugs that exist (used to link preparatory poses)."""
+    slugs = [s for s in slugs if s]
+    if not slugs:
+        return {}
+    return {p.slug: p for p in db.session.scalars(db.select(AshPose).where(AshPose.slug.in_(slugs)))}
 
 
 def appearances(pose):

@@ -28,6 +28,25 @@
 </span>
 {%- endmacro %}
 
+{# A licensed photo with its credit line. `lead` is the big one on the pose page. #}
+{% macro photo_figure(photo, pose, lead=False) -%}
+{% set creator, licence, source = ash_photo_credit(photo) %}
+<figure class="ash-photo{% if lead %} ash-photo-lead{% endif %}" data-photo="{{ photo.id }}">
+  <img src="{{ ash_photo_url(photo) }}" alt="Photo of a person in {{ pose.english_name }} ({{ pose.sanskrit_name }})" loading="lazy" decoding="async">
+  <figcaption class="ash-photo-credit">
+    {% if ash_match_label(photo) %}<span class="ash-photo-match">{{ ash_match_label(photo) }}.</span>{% endif %}
+    Photo: <a href="{{ photo.page_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ creator }}</a>,
+    {% if photo.license_url %}<a href="{{ photo.license_url }}" rel="noopener noreferrer nofollow license" target="_blank">{{ licence }}</a>{% else %}{{ licence }}{% endif %}{% if source %}, via {{ source }}{% endif %}
+  </figcaption>
+</figure>
+{%- endmacro %}
+
+{# A small photo for lists (no credit line; the pose page carries it). #}
+{% macro thumb(pose) -%}
+{% set shown = ash_pose_photos(pose) %}
+{% if shown %}<span class="ash-thumb"><img src="{{ ash_photo_url(shown[0]) }}" alt="Photo of {{ pose.english_name }}" loading="lazy" decoding="async"></span>{% endif %}
+{%- endmacro %}
+
 {% macro chips(position) -%}
 {% set items = ash_step_chips(position) %}
 {% if items %}<ul class="ash-chips" aria-label="Step details">{% for kind, text in items %}<li class="ash-chip ash-chip-{{ kind }}">{{ text }}</li>{% endfor %}</ul>{% endif %}

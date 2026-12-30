@@ -6,6 +6,7 @@
     /poses                     the Asana Library (?q= Sanskrit or English name, ?series=)
     /poses/<slug>              one pose: names, illustration, where it appears
     /assets/<key>.svg          an illustration (access checked, unlike a static path)
+    /photos/<id>               a downloaded, freely licensed pose photo (access checked)
     /about                     what this content is and is not
 
 Reference pages use `reference_access`; see access.py for how that differs from the private
@@ -17,9 +18,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
-from platform_app.apps.ashtanga import access, content, present, queries
+from platform_app.apps.ashtanga import access, content, extras, present, queries
 from platform_app.apps.ashtanga.content import ASSET_KEY_RE, ASSETS_DIR
-from platform_app.apps.ashtanga.models import AshAsset
+from platform_app.apps.ashtanga.models import AshAsset, AshPosePhoto
 from platform_app.core.extensions import db
 
 bp = Blueprint("ashtanga", __name__, url_prefix="/ashtanga",
@@ -37,12 +38,23 @@ def _pose_image(pose):
     return url_for("ashtanga.asset", key=asset.key, v=asset.sha256[:10])
 
 
+def _pose_photos(pose):
+    """Photos of a pose that are stored on this host and not hidden, best first."""
+    return [p for p in getattr(pose, "shown_photos", []) if extras.photo_path(p)]
+
+
+def _photo_url(photo):
+    return url_for("ashtanga.photo", photo_id=photo.id, v=(photo.sha256 or "")[:10])
+
+
 @bp.record_once
 def _template_globals(state):
     """Helpers as Jinja globals, so the imported macros in _macros.html can call them too."""
     state.app.jinja_env.globals.update(
         ash_pose_image=_pose_image, ash_step_chips=present.step_chips, ash_review_label=present.review_label,
-        ash_pose_alt=present.pose_alt, ash_plural=present.plural, ash_short_series=present.short_series_name)
+        ash_pose_alt=present.pose_alt, ash_plural=present.plural, ash_short_series=present.short_series_name,
+        ash_pose_photos=_pose_photos, ash_photo_url=_photo_url, ash_photo_credit=present.photo_credit,
+        ash_drishti=present.drishti, ash_match_label=present.match_label)
 
 
 @bp.context_processor
@@ -79,6 +91,7 @@ def load_content():
         abort(403, description="Only the platform owner can load Ashtanga content.")
     try:
         counts = content.load_seed()
+        counts.update(extras.load_extras())
         db.session.commit()
     except (content.SeedError, SQLAlchemyError) as exc:  # a bad seed, or a second load racing this one
         db.session.rollback()
@@ -135,7 +148,9 @@ def pose(slug):
     row = queries.get_pose(slug)
     if row is None:
         abort(404)
-    return render_template("ashtanga/pose.html", pose=row, appearances=queries.appearances(row))
+    prep = present.preparatory_links(row.detail, queries.poses_by_slug)
+    return render_template("ashtanga/pose.html", pose=row, appearances=queries.appearances(row),
+                           detail=row.detail, photos=_pose_photos(row), preparatory=prep)
 
 
 @bp.get("/assets/<key>.svg")
@@ -160,6 +175,26 @@ def asset(key):
     scope = "public" if access.public_reference() else "private"
     resp.headers["Cache-Control"] = f"{scope}, max-age={ASSET_MAX_AGE}"
     resp.headers["Content-Security-Policy"] = SVG_CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp.make_conditional(request)
+
+
+@bp.get("/photos/<int:photo_id>")
+@access.reference_access
+def photo(photo_id):
+    """One downloaded pose photo. Served from the photo folder by its row, never by a path the
+    request names; the stored bytes were checked to be a JPEG, PNG or WebP when fetched."""
+    row = db.session.get(AshPosePhoto, photo_id)
+    full = extras.photo_path(row) if row is not None and not row.hidden else None
+    if full is None:
+        abort(404)
+    with open(full, "rb") as fh:
+        body = fh.read()
+    resp = Response(body, mimetype=row.media_type or "application/octet-stream")
+    resp.set_etag(row.sha256)
+    scope = "public" if access.public_reference() else "private"
+    resp.headers["Cache-Control"] = f"{scope}, max-age={ASSET_MAX_AGE}"
+    resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp.make_conditional(request)
 

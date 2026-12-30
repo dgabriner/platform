@@ -1,5 +1,5 @@
 {% extends "ashtanga/_layout.html" %}
-{% from "ashtanga/_macros.html" import crumbs, notice, art, chips %}
+{% from "ashtanga/_macros.html" import crumbs, notice, art, chips, thumb %}
 {% block ash_title %}{{ section.name }} &middot; {{ series.name }}{% endblock %}
 {% block ash_crumbs %}{{ crumbs([(series.name, url_for('ashtanga.series', slug=series.slug)), (section.name, None)]) }}{% endblock %}
 {% block ash_body %}
@@ -25,12 +25,14 @@
 <ol class="ash-flow" data-ash-flow>
   {% for pos in section.positions %}
   <li class="ash-step" id="step-{{ pos.sort_order }}" data-step="{{ pos.sort_order }}">
-    <a class="ash-step-art" href="{{ url_for('ashtanga.pose', slug=pos.pose.slug) }}" tabindex="-1" aria-hidden="true">{{ art(pos.pose, "lg") }}</a>
+    <a class="ash-step-art" href="{{ url_for('ashtanga.pose', slug=pos.pose.slug) }}" tabindex="-1" aria-hidden="true">{{ art(pos.pose, "lg") }}{{ thumb(pos.pose) }}</a>
     <div class="ash-step-body">
       <p class="ash-step-n">Step {{ pos.sort_order }} of {{ section.positions|length }}</p>
       <h2 class="ash-step-name" lang="sa-Latn"><a href="{{ url_for('ashtanga.pose', slug=pos.pose.slug) }}">{{ pos.pose.sanskrit_name }}</a></h2>
       <p class="ash-step-en">{{ pos.english_label }}</p>
       {{ chips(pos) }}
+      {% set gaze = ash_drishti(pos.pose.detail) %}
+      {% if gaze %}<p class="ash-step-gaze small"><span class="ash-drishti-label">Drishti</span> {% for sa, en in gaze %}{{ en }}{% if not loop.last %}, then {% endif %}{% endfor %}</p>{% endif %}
       {% if pos.note %}<p class="ash-step-note">{{ pos.note }}</p>{% endif %}
     </div>
   </li>

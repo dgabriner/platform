@@ -1,5 +1,7 @@
 # Spec: Ashtanga module (`/ashtanga/`)
 
+Extended by `docs/specs/ash2-pose-details.md` (pose details and licensed photos).
+
 - **Requested by:** Danny   **Owner (builder):** Claude
 - **App:** new app `ashtanga` (table prefix `ash_`), config flag `ASHTANGA_PUBLIC`
 - **Risk tier:** T2. One additive migration (0048), a new app, intended test changes that move the pinned Alembic head. Turning on `ASHTANGA_PUBLIC` on a live host is a deploy setting (T3) and is not part of this change.

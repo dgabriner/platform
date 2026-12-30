@@ -26,7 +26,7 @@ def test_0048_is_the_single_head_on_0046():
     with app.app_context():
         from alembic.script import ScriptDirectory
         script = ScriptDirectory.from_config(app.extensions["migrate"].migrate.get_config())
-        assert script.get_heads() == [HEAD]
+        assert script.get_heads() == ["0049_ash_pose_details"]  # test-change: ashtanga pose details 0049 is the new single head (was HEAD)
         assert script.get_revision(HEAD).down_revision == PREV
 
 
