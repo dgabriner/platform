@@ -6,7 +6,7 @@
 
 ## Outcome
 
-platform.sourflour.org opens on the Anonymous Brokerage, a phone-first site where sellers list energy deals, buyers browse them anonymously, brokers keep a contact list and share deals, and interested parties talk in a deal room that stays anonymous until both sides agree to reveal who they are. After the reveal they share legal documents and move the deal to contract. Danny (Manager Mode) brings in prospects with a QR code that opens a sign-up page. Everything else that lived at `/` moves to `/homebase`.
+platform.example.org opens on the Anonymous Brokerage, a phone-first site where sellers list energy deals, buyers browse them anonymously, brokers keep a contact list and share deals, and interested parties talk in a deal room that stays anonymous until both sides agree to reveal who they are. After the reveal they share legal documents and move the deal to contract. Danny (Manager Mode) brings in prospects with a QR code that opens a sign-up page. Everything else that lived at `/` moves to `/homebase`.
 
 ## Decisions (made here; change them in a later spec if Danny disagrees)
 

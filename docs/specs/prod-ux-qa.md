@@ -6,7 +6,7 @@
 
 ## Outcome (one sentence, observable)
 
-A reviewer can read this spec and know, from rendered pages rather than source alone, what a new visitor sees on https://platform.sourflour.org/, what a signed-in local owner can do on `origin/main`, and which product defects to fix first.
+A reviewer can read this spec and know, from rendered pages rather than source alone, what a new visitor sees on https://platform.example.org/, what a signed-in local owner can do on `origin/main`, and which product defects to fix first.
 
 ## Why now
 
@@ -52,7 +52,7 @@ Signed-out production nav on Platform pages is only Home, API docs, and Sign in.
 
 ## Is `/` opening as brokerage PIN confusing for Platform users?
 
-Yes. A person who types `platform.sourflour.org` sees a teal Anonymous Brokerage header, "Use your mobile number and PIN", and invite/QR copy. There is no Platform name, no email login, and no link to `/home` or `/homebase`. Platform email users have no cue that `/login` exists. Brokerage members get a coherent phone-first sign-in. The confusion is for everyone else, including the owner opening the site root.
+Yes. A person who types `platform.example.org` sees a teal Anonymous Brokerage header, "Use your mobile number and PIN", and invite/QR copy. There is no Platform name, no email login, and no link to `/home` or `/homebase`. Platform email users have no cue that `/login` exists. Brokerage members get a coherent phone-first sign-in. The confusion is for everyone else, including the owner opening the site root.
 
 Evidence: `/opt/cursor/artifacts/prod/desktop-root.png`, `tablet-root.png`, `phone-root.png`. Rechecked after `origin/main` moved to `8e1f0b8`: `/` still serves the brokerage PIN page.
 

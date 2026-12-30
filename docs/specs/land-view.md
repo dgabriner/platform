@@ -5,7 +5,7 @@
 - **Risk tier:** T2 (new app, new settings, a small core hook; no login change, no writes, no network)   **Date:** 2026-10-20
 
 ## Purpose
-Show California Land Intelligence (CLI) on platform.sourflour.org without running CLI there. The box exports a finished view model as a SQLite file (design A+ in the Land bot's hosting draft, section 4, and Phase 1 in section 7). Platform Base renders, sorts and filters that file. It computes no scores and writes nothing.
+Show California Land Intelligence (CLI) on platform.example.org without running CLI there. The box exports a finished view model as a SQLite file (design A+ in the Land bot's hosting draft, section 4, and Phase 1 in section 7). Platform Base renders, sorts and filters that file. It computes no scores and writes nothing.
 
 ## Pages
 | Path | What it shows |

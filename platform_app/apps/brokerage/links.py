@@ -3,7 +3,7 @@
     external_url("brokerage.join", token=t)   absolute URL (BROKERAGE_PUBLIC_URL wins when set)
     qr_svg(url)                               inline <svg> markup (Markup), no script, no image file
 
-BROKERAGE_PUBLIC_URL (for example https://platform.sourflour.org) pins the scheme and host of
+BROKERAGE_PUBLIC_URL (for example https://platform.example.org) pins the scheme and host of
 links that leave the site in a QR code or text message, so a proxy that rewrites the Host
 header can never put someone else's host into an invite.
 """

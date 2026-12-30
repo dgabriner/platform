@@ -8,7 +8,7 @@
 On a fresh production database, `flask starter-data` loads the four World Data theses and a real commodity watchlist with no fake rows, no observations and no example data, and a second run over unchanged rows adds nothing (renamed or deleted starter rows are added again; see Scope).
 
 ## Why now
-platform.sourflour.org is live and empty. `flask seed` is a dev command: it writes "(fake)" rows, fake series, fixture news and `meta.example` data, so it must never run there.
+platform.example.org is live and empty. `flask seed` is a dev command: it writes "(fake)" rows, fake series, fixture news and `meta.example` data, so it must never run there.
 
 ## Scope
 - In:

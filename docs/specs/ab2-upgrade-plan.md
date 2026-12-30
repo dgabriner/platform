@@ -189,7 +189,7 @@ Option B, move brokerage toward copper. The same phone layout stays, but the hea
 
 ## Verified details (Dec 23, 2026, about 7:30 PM PT)
 
-Sources: `origin/main` `818fee2`, `origin/ab1-brokerage-prototype` `db3932c`, and live fetches of platform.sourflour.org. No live connector was called.
+Sources: `origin/main` `818fee2`, `origin/ab1-brokerage-prototype` `db3932c`, and live fetches of platform.example.org. No live connector was called.
 
 ### Live site
 

@@ -14,7 +14,7 @@ For the Claude Code session that turns the Anonymous Brokerage (`platform_app/ap
 
 ## 1. Product vision and owner intent
 
-- **[decision]** Owner: Danny (GitHub `dgabriner`). The brokerage is the front door of platform.sourflour.org. Everything else on the platform is secondary and lives at `/homebase`.
+- **[decision]** Owner: Danny (GitHub `dgabriner`). The brokerage is the front door of platform.example.org. Everything else on the platform is secondary and lives at `/homebase`.
 - **[decision] Domain:** energy and environmental commodities: power, renewable PPAs, natural gas, RECs and SRECs, compliance and voluntary carbon, storage and capacity. The reference user is a broker on the renewables and REC desk of a large environmental-commodities brokerage, modeled on Evolution Markets (an Xpansiv company). Seed data mirrors that firm's desks. Do not put real people's names, phones or attributed deals in git. Real users join through invites on the live site.
 - **[decision] Roles:** sellers list deal terms (energy type, quantity and unit, start date, term, total contract value, details). Buyers browse by region, size and other filters. Brokers keep a contact list (name plus phone) and share deals. Managers (Manager Mode) bring in prospects with QR codes.
 - **[decision] Owner's words:**
@@ -107,20 +107,20 @@ These are the first things an institutional product must close (section 8).
 
 ## 5. Production deployment [verified Dec 24, 2026]
 
-- **Host.** DreamHost shared hosting, user `platformsf` on `iad1-shared-b7-08.dreamhost.com`. Flask runs under FastCGI (`dispatch.fcgi`, flup) with SQLite at `~/platform-data/platform.db`. Settings are in `~/platform-data/platform.env`, mode exactly 600; `update.sh` and the app refuse any other mode.
+- **Host.** DreamHost shared hosting, user `<shell-user>` on `<server>.dreamhost.com`. Flask runs under FastCGI (`dispatch.fcgi`, flup) with SQLite at `~/platform-data/platform.db`. Settings are in `~/platform-data/platform.env`, mode exactly 600; `update.sh` and the app refuse any other mode.
 - **Deploys.**
   - A panel cron job runs `~/platform-base/deploy/dreamhost/update.sh` every 15 minutes. Before Dec 24 there was no deploy cron at all.
   - `~/platform-data/deploy-sha` contains `follow-main`, so every merge to `main` on `dgabriner/platform` goes live within about 15 minutes.
   - `update.sh` backs up the database to `~/platform-data/backups/` before pip and migrations, unpacks the release with `git archive` into `~/releases/<sha>`, swaps the `~/platform-base` symlink, and logs to `~/platform-data/update.log`.
   - A failed run writes `update.failed`, which blocks every later deploy until someone reads the log and deletes it.
   - To freeze the site, write a full SHA into the pin.
-- **Settings added Dec 24.** `ENABLED_APPS` has `brokerage` appended. The other apps listed there are commodities, meals, opportunities, portfolio, projects, realestate and worlddata; demo and land are off. `BROKERAGE_UPLOAD_DIR=~/platform-data/brokerage-uploads` (folder mode 700; not covered by the database backup). `BROKERAGE_PUBLIC_URL=https://platform.sourflour.org` (pins the host in QR codes and texted links).
+- **Settings added Dec 24.** `ENABLED_APPS` has `brokerage` appended. The other apps listed there are commodities, meals, opportunities, portfolio, projects, realestate and worlddata; demo and land are off. `BROKERAGE_UPLOAD_DIR=~/platform-data/brokerage-uploads` (folder mode 700; not covered by the database backup). `BROKERAGE_PUBLIC_URL=https://platform.example.org` (pins the host in QR codes and texted links).
 - **Agent access.**
   - SFTP with an SSH key that is authorized from the owner's workstation. Remote shell commands authenticate but silently do not run (cause unknown, so don't sink time into it).
   - The DreamHost panel, through the owner's browser session. Panel pages under `users.*` redirect to the website list; cron jobs live at `index.cgi?tree=advanced.cron`.
 - **Running a one-off server command with no shell.** This pattern worked:
   1. Upload a script to `~/platform-data/` with mode 600. Make it idempotent with a done-file, and have it exit quietly until the code it needs is deployed.
-  2. Add a panel cron job for user `platformsf` running every 10 minutes: `cd /home/platformsf/platform-base && ENV_FILE=/home/platformsf/platform-data/platform.env /home/platformsf/venv-platform/bin/python <script> >> <log> 2>&1`.
+  2. Add a panel cron job for user `<shell-user>` running every 10 minutes: `cd /home/<shell-user>/platform-base && ENV_FILE=/home/<shell-user>/platform-data/platform.env /home/<shell-user>/venv-platform/bin/python <script> >> <log> 2>&1`.
   3. Read the result over SFTP, then delete the cron job and the script.
 - **Editing `platform.env`.** Download it without ever printing it (it holds SECRET_KEY), edit, upload under a temporary name, `chmod 600`, then `rename` over the original. The file uses CRLF line endings; keep them.
 - **Live data now.** One real member exists (the owner, a manager, role broker). The sample market is also loaded, all `is_sample`:
@@ -149,13 +149,13 @@ These are the first things an institutional product must close (section 8).
   - a Cursor agent, which made PR #4 (the copper header);
   - possibly Grok Build.
 
-  The owner's main checkout at `C:\Users\918825809\platform` is often on another agent's branch; at writing time `ab1-explore-apps` was checked out, holding commits that are already in `main`. Work in your own git worktree. Never switch, reset or edit files in someone else's checkout. Land everything through PRs.
+  The owner's main checkout at `<owner-checkout>` is often on another agent's branch; at writing time `ab1-explore-apps` was checked out, holding commits that are already in `main`. Work in your own git worktree. Never switch, reset or edit files in someone else's checkout. Land everything through PRs.
 - **[decision]** Danny agreed that other agents stay off the brokerage home, market and messages files while a round that owns them is open. Re-agree file ownership at the start of Counterparty.
 - **State at writing time.** No open PRs. Remote branches `ab0-*`, `ab1-brokerage-prototype`, `ab2-*` and `cursor/add-site-color-447d` are all merged and safe to delete if the owner agrees.
 
 ## 7. Development environment and tests [verified on the owner's Windows PC]
 
-- **Python and venv.** Python 3.14 (CI uses 3.13), venv at `C:\Users\918825809\platform\.venv`. Git Bash and PowerShell are available. There is no make, Postgres, gitleaks, Docker or WSL, so `make check` and `STRICT=1 make check` cannot run here. Use CI as the Postgres and STRICT gate.
+- **Python and venv.** Python 3.14 (CI uses 3.13), venv at `<owner-checkout>\.venv`. Git Bash and PowerShell are available. There is no make, Postgres, gitleaks, Docker or WSL, so `make check` and `STRICT=1 make check` cannot run here. Use CI as the Postgres and STRICT gate.
 - **Windows workaround.** `conftest.py` imports `fcntl` at session end, which crashes pytest on Windows. Put a stub `fcntl.py` (`LOCK_EX`, `LOCK_NB`, `LOCK_UN`, and a no-op `flock`) in a folder outside the repo and set `PYTHONPATH` to it.
 - **Known Windows-only failures** (they pass on Linux): `test_boundaries::test_cross_app_imports_are_flagged` and `test_registry::test_demo_app_discovered` (backslash paths); the dreamhost, host_lock, post_deploy, box_restore and hardening tests (POSIX modes, `pwd`, `flock`); and `/version` tests (`os.O_NONBLOCK`).
 - **Commands:**
@@ -177,7 +177,7 @@ These are the first things an institutional product must close (section 8).
 - **[verified] Data rules.** `seed-market` / `clear-samples` use an app-specific `is_sample` label instead of the core `example` convention and `make demo` (deliberate, spec decision 20). The data rules also want `CONFIRM=yes` on destructive commands; `clear-samples` uses `--yes`.
 - **[verified] `message_to` is a GET that creates an empty thread.** That is harmless now that empty threads make nobody known, but a POST would be cleaner.
 - **[verified] Unit mixing.** Listing quantities mix units (MWh, MW, MMBtu, REC, tCO2e). Market totals and price bands are per unit, and capacity prices sit in the `price` field with their basis explained in the details text. There is no unit normalization.
-- **[unknown] Server shell.** Why SSH command execution returns nothing for `platformsf`; panel cron works.
+- **[unknown] Server shell.** Why SSH command execution returns nothing for `<shell-user>`; panel cron works.
 - **[history] Ignore** the `.claude/worktrees/*` folders and `worktree-*` branches in the owner's checkout: leftovers of builder agents.
 
 ## 9. Opportunities for Counterparty (ideas, not decisions)
