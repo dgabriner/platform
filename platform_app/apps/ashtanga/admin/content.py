@@ -1,7 +1,9 @@
 """Owner admin for the Ashtanga reference content: this is where a teacher's corrections go.
 Move a row's review status to in_review or reviewed and `flask ashtanga load --refresh` will
 leave it alone."""
-from platform_app.apps.ashtanga.models import AshAsset, AshPose, AshPosition, AshSection, AshSeries
+from platform_app.apps.ashtanga.models import (
+    AshAsset, AshPose, AshPoseDetail, AshPosePhoto, AshPosition, AshSection, AshSeries,
+)
 from platform_app.core.admin import OwnerModelView
 from platform_app.core.extensions import db
 
@@ -50,6 +52,24 @@ class PositionAdmin(_ReviewedView):
                     "side": [("left", "Left"), ("right", "Right")]}
 
 
+class PoseDetailAdmin(_ReviewedView):
+    column_list = ("id", "pose", "drishti", "source", "review_status", "updated_at")
+    column_searchable_list = ("summary", "drishti")
+    form_columns = ("pose", "summary", "drishti", "drishti_note", "vinyasa_entry", "review_status")
+    # The list fields (how_to, cues, modifications, ...) are JSON lists; correct them in the seed file
+    # and run `flask ashtanga load --refresh` while the row is still draft.
+
+
+class PosePhotoAdmin(_ReviewedView):
+    column_list = ("id", "pose", "rank", "source", "license", "match", "file_name", "fetch_error", "hidden",
+                   "review_status")
+    column_searchable_list = ("title", "creator", "page_url")
+    column_filters = ("source", "license", "match", "hidden", "review_status")
+    form_columns = ("pose", "rank", "match", "note", "hidden", "review_status")
+    form_choices = {"review_status": STATUSES,
+                    "match": [("exact", "Exact"), ("close", "Close"), ("base-pose", "Base pose")]}
+
+
 def register(admin):
     admin.add_view(SeriesAdmin(AshSeries, db.session, name="Series", endpoint="admin_ash_series", category=CATEGORY))
     admin.add_view(SectionAdmin(AshSection, db.session, name="Sections", endpoint="admin_ash_sections",
@@ -59,3 +79,7 @@ def register(admin):
                               category=CATEGORY))
     admin.add_view(PositionAdmin(AshPosition, db.session, name="Positions", endpoint="admin_ash_positions",
                                  category=CATEGORY))
+    admin.add_view(PoseDetailAdmin(AshPoseDetail, db.session, name="Pose details", endpoint="admin_ash_pose_details",
+                                   category=CATEGORY))
+    admin.add_view(PosePhotoAdmin(AshPosePhoto, db.session, name="Pose photos", endpoint="admin_ash_pose_photos",
+                                  category=CATEGORY))

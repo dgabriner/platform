@@ -112,6 +112,15 @@ class AshPose(_Timestamps, db.Model):
 
     asset = db.relationship("AshAsset")
     positions = db.relationship("AshPosition", back_populates="pose")
+    detail = db.relationship("AshPoseDetail", back_populates="pose", uselist=False,
+                             cascade="all, delete-orphan", passive_deletes=True)
+    photos = db.relationship("AshPosePhoto", back_populates="pose", order_by="AshPosePhoto.rank",
+                             cascade="all, delete-orphan", passive_deletes=True)
+
+    @property
+    def shown_photos(self):
+        """Photos with a stored copy that nobody hid, best first."""
+        return [p for p in self.photos if p.file_name and not p.hidden]
 
     @property
     def display_name(self):
@@ -156,3 +165,96 @@ class AshPosition(_Timestamps, db.Model):
 
     def __repr__(self):
         return f"<AshPosition {self.source_key}>"
+
+
+# Traditional Ashtanga gaze points (drishti). Keys are stored; labels are for display.
+DRISHTI = {
+    "nasagra": ("Nasagra", "Tip of the nose"),
+    "bhrumadhya": ("Bhrumadhya", "Between the eyebrows"),
+    "nabhi": ("Nabhi", "Navel"),
+    "hastagra": ("Hastagra", "Hand"),
+    "padayoragra": ("Padayoragra", "Toes"),
+    "parsva-left": ("Parsva", "Far to the left"),
+    "parsva-right": ("Parsva", "Far to the right"),
+    "parsva": ("Parsva", "To the side"),
+    "angustha": ("Angustha", "Thumbs"),
+    "urdhva": ("Urdhva", "Upward"),
+}
+PHOTO_MATCHES = ("exact", "close", "base-pose")
+
+
+class AshPoseDetail(_Timestamps, db.Model):
+    """Teaching details for one pose: drishti, how to, cues, modifications, cautions and more.
+    A separate row from the pose so it carries its own review status: the names can be reviewed
+    while the guidance is still a draft. List fields are JSON lists of short strings."""
+
+    __tablename__ = "ash_pose_details"
+
+    id = db.Column(db.Integer, primary_key=True)
+    pose_id = db.Column(db.Integer, db.ForeignKey("ash_poses.id", ondelete="CASCADE"), nullable=False, unique=True)
+    summary = db.Column(db.Text, nullable=True)
+    drishti = db.Column(db.String(120), nullable=True)  # comma separated keys of DRISHTI, in order
+    drishti_note = db.Column(db.Text, nullable=True)
+    vinyasa_entry = db.Column(db.Text, nullable=True)
+    how_to = db.Column(db.JSON, nullable=False, default=list)
+    cues = db.Column(db.JSON, nullable=False, default=list)
+    modifications = db.Column(db.JSON, nullable=False, default=list)
+    cautions = db.Column(db.JSON, nullable=False, default=list)
+    preparatory = db.Column(db.JSON, nullable=False, default=list)
+    benefits = db.Column(db.JSON, nullable=False, default=list)
+    common_mistakes = db.Column(db.JSON, nullable=False, default=list)
+    source = db.Column(db.String(60), nullable=False, default="draft")
+    review_status = db.Column(db.String(20), nullable=False, default="draft")
+
+    pose = db.relationship("AshPose", back_populates="detail")
+
+    @property
+    def drishti_keys(self):
+        return [k for k in (self.drishti or "").split(",") if k]
+
+    def __repr__(self):
+        return f"<AshPoseDetail {self.pose_id}>"
+
+
+class AshPosePhoto(_Timestamps, db.Model):
+    """One freely licensed photograph of a pose, from an outside source (Wikimedia Commons,
+    Openverse). The seed records where it came from and its licence; `flask ashtanga fetch-photos`
+    downloads a copy into the photo folder (outside git) and fills `file_name` and `sha256`. Only a
+    photo with a stored copy is shown; rank 1 first, the rest are backups."""
+
+    __tablename__ = "ash_pose_photos"
+    __table_args__ = (
+        db.CheckConstraint("rank > 0", name="rank"),
+        db.CheckConstraint("match IN ('exact', 'close', 'base-pose')", name="match"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    source_key = db.Column(db.String(64), nullable=False, unique=True)  # sha256 of pose slug + download url
+    pose_id = db.Column(db.Integer, db.ForeignKey("ash_poses.id", ondelete="CASCADE"), nullable=False, index=True)
+    rank = db.Column(db.Integer, nullable=False)
+    source = db.Column(db.String(60), nullable=False)
+    title = db.Column(db.String(300), nullable=True)
+    page_url = db.Column(db.String(1000), nullable=False)
+    download_url = db.Column(db.String(1000), nullable=False)
+    creator = db.Column(db.String(300), nullable=True)
+    license = db.Column(db.String(60), nullable=False)
+    license_url = db.Column(db.String(300), nullable=True)
+    match = db.Column(db.String(20), nullable=False, default="exact")
+    note = db.Column(db.String(300), nullable=True)
+    # Filled by the fetch: the stored copy, named <sha256>.<ext> inside the photo folder.
+    file_name = db.Column(db.String(80), nullable=True)
+    media_type = db.Column(db.String(40), nullable=True)
+    sha256 = db.Column(db.String(64), nullable=True)
+    byte_size = db.Column(db.Integer, nullable=True)
+    fetched_at = db.Column(db.DateTime, nullable=True)
+    fetch_error = db.Column(db.String(300), nullable=True)
+    hidden = db.Column(db.Boolean, nullable=False, default=False)  # an editor can hide a wrong photo
+    review_status = db.Column(db.String(20), nullable=False, default="draft")
+
+    pose = db.relationship("AshPose", back_populates="photos")
+
+    def __str__(self):
+        return f"{self.title or self.page_url} ({self.license})"
+
+    def __repr__(self):
+        return f"<AshPosePhoto {self.id} pose={self.pose_id} rank={self.rank}>"

@@ -1,4 +1,8 @@
 """Small display helpers for Ashtanga templates (no queries, no Flask request state)."""
+import re
+
+from platform_app.apps.ashtanga.content import fold
+from platform_app.apps.ashtanga.models import DRISHTI
 
 BREATH_LABELS = {"inhale": "Inhale", "exhale": "Exhale"}
 SIDE_LABELS = {"left": "Left side", "right": "Right side"}
@@ -41,3 +45,42 @@ def pose_alt(pose):
 def short_series_name(name):
     """Primary Series -> Primary, Advanced A Series -> Advanced A, for chips."""
     return name[:-len(" Series")] if name.endswith(" Series") else name
+
+
+MATCH_LABELS = {"exact": None, "close": "A close version of this pose", "base-pose": "Shows the base pose, not this exact variation"}
+SOURCE_LABELS = {"wikimedia-commons": "Wikimedia Commons"}
+
+
+def drishti(detail):
+    """[(sanskrit, english)] for a pose's gaze points, in order. Empty when unknown."""
+    if detail is None:
+        return []
+    return [DRISHTI[k] for k in detail.drishti_keys if k in DRISHTI]
+
+
+def match_label(photo):
+    return MATCH_LABELS.get(photo.match)
+
+
+def photo_credit(photo):
+    """(creator, licence, source) for the credit line under a photo."""
+    source = photo.source or ""
+    if source.startswith("openverse:"):
+        source = f"{source.partition(':')[2].replace('_', ' ').title()} via Openverse"
+    return photo.creator or "Unknown photographer", photo.license, SOURCE_LABELS.get(source, source)
+
+
+_SLUGGISH = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def preparatory_links(detail, lookup):
+    """[(text, pose or None)] for the preparatory list: a slug or a name that matches a pose in the
+    library links to it, anything else is plain text. `lookup` is queries.poses_by_slug."""
+    if detail is None or not detail.preparatory:
+        return []
+    keys = []
+    for item in detail.preparatory:
+        key = item.strip().lower() if _SLUGGISH.fullmatch(item.strip().lower()) else fold(item).replace(" ", "-")
+        keys.append(key)
+    found = lookup(keys)
+    return [(found[k].sanskrit_name if k in found else item, found.get(k)) for item, k in zip(detail.preparatory, keys)]

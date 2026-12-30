@@ -19,8 +19,10 @@ APP = AppManifest(
 
 
 def _load():
-    from platform_app.apps.ashtanga import content
-    return content.created_totals(content.load_seed())
+    from platform_app.apps.ashtanga import content, extras
+    counts = content.load_seed()
+    counts.update(extras.load_extras())
+    return content.created_totals(counts)
 
 
 def seed():
