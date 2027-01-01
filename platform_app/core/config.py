@@ -224,6 +224,13 @@ class BaseConfig:
     # Map style for land pages only. Empty: land pages use MAP_STYLE_URL like other apps.
     LAND_MAP_STYLE_URL = os.environ.get("LAND_MAP_STYLE_URL", "").strip() or None
 
+    # Ashtanga (ashtanga app, docs/specs/ash1-ashtanga-module.md): the series, sequences and asana library
+    # are shared reference content. Off (default): any signed-in user may read them. On: anonymous
+    # visitors may too. Private practice data never follows this switch. The content is still draft.
+    ASHTANGA_PUBLIC = _bool("ASHTANGA_PUBLIC", False)
+    # Where `flask ashtanga fetch-photos` keeps downloaded pose photos (never in git). Empty: instance/ashtanga_photos.
+    ASHTANGA_PHOTO_DIR = os.environ.get("ASHTANGA_PHOTO_DIR", "").strip() or None
+
     # Dev-only seed account (used by `flask seed` outside production)
     DEV_OWNER_EMAIL = os.environ.get("DEV_OWNER_EMAIL", "owner@hello-db.local")
     DEV_OWNER_PASSWORD = os.environ.get("DEV_OWNER_PASSWORD")
@@ -273,6 +280,8 @@ class TestingConfig(BaseConfig):
     LAND_SNAPSHOT_PATH = ""   # no snapshot unless a test points this at a tmp file
     LAND_WORKSPACE_ID = None  # tests pin it to the default workspace when they need land
     LAND_MAP_STYLE_URL = None
+    ASHTANGA_PUBLIC = False
+    ASHTANGA_PHOTO_DIR = None  # tests point this at a tmp_path dir
     # Tests never call real APIs: no key from the environment, and the default HTTP transport
     # refuses to connect. Tests replay recorded responses through a fake transport.
     FRED_API_KEY = None

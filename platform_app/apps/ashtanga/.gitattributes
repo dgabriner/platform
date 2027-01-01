@@ -1,0 +1,4 @@
+# The loader checks each illustration against a sha256 of its bytes. Keep LF on every checkout
+# (the loader also normalises CRLF, so a Windows checkout verifies either way).
+assets/svg/*.svg text eol=lf
+data/*.json text eol=lf

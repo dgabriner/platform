@@ -44,6 +44,6 @@ def test_0041_is_the_single_head_on_0040():
         # test-change: 0045 is the single head after projects OS.
         # test-change: 0046 is the single head after World Data research OS.
         heads = script.get_heads()
-        assert heads == ["0046_wd_research_os"]
+        assert heads == ["0049_ash_pose_details"]  # test-change: ashtanga pose details 0049 is the new single head (was 0048)
         assert HEAD in {rev.revision for rev in script.walk_revisions(base=PREV, head=heads[0])}
         assert script.get_revision(HEAD).down_revision == PREV

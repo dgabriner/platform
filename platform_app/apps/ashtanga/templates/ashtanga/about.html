@@ -1,0 +1,18 @@
+{% extends "ashtanga/_layout.html" %}
+{% from "ashtanga/_macros.html" import crumbs %}
+{% block ash_title %}About this content{% endblock %}
+{% block ash_crumbs %}{{ crumbs([("About this content", None)]) }}{% endblock %}
+{% block ash_body %}
+<header class="ash-head"><h1>About this content</h1></header>
+<div class="ash-prose card">
+  <h2>What this is</h2>
+  <p>A reference for the Primary, Intermediate and Advanced A series: the sections in order, each step with its Sanskrit and English name, and one simple drawing per pose. The same pose is stored once and reused wherever a sequence includes it.</p>
+  <h2>What it is not</h2>
+  <p>It is a draft. The entries were transcribed from three practice workbooks, not checked against a verified teaching curriculum. Sanskrit spellings, variations, sides, vinyasa counts, breath cues and lineage conventions all need review by a qualified teacher. A missing count, breath or side means the workbook did not record it, not that there is none.</p>
+  <p>The drawings are original schematic memory aids. They do not show alignment and should not be used to learn a pose.</p>
+  <h2>Reviewing and correcting</h2>
+  <p>Every series, pose, illustration and step carries a review status (draft, in review, reviewed). The platform owner edits content in the admin panel. Rows that were moved past draft are not overwritten when the packaged content is reloaded.</p>
+  <h2>Who can read it</h2>
+  <p>{% if ash_public %}These reference pages are open to anyone.{% else %}These reference pages are open to signed-in users.{% endif %} Anything personal added later, such as a practice journal or your own sequences, will be private to your account and workspace.</p>
+</div>
+{% endblock %}

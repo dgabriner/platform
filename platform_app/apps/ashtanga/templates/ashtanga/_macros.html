@@ -1,0 +1,77 @@
+{# Shared pieces for the Ashtanga pages. {% from "ashtanga/_macros.html" import ... %} #}
+
+{% macro crumbs(items) -%}
+<nav class="ash-crumbs" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="{{ url_for('ashtanga.home') }}">Ashtanga</a></li>
+    {% for label, url in items %}
+    <li>{% if url %}<a href="{{ url }}">{{ label }}</a>{% else %}<span aria-current="page">{{ label }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</nav>
+{%- endmacro %}
+
+{% macro notice(compact=False) -%}
+<aside class="ash-notice{% if compact %} ash-notice-compact{% endif %}" role="note" data-ash-notice>
+  <strong>Draft.</strong>
+  {% if compact %}Transcribed from a workbook and not yet reviewed by a teacher. Drawings are schematic.
+  {% else %}This content was transcribed from practice workbooks and has not been reviewed by a qualified teacher.
+  Sanskrit spellings, variations, sides, vinyasa counts and breath cues may change. The drawings are schematic memory
+  aids, not alignment instruction.{% endif %}
+</aside>
+{%- endmacro %}
+
+{% macro art(pose, size="") -%}
+{% set src = ash_pose_image(pose) %}
+<span class="ash-art{% if size %} ash-art-{{ size }}{% endif %}">
+  {% if src %}<img src="{{ src }}" alt="{{ ash_pose_alt(pose) }}" loading="lazy" decoding="async">{% else %}<span class="ash-art-none" aria-hidden="true"></span>{% endif %}
+</span>
+{%- endmacro %}
+
+{# A licensed photo with its credit line. `lead` is the big one on the pose page. #}
+{% macro photo_figure(photo, pose, lead=False) -%}
+{% set creator, licence, source = ash_photo_credit(photo) %}
+<figure class="ash-photo{% if lead %} ash-photo-lead{% endif %}" data-photo="{{ photo.id }}">
+  <img src="{{ ash_photo_url(photo) }}" alt="Photo of a person in {{ pose.english_name }} ({{ pose.sanskrit_name }})" loading="lazy" decoding="async">
+  <figcaption class="ash-photo-credit">
+    {% if ash_match_label(photo) %}<span class="ash-photo-match">{{ ash_match_label(photo) }}.</span>{% endif %}
+    Photo: <a href="{{ photo.page_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ creator }}</a>,
+    {% if photo.license_url %}<a href="{{ photo.license_url }}" rel="noopener noreferrer nofollow license" target="_blank">{{ licence }}</a>{% else %}{{ licence }}{% endif %}{% if source %}, via {{ source }}{% endif %}
+  </figcaption>
+</figure>
+{%- endmacro %}
+
+{# A small photo for lists (no credit line; the pose page carries it). #}
+{% macro thumb(pose) -%}
+{% set shown = ash_pose_photos(pose) %}
+{% if shown %}<span class="ash-thumb"><img src="{{ ash_photo_url(shown[0]) }}" alt="Photo of {{ pose.english_name }}" loading="lazy" decoding="async"></span>{% endif %}
+{%- endmacro %}
+
+{% macro chips(position) -%}
+{% set items = ash_step_chips(position) %}
+{% if items %}<ul class="ash-chips" aria-label="Step details">{% for kind, text in items %}<li class="ash-chip ash-chip-{{ kind }}">{{ text }}</li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}
+
+{# One clickable pose tile. `badge` is the step number; `sub` a second line. #}
+{% macro tile(pose, href, badge=None, title=None, sub=None, group=None) -%}
+<a class="ash-tile" href="{{ href }}" data-pose="{{ pose.slug }}">
+  {% if badge is not none %}<span class="ash-badge" aria-hidden="true">{{ badge }}</span>{% endif %}
+  {{ art(pose) }}
+  <span class="ash-tile-name" lang="sa-Latn">{{ pose.sanskrit_name }}</span>
+  <span class="ash-tile-sub">{{ title or pose.english_name }}</span>
+  {% if group %}<span class="ash-tile-group">{{ group }}</span>{% endif %}
+  {% if sub %}<span class="ash-tile-meta">{{ sub }}</span>{% endif %}
+</a>
+{%- endmacro %}
+
+{% macro search_form(q="", series_slug="", live=False) -%}
+<form class="ash-search" method="get" action="{{ url_for('ashtanga.poses') }}" role="search"
+      {% if live %}hx-get="{{ url_for('ashtanga.poses') }}" hx-trigger="input changed delay:250ms from:#ash-q, submit"
+      hx-target="#ash-results" hx-select="#ash-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace"{% endif %}>
+  <label class="sr-only" for="ash-q">Search poses by Sanskrit or English name</label>
+  <input id="ash-q" type="search" name="q" value="{{ q }}" placeholder="Search poses, Sanskrit or English" maxlength="100"
+         autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+  {% if series_slug %}<input type="hidden" name="series" value="{{ series_slug }}">{% endif %}
+  <button type="submit" class="btn">Search</button>
+</form>
+{%- endmacro %}

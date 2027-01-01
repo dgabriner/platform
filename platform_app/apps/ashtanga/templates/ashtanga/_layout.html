@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block head_extra %}
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="{{ url_for('ashtanga.static', filename='ashtanga.css') }}?v=ash1">
+{% endblock %}
+{% block title %}{% block ash_title %}Ashtanga{% endblock %} &middot; Ashtanga{% endblock %}
+{% block content %}
+<div class="ash" data-app-home="ashtanga">
+  {% block ash_crumbs %}{% endblock %}
+  {% block ash_body %}{% endblock %}
+  <p class="ash-foot small">
+    Draft reference content with schematic drawings, not teaching. <a href="{{ url_for('ashtanga.about') }}">About this content</a>
+  </p>
+</div>
+{% endblock %}
