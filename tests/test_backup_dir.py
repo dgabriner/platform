@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import stat
+from datetime import date
 from pathlib import Path
 
 from platform_app.core import backup as backup_mod
@@ -66,7 +67,8 @@ def test_keep_prunes_only_older_nightly_backups(app, tmp_path, monkeypatch):
         args=["backup", "--prefix", "nightly", "--keep", "2"])
     assert res.exit_code == 0, res.output
     new = Path(res.output.splitlines()[0])
-    assert new.parent == target and new.name.startswith("nightly-2026") and new.suffix == ".sqlite"
+    # test-change: backup names use the current UTC year, which is 2027 after the calendar rolled.
+    assert new.parent == target and new.name.startswith(f"nightly-{date.today().year}") and new.suffix == ".sqlite"
     left = sorted(p.name for p in target.iterdir())
     gone = {"nightly-20261001T000000Z.sqlite", "nightly-20261002T000000Z.dump"}
     assert left == sorted((set(names) - gone) | {new.name, "nightly-20261004T000000Z.sqlite",

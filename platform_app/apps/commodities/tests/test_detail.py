@@ -88,8 +88,10 @@ def test_seasonality_empty_and_known_months(app, today):
     points = [(date(today.year - 2, 1, 15), 10.0), (date(today.year - 1, 1, 10), 20.0),
               (date(today.year, 3, 5), 7.0), (date(today.year, 3, 20), 9.0)]
     s = _series("SEAS-KNOWN", points)
-    r = seasonality(s.id, today=today)
-    assert r["year"] == today.year
+    # test-change: seasonality ignores dates after today, so March stays empty until 20 March.
+    as_of = today if today >= date(today.year, 3, 20) else date(today.year, 3, 20)
+    r = seasonality(s.id, today=as_of)
+    assert r["year"] == as_of.year
     assert len(r["months"]) == 12
     jan = r["months"][0]
     assert jan["label"] == "Jan" and jan["avg"] == pytest.approx(15.0) and jan["current"] is None
