@@ -27,6 +27,8 @@ The Opportunities app tracks grants, loans, business leads and land leads. Incom
 - `README.md` (app table row)
 - `tests/test_migration_0024.py` (single-head assertion moves to 0043)
 - `tests/test_migration_0038.py` (keeps the main single-head line check)
+- `tests/test_migration_0040.py` (single-head assertion stays on 0043)
+- `tests/test_migration_0041.py` (single-head assertion stays on 0043)
 - `tests/test_migration_0043.py`
 
 ## Forbidden

@@ -13,7 +13,9 @@ from platform_app.apps.opportunities.models.followup import FollowUp
 from platform_app.apps.opportunities.models.material import Material
 from platform_app.apps.opportunities.models.saved_search import SavedSearch
 from platform_app.apps.opportunities.models.work_item import WorkItem
-from platform_app.apps.opportunities.qualify import score_opportunity
+from platform_app.apps.opportunities.models.category import Category
+from platform_app.apps.opportunities.models.score_weight import WEIGHT_FIELDS
+from platform_app.apps.opportunities.qualify import DEFAULT_WEIGHTS, load_weights, score_opportunity
 from platform_app.apps.opportunities.rules import (
     ELIGIBILITY,
     ELIGIBILITY_LABELS,
@@ -58,6 +60,16 @@ def _safe_http_url(url):
 
 def _choices(codes, labels):
     return [(code, labels[code]) for code in codes]
+
+
+def workspace_kind_labels():
+    """Catalog labels, with any workspace category label applied on top."""
+    labels = dict(KIND_LABELS)
+    rows = db.session.execute(Category.scoped().limit(50)).scalars().all()
+    for row in rows:
+        if row.active and row.code in labels and row.label:
+            labels[row.code] = row.label
+    return labels
 
 
 def _parse():
@@ -116,13 +128,19 @@ def _page_context():
     saved_id = request.args.get("saved")
     if saved_id:
         saved = SavedSearch.get_scoped_or_404(int(saved_id), "Saved search not found")
-    summary = home_summary(current_workspace_id(), view=view, saved=saved)
+    workspace_id = current_workspace_id()
+    summary = home_summary(workspace_id, view=view, saved=saved)
     groups = {kind: [row for row in summary["rows"] if row.kind == kind] for kind in KINDS}
+    saved_weights = load_weights(workspace_id) or dict(DEFAULT_WEIGHTS)
+    categories = db.session.execute(
+        Category.scoped().order_by(Category.code).limit(50)
+    ).scalars().all()
+    kind_labels = workspace_kind_labels()
     return dict(
-        summary=summary, groups=groups, kinds=KINDS, kind_labels=KIND_LABELS,
+        summary=summary, groups=groups, kinds=KINDS, kind_labels=kind_labels,
         status_labels=STATUS_LABELS, owner_labels=OWNER_AREA_LABELS,
         eligibility_labels=ELIGIBILITY_LABELS, saved_views=SAVED_VIEWS,
-        kind_choices=_choices(KINDS, KIND_LABELS),
+        kind_choices=_choices(KINDS, kind_labels),
         status_choices=_choices(STATUSES, STATUS_LABELS),
         owner_choices=_choices(OWNER_AREAS, OWNER_AREA_LABELS),
         eligibility_choices=_choices(ELIGIBILITY, ELIGIBILITY_LABELS),
@@ -130,6 +148,9 @@ def _page_context():
         import_max_kib=MAX_UPLOAD_BYTES // 1024,
         import_max_rows=MAX_IMPORT_ROWS,
         view=view,
+        weight_fields=WEIGHT_FIELDS,
+        saved_weights=saved_weights,
+        categories=categories,
     )
 
 
@@ -193,7 +214,7 @@ def import_csv():
 @requires_role("viewer")
 def detail(item_id):
     obj = Opportunity.get_scoped_or_404(item_id, f"Opportunity {item_id} not found")
-    scored = score_opportunity(obj)
+    scored = score_opportunity(obj, weights=load_weights(obj.workspace_id))
     work_items = db.session.execute(
         WorkItem.scoped().where(WorkItem.opportunity_id == obj.id).order_by(WorkItem.id)
     ).scalars().all()
@@ -204,7 +225,7 @@ def detail(item_id):
         Material.scoped().where(Material.approved.is_(True)).order_by(Material.title).limit(50)
     ).scalars().all()
     return render_template(
-        "opportunities/detail.html", item=obj, kind_labels=KIND_LABELS,
+        "opportunities/detail.html", item=obj, kind_labels=workspace_kind_labels(),
         status_labels=STATUS_LABELS, owner_labels=OWNER_AREA_LABELS,
         eligibility_labels=ELIGIBILITY_LABELS, scored=scored, work_items=work_items,
         followups=followups, materials=materials, can_write=require_write(),

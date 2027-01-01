@@ -1,8 +1,9 @@
 """Transparent opportunity ranking. Probability is used only when a person entered it."""
 from datetime import date
 
-from platform_app.apps.opportunities.models.score_weight import WEIGHT_FIELDS
+from platform_app.apps.opportunities.models.score_weight import WEIGHT_FIELDS, ScoreWeight
 from platform_app.apps.opportunities.rules import GRANT_KINDS, LOAN_KINDS
+from platform_app.core.extensions import db
 
 DEFAULT_WEIGHTS = {
     "economic_benefit": 1.0,
@@ -101,6 +102,16 @@ def _time_score(row):
     if days <= 365:
         return 40.0, f"Benefit in {days} days."
     return 20.0, f"Benefit in {days} days."
+
+
+def load_weights(workspace_id):
+    """Return saved workspace weights, or None to use the defaults."""
+    if workspace_id is None:
+        return None
+    row = db.session.execute(
+        db.select(ScoreWeight).where(ScoreWeight.workspace_id == workspace_id).limit(1)
+    ).scalar_one_or_none()
+    return None if row is None else row.as_dict()
 
 
 def score_opportunity(row, weights=None, today=None):

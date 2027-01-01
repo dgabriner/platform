@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 
 from platform_app.apps.opportunities.models.opportunity import Opportunity
 from platform_app.apps.opportunities.models.source import Source
-from platform_app.apps.opportunities.rules import check_source_url, is_repayable
+from platform_app.apps.opportunities.rules import KINDS, check_source_url, is_repayable
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
 
@@ -155,10 +155,7 @@ def ingest_source(source, *, body=None, commit=True, force=False) -> dict:
             if exists:
                 skipped += 1
                 continue
-            kind = entry.get("kind") if entry.get("kind") in {
-                "grant", "loan", "business", "land", "ag_grant", "consulting",
-                "employment", "equipment", "contract", "incentive",
-            } else "grant"
+            kind = entry.get("kind") if entry.get("kind") in KINDS else "grant"
             db.session.add(Opportunity(
                 workspace_id=source.workspace_id,
                 name=entry["title"],

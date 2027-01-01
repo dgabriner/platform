@@ -9,7 +9,7 @@ from datetime import date
 from flask import current_app
 
 from platform_app.apps.opportunities.models.finding import Finding
-from platform_app.apps.opportunities.qualify import score_opportunity
+from platform_app.apps.opportunities.qualify import load_weights, score_opportunity
 from platform_app.core.extensions import db
 from platform_app.core.utils import utcnow
 
@@ -26,7 +26,7 @@ def ai_enabled() -> bool:
 
 def research_opportunity(row, *, commit=True) -> dict:
     """Create pending findings from stored fields. Does not change the opportunity."""
-    scored = score_opportunity(row)
+    scored = score_opportunity(row, weights=load_weights(row.workspace_id))
     findings = []
     citation = row.source_url if row.source_url else None
     today = date.today()

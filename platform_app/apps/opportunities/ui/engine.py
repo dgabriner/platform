@@ -380,16 +380,17 @@ def save_search():
 def add_category():
     try:
         code = check_choice(form_str("code") or "", KINDS, "category")
-        row = Category(
-            workspace_id=current_workspace_id(),
-            code=code,
-            label=form_str("label", max_len=120) or KIND_LABELS[code],
-            active=True,
-        )
+        label = form_str("label", max_len=120) or KIND_LABELS[code]
+        row = db.session.execute(Category.scoped().where(Category.code == code).limit(1)).scalar_one_or_none()
+        if row is None:
+            row = Category(workspace_id=current_workspace_id(), code=code, label=label, active=True)
+            db.session.add(row)
+        else:
+            row.label = label
+            row.active = True
     except (ValueError, TypeError) as exc:
         flash_error(str(exc))
         return redirect(url_for("opportunities.home"))
-    db.session.add(row)
     db.session.commit()
     flash_ok("Saved category.")
     return htmx_redirect(url_for("opportunities.home"))
